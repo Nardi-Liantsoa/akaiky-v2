@@ -53,6 +53,10 @@ export interface AkaikySosPlugin {
   // handled faux : aucun SOS en cours, l'écran ouvre le composeur lui-même.
   emergency(): Promise<{ handled: boolean }>
   state(): Promise<SosState>
+  // Déroulés des SOS finis à envoyer (NAR-255) : jamais de numéro ni de position. ageS : secondes
+  // depuis le début du SOS. journalSent : envoyé (ou refusé pour de bon), oublié du téléphone.
+  journal(): Promise<{ runs: { runId: string, ageS: number, outcome: string, steps: unknown[], alertId?: string }[] }>
+  journalSent(options: { runId: string }): Promise<void>
   addListener(event: 'sosUpdate', listener: (state: SosState) => void): Promise<PluginListenerHandle>
 }
 

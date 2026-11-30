@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
+import com.getcapacitor.JSArray
 import com.getcapacitor.Logger
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -171,6 +172,33 @@ class SosPlugin : Plugin() {
             if (service != null && service.runId == runId) service.watchOnline(base, alertId)
             call.resolve()
         }
+    }
+
+    /**
+     * SOS finis dont le déroulé attend l'envoi au serveur (NAR-255) : { runs: [{ runId, ageS,
+     * outcome, steps }] }. ageS : secondes écoulées depuis le début (jamais l'heure du téléphone).
+     */
+    @PluginMethod
+    fun journal(call: PluginCall) {
+        val now = System.currentTimeMillis()
+        val runs = SosService.pendingRuns(context)
+        val out = JSArray()
+        for (i in 0 until runs.length()) {
+            val r = runs.optJSONObject(i) ?: continue
+            out.put(JSObject().put("runId", r.optString("runId")).put("ageS", ((now - r.optLong("startedAt")) / 1000).coerceAtLeast(0))
+                .put("outcome", r.optString("outcome")).put("steps", r.optJSONArray("steps") ?: JSONArray())
+                .apply { r.optString("alertId").takeIf { it.isNotEmpty() }?.let { put("alertId", it) } })
+        }
+        call.resolve(JSObject().put("runs", out))
+    }
+
+    /** Déroulé envoyé (ou refusé pour de bon) : retiré du téléphone. */
+    @PluginMethod
+    fun journalSent(call: PluginCall) {
+        val runId = call.getString("runId")
+        if (runId.isNullOrEmpty()) { call.reject("runId"); return }
+        SosService.dropRun(context, runId)
+        call.resolve()
     }
 
     /** « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service. */
