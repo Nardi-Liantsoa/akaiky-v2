@@ -34,7 +34,8 @@ const view = computed(() => {
       ? { tone: 'blocked', title: log.blockedContact(i.name), detail: `${log.duringSchedule} · ${log.notRung}` }
       // Numéro à part, jamais coupé (NAR-231) : à 360 px, « n'a pas sonné » passe à la ligne, pas lui.
       : { tone: 'blocked', title: log.blocked, number: i.phone ? formatPhone(i.phone) : '', detail: i.phone ? log.notRung : `${log.hiddenNumber} · ${log.notRung}` }
-    case 'unlock': return { tone: 'unlock', title: i.source === 'remote' ? log.unlockRemote : log.unlockCode, detail: i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : '' }
+    // Sortie encore ouverte (NAR-253) : « en cours, jusqu'à 14:35 ».
+    case 'unlock': return { tone: 'unlock', title: i.source === 'remote' ? log.unlockRemote : log.unlockCode, detail: i.ongoing && i.until ? log.unlockOngoing(formatClock(new Date(i.until))) : i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : '' }
     default: return { tone: 'message', title: quickText(i.slot, t.value.child.quick.texts, i.text), detail: i.readBy.length ? t.value.parent.home.seenBy(i.readBy.map((r) => r.name).join(', ')) : '' }
   }
 })

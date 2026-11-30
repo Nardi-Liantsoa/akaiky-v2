@@ -299,3 +299,21 @@ test('« Voir plus » : la date retenue par le serveur, jamais « today » de no
   expect(asked[0]).toBe('today|début')
   expect(asked.filter((a) => a.endsWith('suite'))).toEqual(['2026-11-18|suite'])
 })
+
+// NAR-253 : sortie du verrou encore ouverte, visible dès son ouverture.
+test('sortie du verrou en cours : « en cours, jusqu’à 12:10 », comptée dans les tuiles du jour', async ({ page }) => {
+  await page.clock.setFixedTime(NOW)
+  const open = { id: '6f1c2b1e-0000-4000-8000-000000000409', kind: 'unlock', at: ago(5 / 60), source: 'remote', durationS: null, ongoing: true, until: new Date(now + 10 * 60_000).toISOString() }
+  await mockApi(page, {
+    ...me,
+    'GET /api/families/me': () => ({ body: FAMILY }),
+    'GET /api/children': () => ({ body: [FY] }),
+    [`GET /api/children/${FY.id}/contacts`]: () => ({ body: { version: 1, max: 6, country: 'MG', contacts: [] } }),
+    [`GET /api/children/${FY.id}/journal`]: () => ({ body: { items: [open, ...ITEMS], next: null, today: { calls: 1, blocked: 2, messages: 0, unlocks: 1 } } })
+  })
+  await page.goto('/espace/journal')
+  const row = page.getByRole('listitem').filter({ hasText: 'Téléphone déverrouillé à distance' })
+  await expect(row).toContainText('en cours, jusqu’à 12:10')
+  await expect(row.locator('time')).toHaveText('11:55')
+  await expect(page.getByRole('button', { name: /^1 Sorties? du verrou$/ })).toBeVisible()
+})

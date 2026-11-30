@@ -8,7 +8,8 @@ export type JournalFilter = (typeof JOURNAL_FILTERS)[number]
 export type JournalItem =
   // emergencyWindow (NAR-196) : appel reçu laissé sonner par la fenêtre des secours.
   | { id: string, kind: 'call_out' | 'call_in' | 'call_blocked', at: string, contactId: string | null, name: string | null, phone: string | null, durationS: number | null, emergencyWindow?: boolean }
-  | { id: string, kind: 'unlock', at: string, source: 'code' | 'remote', durationS: number | null }
+  // ongoing (NAR-253) : sortie encore ouverte, jusqu'à `until` ; sa ligne définitive (durée réelle) la remplace.
+  | { id: string, kind: 'unlock', at: string, source: 'code' | 'remote', durationS: number | null, ongoing?: true, until?: string }
   | { id: string, kind: 'message', at: string, slot: QuickSlot, text?: string | null, readBy: { name: string, readAt: string }[], readByMe: boolean }
 
 // today : nombres du jour (heure de Madagascar) pour les tuiles de synthèse (NAR-175).
