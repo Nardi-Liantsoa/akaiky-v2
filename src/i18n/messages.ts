@@ -455,7 +455,8 @@ const fr = {
     notFound: 'Alerte introuvable.',
     back: 'Retour à l’accueil',
     open: 'Voir l’alerte',
-    bannerLabel: 'Alertes SOS en cours'
+    bannerLabel: 'Alertes SOS en cours',
+    dismiss: (name: string) => `Masquer l’alerte de ${name}`
   },
   parentCode: {
     title: 'Code parent',
@@ -1302,7 +1303,8 @@ const mg: Messages = {
     notFound: 'Tsy hita ny fampitandremana.',
     back: 'Hiverina amin’ny fandraisana',
     open: 'Jereo ny fampitandremana',
-    bannerLabel: 'Fampitandremana SOS mandeha'
+    bannerLabel: 'Fampitandremana SOS mandeha',
+    dismiss: (name: string) => `Afeno ny fampitandremana an’i ${name}`
   },
   parentCode: {
     title: 'Kaody ray aman-dreny',
@@ -2115,7 +2117,8 @@ const en: Messages = {
     notFound: 'Alert not found.',
     back: 'Back to home',
     open: 'See the alert',
-    bannerLabel: 'Ongoing SOS alerts'
+    bannerLabel: 'Ongoing SOS alerts',
+    dismiss: (name: string) => `Hide ${name}’s alert`
   },
   parentCode: {
     title: 'Parent code',

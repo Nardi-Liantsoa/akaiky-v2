@@ -10,6 +10,7 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { formatClock } from '../../lib/format'
+import { removeSosNotification } from '../../lib/sosNotifications'
 import { formatCoord, shortDuration } from '../../lib/sosTime'
 import { children, loadChildren } from '../../store/children'
 
@@ -136,6 +137,9 @@ function start() {
   batteryTimer = setInterval(() => { if (!settled.value) void readBattery() }, BATTERY_MS)
 }
 function stop() { clearInterval(timer); clearInterval(clock); clearInterval(batteryTimer) }
+// Notification de l'alerte retirée du volet (NAR-251) : à l'ouverture (vue), puis à chaque
+// changement d'état (prise en charge, annulation reçue entre-temps, fin).
+watch(() => (alert.value ? `${alert.value.id}:${alert.value.status}` : ''), (k) => { if (k && alert.value) void removeSosNotification(alert.value.id) })
 watch(id, () => { alert.value = null; status.value = 'loading'; seenSent = ''; start() })
 onMounted(() => { void loadChildren(); start(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', onVisible) })

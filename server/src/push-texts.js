@@ -73,10 +73,14 @@ export function buildPayload({ event, ref, lang, name }) {
     }
   } else {
     const text = TEXTS[event][LANGS.includes(lang) ? lang : 'mg'](shortName(name))
+    // SOS (NAR-251) : une étiquette par alerte. Android ne rend pas `data` dans le volet ; l'app
+    // y retrouve la notification de l'alerte pour la retirer (vue, prise en charge, finie), et
+    // l'annulation remplace l'alerte au lieu de s'y ajouter. iOS : `data.id` suffit.
+    const tag = SOS_EVENTS.has(event) && ref ? { tag: `sos-${ref}` } : {}
     message = {
       notification: { title: text.title, body: text.body },
       data,
-      android: { priority: 'high', notification: { channel_id: ANDROID_CHANNEL } },
+      android: { priority: 'high', notification: { channel_id: ANDROID_CHANNEL, ...tag } },
       apns: { headers: { 'apns-push-type': 'alert', 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } }
     }
   }

@@ -12,11 +12,19 @@ export interface PushNotification {
   // `data` du serveur : { type, id } seulement (server/src/push.js), jamais le contenu.
   data?: unknown
 }
+// Notification encore dans le volet (NAR-251) : `id` (et `tag` sur Android) servent à la retirer.
+// Android ne rend pas `data` : le serveur étiquette les SOS (`tag` = `sos-<alerte>`).
+export interface DeliveredNotification extends PushNotification {
+  id?: string
+  tag?: string
+}
 
 export interface FirebaseMessagingPlugin {
   checkPermissions(): Promise<{ receive: PushPermission }>
   requestPermissions(): Promise<{ receive: PushPermission }>
   getToken(): Promise<{ token: string }>
+  getDeliveredNotifications(): Promise<{ notifications: DeliveredNotification[] }>
+  removeDeliveredNotifications(options: { notifications: DeliveredNotification[] }): Promise<void>
   createChannel(channel: { id: string, name: string, description?: string, importance: 1 | 2 | 3 | 4 | 5, visibility?: -1 | 0 | 1 }): Promise<void>
   addListener(event: 'tokenReceived', cb: (e: { token: string }) => void): Promise<PluginListenerHandle>
   addListener(event: 'notificationReceived', cb: (e: { notification: PushNotification }) => void): Promise<PluginListenerHandle>

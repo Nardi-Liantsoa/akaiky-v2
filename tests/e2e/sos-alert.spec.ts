@@ -119,3 +119,39 @@ test('alerte échue (15 min) : plus de « J’arrive » ni de prise en charge', 
   await expect(page.getByRole('button', { name: 'Je prends en charge' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Appeler Fy' })).toBeVisible()
 })
+
+// Masquer le bandeau (NAR-251) : sur ce téléphone, dans l'état du moment.
+test('« × » masque le bandeau de cette alerte, rechargement compris ; une seconde alerte reste ; prise en charge par un autre → il revient', async ({ page }) => {
+  const MIA = { ...FY, id: '6f1c2b1e-0000-4000-8000-000000000102', firstName: 'Mia' }
+  const OTHER = '6f1c2b1e-0000-4000-8000-0000000005b2'
+  let list = [summary(), summary({ id: OTHER, childId: MIA.id })]
+  await mockApi(page, {
+    ...me,
+    'GET /api/families/me': () => ({ body: FAMILY }),
+    'GET /api/children': () => ({ body: [FY, MIA] }),
+    'GET /api/families/me/sos': () => ({ body: { alerts: list } }),
+    [`GET /api/sos/${SOS_ID}`]: () => ({ body: details() }),
+    [`POST /api/sos/${SOS_ID}/seen`]: () => ({ body: details() })
+  })
+  await page.goto('/espace')
+  const region = page.getByRole('region', { name: 'Alertes SOS en cours' })
+  await expect(region.getByRole('alert')).toHaveCount(2)
+  const close = page.getByRole('button', { name: 'Masquer l’alerte de Fy' })
+  await expect(close).toHaveCSS('width', '48px')
+  await expect(close).toHaveCSS('height', '48px')
+  await close.click()
+  await expect(region.getByRole('alert')).toHaveCount(1)
+  await expect(region.getByRole('alert')).toContainText('Mia a besoin d’aide')
+  await page.reload()
+  await expect(region.getByRole('alert')).toHaveCount(1)
+  await expect(region.getByRole('alert')).toContainText('Mia a besoin d’aide')
+  // L'écran de l'alerte masquée reste accessible.
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Fy a besoin d’aide' })).toBeVisible()
+  await page.goto('/espace')
+  await expect(region.getByRole('alert')).toHaveCount(1)
+  // Prise en charge par un autre parent : l'alerte masquée active revient (relue toutes les 5 s).
+  list = [summary({ status: 'handled', handledAt: new Date().toISOString() }), list[1]]
+  await expect(region.getByRole('alert').filter({ hasText: 'Fy a besoin d’aide' })).toContainText('Pris en charge', { timeout: 8000 })
+  await expect(region.getByRole('alert')).toHaveCount(2)
+})
