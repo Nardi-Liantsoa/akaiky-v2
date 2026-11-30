@@ -57,6 +57,21 @@ const people = computed(() => {
   }
   return [...best.values()].sort((a, b) => rank[b.kind] - rank[a.kind])
 })
+// Déroulé du SOS natif sur le téléphone (NAR-255), tous ses SOS rattachés à cette alerte, dans
+// l'ordre : heure (début + secondes) et étape.
+const runSteps = computed(() => {
+  const s = t.value.sosAlert
+  return (alert.value?.runs ?? []).flatMap((run, r) => run.steps.map((st, i) => {
+    const start = Date.parse(run.startedAt)
+    const who = st.contact || s.runRemoved
+    const text = st.kind === 'sms' ? (st.result === 'sent' ? s.runSmsSent(who) : st.result === 'pending' ? s.runSmsPending(who) : s.runSmsFailed(who))
+      : st.kind === 'call' ? (st.result === 'answered' ? s.runAnswered(who) : st.result === 'noAnswer' ? s.runNoAnswer(who) : s.runCallFailed(who))
+        : st.kind === 'emergency' ? s.runEmergency : st.kind === 'incoming' ? s.runIncoming(name.value)
+          : st.kind === 'cancelled' ? s.runCancelled(name.value) : s.runHandled
+    const ok = st.result === 'sent' || st.result === 'answered' || st.kind === 'handled' || st.kind === 'incoming'
+    return { key: `${r}-${i}`, time: formatClock(new Date(start + st.atS * 1000)), text, muted: !ok }
+  }))
+})
 const personText = (p: { kind: 'seen' | 'coming' | 'handled', name: string, isMe: boolean }) =>
   p.isMe ? t.value.sosAlert[`${p.kind}Me`] : t.value.sosAlert[p.kind](p.name || t.value.sosAlert.someone)
 
@@ -203,6 +218,14 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
             <span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span>
           </li>
         </ul>
+
+        <!-- Déroulé sur le téléphone (NAR-255), reçu au retour du réseau : SMS et appels, sans position. -->
+        <section v-if="runSteps.length" class="run card" aria-labelledby="sos-run-title">
+          <h2 id="sos-run-title" class="run-title"><AppIcon name="smartphone" :size="20" />{{ t.sosAlert.runTitle(name) }}</h2>
+          <ol class="run-steps">
+            <li v-for="s in runSteps" :key="s.key" :class="{ muted: s.muted }"><time>{{ s.time }}</time><span>{{ s.text }}</span></li>
+          </ol>
+        </section>
 
         <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
         <p v-if="loadError && status === 'ready'" class="help" role="status">{{ loadError }}</p>
@@ -358,6 +381,34 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 .people .strong {
   color: var(--text);
   font-weight: 800;
+}
+.run-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+.run-steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-steps li {
+  display: flex;
+  gap: var(--space-3);
+  font-weight: 700;
+}
+.run-steps li.muted {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+.run-steps time {
+  flex: none;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
 }
 .state {
   display: flex;

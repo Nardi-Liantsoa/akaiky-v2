@@ -164,3 +164,19 @@ test('positions reçues depuis plus de 30 jours et demandes de position échues 
   assert.equal(await exists('positions', kept), true)
   assert.equal(await exists('location_requests', oldRequest), false)
 })
+
+test('déroulés des SOS natifs reçus depuis plus de 90 jours : purgés ; le reste gardé (NAR-255)', async () => {
+  const { ids } = await pairedChild()
+  const run = async (days) => {
+    const id = randomUUID()
+    await ctx.db.query(
+      `INSERT INTO sos_runs(id, family_id, child_id, device_id, started_at, outcome, steps, received_at)
+       VALUES ($1, $2, $3, $4, $5, 'emergency', '[]', $5)`, [id, ids.family_id, ids.child_id, ids.id, daysAgo(days)])
+    return id
+  }
+  const old = await run(91), kept = await run(89)
+  const result = await runRetention(ctx.db, silent)
+  assert.ok(result.sosRuns >= 1, JSON.stringify(result))
+  assert.equal(await exists('sos_runs', old), false)
+  assert.equal(await exists('sos_runs', kept), true)
+})

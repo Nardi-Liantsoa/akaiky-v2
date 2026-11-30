@@ -155,3 +155,32 @@ test('« × » masque le bandeau de cette alerte, rechargement compris ; une sec
   await expect(region.getByRole('alert').filter({ hasText: 'Fy a besoin d’aide' })).toContainText('Pris en charge', { timeout: 8000 })
   await expect(region.getByRole('alert')).toHaveCount(2)
 })
+
+// NAR-255 : déroulé du SOS natif reçu du téléphone (SMS, appels), sans numéro ni position.
+test('déroulé sur le téléphone : SMS, appels, contact retiré, prise en charge ; heures du serveur', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-30T09:00:00Z'))
+  const startedAt = '2026-11-30T08:55:00Z'
+  await setup(page, {
+    alert: details({
+      startedAt,
+      runs: [{
+        startedAt, outcome: 'handled',
+        steps: [
+          { atS: 4, kind: 'sms', contact: 'Maman', result: 'sent' },
+          { atS: 5, kind: 'sms', contact: null, result: 'failed' },
+          { atS: 6, kind: 'call', contact: 'Maman', result: 'noAnswer' },
+          { atS: 65, kind: 'handled' }
+        ]
+      }]
+    })
+  })
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  const run = page.getByRole('region', { name: 'Sur le téléphone de Fy' })
+  await expect(run.getByRole('listitem')).toHaveText([
+    /11:55\s*SMS envoyé à Maman/,
+    /11:55\s*SMS non envoyé à un contact retiré/,
+    /11:55\s*Maman n’a pas répondu/,
+    /11:56\s*Appels arrêtés : un parent s’en occupe/
+  ])
+  await expect(run).not.toContainText('+261')
+})

@@ -12,10 +12,20 @@ export interface SosSummary {
   status: SosStatus
 }
 export interface SosEvent { kind: 'seen' | 'coming' | 'handled', at: string, name: string, isMe: boolean }
+// Déroulé du SOS natif sur le téléphone de l'enfant (NAR-255) : jamais de numéro ni de position ;
+// contact = prénom actuel dans la liste (retiré depuis : null).
+export interface SosRunStep {
+  atS: number
+  kind: 'sms' | 'call' | 'emergency' | 'incoming' | 'cancelled' | 'handled'
+  contact?: string | null
+  result?: 'sent' | 'failed' | 'pending' | 'answered' | 'noAnswer'
+}
+export interface SosRun { startedAt: string, outcome: string, steps: SosRunStep[] }
 export interface SosDetails extends SosSummary {
   handledBy: { name: string | null, isMe: boolean } | null
   position: { lat: number, lng: number, accuracyM: number, recordedAt: string } | null
   events: SosEvent[]
+  runs?: SosRun[]
 }
 
 const one = (id: string) => `/sos/${encodeURIComponent(id)}`

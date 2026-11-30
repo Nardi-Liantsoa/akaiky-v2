@@ -273,3 +273,78 @@ test('état de l’alerte pour son téléphone : active puis handled, sans nom n
   for (let i = 0; i < 40 && !limited; i++) limited = (await deviceRead(fy.device, a.id)).statusCode === 429
   assert.ok(limited)
 })
+
+// NAR-255 : déroulé du SOS natif envoyé au retour du réseau, lu par les membres sur l'alerte.
+const putRun = (device, id, body) => native(ctx.app, 'PUT', `/api/device/sos-runs/${id}`, { token: device.accessToken, body })
+test('déroulé du SOS natif : envoyé par le téléphone (idempotent), rattaché à son alerte, noms des contacts, jamais de position', async () => {
+  const { owner, member, fy } = await famille()
+  const maman = (await call(ctx.app, 'POST', `/api/children/${fy.kid.id}/contacts`, { cookie: owner.cookie, body: { name: 'Maman', phone: '034 12 345 67' } })).json()
+  const papa = (await call(ctx.app, 'POST', `/api/children/${fy.kid.id}/contacts`, { cookie: owner.cookie, body: { name: 'Papa', phone: '033 12 345 67' } })).json()
+  const a = (await open(fy.device)).json()
+  const runId = randomUUID()
+  const body = {
+    alertId: a.id, ageS: 120, outcome: 'answered',
+    steps: [
+      { atS: 4, kind: 'sms', contactId: maman.id, result: 'sent' },
+      { atS: 5, kind: 'sms', contactId: papa.id, result: 'failed' },
+      { atS: 6, kind: 'call', contactId: maman.id, result: 'noAnswer' },
+      { atS: 40, kind: 'call', contactId: papa.id, result: 'answered' }
+    ]
+  }
+  let res = await putRun(fy.device, runId, body)
+  assert.equal(res.statusCode, 200, res.body)
+  // Renvoi (réseau coupé avant la réponse) : même déroulé, jamais deux.
+  assert.equal((await putRun(fy.device, runId, body)).statusCode, 200)
+  assert.equal((await ctx.db.query('SELECT count(*)::int AS n FROM sos_runs WHERE id = $1', [runId])).rows[0].n, 1)
+
+  res = await read(member, a.id)
+  assert.equal(res.statusCode, 200, res.body)
+  const [run] = res.json().runs
+  assert.equal(run.outcome, 'answered')
+  assert.ok(Math.abs(Date.parse(run.startedAt) - (Date.now() - 120_000)) < 10_000)
+  assert.deepEqual(run.steps, [
+    { atS: 4, kind: 'sms', contact: 'Maman', result: 'sent' },
+    { atS: 5, kind: 'sms', contact: 'Papa', result: 'failed' },
+    { atS: 6, kind: 'call', contact: 'Maman', result: 'noAnswer' },
+    { atS: 40, kind: 'call', contact: 'Papa', result: 'answered' }
+  ])
+  assert.doesNotMatch(JSON.stringify(run), /\+261|lat|lng/)
+
+  // Contact retiré depuis : étape gardée, sans nom.
+  assert.equal((await call(ctx.app, 'DELETE', `/api/contacts/${papa.id}`, { cookie: owner.cookie })).statusCode, 200)
+  assert.equal((await read(owner, a.id)).json().runs[0].steps[1].contact, null)
+})
+
+test('déroulé du SOS natif : corps refusé (position, champ inconnu, étape mal formée), autre téléphone 409, alerte d’un autre téléphone ignorée, autre famille 404', async () => {
+  const { owner, fy } = await famille()
+  const mia = await pairedChild(owner, 'Mia')
+  const a = (await open(fy.device)).json()
+  const ok = { ageS: 10, outcome: 'emergency', steps: [{ atS: 1, kind: 'emergency' }] }
+  for (const bad of [
+    { ...ok, lat: -18.9 },
+    { ...ok, steps: [{ atS: 1, kind: 'emergency', lat: -18.9 }] },
+    { ...ok, steps: [{ atS: 1, kind: 'call', result: 'answered' }] },
+    { ...ok, steps: [{ atS: 1, kind: 'sms', contactId: randomUUID(), result: 'answered' }] },
+    { ...ok, outcome: 'calling' },
+    { ...ok, steps: [{ atS: 1, kind: 'call', contactId: randomUUID(), result: 'pending' }] },
+    { ...ok, steps: Array.from({ length: 61 }, () => ({ atS: 1, kind: 'emergency' })) }
+  ]) assert.equal((await putRun(fy.device, randomUUID(), bad)).statusCode, 400, JSON.stringify(bad).slice(0, 80))
+  assert.equal((await putRun(fy.device, 'pas-un-uuid', ok)).statusCode, 404)
+
+  // SMS sans résultat à la fin du SOS : « pending » accepté.
+  assert.equal((await putRun(fy.device, randomUUID(), { ...ok, steps: [{ atS: 2, kind: 'sms', contactId: randomUUID(), result: 'pending' }] })).statusCode, 200)
+  const runId = randomUUID()
+  assert.equal((await putRun(fy.device, runId, ok)).statusCode, 200)
+  assert.equal((await putRun(mia.device, runId, ok)).statusCode, 409)
+  // Alerte d'un autre téléphone : le déroulé n'y est pas rattaché.
+  const runMia = randomUUID()
+  assert.equal((await putRun(mia.device, runMia, { ...ok, alertId: a.id })).statusCode, 200)
+  assert.equal((await ctx.db.query('SELECT alert_id FROM sos_runs WHERE id = $1', [runMia])).rows[0].alert_id, null)
+  assert.deepEqual((await read(owner, a.id)).json().runs, [])
+
+  const other = await newUser(ctx)
+  await family(other)
+  assert.equal((await read(other, a.id)).statusCode, 404)
+  // Session de compte : jamais la route du téléphone.
+  assert.ok([401, 403].includes((await call(ctx.app, 'PUT', `/api/device/sos-runs/${randomUUID()}`, { cookie: owner.cookie, body: ok })).statusCode))
+})

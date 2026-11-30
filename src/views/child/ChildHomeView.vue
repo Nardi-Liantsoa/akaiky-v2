@@ -8,6 +8,7 @@ import { startChild, type ChildState } from '../../lib/childStartup'
 import { appInventory, callJournal, childIdentity, configSync, deviceSession as session, parentCodeStore, countryStore, remoteUnlockSeen, messageOutbox, heartbeat, lockReporter } from '../../lib/deviceSessionInstance'
 import { lockBody, matchingWindow, relockDue } from '../../lib/lockReport'
 import { createSosOnline } from '../../lib/sosOnline'
+import { createSosJournalSync } from '../../lib/sosJournalSync'
 import { uuidV4 } from '../../lib/uuid'
 import { deviceConfig, pause, pollNow, refreshNow, resume, startDeviceConfig, stopDeviceConfig } from '../../composables/useDeviceConfig'
 import { emergencyNumber } from '../../lib/emergency'
@@ -100,7 +101,7 @@ onMounted(async () => {
   const handle = await App.addListener('appStateChange', ({ isActive }) => {
     foreground = isActive
     if (isActive) startClock(); else stopClock()
-    if (isActive) { void refreshKiosk().catch(() => {}).then(() => { void applyRemoteUnlock(); void reportLock() }); void readScreening(); void readSos() }
+    if (isActive) { void refreshKiosk().catch(() => {}).then(() => { void applyRemoteUnlock(); void reportLock() }); void readScreening(); void readSos(); flushSosJournal() }
     if (isActive && state.value.kind === 'paired') { resume(); startStatus(); startLocate(); syncJournal(); void backgroundStatus.ensure(); void syncApps(); checkUpdate(); void registerPush(state.value) } else { pause(); stopStatus(); stopLocate(); clearTimeout(journalRetry) }
   })
   // SOS en cours (NAR-151) : état poussé par le service natif quand la WebView est éveillée,
@@ -212,7 +213,7 @@ function startStatus() {
   // Le téléphone reste sur l'app (verrou) : les appels bloqués sont repris chaque minute.
   // Liste renvoyée aussi : un premier envoi manqué laisserait le filtre inactif.
   // État du verrou renvoyé aussi : un rapport manqué (hors ligne) repart à ce tour.
-  statusTimer = setInterval(() => { void readStatus(); syncJournal(); void pushAllowed(); void reportLock() }, 60_000)
+  statusTimer = setInterval(() => { void readStatus(); syncJournal(); void pushAllowed(); void reportLock(); flushSosJournal() }, 60_000)
 }
 watch(() => state.value.kind === 'paired', startStatus)
 
@@ -442,11 +443,15 @@ let sosBusy = false
 function onSosState(s: SosState) {
   // Interrompu : rien ne tourne, jamais montré en cours ; l'enfant peut le relancer.
   if (s.interrupted === true || s.status === 'interrupted') {
+    // Son déroulé partiel part tout de suite (NAR-255).
+    flushSosJournal()
     sosInterrupted.value = true
     sosOpen.value = false
     sosState.value = null
     return
   }
+  // SOS natif fini : son déroulé part au serveur (NAR-255).
+  if (!s.active && sosState.value?.active) flushSosJournal()
   sosState.value = s
   if (s.active) sosOpen.value = true
   if (s.status === 'failed') sosFailed.value = true
@@ -495,6 +500,18 @@ const sosOnline = createSosOnline({
   cancelFix: () => AkaikyLocation.cancel(),
   uuid: uuidV4
 })
+// Déroulé des SOS natifs (NAR-255), envoyé au serveur dès que possible : à l'appairage, au retour
+// au premier plan, chaque minute et à la fin d'un SOS.
+const sosJournal = createSosJournalSync({
+  journal: () => AkaikySos.journal(),
+  sent: (runId) => AkaikySos.journalSent({ runId }),
+  put: (path, body) => session.put(path, body),
+  // SOS de cette alerte encore en train de s'ouvrir (réseau revenu) : attendu, pour y être rattaché.
+  hold: (runId) => runId === nativeRunId && sosOnline.active() && !onlineAlertId
+})
+const flushSosJournal = () => { if (Capacitor.isNativePlatform() && state.value.kind === 'paired') void sosJournal.flush() }
+// Appairé (démarrage compris) : un déroulé laissé en attente part tout de suite.
+watch(() => state.value.kind, (kind) => { if (kind === 'paired') flushSosJournal() }, { immediate: true })
 // Ordre prévu, affiché avant le premier état du natif (même règle que lui).
 const plannedCalls = computed(() => buildSosPlan(contacts.value, emergency.value, !!school.value).calls.map((c) => c.name))
 async function sos() {

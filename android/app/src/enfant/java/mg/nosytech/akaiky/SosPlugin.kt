@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
+import com.getcapacitor.JSArray
 import com.getcapacitor.Logger
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -171,6 +172,40 @@ class SosPlugin : Plugin() {
             if (service != null && service.runId == runId) service.watchOnline(base, alertId)
             call.resolve()
         }
+    }
+
+    /**
+     * SOS finis dont le déroulé attend l'envoi au serveur (NAR-255) : { runs: [{ runId, ageS,
+     * outcome, steps }] }. ageS : secondes écoulées depuis le début (jamais l'heure du téléphone).
+     */
+    @PluginMethod
+    fun journal(call: PluginCall) {
+        val now = System.currentTimeMillis()
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val boot = SosService.bootCount(context)
+        val runs = SosService.pendingRuns(context)
+        val out = JSArray()
+        for (i in 0 until runs.length()) {
+            val r = runs.optJSONObject(i) ?: continue
+            val runId = r.optString("runId")
+            val sameBoot = boot >= 0 && r.optInt("boot", -1) == boot
+            // Alerte ouverte après la fin du SOS (réseau revenu ensuite) : rattachée à l'envoi.
+            val alertId = r.optString("alertId").takeIf { it.isNotEmpty() } ?: SosService.onlineAlertFor(context, runId)
+            out.put(JSObject().put("runId", runId)
+                .put("ageS", SosJournal.ageS(now, r.optLong("startedAt"), elapsed, r.optLong("startedElapsed"), sameBoot))
+                .put("outcome", r.optString("outcome")).put("steps", r.optJSONArray("steps") ?: JSONArray())
+                .apply { alertId?.let { put("alertId", it) } })
+        }
+        call.resolve(JSObject().put("runs", out))
+    }
+
+    /** Déroulé envoyé (ou refusé pour de bon) : retiré du téléphone. */
+    @PluginMethod
+    fun journalSent(call: PluginCall) {
+        val runId = call.getString("runId")
+        if (runId.isNullOrEmpty()) { call.reject("runId"); return }
+        SosService.dropRun(context, runId)
+        call.resolve()
     }
 
     /** « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service. */
