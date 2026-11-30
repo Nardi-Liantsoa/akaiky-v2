@@ -27,12 +27,15 @@ const KINDS = {
   messages: { events: [], messages: true },
   unlocks: { events: ['unlock'], messages: false }
 }
-// Sortie rapportée ouverte par un téléphone actif, sans ligne définitive reçue depuis son ouverture.
-// Une ligne d'une sortie précédente arrivée en retard (fermeture jamais vue, redémarrage) ne
-// l'efface pas : son début (horloge du téléphone) précède l'ouverture de plus de 5 minutes.
+// Sortie rapportée ouverte par un téléphone actif, sans sa ligne définitive. Celle-ci est reconnue
+// à l'horloge du serveur seule (celle du téléphone peut être fausse) : même téléphone, même
+// origine, reçue environ « sa durée » après l'ouverture (1 min avant à 3 min après : arrondis,
+// trajet réseau). Une ligne d'une sortie précédente arrivée en retard ne l'efface donc pas.
 const ONGOING = `d.revoked_at IS NULL AND d.unlocked_until > now() AND d.unlock_started_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM device_events e WHERE e.device_id = d.id AND e.kind = 'unlock'
-                    AND e.created_at >= d.unlock_started_at AND e.started_at >= d.unlock_started_at - interval '5 minutes')`
+                    AND e.unlock_source = d.unlock_source AND e.duration_s IS NOT NULL
+                    AND e.created_at BETWEEN d.unlock_started_at + make_interval(secs => e.duration_s - 60)
+                                         AND d.unlock_started_at + make_interval(secs => e.duration_s + 180))`
 const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
 // Jour « AAAA-MM-JJ » qui existe vraiment (pas de 2026-02-30 ramené au 2 mars), année 2000 à 2999
 // (l'an 0 ferait échouer PostgreSQL : 400, jamais 500).
@@ -77,15 +80,15 @@ export async function journalRoutes(app) {
     // où ils ont eu lieu. Une seule liste, triée sur (date, identifiant).
     const { rows } = await db.query(
       `SELECT * FROM (
-         SELECT 'event' AS source, id, kind, date_trunc('milliseconds', started_at) AS at, contact_id, name_enc, phone_enc, duration_s, unlock_source, emergency_window, NULL::smallint AS slot, NULL::bytea AS text_enc
+         SELECT 'event' AS source, id, kind, date_trunc('milliseconds', started_at) AS at, contact_id, name_enc, phone_enc, duration_s, unlock_source, emergency_window, NULL::smallint AS slot, NULL::bytea AS text_enc, NULL::timestamptz AS until
            FROM device_events WHERE child_id = $1 AND family_id = $2 AND kind = ANY($3::text[])
          UNION ALL
          -- Millisecondes : le curseur (ISO) n'en garde pas plus ; sinon un message de la même
          -- milliseconde que le dernier de la page tomberait entre deux pages.
-         SELECT 'message', id, 'message', date_trunc('milliseconds', created_at), NULL, NULL, NULL, NULL, NULL, NULL, slot, text_enc
+         SELECT 'message', id, 'message', date_trunc('milliseconds', created_at), NULL, NULL, NULL, NULL, NULL, NULL, slot, text_enc, NULL
            FROM quick_messages WHERE child_id = $1 AND family_id = $2 AND $4
          UNION ALL
-         SELECT 'ongoing', d.id, 'unlock', date_trunc('milliseconds', d.unlock_started_at), NULL, NULL, NULL, NULL, d.unlock_source, NULL, NULL, NULL
+         SELECT 'ongoing', d.id, 'unlock', date_trunc('milliseconds', d.unlock_started_at), NULL, NULL, NULL, NULL, d.unlock_source, NULL, NULL, NULL, d.unlocked_until
            FROM child_devices d WHERE d.child_id = $1 AND d.family_id = $2 AND 'unlock' = ANY($3::text[]) AND ${ONGOING}
        ) j
        WHERE ($5::timestamptz IS NULL OR (at, id) < ($5, $6::uuid))
@@ -94,11 +97,6 @@ export async function journalRoutes(app) {
        ORDER BY at DESC, id DESC LIMIT $7`,
       [child.id, own.familyId, kind.events, kind.messages, cursor[0], cursor[1], limit + 1, day])
     const page = rows.slice(0, limit)
-    // Échéance des sorties en cours de la page (heure du serveur).
-    const openIds = page.filter((r) => r.source === 'ongoing').map((r) => r.id)
-    const ongoingUntil = new Map(openIds.length
-      ? (await db.query('SELECT id, unlocked_until FROM child_devices WHERE id = ANY($1::uuid[]) AND family_id = $2', [openIds, own.familyId])).rows.map((d) => [d.id, d.unlocked_until])
-      : [])
     const readers = await readersOf(db, config, own.familyId, child.id, page.filter((r) => r.source === 'message').map((r) => r.id))
 
     const items = page.map((r) => {
@@ -107,7 +105,7 @@ export async function journalRoutes(app) {
         // text : texte modifié tel qu'envoyé (NAR-173) ; null = texte par défaut traduit.
         return { id: r.id, kind: 'message', at: r.at, slot: r.slot, text: sentText(config, r), readBy: readBy.map((x) => ({ name: x.name, readAt: x.readAt })), readByMe: readBy.some((x) => x.userId === req.user.id) }
       }
-      if (r.source === 'ongoing') return { id: r.id, kind: 'unlock', at: r.at, source: r.unlock_source, durationS: null, ongoing: true, until: ongoingUntil.get(r.id) }
+      if (r.source === 'ongoing') return { id: r.id, kind: 'unlock', at: r.at, source: r.unlock_source, durationS: null, ongoing: true, until: r.until }
       return {
         id: r.id,
         kind: r.kind,

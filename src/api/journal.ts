@@ -13,6 +13,22 @@ export type JournalItem =
   | { id: string, kind: 'message', at: string, slot: QuickSlot, text?: string | null, readBy: { name: string, readAt: string }[], readByMe: boolean }
 
 // today : nombres du jour (heure de Madagascar) pour les tuiles de synthèse (NAR-175).
+// Relecture d'une liste affichée (« vu par ») : chaque élément mis à jour par identifiant, liste et
+// curseur inchangés ; une sortie « en cours » que le serveur ne renvoie plus est retirée (NAR-253).
+export function mergeFresh(shown: JournalItem[], fresh: JournalItem[]): JournalItem[] {
+  const byId = new Map(fresh.map((i) => [i.id, i]))
+  return shown.filter((i) => !(i.kind === 'unlock' && i.ongoing) || byId.has(i.id)).map((i) => byId.get(i.id) ?? i)
+}
+// Pages suivantes : jamais deux fois le même élément (une sortie en cours peut changer d'heure).
+export function appendPage(shown: JournalItem[], page: JournalItem[]): JournalItem[] {
+  const ids = new Set(shown.map((i) => i.id))
+  return [...shown, ...page.filter((i) => !ids.has(i.id))]
+}
+// Prochaine échéance d'une sortie en cours affichée (ms), pour relire la liste à cet instant.
+export function nextOngoingEnd(items: JournalItem[]): number | null {
+  const ends = items.flatMap((i) => (i.kind === 'unlock' && i.ongoing && i.until ? [Date.parse(i.until)] : [])).filter(Number.isFinite)
+  return ends.length ? Math.min(...ends) : null
+}
 export interface JournalToday { calls: number, blocked: number, messages: number, unlocks: number }
 // day : la date retenue par le serveur quand un jour est demandé (« today » compris, NAR-244).
 export interface JournalPage { items: JournalItem[], next: string | null, today?: JournalToday, day?: string }

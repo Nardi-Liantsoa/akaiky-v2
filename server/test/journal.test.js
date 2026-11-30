@@ -219,7 +219,8 @@ test('sortie du verrou en cours : au journal dès son ouverture, comptée du jou
   assert.deepEqual((await journal(owner, fy.kid.id, '?day=today')).json().items.map((i) => i.ongoing), [true])
 
   // Fermeture : la ligne définitive arrive (souvent avant le rapport « verrouillé ») ; jamais deux lignes.
-  const closed = { id: randomUUID(), kind: 'unlock', source: 'remote', startedAt: at(5), durationS: 320 }
+  // Horloge du téléphone en retard de 10 minutes : la ligne est reconnue quand même (heure du serveur).
+  const closed = { id: randomUUID(), kind: 'unlock', source: 'remote', startedAt: at(15), durationS: 300 }
   assert.equal((await events(fy.device, [closed])).json().accepted.length, 1)
   const between = (await journal(owner, fy.kid.id, '?counts=1')).json()
   assert.deepEqual(between.items.map((i) => [i.id, i.ongoing ?? false]), [[closed.id, false]])
@@ -227,11 +228,15 @@ test('sortie du verrou en cours : au journal dès son ouverture, comptée du jou
   assert.equal((await lock(fy.device, { remainingS: 0 })).statusCode, 200)
   assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.id), [closed.id])
 
-  // Nouvelle sortie, puis échue sans rapport (téléphone éteint) : disparue du journal.
-  assert.equal((await lock(fy.device, { remainingS: 900, openedAgoS: 0, source: 'code' })).statusCode, 200)
-  assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.ongoing ?? false), [true, false])
+  // Nouvelle sortie ; la ligne d'une sortie précédente arrivée en retard (3 min, téléphone hors
+  // ligne) ne l'efface pas.
+  assert.equal((await lock(fy.device, { remainingS: 900, openedAgoS: 60, source: 'remote' })).statusCode, 200)
+  const late = { id: randomUUID(), kind: 'unlock', source: 'remote', startedAt: at(4), durationS: 180 }
+  assert.equal((await events(fy.device, [late])).json().accepted.length, 1)
+  assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.ongoing ?? false), [true, false, false])
+  // Échue sans rapport (téléphone éteint) : disparue du journal.
   await ctx.db.query("UPDATE child_devices SET unlocked_until = now() - interval '1 second' WHERE child_id = $1", [fy.kid.id])
-  assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.id), [closed.id])
+  assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.id), [late.id, closed.id])
 
   // Autre famille : 404.
   const other = await newUser(ctx)
