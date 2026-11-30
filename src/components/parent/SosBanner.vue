@@ -3,9 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { activeSos, type SosSummary } from '../../api/sos'
 import { useT } from '../../composables/useT'
-import { dismiss, DISMISS_KEY, parseDismissed, prune, visibleAlerts, type Dismissed } from '../../lib/sosDismiss'
+import { dismiss, DISMISS_KEY, parseDismissed, prune, serializeDismissed, visibleAlerts, type Dismissed } from '../../lib/sosDismiss'
 import { sweepSosNotifications } from '../../lib/sosNotifications'
 import { shortDuration } from '../../lib/sosTime'
+import { auth } from '../../store/auth'
 import { children, loadChildren } from '../../store/children'
 import { family } from '../../store/family'
 import AppIcon from '../ui/AppIcon.vue'
@@ -23,12 +24,14 @@ const t = useT()
 const route = useRoute()
 const alerts = ref<SosSummary[]>([])
 const now = ref(Date.now())
-const readDismissed = (): Dismissed[] => { try { return parseDismissed(localStorage.getItem(DISMISS_KEY)) } catch { return [] } }
+const user = () => auth.user?.id ?? ''
+const readDismissed = (): Dismissed[] => { try { return parseDismissed(localStorage.getItem(DISMISS_KEY), user()) } catch { return [] } }
 const dismissed = ref<Dismissed[]>(readDismissed())
 // Liste vide : la clé est effacée (rien d'écrit par défaut).
 watch(dismissed, (d) => {
-  try { if (d.length) localStorage.setItem(DISMISS_KEY, JSON.stringify(d)); else localStorage.removeItem(DISMISS_KEY) } catch { /* stockage indisponible */ }
+  try { if (d.length && user()) localStorage.setItem(DISMISS_KEY, serializeDismissed(user(), d)); else localStorage.removeItem(DISMISS_KEY) } catch { /* stockage indisponible */ }
 })
+watch(user, () => { dismissed.value = readDismissed() })
 const shown = computed(() => {
   const list = visibleAlerts(alerts.value, dismissed.value)
   return route.name === 'sos' ? list.filter((a) => a.id !== String(route.params.id)) : list
@@ -112,8 +115,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: var(--tap);
+  height: var(--tap);
   margin-right: var(--space-1);
   padding: 0;
   border: 0;

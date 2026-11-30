@@ -30,7 +30,14 @@ export interface SosNotificationsDeps {
 }
 
 // Un appel natif sans réponse (iOS sans configuration Firebase) ne bloque rien.
-const bounded = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), NATIVE_MS))])
+async function bounded<T>(p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([p, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), NATIVE_MS) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export function createSosNotifications({ messaging, status }: SosNotificationsDeps) {
   // Alertes relues sur le serveur et trouvées finies : plus jamais relues.

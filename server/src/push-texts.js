@@ -75,13 +75,15 @@ export function buildPayload({ event, ref, lang, name }) {
     const text = TEXTS[event][LANGS.includes(lang) ? lang : 'mg'](shortName(name))
     // SOS (NAR-251) : une étiquette par alerte. Android ne rend pas `data` dans le volet ; l'app
     // y retrouve la notification de l'alerte pour la retirer (vue, prise en charge, finie), et
-    // l'annulation remplace l'alerte au lieu de s'y ajouter. iOS : `data.id` suffit.
-    const tag = SOS_EVENTS.has(event) && ref ? { tag: `sos-${ref}` } : {}
+    // l'annulation remplace l'alerte au lieu de s'y ajouter ; iOS : même remplacement par
+    // `apns-collapse-id`, et l'app lit `data.id`.
+    const sos = SOS_EVENTS.has(event) && ref ? `sos-${ref}` : null
+    const tag = sos ? { tag: sos } : {}
     message = {
       notification: { title: text.title, body: text.body },
       data,
       android: { priority: 'high', notification: { channel_id: ANDROID_CHANNEL, ...tag } },
-      apns: { headers: { 'apns-push-type': 'alert', 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } }
+      apns: { headers: { 'apns-push-type': 'alert', 'apns-priority': '10', ...(sos ? { 'apns-collapse-id': sos } : {}) }, payload: { aps: { sound: 'default' } } }
     }
   }
   // Marge pour le jeton (4 Ko au plus pour FCM et APNs).

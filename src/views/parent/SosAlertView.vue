@@ -128,7 +128,8 @@ async function act(kind: 'coming' | 'handle') {
 
 const tick = () => { if (document.visibilityState === 'visible' && !settled.value && !busy.value) void load() }
 // Retour au premier plan : relue tout de suite, sans attendre le tour suivant.
-const onVisible = () => { if (document.visibilityState === 'visible') { now.value = Date.now(); tick(); void readBattery() } }
+// Une notification arrivée pendant l'arrière-plan pour l'alerte affichée est retirée aussi.
+const onVisible = () => { if (document.visibilityState === 'visible') { now.value = Date.now(); tick(); void readBattery(); if (alert.value) void removeSosNotification(alert.value.id) } }
 function start() {
   stop()
   void load()

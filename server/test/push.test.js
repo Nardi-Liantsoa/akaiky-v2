@@ -511,7 +511,9 @@ test('SOS : notification Android étiquetée par alerte (retirée du volet par l
   const id = randomUUID()
   assert.equal(buildPayload({ event: 'sos', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, `sos-${id}`)
   assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, `sos-${id}`)
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Fy' }).apns.headers['apns-collapse-id'], `sos-${id}`)
   assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, undefined)
+  assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Fy' }).apns.headers['apns-collapse-id'], undefined)
 })
 
 // ---------------------------------------------------------------- FCM sans réseau
