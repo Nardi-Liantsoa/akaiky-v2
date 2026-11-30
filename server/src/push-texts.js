@@ -88,7 +88,8 @@ export function buildPayload({ event, ref, lang, name }) {
     message = {
       notification: { title: text.title, body: text.body },
       data,
-      android: { priority: 'high', notification: { channel_id: urgent ? SOS_CHANNEL : ANDROID_CHANNEL, ...tag } },
+      // Écran verrouillé : titre et texte masqués (prénom de l'enfant), quel que soit le canal.
+      android: { priority: 'high', notification: { channel_id: urgent ? SOS_CHANNEL : ANDROID_CHANNEL, visibility: 'PRIVATE', ...tag } },
       // iOS : l'alerte SOS passe les modes Concentration (`time-sensitive`, capacité de la coque).
       // Jamais `critical` : il exige l'entitlement « Critical Alerts » d'Apple, pas accordé.
       apns: {

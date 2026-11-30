@@ -528,6 +528,7 @@ test('SOS prioritaire (NAR-250) : canal Android « sos », iOS time-sensitive et
     // Sans l'entitlement Apple « Critical Alerts », une charge critique serait refusée : jamais envoyée.
     assert.notEqual(p.apns.payload.aps['interruption-level'], 'critical', event)
     assert.equal(typeof p.apns.payload.aps.sound, 'string', event)
+    assert.equal(p.android.notification.visibility, 'PRIVATE', event)
     if (event === 'sos') continue
     assert.equal(p.android.notification.channel_id, 'alertes', event)
     assert.equal(p.apns.payload.aps['interruption-level'], undefined, event)

@@ -261,7 +261,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   `POST /api/device/sos/:id/cancel` dans les 5 s (heure du serveur ; hors ligne, une annulation touchée dans les 5 s part à l’ouverture de l’alerte, renvoyée 10 s sans réseau), notification `sos_cancelled`, et une notification `sos` encore en file n’est plus envoyée ; après, 409
   `sos_too_late`, l'alerte reste aux parents (un enfant forcé d'annuler ne la ferme pas). Membres : `GET /api/sos/:id`,
   `GET /api/children/:id/sos` (dernière alerte, 24 h), `POST /api/sos/:id/seen|coming|handle` (la première prise en charge
-  gagne, 409 `sos_already_handled`). Notification prioritaire : NAR-250.
+  gagne, 409 `sos_already_handled`). Notification prioritaire : NAR-250 (ci-dessous).
   **Écran parent (NAR-249)** : `/espace/sos/:id` (`SosAlertView.vue`, plein écran sans onglets, relu toutes les 3 s,
   « vu » envoyé à l'ouverture), ouvert au toucher d'une notification `sos`/`sos_cancelled` (`pushRoute.ts`, identifiant
   vérifié) ou depuis le bandeau des alertes en cours (`SosBanner.vue`, en tête de chaque onglet, `GET /api/families/me/sos`
@@ -276,16 +276,20 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   serveur, gardée si active ou serveur injoignable). Android ne rend pas `data` dans le volet : le serveur étiquette les
   notifications `sos`/`sos_cancelled` (`android.notification.tag` et `apns-collapse-id` = `sos-<alerte>`, l'annulation remplace l'alerte) ; iOS
   lit `data.id`. Masquages stockés avec le compte (`{ user, alerts }`) : un autre compte du téléphone part de zéro. Purge à 90 jours
-  (`033_sos.sql`). **Notification prioritaire (NAR-250)** : `sos` part sur le canal Android `sos` (`SOS_CHANNEL`), créé par la coque
-  parent (`AlertsPlugin.kt`, variante parent : importance haute, son d'alarme sur le flux alarme, vibration longue, écran
-  verrouillé masqué ; son et vibration figés à la création), nom traduit (`src/native/alerts.ts`, `parentPush.ts`) ; coque
-  sans ce canal : canal par défaut `alertes`. « Ne pas déranger » : une app ne peut pas s'accorder le contournement ; la carte
-  « Notifications » dit l'état du canal (coupé, contournement autorisé ou non) et ouvre son réglage (« Ignorer Ne pas
-  déranger »), relu au retour. iOS : `interruption-level: time-sensitive` (capacité « Time Sensitive Notifications » dans
-  `App.entitlements`, à activer sur l'identifiant d'app du compte Apple du client) ; **jamais `critical`** tant qu'Apple n'a
-  pas accordé l'entitlement « Critical Alerts » (demande au nom du client, sur ordre). `sos_cancelled` reste ordinaire
-  (canal `alertes`, sans niveau). Nouvelle coque parent. Limite : un SOS lancé puis l'app tuée n'est pas repris en ligne (le natif continue). Tests :
+  (`033_sos.sql`). Limite : un SOS lancé puis l'app tuée n'est pas repris en ligne (le natif continue). Tests :
   `server/test/sos.test.js`, `src/lib/sosOnline.test.ts`. OTA enfant, pas de coque.
+- **Notification SOS prioritaire (NAR-250, 30/11/2026)** : `sos` part sur le canal Android `sos` (`SOS_CHANNEL` de
+  `server/src/push-texts.js`), créé par la coque parent (`AlertsPlugin.kt`, variante parent : importance haute, sonnerie
+  d'alarme réglée du téléphone sinon celle des notifications, jouée sur le flux alarme, vibration longue ; son et vibration
+  figés à la création, nom et description traduits par `parentPush.ts`). Contenu masqué sur l'écran verrouillé par la
+  notification elle-même (`android.notification.visibility: PRIVATE`, toute notification ; la visibilité d'un canal créé par
+  l'app est ignorée par Android). Coque sans ce canal : canal par défaut `alertes`. « Ne pas déranger » : une app ne peut pas
+  s'accorder le contournement ; la carte « Notifications » dit l'état du canal (coupé ; « Ne pas déranger » actif sans
+  contournement : un SOS ne sonnerait pas ; contournement autorisé) et ouvre son réglage, relu au retour. iOS :
+  `interruption-level: time-sensitive` (capacité « Time Sensitive Notifications » de `App.entitlements`, à activer sur
+  l'identifiant d'app du compte Apple du client avant tout build signé, `docs/MOBILE.md`) ; **jamais `critical`** tant
+  qu'Apple n'a pas accordé l'entitlement « Critical Alerts » (demande au nom du client, sur ordre). `sos_cancelled` reste
+  ordinaire (canal `alertes`, sans niveau). Nouvelle coque parent.
 - **Applications autorisées (NAR-143, 19/11/2026)** : inventaire envoyé par le téléphone (`PUT /api/device/apps`,
   paquet, nom, icône PNG 48 px ≤ 4 Ko ; aucune donnée d'usage ; envoyé quand son empreinte change), 4 applications au
   plus choisies par un `owner`/`manager` parmi l'inventaire de l'enfant, reçues dans `allowedApps` de `/api/device/config`.

@@ -17,8 +17,10 @@ import com.getcapacitor.annotation.CapacitorPlugin
  * Canal Android de l'alerte SOS (NAR-250), app parent seulement. Le serveur envoie la
  * notification `sos` sur ce canal (`SOS_CHANNEL` de server/src/push-texts.js).
  *
- * - Importance haute, son d'alarme du téléphone (flux alarme), vibration longue, écran
- *   verrouillé : contenu masqué (titre seul, comme le canal « alertes »).
+ * - Importance haute, sonnerie d'alarme réglée du téléphone (sinon celle des notifications),
+ *   jouée sur le flux alarme, vibration longue. Contenu masqué sur l'écran verrouillé : par la
+ *   notification (`visibility: PRIVATE` du serveur), Android ignorant la visibilité d'un canal
+ *   créé par l'app.
  * - « Ne pas déranger » : une app ne peut pas s'accorder le contournement ; demandé à la
  *   création (`setBypassDnd`, retenu seulement si le système le permet), sinon la personne
  *   l'active dans le réglage du canal, ouvert par `openSosSettings`.
@@ -43,10 +45,11 @@ class AlertsPlugin : Plugin() {
         } else {
             val channel = NotificationChannel(SOS_CHANNEL, name, NotificationManager.IMPORTANCE_HIGH).apply {
                 description = call.getString("description")?.take(200)
-                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+                // Son figé à la création : jamais une sonnerie vide (aucune alarme réglée → muet).
                 setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION)
+                        ?: Settings.System.DEFAULT_NOTIFICATION_URI,
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

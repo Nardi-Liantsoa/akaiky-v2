@@ -766,7 +766,8 @@ const fr = {
     sosChannel: 'Alertes SOS',
     sosChannelHint: 'Quand votre enfant déclenche un SOS. Son d’alarme.',
     sosOff: 'Les alertes SOS sont coupées sur ce téléphone : vous ne seriez pas prévenu d’un SOS.',
-    sosDndAsk: 'En « Ne pas déranger », les alertes SOS ne sonnent pas tant que vous ne l’autorisez pas : ouvrez le réglage, puis activez « Ignorer Ne pas déranger ».',
+    sosDndAsk: 'En « Ne pas déranger », les alertes SOS ne sonnent pas tant que vous ne l’autorisez pas : ouvrez le réglage, puis activez « Ignorer Ne pas déranger » (sur certains téléphones : ajoutez Akaiky aux exceptions de « Ne pas déranger »).',
+    sosDndNow: '« Ne pas déranger » est activé : un SOS ne sonnerait pas maintenant.',
     sosDndOn: 'Les alertes SOS sonnent même en « Ne pas déranger ».',
     sosSettings: 'Réglage des alertes SOS'
   },
@@ -1592,7 +1593,8 @@ const mg: Messages = {
     sosChannel: 'Fampitandremana SOS',
     sosChannelHint: 'Rehefa manindry SOS ny zanakao. Feon’ny fanairana.',
     sosOff: 'Maty amin’ity finday ity ny fampitandremana SOS : tsy ho fantatrao raha misy SOS.',
-    sosDndAsk: 'Rehefa « Aza manelingelina », tsy maneno ny fampitandremana SOS raha tsy avelanao : sokafy ny fikirana, dia alefaso « Tsy raharahiana ny Aza manelingelina ».',
+    sosDndAsk: 'Rehefa « Aza manelingelina », tsy maneno ny fampitandremana SOS raha tsy avelanao : sokafy ny fikirana, dia alefaso « Tsy raharahiana ny Aza manelingelina » (amin’ny finday sasany : ampidiro ao amin’ny maningana amin’ny « Aza manelingelina » i Akaiky).',
+    sosDndNow: 'Mandeha ny « Aza manelingelina » : tsy haneno izao ny SOS.',
     sosDndOn: 'Maneno ny fampitandremana SOS na dia « Aza manelingelina » aza.',
     sosSettings: 'Fikirana ny fampitandremana SOS'
   },
@@ -2412,7 +2414,8 @@ const en: Messages = {
     sosChannel: 'SOS alerts',
     sosChannelHint: 'When your child triggers an SOS. Alarm sound.',
     sosOff: 'SOS alerts are turned off on this phone: you would not be told about an SOS.',
-    sosDndAsk: 'In “Do not disturb”, SOS alerts stay silent until you allow them: open the setting, then turn on “Override Do Not Disturb”.',
+    sosDndAsk: 'In “Do not disturb”, SOS alerts stay silent until you allow them: open the setting, then turn on “Override Do Not Disturb” (on some phones: add Akaiky to the “Do not disturb” exceptions).',
+    sosDndNow: '“Do not disturb” is on: an SOS would not ring right now.',
     sosDndOn: 'SOS alerts ring even in “Do not disturb”.',
     sosSettings: 'SOS alert settings'
   },
