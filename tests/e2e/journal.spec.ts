@@ -184,7 +184,8 @@ test('tuiles avec icône ; liste du jour défilable', async ({ page }) => {
   api.handlers[`GET /api/children/${FY.id}/journal`] = () => ({ body: { items: [...many, ITEMS[2]], next: null, today: { calls: 30, blocked: 0, messages: 0, unlocks: 0 } } })
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
-  await expect(page.locator('.summary .tile svg')).toHaveCount(4)
+  // Cinq tuiles depuis NAR-252 (SOS en tête).
+  await expect(page.locator('.summary .tile svg')).toHaveCount(5)
   await expect(page.getByRole('button', { name: /^30 Appels$/ })).toBeVisible()
   const today = page.getByRole('list', { name: 'Aujourd’hui' })
   await expect(today).toHaveAttribute('tabindex', '0')
@@ -316,4 +317,47 @@ test('sortie du verrou en cours : « en cours, jusqu’à 12:10 », comptée dan
   await expect(row).toContainText('en cours, jusqu’à 12:10')
   await expect(row.locator('time')).toHaveText('11:55')
   await expect(page.getByRole('button', { name: /^1 Sorties? du verrou$/ })).toBeVisible()
+})
+
+// NAR-252 : SOS au journal (issue, filtre, tuile du jour, ouverture de l'alerte).
+test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre, la ligne ouvre l’alerte', async ({ page }) => {
+  await page.clock.setFixedTime(NOW)
+  const SOS = [
+    { id: '6f1c2b1e-0000-4000-8000-0000000005a1', kind: 'sos', at: ago(0.05), status: 'handled', handledBy: 'Maman', handledAt: new Date(now - 60_000).toISOString() },
+    { id: '6f1c2b1e-0000-4000-8000-0000000005a2', kind: 'sos', at: ago(0.5), status: 'cancelled', handledBy: null, handledAt: null },
+    { id: '6f1c2b1e-0000-4000-8000-0000000005a3', kind: 'sos', at: ago(2), status: 'ended', handledBy: null, handledAt: null }
+  ]
+  const kinds: string[] = []
+  await mockApi(page, {
+    ...me,
+    'GET /api/families/me': () => ({ body: FAMILY }),
+    'GET /api/children': () => ({ body: [FY] }),
+    [`GET /api/children/${FY.id}/contacts`]: () => ({ body: { version: 1, max: 6, country: 'MG', contacts: [] } }),
+    [`GET /api/children/${FY.id}/journal`]: (req: { url(): string }) => {
+      const kind = new URL(req.url()).searchParams.get('kind') ?? 'all'
+      kinds.push(kind)
+      const items = kind === 'sos' ? SOS : [SOS[0], ...ITEMS, SOS[1], SOS[2]].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      return { body: { items, next: null, today: { calls: 1, blocked: 2, messages: 0, unlocks: 0, sos: 2 } } }
+    },
+    [`GET /api/sos/${SOS[0].id}`]: () => ({ body: { ...SOS[0], childId: FY.id, startedAt: SOS[0].at, endsAt: new Date(now + 600_000).toISOString(), cancelledAt: null, handledBy: { name: 'Maman', isMe: false }, position: null, events: [] } }),
+    [`POST /api/sos/${SOS[0].id}/seen`]: () => ({ body: { ...SOS[0], childId: FY.id, startedAt: SOS[0].at, endsAt: new Date(now + 600_000).toISOString(), cancelledAt: null, handledBy: { name: 'Maman', isMe: false }, position: null, events: [] } })
+  })
+  await page.goto('/espace/journal')
+  await expect(page.getByRole('link', { name: 'Voir l’alerte SOS de Fy à 11:57' })).toBeVisible()
+  const rows = page.getByRole('listitem').filter({ hasText: /^SOS/ })
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('pris en charge par Maman à 11:59')
+  await expect(rows.nth(1)).toContainText('annulé par Fy')
+  await expect(rows.nth(2)).toContainText('sans prise en charge')
+  // Tuile « SOS » en tête, sur toute la largeur des tuiles ; la toucher filtre.
+  const tile = page.getByRole('button', { name: /^2 SOS$/ })
+  const box = await tile.boundingBox()
+  const calls = await page.getByRole('button', { name: /^1 Appels$/ }).boundingBox()
+  expect(box && calls && box.y < calls.y && box.width > calls.width * 1.8).toBeTruthy()
+  await tile.click()
+  await expect.poll(() => kinds.at(-1)).toBe('sos')
+  await expect(page.getByText('Appel de Maman')).toHaveCount(0)
+  // La ligne entière ouvre l'écran de l'alerte.
+  await rows.nth(0).click({ position: { x: 200, y: 10 } })
+  await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS[0].id}$`))
 })
