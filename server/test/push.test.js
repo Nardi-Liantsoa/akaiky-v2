@@ -507,6 +507,15 @@ test('contenu : textes dans la langue du jeton, prénom borné, charge utile sou
   assert.throws(() => buildPayload({ event: 'autre', lang: 'fr' }), /inconnu/)
 })
 
+test('SOS : notification Android étiquetée par alerte (retirée du volet par l’app, l’annulation remplace l’alerte) ; les autres sans étiquette', () => {
+  const id = randomUUID()
+  assert.equal(buildPayload({ event: 'sos', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, `sos-${id}`)
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, `sos-${id}`)
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Fy' }).apns.headers['apns-collapse-id'], `sos-${id}`)
+  assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, undefined)
+  assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Fy' }).apns.headers['apns-collapse-id'], undefined)
+})
+
 // ---------------------------------------------------------------- FCM sans réseau
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })

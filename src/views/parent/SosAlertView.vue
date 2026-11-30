@@ -10,6 +10,7 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { formatClock } from '../../lib/format'
+import { removeSosNotification } from '../../lib/sosNotifications'
 import { formatCoord, shortDuration } from '../../lib/sosTime'
 import { children, loadChildren } from '../../store/children'
 
@@ -127,7 +128,8 @@ async function act(kind: 'coming' | 'handle') {
 
 const tick = () => { if (document.visibilityState === 'visible' && !settled.value && !busy.value) void load() }
 // Retour au premier plan : relue tout de suite, sans attendre le tour suivant.
-const onVisible = () => { if (document.visibilityState === 'visible') { now.value = Date.now(); tick(); void readBattery() } }
+// Une notification arrivée pendant l'arrière-plan pour l'alerte affichée est retirée aussi.
+const onVisible = () => { if (document.visibilityState === 'visible') { now.value = Date.now(); tick(); void readBattery(); if (alert.value) void removeSosNotification(alert.value.id) } }
 function start() {
   stop()
   void load()
@@ -136,6 +138,9 @@ function start() {
   batteryTimer = setInterval(() => { if (!settled.value) void readBattery() }, BATTERY_MS)
 }
 function stop() { clearInterval(timer); clearInterval(clock); clearInterval(batteryTimer) }
+// Notification de l'alerte retirée du volet (NAR-251) : à l'ouverture (vue), puis à chaque
+// changement d'état (prise en charge, annulation reçue entre-temps, fin).
+watch(() => (alert.value ? `${alert.value.id}:${alert.value.status}` : ''), (k) => { if (k && alert.value) void removeSosNotification(alert.value.id) })
 watch(id, () => { alert.value = null; status.value = 'loading'; seenSent = ''; start() })
 onMounted(() => { void loadChildren(); start(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', onVisible) })

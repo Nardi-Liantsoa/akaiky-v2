@@ -267,7 +267,15 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   vérifié) ou depuis le bandeau des alertes en cours (`SosBanner.vue`, en tête de chaque onglet, `GET /api/families/me/sos`
   relu toutes les 5 s : alertes ni annulées ni échues de la famille, sans position ni nom). Position en texte tant que la
   carte n'est pas là (NAR-205). Recette C10 (moins de 10 s jusqu'à l'alerte avec sa position chez deux parents) et C13
-  (`tests/recette/sos.spec.mjs`). Purge à 90 jours
+  (`tests/recette/sos.spec.mjs`). **Fermer l'alerte (NAR-251)** : « × » du bandeau (48 px, « Masquer l'alerte de Fy ») masque
+  cette alerte sur ce téléphone seulement, dans son état du moment (`akaiky-v2.sos-dismissed`, `{ id, status }` par alerte, 20 au plus,
+  validé à la lecture, oublié quand le serveur ne la renvoie plus, `src/lib/sosDismiss.ts`) : un changement d'état (prise en
+  charge par un autre) la refait apparaître, une nouvelle alerte apparaît toujours ; rien côté serveur. Notification du volet
+  retirée par l'app (`src/lib/sosNotifications.ts`, greffon déjà dans les coques) à l'ouverture de l'écran et à chaque
+  changement d'état, et par le bandeau pour une alerte prise en charge, annulée ou finie (absente de la liste : relue sur le
+  serveur, gardée si active ou serveur injoignable). Android ne rend pas `data` dans le volet : le serveur étiquette les
+  notifications `sos`/`sos_cancelled` (`android.notification.tag` et `apns-collapse-id` = `sos-<alerte>`, l'annulation remplace l'alerte) ; iOS
+  lit `data.id`. Masquages stockés avec le compte (`{ user, alerts }`) : un autre compte du téléphone part de zéro. Purge à 90 jours
   (`033_sos.sql`). Limite : un SOS lancé puis l'app tuée n'est pas repris en ligne (le natif continue). Tests :
   `server/test/sos.test.js`, `src/lib/sosOnline.test.ts`. OTA enfant, pas de coque.
 - **Applications autorisées (NAR-143, 19/11/2026)** : inventaire envoyé par le téléphone (`PUT /api/device/apps`,
