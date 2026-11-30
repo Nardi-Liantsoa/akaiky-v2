@@ -86,8 +86,10 @@ export function stepCascade(plan: SosPlan, state: CascadeState, event: CascadeEv
       return { state: { ...state, status: 'emergency' }, actions: state.status === 'calling' ? [{ type: 'endCall' }, { type: 'dialEmergency' }] : [{ type: 'dialEmergency' }] }
     // Un parent a pris en charge l'alerte en ligne (NAR-254) : plus d'appel ni de composeur des
     // secours ; l'appel en cours n'est jamais coupé (l'enfant parle peut-être à un parent), la
-    // sirène s'arrête.
+    // sirène s'arrête. Secours choisis par l'enfant (composeur ouvert avant la fin de la liste) :
+    // jamais interrompus, la prise en charge est ignorée.
     case 'handled':
+      if (state.status === 'emergency' && state.index < plan.calls.length) return done
       return { state: { ...state, status: 'handled' }, actions: [{ type: 'stopSiren' }] }
     case 'failed':
       return state.status === 'calling' ? callAt(plan, state.index + 1) : done

@@ -45,7 +45,10 @@ export interface AkaikySosPlugin {
   cancel(options?: { runId?: string, fallback?: boolean }): Promise<void>
   // Un parent a pris en charge l'alerte en ligne (NAR-254) : cascade arrêtée sans couper l'appel
   // en cours. Absent d'une coque antérieure (« not implemented ») : la cascade continue.
-  handled(options: { runId?: string }): Promise<{ handled: boolean }>
+  handled(options: { runId: string }): Promise<{ handled: boolean }>
+  // Alerte en ligne de ce SOS : relue toutes les 5 s par le service avec le jeton « signal de vie »
+  // (écran d'appel devant compris) ; prise en charge → cascade arrêtée. apiBase en https seulement.
+  watchOnline(options: { runId: string, alertId: string, apiBase: string }): Promise<void>
   // « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service.
   // handled faux : aucun SOS en cours, l'écran ouvre le composeur lui-même.
   emergency(): Promise<{ handled: boolean }>

@@ -55,6 +55,8 @@ import java.time.format.DateTimeFormatter
  */
 class SosService : Service() {
     private val handler = Handler(Looper.getMainLooper())
+    /** Relecture de l'alerte en ligne (NAR-254), sur son propre fil. */
+    private var onlineWatch: SosOnlineWatch? = null
     private lateinit var config: JSONObject
     private lateinit var plan: SosCascade.Plan
     var runId = ""
@@ -159,6 +161,9 @@ class SosService : Service() {
         running = this
         if (saved != null) resume(saved) else begin()
         handler.postDelayed(touch, TOUCH_MS)
+        // Alerte en ligne confiée par l'écran avant le service (NAR-254), ou déjà prise en charge.
+        prefs.getString(KEY_ONLINE, null)?.let { o -> JSONObject(o).takeIf { it.optString("runId") == runId }?.let { watchOnline(it.optString("apiBase"), it.optString("alertId")) } }
+        if (prefs.getString(KEY_HANDLED, null) == runId) onEvent(SosCascade.Event.Handled)
         return START_REDELIVER_INTENT
     }
 
@@ -663,6 +668,21 @@ class SosService : Service() {
         }
     }
 
+    /**
+     * Relit l'alerte en ligne de ce SOS toutes les 5 s (NAR-254), écran d'appel devant compris :
+     * prise en charge → cascade arrêtée (Event.Handled) sans couper l'appel en cours.
+     */
+    fun watchOnline(apiBase: String?, alertId: String?) {
+        val base = HeartbeatClient.validBase(apiBase) ?: return
+        val id = SosOnlineStatus.validAlertId(alertId) ?: return
+        if (finished) return
+        onlineWatch?.stop()
+        val tokens = KeystoreTokenStore(this)
+        onlineWatch = SosOnlineWatch(base, id, { tokens.read() }, SosOnlineStatus.urlConnection,
+            onHandled = { handler.post { prefs.edit().putString(KEY_HANDLED, runId).commit(); onEvent(SosCascade.Event.Handled) } },
+            log = { Log.i(TAG, it) }).also { it.start() }
+    }
+
     // --- Machine à états ----------------------------------------------------------------
 
     fun onEvent(event: SosCascade.Event) {
@@ -743,6 +763,8 @@ class SosService : Service() {
 
     /** Écouteurs, minuteries, sirène et récepteur libérés (le SOS en cours garde son appel). */
     private fun release() {
+        onlineWatch?.stop()
+        onlineWatch = null
         handler.removeCallbacksAndMessages(null)
         siren?.stop()
         smsReceiver?.let { try { unregisterReceiver(it) } catch (e: Exception) { } }
@@ -815,6 +837,10 @@ class SosService : Service() {
         private const val KEY_FALLBACK = "fallbackRunId"
         /** SOS perdu au redémarrage du téléphone : dit une fois à l'écran. */
         private const val KEY_INTERRUPTED = "interruptedRunId"
+        /** Alerte en ligne de ce SOS ({ runId, alertId, apiBase }), relue par le service (NAR-254). */
+        private const val KEY_ONLINE = "onlineAlert"
+        /** SOS dont l'alerte en ligne est prise en charge par un parent (NAR-254). */
+        private const val KEY_HANDLED = "handledRunId"
         @Volatile var running: SosService? = null
 
         fun planOf(config: JSONObject): SosCascade.Plan {
@@ -871,6 +897,16 @@ class SosService : Service() {
             val id = prefsOf(context).getString(KEY_INTERRUPTED, null) ?: return null
             prefsOf(context).edit().remove(KEY_INTERRUPTED).commit()
             return id
+        }
+
+        /** Alerte en ligne de ce SOS : gardée pour le service (lancé ou repris plus tard). */
+        fun setOnline(context: Context, runId: String, alertId: String, apiBase: String) {
+            prefsOf(context).edit().putString(KEY_ONLINE, JSONObject().put("runId", runId).put("alertId", alertId).put("apiBase", apiBase).toString()).commit()
+        }
+
+        /** Prise en charge vue par l'écran avant que le service tienne ce SOS : appliquée à son départ. */
+        fun markHandled(context: Context, runId: String) {
+            prefsOf(context).edit().putString(KEY_HANDLED, runId).commit()
         }
 
         /** L'écran est passé à l'appel direct : ce SOS ne sera jamais lancé par le service. */

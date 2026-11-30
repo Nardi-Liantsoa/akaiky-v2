@@ -93,7 +93,9 @@ object SosCascade {
             )
             // Prise en charge par un parent (NAR-254) : plus d'appel ni de composeur des secours ;
             // l'appel en cours n'est jamais coupé (l'enfant parle peut-être à un parent).
-            Event.Handled -> Step(state.copy(status = Status.HANDLED), listOf(Action.StopSiren))
+            // Secours choisis par l'enfant (composeur ouvert avant la fin de la liste) : jamais interrompus.
+            Event.Handled -> if (state.status == Status.EMERGENCY && state.index < plan.calls.size) done
+                else Step(state.copy(status = Status.HANDLED), listOf(Action.StopSiren))
             Event.Failed -> if (state.status == Status.CALLING) callAt(plan, state.index + 1) else done
             is Event.Ended -> when {
                 state.status != Status.CALLING -> done

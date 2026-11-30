@@ -19,10 +19,12 @@ export const CANCEL_RETRY_MS = 1_000
 export const CANCEL_RETRY_FOR_MS = 10_000
 export const STATUS_EVERY_MS = 5_000
 
-export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled }: {
+export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, onOpened }: {
   post(path: string, body?: unknown): Promise<unknown>
   get(path: string): Promise<unknown>
   onHandled(): void
+  // Alerte ouverte (identifiant) : confiée au service natif, qui la relit pendant la cascade.
+  onOpened?(id: string): void
   fix(): Promise<Fix>
   cancelFix(): Promise<unknown>
   uuid(): string
@@ -90,6 +92,7 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled }: 
     return true
   }
 
+  let closedSeen = false
   async function run(gen: number) {
     const clientId = uuid()
     opening = open(clientId, gen)
@@ -98,18 +101,21 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled }: 
     if (gen !== generation) return
     if (!opened) { finish(); return }
     id = opened
+    onOpened?.(opened)
     // Annulé par l'enfant dans les 5 s, avant que l'alerte soit ouverte (réseau lent ou absent) :
     // annulée dès son ouverture. Touché plus tard : l'alerte reste aux parents.
     if (wantCancel && cancelAt - startedAt <= CANCEL_WINDOW_MS && !(await sendCancel(gen))) return
     while (gen === generation && Date.now() < endAt) {
       let reading: Fix | null = null
-      try { reading = await fix() } catch { /* relevé impossible : ce tour n'envoie rien */ }
+      // Position refusée (alerte close) : plus de relevé, l'état seul est relu jusqu'à le connaître.
+      if (!closedSeen) try { reading = await fix() } catch { /* relevé impossible : ce tour n'envoie rien */ }
       if (gen !== generation) return
       if (reading) {
         try { await post(`/device/sos/${id}/positions`, reading) } catch (e) {
           // Alerte terminée (prise en charge, annulée, échue) : plus rien à envoyer ; son état dit
           // si un parent l'a prise en charge.
-          if (closed(e)) { if (!(await check(gen)) && gen === generation) finish(); return }
+          // Réseau en échec à cette lecture : relue toutes les 5 s, jamais un arrêt muet.
+          if (closed(e)) { closedSeen = true; if (await check(gen)) return }
         }
       }
       if (!(await wait(gen))) return
@@ -140,6 +146,7 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled }: 
       if (running) return
       running = true
       wantCancel = false
+      closedSeen = false
       id = null
       startedAt = Date.now()
       endAt = startedAt + SOS_ONLINE_MS

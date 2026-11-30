@@ -50,7 +50,7 @@ describe('createSosOnline', () => {
   })
 
   it('alerte terminée par le serveur (prise en charge, 15 min) : plus de position', async () => {
-    const t = setup({ post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } } })
+    const t = setup({ post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } }, get: async () => ({ status: 'ended' }) })
     t.s.start()
     await flush()
     await vi.advanceTimersByTimeAsync(POSITION_EVERY_MS * 3)
@@ -198,5 +198,21 @@ describe('createSosOnline', () => {
     await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
     expect(t.s.active()).toBe(false)
     expect(t.onHandled).not.toHaveBeenCalled()
+  })
+
+  it('position refusée puis lecture de l’état en échec : relue toutes les 5 s, sans relevé, jusqu’à la prise en charge', async () => {
+    let fail = true
+    const t = setup({
+      post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } },
+      get: async () => { if (fail) throw new Error('offline'); return { status: 'handled' } }
+    })
+    t.s.start()
+    await flush()
+    expect(t.s.active()).toBe(true)
+    fail = false
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.s.active()).toBe(false)
+    expect(t.fix).toHaveBeenCalledTimes(1)
   })
 })

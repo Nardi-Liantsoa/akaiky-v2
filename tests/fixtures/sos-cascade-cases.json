@@ -1,5 +1,5 @@
 {
-  "_doc": "Cas partagés du SOS hors ligne (NAR-151) : src/lib/sosCascade.test.ts (écran) et SosCascadeTest.kt (service natif) doivent donner les mêmes destinataires de SMS, le même ordre d'appels, les mêmes actions et le même état final. Actions : call:<nom> (coupé après 25 s en ligne), call:<nom>:noTimeout (rappel), endCall, dialEmergency, stopSiren. Événements : ended (connectedS = durée connectée lue dans le journal d'appels, endedByUs = coupé par le délai ; journal d'appels illisible : un appel minuté compte 0 s, donc pas décroché), failed, cancel, incoming (un contact appelle le téléphone), emergency (l'enfant touche « Appeler les secours »). ring (le téléphone sonne : fromContact vrai = numéro joignable reconnu, il prend le relais ; faux = inconnu, ignoré). runs : un SOS en cours (active, pas fini, statut starting/calling/emergency) refuse un nouveau départ (inProgress), sinon un nouveau SOS repart de zéro. handled (NAR-254) : un parent a pris en charge l'alerte en ligne : plus d'appel ni de composeur des secours, l'appel en cours n'est jamais coupé, la sirène s'arrête ; terminal comme answered.",
+  "_doc": "Cas partagés du SOS hors ligne (NAR-151) : src/lib/sosCascade.test.ts (écran) et SosCascadeTest.kt (service natif) doivent donner les mêmes destinataires de SMS, le même ordre d'appels, les mêmes actions et le même état final. Actions : call:<nom> (coupé après 25 s en ligne), call:<nom>:noTimeout (rappel), endCall, dialEmergency, stopSiren. Événements : ended (connectedS = durée connectée lue dans le journal d'appels, endedByUs = coupé par le délai ; journal d'appels illisible : un appel minuté compte 0 s, donc pas décroché), failed, cancel, incoming (un contact appelle le téléphone), emergency (l'enfant touche « Appeler les secours »). ring (le téléphone sonne : fromContact vrai = numéro joignable reconnu, il prend le relais ; faux = inconnu, ignoré). runs : un SOS en cours (active, pas fini, statut starting/calling/emergency) refuse un nouveau départ (inProgress), sinon un nouveau SOS repart de zéro. handled (NAR-254) : un parent a pris en charge l'alerte en ligne : plus d'appel ni de composeur des secours, l'appel en cours n'est jamais coupé, la sirène s'arrête ; terminal comme answered ; ignoré quand l'enfant a choisi les secours (composeur ouvert, sirène gardée), jamais interrompus.",
   "contacts": {
     "maman": {
       "id": "c1",
@@ -809,6 +809,36 @@
         "stopSiren"
       ],
       "status": "handled"
+    },
+    {
+      "name": "l'enfant a choisi les secours, puis un parent prend en charge : les secours ne sont pas interrompus",
+      "contacts": [
+        "maman",
+        "papa"
+      ],
+      "inSchool": false,
+      "sms": [
+        "Maman",
+        "Papa"
+      ],
+      "calls": [
+        "Maman",
+        "Papa"
+      ],
+      "events": [
+        {
+          "type": "emergency"
+        },
+        {
+          "type": "handled"
+        }
+      ],
+      "trace": [
+        "call:Maman",
+        "endCall",
+        "dialEmergency"
+      ],
+      "status": "emergency"
     }
   ],
   "runs": [
