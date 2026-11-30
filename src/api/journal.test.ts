@@ -16,8 +16,12 @@ describe('journal (NAR-253)', () => {
     expect(appendPage([open('d1', '2026-11-30T09:15:00Z')], [open('d1', '2026-11-30T09:15:00Z'), closed('e1')]).map((i) => i.id)).toEqual(['d1', 'e1'])
   })
 
-  it('nextOngoingEnd : la plus proche échéance d’une sortie en cours, sinon null', () => {
+  it('nextOngoingEnd : la plus proche échéance d’une sortie en cours, relecture d’un SOS en cours, sinon null', () => {
     expect(nextOngoingEnd([closed('e1'), open('d1', '2026-11-30T09:15:00Z'), open('d2', '2026-11-30T09:10:00Z')])).toBe(Date.parse('2026-11-30T09:10:00Z'))
     expect(nextOngoingEnd([closed('e1')])).toBeNull()
+    // SOS en cours : relu toutes les 30 s ; fini : plus de relecture.
+    const sos = (status: 'active' | 'ended'): JournalItem => ({ id: 's1', kind: 'sos', at: '2026-11-30T09:00:00Z', status, handledBy: null, handledAt: null })
+    expect(nextOngoingEnd([sos('active')], 1000)).toBe(31_000)
+    expect(nextOngoingEnd([sos('ended')], 1000)).toBeNull()
   })
 })

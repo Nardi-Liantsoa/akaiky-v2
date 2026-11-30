@@ -3,7 +3,7 @@ import type { QuickSlot } from '../lib/quickMessages'
 
 // Journal de l'enfant (NAR-152).
 // Liste et type tirés l'un de l'autre : un filtre ajouté ici vaut aussi pour ?kind= (NAR-227).
-export const JOURNAL_FILTERS = ['all', 'calls', 'blocked', 'messages', 'unlocks'] as const
+export const JOURNAL_FILTERS = ['all', 'calls', 'blocked', 'messages', 'unlocks', 'sos'] as const
 export type JournalFilter = (typeof JOURNAL_FILTERS)[number]
 export type JournalItem =
   // emergencyWindow (NAR-196) : appel reçu laissé sonner par la fenêtre des secours.
@@ -11,6 +11,8 @@ export type JournalItem =
   // ongoing (NAR-253) : sortie encore ouverte, jusqu'à `until` ; sa ligne définitive (durée réelle) la remplace.
   | { id: string, kind: 'unlock', at: string, source: 'code' | 'remote', durationS: number | null, ongoing?: true, until?: string }
   | { id: string, kind: 'message', at: string, slot: QuickSlot, text?: string | null, readBy: { name: string, readAt: string }[], readByMe: boolean }
+  // SOS en ligne (NAR-252) : issue seulement, jamais de position ; handledBy null = parti de la famille.
+  | { id: string, kind: 'sos', at: string, status: 'active' | 'cancelled' | 'handled' | 'ended', handledBy: string | null, handledAt: string | null }
 
 // today : nombres du jour (heure de Madagascar) pour les tuiles de synthèse (NAR-175).
 // Relecture d'une liste affichée (« vu par ») : chaque élément mis à jour par identifiant, liste et
@@ -24,12 +26,15 @@ export function appendPage(shown: JournalItem[], page: JournalItem[]): JournalIt
   const ids = new Set(shown.map((i) => i.id))
   return [...shown, ...page.filter((i) => !ids.has(i.id))]
 }
-// Prochaine échéance d'une sortie en cours affichée (ms), pour relire la liste à cet instant.
-export function nextOngoingEnd(items: JournalItem[]): number | null {
-  const ends = items.flatMap((i) => (i.kind === 'unlock' && i.ongoing && i.until ? [Date.parse(i.until)] : [])).filter(Number.isFinite)
+// Prochaine relecture utile de la liste affichée (ms) : échéance d'une sortie du verrou en cours
+// (NAR-253) ; SOS en cours (NAR-252) : toutes les 30 s (pris en charge ailleurs, annulé, fini).
+export const SOS_REFRESH_MS = 30_000
+export function nextOngoingEnd(items: JournalItem[], now = Date.now()): number | null {
+  const ends = items.flatMap((i) => (i.kind === 'unlock' && i.ongoing && i.until ? [Date.parse(i.until)]
+    : i.kind === 'sos' && i.status === 'active' ? [now + SOS_REFRESH_MS] : [])).filter(Number.isFinite)
   return ends.length ? Math.min(...ends) : null
 }
-export interface JournalToday { calls: number, blocked: number, messages: number, unlocks: number }
+export interface JournalToday { calls: number, blocked: number, messages: number, unlocks: number, sos: number }
 // day : la date retenue par le serveur quand un jour est demandé (« today » compris, NAR-244).
 export interface JournalPage { items: JournalItem[], next: string | null, today?: JournalToday, day?: string }
 
@@ -37,4 +42,5 @@ export interface JournalPage { items: JournalItem[], next: string | null, today?
 // day : un seul jour « AAAA-MM-JJ » (heure de Madagascar, NAR-233), ou « today » (le jour du serveur,
 // NAR-244) ; les nombres sont alors les siens. Sans day : tous les jours (accueil).
 export const getJournal = (childId: string, { kind = 'all', before, limit = 30, counts = false, day }: { kind?: JournalFilter, before?: string | null, limit?: number, counts?: boolean, day?: string } = {}) =>
-  api.get<JournalPage>(`/children/${encodeURIComponent(childId)}/journal?kind=${kind}&limit=${limit}${counts ? '&counts=1' : ''}${before ? `&before=${encodeURIComponent(before)}` : ''}${day ? `&day=${day}` : ''}`)
+  // include=sos (NAR-252) : cette app sait afficher les SOS dans « Tout » (jamais rendus aux bundles antérieurs).
+  api.get<JournalPage>(`/children/${encodeURIComponent(childId)}/journal?kind=${kind}&include=sos&limit=${limit}${counts ? '&counts=1' : ''}${before ? `&before=${encodeURIComponent(before)}` : ''}${day ? `&day=${day}` : ''}`)

@@ -29,7 +29,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 
 <template>
   <RouterLink class="today-line" :to="{ name: 'journal' }" @click="selectChild(childId)">
-    <span>{{ today ? t.parent.log.todayLine(today.calls, today.blocked) : t.parent.log.todayTitle }}</span>
+    <span>{{ today ? t.parent.log.todayLine(today.calls, today.blocked, today.sos) : t.parent.log.todayTitle }}</span>
     <AppIcon name="chevron-right" :size="20" />
   </RouterLink>
 </template>

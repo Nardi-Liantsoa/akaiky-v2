@@ -83,8 +83,9 @@ async function load() {
     apply(n, a)
     status.value = 'ready'
     loadError.value = ''
-    // Vu une fois par alerte et par écran (le serveur n'en garde qu'un par membre).
-    if (seenSent !== a.id && !a.events.some((e) => e.kind === 'seen' && e.isMe)) {
+    // Vu une fois par alerte et par écran (le serveur n'en garde qu'un par membre). Alerte en
+    // cours seulement : rouvrir un SOS fini depuis le journal (NAR-252) ne réécrit pas l'histoire.
+    if (a.status === 'active' && seenSent !== a.id && !a.events.some((e) => e.kind === 'seen' && e.isMe)) {
       seenSent = a.id
       const m = ++issued
       void markSos(a.id, 'seen').then((fresh) => apply(m, fresh)).catch(() => { seenSent = '' })

@@ -51,7 +51,7 @@ test('journal : appels, bloqués, déverrouillages et messages, du plus récent 
   assert.equal(all.statusCode, 200, all.body)
   assert.deepEqual(all.json().items.map((i) => i.kind), ['message', 'unlock', 'call_blocked', 'call_blocked', 'call_in', 'call_out'])
   // Tuiles du jour (heure de Madagascar) : 2 appels, 2 bloqués, 1 message, 1 déverrouillage.
-  assert.deepEqual(all.json().today, { calls: 2, blocked: 2, messages: 1, unlocks: 1 })
+  assert.deepEqual(all.json().today, { calls: 2, blocked: 2, messages: 1, unlocks: 1, sos: 0 })
   const [msg, unl, hidden, blocked] = all.json().items
   assert.equal(msg.slot, 2)
   assert.deepEqual(msg.readBy, [])
@@ -138,7 +138,7 @@ test('jour choisi : liste et nombres de ce jour seul, bornes du fuseau, jour inv
 
   const y = (await journal(owner, fy.kid.id, `?day=${yesterday}&counts=1`)).json()
   assert.deepEqual(y.items.map((i) => i.id), [late.id])
-  assert.deepEqual(y.today, { calls: 0, blocked: 1, messages: 0, unlocks: 0 })
+  assert.deepEqual(y.today, { calls: 0, blocked: 1, messages: 0, unlocks: 0, sos: 0 })
   const d = (await journal(owner, fy.kid.id, `?day=${today}&counts=1`)).json()
   assert.ok(!d.items.some((i) => i.id === late.id), 'hier n’apparaît jamais aujourd’hui')
   assert.equal(d.today.blocked, 0)
@@ -242,4 +242,58 @@ test('sortie du verrou en cours : au journal dès son ouverture, comptée du jou
   const other = await newUser(ctx)
   await family(other)
   assert.equal((await journal(other, fy.kid.id)).statusCode, 404)
+})
+
+// NAR-252 : les SOS en ligne au journal (issue, filtre, nombre du jour), jamais leur position.
+const openSos = (device) => native(ctx.app, 'POST', '/api/device/sos', { token: device.accessToken, body: { clientId: randomUUID() } })
+test('SOS au journal : issue (pris en charge par qui, annulé, sans prise en charge), filtre, ordre, curseur, nombre du jour, sans position, autre famille 404', async () => {
+  const owner = await newUser(ctx)
+  await family(owner)
+  const member = await join(owner, 'member')
+  const fy = await pairedChild(owner, 'Fy')
+  const call1 = { id: randomUUID(), kind: 'call_blocked', phone: '+261329876543', startedAt: secondsAgo(40) }
+  assert.equal((await events(fy.device, [call1])).json().accepted.length, 1)
+  // Trois SOS : annulé dans les 5 s, pris en charge par le member, échu sans prise en charge.
+  const cancelled = (await openSos(fy.device)).json()
+  assert.equal((await native(ctx.app, 'POST', `/api/device/sos/${cancelled.id}/cancel`, { token: fy.device.accessToken })).statusCode, 200)
+  const handled = (await openSos(fy.device)).json()
+  await native(ctx.app, 'POST', `/api/device/sos/${handled.id}/positions`, { token: fy.device.accessToken, body: { lat: -18.914561, lng: 47.531234, accuracyM: 12, ageS: 3 } })
+  assert.equal((await call(ctx.app, 'POST', `/api/sos/${handled.id}/handle`, { cookie: member.cookie })).statusCode, 200)
+  const missed = (await openSos(fy.device)).json()
+  await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '20 minutes', ends_at = now() - interval '5 minutes' WHERE id = $1", [missed.id])
+  await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '2 seconds' WHERE id = $1", [cancelled.id])
+  await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '1 seconds' WHERE id = $1", [handled.id])
+
+  // App antérieure (sans include=sos) : jamais de ligne SOS dans « Tout ».
+  assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.id), [call1.id])
+  const all = await journal(owner, fy.kid.id, '?counts=1&include=sos')
+  assert.equal(all.statusCode, 200, all.body)
+  const body = all.json()
+  assert.deepEqual(body.items.map((i) => i.id), [handled.id, cancelled.id, call1.id, missed.id])
+  const [h, c, , m] = body.items
+  assert.equal(h.kind, 'sos')
+  assert.equal(h.status, 'handled')
+  assert.match(h.handledBy, /^Utilisateur \d+$/)
+  assert.ok(h.handledAt)
+  assert.equal(c.status, 'cancelled')
+  assert.equal(c.handledBy, null)
+  assert.equal(m.status, 'ended')
+  // Annulés exclus du nombre du jour ; l'échu (il y a 20 min) compte s'il est d'aujourd'hui.
+  const missedToday = (await ctx.db.query("SELECT (now() - interval '20 minutes') AT TIME ZONE 'Indian/Antananarivo' >= date_trunc('day', now() AT TIME ZONE 'Indian/Antananarivo') AS t")).rows[0].t
+  assert.equal(body.today.sos, missedToday ? 2 : 1)
+  // Jamais de position (ni dans un SOS, ni ailleurs dans la réponse).
+  assert.doesNotMatch(all.body, /lat|lng|accuracy|-18\.91|47\.53/)
+
+  const only = (await journal(member, fy.kid.id, '?kind=sos')).json()
+  assert.deepEqual(only.items.map((i) => i.kind), ['sos', 'sos', 'sos'])
+  assert.deepEqual((await journal(owner, fy.kid.id, '?kind=blocked')).json().items.map((i) => i.id), [call1.id])
+
+  // Curseur entre un SOS et un appel : ni doublon ni trou.
+  const p1 = (await journal(owner, fy.kid.id, '?limit=2&include=sos')).json()
+  const p2 = (await journal(owner, fy.kid.id, `?limit=2&include=sos&before=${encodeURIComponent(p1.next)}`)).json()
+  assert.deepEqual([...p1.items, ...p2.items].map((i) => i.id), [handled.id, cancelled.id, call1.id, missed.id])
+
+  const other = await newUser(ctx)
+  await family(other)
+  assert.equal((await journal(other, fy.kid.id, '?kind=sos')).statusCode, 404)
 })
