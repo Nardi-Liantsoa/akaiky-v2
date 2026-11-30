@@ -136,6 +136,43 @@ class SosPlugin : Plugin() {
         call.resolve()
     }
 
+    /**
+     * Un parent a pris en charge l'alerte en ligne (NAR-254, lu par l'écran) : cascade arrêtée sans
+     * couper l'appel en cours, sirène arrêtée. { runId } : ce SOS seulement ; pas encore tenu par
+     * le service, la prise en charge est gardée et appliquée à son départ. Résolu après l'événement.
+     */
+    @PluginMethod
+    fun handled(call: PluginCall) {
+        val runId = call.getString("runId")
+        if (runId.isNullOrEmpty()) { call.reject("runId"); return }
+        SosService.markHandled(context, runId)
+        Handler(Looper.getMainLooper()).post {
+            val service = SosService.running
+            val applies = service != null && service.runId == runId
+            if (applies) service!!.onEvent(SosCascade.Event.Handled)
+            call.resolve(JSObject().put("handled", applies))
+        }
+    }
+
+    /**
+     * Alerte en ligne de ce SOS (NAR-254) : { runId, alertId, apiBase }. Le service la relit toutes
+     * les 5 s avec le jeton « signal de vie » (écran d'appel devant compris) ; gardée s'il n'a pas
+     * encore démarré.
+     */
+    @PluginMethod
+    fun watchOnline(call: PluginCall) {
+        val runId = call.getString("runId")
+        val alertId = SosOnlineStatus.validAlertId(call.getString("alertId"))
+        val base = HeartbeatClient.validBase(call.getString("apiBase"))
+        if (runId.isNullOrEmpty() || alertId == null || base == null) { call.reject("invalid"); return }
+        SosService.setOnline(context, runId, alertId, base)
+        Handler(Looper.getMainLooper()).post {
+            val service = SosService.running
+            if (service != null && service.runId == runId) service.watchOnline(base, alertId)
+            call.resolve()
+        }
+    }
+
     /** « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service. */
     @PluginMethod
     fun emergency(call: PluginCall) {

@@ -1,6 +1,7 @@
 // Jeton « signal de vie » du natif en arrière-plan (NAR-180, 021_heartbeat_tokens.sql).
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { startDb, startApp, call, native, newUser } from './helpers.js'
 import { runRetention } from '../src/jobs.js'
 import { HEARTBEAT_TOKEN_MAX, HEARTBEAT_TOKEN_DAYS } from '../src/routes/device-status.js'
@@ -104,7 +105,8 @@ test('portée : le jeton n’ouvre aucune autre route d’appareil ni de compte'
   }
   const PUBLIC = ['POST /api/device/pair', 'POST /api/device/refresh']
   for (const [method, url] of routes) {
-    if (url === '/api/device/heartbeat' || PUBLIC.includes(`${method} ${url}`)) continue
+    // GET /api/device/sos/:id : ouvert au jeton depuis NAR-254, testé à part ci-dessous.
+    if (url === '/api/device/heartbeat' || PUBLIC.includes(`${method} ${url}`) || `${method} ${url}` === 'GET /api/device/sos/:id') continue
     for (const headers of [{ authorization: `Heartbeat ${token}`, origin: 'capacitor://localhost' }, { authorization: `Bearer ${token}`, origin: 'capacitor://localhost' }]) {
       // Le corps est validé avant la session (400 possible) : le jeton ne doit rien donner de
       // plus qu'une requête sans session, et jamais une réponse servie.
@@ -205,4 +207,31 @@ test('purge : jeton échu ou sans session d’appareil renouvelable effacé ; je
   const row = await statusOf(kept.device.id)
   assert.equal(row.heartbeat_token_hash.length, 32)
   assert.ok(row.heartbeat_token_expires_at > new Date())
+})
+
+// NAR-254 : le service natif du SOS relit l'état de SON alerte pendant la cascade (WebView suspendue
+// derrière l'écran d'appel). Lecture seule, statut seul ; rien d'autre ne s'ouvre.
+test('jeton « signal de vie » : lit l’état de l’alerte de SON téléphone, rien de plus', async () => {
+  const a = await familyWithDevice()
+  const b = await familyWithDevice()
+  const { token } = (await issue(a.device)).json()
+  const alertA = (await native(ctx.app, 'POST', '/api/device/sos', { token: a.device.accessToken, body: { clientId: randomUUID() } })).json()
+  const alertB = (await native(ctx.app, 'POST', '/api/device/sos', { token: b.device.accessToken, body: { clientId: randomUUID() } })).json()
+  const read = (id, headers) => ctx.app.inject({ method: 'GET', url: `/api/device/sos/${id}`, headers })
+  // Natif : sans origine.
+  let r = await read(alertA.id, { authorization: `Heartbeat ${token}` })
+  assert.equal(r.statusCode, 200, r.body)
+  assert.deepEqual(r.json(), { status: 'active' })
+  // Alerte d'un autre téléphone : 404 ; page web (autre origine) : refusée.
+  assert.equal((await read(alertB.id, { authorization: `Heartbeat ${token}` })).statusCode, 404)
+  assert.equal((await read(alertA.id, { authorization: `Heartbeat ${token}`, origin: 'https://evil.example' })).statusCode, 403)
+  // Les écritures du SOS restent fermées au jeton.
+  for (const [method, url] of [['POST', `/api/device/sos/${alertA.id}/cancel`], ['POST', `/api/device/sos/${alertA.id}/positions`], ['POST', '/api/device/sos']]) {
+    const w = await ctx.app.inject({ method, url, payload: {}, headers: { authorization: `Heartbeat ${token}` } })
+    assert.ok([400, 401, 403].includes(w.statusCode), `${method} ${url} → ${w.statusCode}`)
+    assert.notEqual(w.statusCode, 200)
+  }
+  // Révoqué : plus rien.
+  await ctx.db.query('UPDATE child_devices SET revoked_at = now(), heartbeat_token_hash = NULL WHERE child_id = $1', [a.kid.id])
+  assert.equal((await read(alertA.id, { authorization: `Heartbeat ${token}` })).statusCode, 401)
 })

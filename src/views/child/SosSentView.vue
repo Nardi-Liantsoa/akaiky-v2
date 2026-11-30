@@ -31,6 +31,8 @@ const smsDone = computed(() => !!props.state?.sms?.length && props.state.sms.eve
 const callText = computed(() => {
   const s = t.value.child.sos
   const st = props.state
+  // Un parent a pris en charge l'alerte en ligne (NAR-254) : la cascade s'est arrêtée.
+  if (status.value === 'handled') return s.handled
   if (status.value === 'answered') return st?.answeredBy === 'incoming' ? s.incoming : s.answered(st?.answeredBy ?? '')
   if (status.value === 'emergency') return (st?.index ?? calls.value.length) < calls.value.length ? s.emergencyChosen : s.exhausted
   if (!calls.value.length) return s.exhausted
@@ -127,7 +129,7 @@ onBeforeUnmount(() => pop?.())
             <span class="ic" :class="state?.positionKnown ? 'ok' : 'warn'" aria-hidden="true"><AppIcon v-if="state?.positionKnown" name="check" :size="16" /><span v-else>!</span></span>
             {{ positionText }}
           </li>
-          <li v-if="status === 'answered'">
+          <li v-if="status === 'answered' || status === 'handled'">
             <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
             {{ callText }}
           </li>

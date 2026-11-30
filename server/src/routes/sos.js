@@ -14,6 +14,8 @@
 //   POST /sos/:id/positions     { lat, lng, accuracyM, ageS } : relevé pendant l'alerte ouverte
 //                               (ni annulée, ni prise en charge, moins de 15 min), sinon 409
 //                               `sos_closed`. Chiffré comme une position à la demande.
+//   GET  /sos/:id               { status } de SON alerte (NAR-254 : la cascade s'arrête sur
+//                               prise en charge), ni nom ni position ; 30 par minute.
 // Membres (session de compte, préfixe /api ; tous les rôles, `member` compris) :
 //   GET  /families/me/sos       alertes en cours de la famille (ni annulées, ni échues ; prises
 //                               en charge comprises) : bandeau de l'accueil (NAR-249), relu
@@ -44,6 +46,8 @@ const SOS_FLOOD_MAX = 30
 // Une position toutes les 30 s, plus quelques renvois (réseau qui revient).
 export const SOS_POSITIONS_MAX = 6
 export const SOS_POSITIONS_WINDOW_MS = 60_000
+// État relu par le téléphone pendant le SOS (NAR-254) : toutes les 5 s, 30 par minute au plus.
+export const SOS_STATUS_MAX = 30
 // Une alerte plus vieille n'est plus montrée comme « la dernière » de l'enfant.
 export const RECENT_HOURS = 24
 
@@ -134,6 +138,18 @@ export async function deviceSosRoutes(app) {
       await audit(conn, req, 'sos_cancelled', done.id)
       return shape(done)
     })
+  })
+
+  // État de l'alerte pour SON téléphone (NAR-254) : la cascade d'appels s'arrête sur prise en
+  // charge. Statut seul : ni nom, ni position. Alerte d'un autre téléphone ou inconnue : 404.
+  const statusLimit = createLimiter({ max: SOS_STATUS_MAX, windowMs: 60_000 })
+  // `heartbeat` : aussi lu par le service natif du SOS avec le jeton « signal de vie » (NAR-254).
+  app.get('/sos/:id', { config: { device: true, heartbeat: true } }, async (req) => {
+    const id = mine(req)
+    if (!statusLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop de lectures. Réessayez dans une minute.', 'sos_status_rate_limited')
+    const { rows: [a] } = await db.query(`SELECT ${STATUS_SQL} FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id])
+    if (!a) throw sosNotFound()
+    return { status: a.status }
   })
 
   app.post('/sos/:id/positions', { config: { device: true }, schema: { body: POSITION } }, async (req) => {

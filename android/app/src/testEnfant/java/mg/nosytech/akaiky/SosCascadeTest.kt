@@ -24,6 +24,7 @@ class SosCascadeTest {
         "incoming" -> SosCascade.Event.Incoming
         "ring" -> SosCascade.Event.Ring(o.getBoolean("fromContact"))
         "emergency" -> SosCascade.Event.Emergency
+        "handled" -> SosCascade.Event.Handled
         else -> error("événement inconnu")
     }
 

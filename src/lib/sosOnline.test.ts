@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CANCEL_RETRY_MS, createSosOnline, OPEN_RETRY_MS, POSITION_EVERY_MS, SOS_ONLINE_MS } from './sosOnline'
+import { CANCEL_RETRY_MS, createSosOnline, OPEN_RETRY_MS, POSITION_EVERY_MS, SOS_ONLINE_MS, STATUS_EVERY_MS } from './sosOnline'
 import { DeviceError } from './deviceSession'
 
 const FIX = { lat: -18.9, lng: 47.5, accuracyM: 10, ageS: 1 }
 
-function setup(over: { post?: (path: string, body?: unknown) => Promise<unknown>, fix?: () => Promise<typeof FIX> } = {}) {
+function setup(over: { post?: (path: string, body?: unknown) => Promise<unknown>, fix?: () => Promise<typeof FIX>, get?: (path: string) => Promise<unknown> } = {}) {
   const calls: [string, unknown][] = []
+  const get = vi.fn(over.get ?? (async () => ({ status: 'active' })))
+  const onHandled = vi.fn()
   const post = vi.fn(over.post ?? (async (path: string) => (path === '/device/sos' ? { id: 'sos-1', status: 'active' } : { ok: true })))
   const fix = vi.fn(over.fix ?? (async () => FIX))
   const s = createSosOnline({
     post: async (path, body) => { calls.push([path, body]); return post(path, body) },
+    get, onHandled,
     fix, cancelFix: vi.fn(async () => {}), uuid: () => 'c-1'
   })
-  return { s, post, fix, calls, paths: () => calls.map(([p]) => p) }
+  return { s, post, get, onHandled, fix, calls, paths: () => calls.map(([p]) => p) }
 }
 const flush = () => vi.advanceTimersByTimeAsync(0)
 
@@ -47,7 +50,7 @@ describe('createSosOnline', () => {
   })
 
   it('alerte terminée par le serveur (prise en charge, 15 min) : plus de position', async () => {
-    const t = setup({ post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } } })
+    const t = setup({ post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } }, get: async () => ({ status: 'ended' }) })
     t.s.start()
     await flush()
     await vi.advanceTimersByTimeAsync(POSITION_EVERY_MS * 3)
@@ -156,5 +159,60 @@ describe('createSosOnline', () => {
     t.s.stop()
     await vi.advanceTimersByTimeAsync(POSITION_EVERY_MS * 3)
     expect(t.paths().filter((p) => p.endsWith('/positions'))).toHaveLength(1)
+  })
+
+  // NAR-254 : prise en charge par un parent → la cascade du SOS natif s'arrête.
+  it('état relu toutes les 5 s : pris en charge → onHandled une fois, puis plus rien', async () => {
+    let status = 'active'
+    const t = setup({ get: async () => ({ status }) })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.get).toHaveBeenCalledWith('/device/sos/sos-1')
+    expect(t.onHandled).not.toHaveBeenCalled()
+    status = 'handled'
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.s.active()).toBe(false)
+    const reads = t.get.mock.calls.length
+    await vi.advanceTimersByTimeAsync(POSITION_EVERY_MS * 2)
+    expect(t.get.mock.calls.length).toBe(reads)
+  })
+
+  it('position refusée (alerte close) : l’état dit si c’est une prise en charge', async () => {
+    const t = setup({ post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } }, get: async () => ({ status: 'handled' }) })
+    t.s.start()
+    await flush()
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.s.active()).toBe(false)
+  })
+
+  it('annulée ou échue : fini sans onHandled ; réseau en échec : relue au tour suivant', async () => {
+    let fail = true
+    const t = setup({ get: async () => { if (fail) throw new Error('offline'); return { status: 'ended' } } })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.s.active()).toBe(true)
+    fail = false
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.s.active()).toBe(false)
+    expect(t.onHandled).not.toHaveBeenCalled()
+  })
+
+  it('position refusée puis lecture de l’état en échec : relue toutes les 5 s, sans relevé, jusqu’à la prise en charge', async () => {
+    let fail = true
+    const t = setup({
+      post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } },
+      get: async () => { if (fail) throw new Error('offline'); return { status: 'handled' } }
+    })
+    t.s.start()
+    await flush()
+    expect(t.s.active()).toBe(true)
+    fail = false
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.s.active()).toBe(false)
+    expect(t.fix).toHaveBeenCalledTimes(1)
   })
 })
