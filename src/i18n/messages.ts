@@ -762,7 +762,13 @@ const fr = {
     denied: 'Notifications refusées. Pour les activer, ouvrez les réglages du téléphone, puis Akaiky, puis Notifications.',
     unavailable: 'Notifications indisponibles sur cette version de l’app.',
     close: 'Fermer la notification',
-    channel: 'Alertes'
+    channel: 'Alertes',
+    sosChannel: 'Alertes SOS',
+    sosChannelHint: 'Quand votre enfant déclenche un SOS. Son d’alarme.',
+    sosOff: 'Les alertes SOS sont coupées sur ce téléphone : vous ne seriez pas prévenu d’un SOS.',
+    sosDndAsk: 'En « Ne pas déranger », les alertes SOS ne sonnent pas tant que vous ne l’autorisez pas : ouvrez le réglage, puis activez « Ignorer Ne pas déranger ».',
+    sosDndOn: 'Les alertes SOS sonnent même en « Ne pas déranger ».',
+    sosSettings: 'Réglage des alertes SOS'
   },
   dataExport: {
     title: 'Données de la famille',
@@ -1582,7 +1588,13 @@ const mg: Messages = {
     denied: 'Nolavina ny fampandrenesana. Raha hampandeha azy, sokafy ny fandrindrana ny finday, avy eo Akaiky, avy eo Fampandrenesana.',
     unavailable: 'Tsy misy fampandrenesana amin’ity dikan’ny fampiharana ity.',
     close: 'Hidio ny fampandrenesana',
-    channel: 'Fampitandremana'
+    channel: 'Fampitandremana',
+    sosChannel: 'Fampitandremana SOS',
+    sosChannelHint: 'Rehefa manindry SOS ny zanakao. Feon’ny fanairana.',
+    sosOff: 'Maty amin’ity finday ity ny fampitandremana SOS : tsy ho fantatrao raha misy SOS.',
+    sosDndAsk: 'Rehefa « Aza manelingelina », tsy maneno ny fampitandremana SOS raha tsy avelanao : sokafy ny fikirana, dia alefaso « Tsy raharahiana ny Aza manelingelina ».',
+    sosDndOn: 'Maneno ny fampitandremana SOS na dia « Aza manelingelina » aza.',
+    sosSettings: 'Fikirana ny fampitandremana SOS'
   },
   dataExport: {
     title: 'Ny angon’ny fianakaviana',
@@ -2396,7 +2408,13 @@ const en: Messages = {
     denied: 'Notifications are turned off. To turn them on, open the phone settings, then Akaiky, then Notifications.',
     unavailable: 'Notifications are not available in this version of the app.',
     close: 'Close the notification',
-    channel: 'Alerts'
+    channel: 'Alerts',
+    sosChannel: 'SOS alerts',
+    sosChannelHint: 'When your child triggers an SOS. Alarm sound.',
+    sosOff: 'SOS alerts are turned off on this phone: you would not be told about an SOS.',
+    sosDndAsk: 'In “Do not disturb”, SOS alerts stay silent until you allow them: open the setting, then turn on “Override Do Not Disturb”.',
+    sosDndOn: 'SOS alerts ring even in “Do not disturb”.',
+    sosSettings: 'SOS alert settings'
   },
   dataExport: {
     title: 'Family data',

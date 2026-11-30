@@ -6,5 +6,10 @@
 	     l'export App Store le remplace par « production » (profil de distribution). -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Alerte SOS (NAR-250) : `interruption-level: time-sensitive`, passe les modes Concentration.
+	     Capacité « Time Sensitive Notifications » de l'identifiant d'app (compte Apple du client).
+	     « Critical Alerts » : seulement si Apple accorde l'entitlement (demande sur ordre). -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 </dict>
 </plist>

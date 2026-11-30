@@ -276,7 +276,15 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   serveur, gardée si active ou serveur injoignable). Android ne rend pas `data` dans le volet : le serveur étiquette les
   notifications `sos`/`sos_cancelled` (`android.notification.tag` et `apns-collapse-id` = `sos-<alerte>`, l'annulation remplace l'alerte) ; iOS
   lit `data.id`. Masquages stockés avec le compte (`{ user, alerts }`) : un autre compte du téléphone part de zéro. Purge à 90 jours
-  (`033_sos.sql`). Limite : un SOS lancé puis l'app tuée n'est pas repris en ligne (le natif continue). Tests :
+  (`033_sos.sql`). **Notification prioritaire (NAR-250)** : `sos` part sur le canal Android `sos` (`SOS_CHANNEL`), créé par la coque
+  parent (`AlertsPlugin.kt`, variante parent : importance haute, son d'alarme sur le flux alarme, vibration longue, écran
+  verrouillé masqué ; son et vibration figés à la création), nom traduit (`src/native/alerts.ts`, `parentPush.ts`) ; coque
+  sans ce canal : canal par défaut `alertes`. « Ne pas déranger » : une app ne peut pas s'accorder le contournement ; la carte
+  « Notifications » dit l'état du canal (coupé, contournement autorisé ou non) et ouvre son réglage (« Ignorer Ne pas
+  déranger »), relu au retour. iOS : `interruption-level: time-sensitive` (capacité « Time Sensitive Notifications » dans
+  `App.entitlements`, à activer sur l'identifiant d'app du compte Apple du client) ; **jamais `critical`** tant qu'Apple n'a
+  pas accordé l'entitlement « Critical Alerts » (demande au nom du client, sur ordre). `sos_cancelled` reste ordinaire
+  (canal `alertes`, sans niveau). Nouvelle coque parent. Limite : un SOS lancé puis l'app tuée n'est pas repris en ligne (le natif continue). Tests :
   `server/test/sos.test.js`, `src/lib/sosOnline.test.ts`. OTA enfant, pas de coque.
 - **Applications autorisées (NAR-143, 19/11/2026)** : inventaire envoyé par le téléphone (`PUT /api/device/apps`,
   paquet, nom, icône PNG 48 px ≤ 4 Ko ; aucune donnée d'usage ; envoyé quand son empreinte change), 4 applications au
