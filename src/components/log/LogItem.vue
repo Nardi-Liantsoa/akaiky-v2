@@ -36,14 +36,14 @@ const view = computed(() => {
       ? { tone: 'blocked', title: log.blockedContact(i.name), detail: `${log.duringSchedule} · ${log.notRung}` }
       // Numéro à part, jamais coupé (NAR-231) : à 360 px, « n'a pas sonné » passe à la ligne, pas lui.
       : { tone: 'blocked', title: log.blocked, number: i.phone ? formatPhone(i.phone) : '', detail: i.phone ? log.notRung : `${log.hiddenNumber} · ${log.notRung}` }
-    // Sortie encore ouverte (NAR-253) : « en cours, jusqu'à 14:35 ».
     case 'sos': {
-      const child = children.items.find((c) => c.id === props.childId)?.firstName ?? '…'
+      const child = children.items.find((c) => c.id === props.childId)?.firstName ?? log.sosChild
       const at = i.handledAt ? formatClock(new Date(i.handledAt)) : ''
       const detail = i.status === 'handled' ? (i.handledBy ? log.sosHandled(i.handledBy, at) : log.sosHandledAnon(at))
         : i.status === 'cancelled' ? log.sosCancelled(child) : i.status === 'ended' ? log.sosEnded : log.sosActive
       return { tone: 'sos', title: log.sos, detail, open: log.sosOpen(child, formatClock(new Date(i.at))) }
     }
+    // Sortie encore ouverte (NAR-253) : « en cours, jusqu'à 14:35 ».
     case 'unlock': return { tone: 'unlock', title: i.source === 'remote' ? log.unlockRemote : log.unlockCode, detail: i.ongoing && i.until ? log.unlockOngoing(formatClock(new Date(i.until))) : i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : '' }
     default: return { tone: 'message', title: quickText(i.slot, t.value.child.quick.texts, i.text), detail: i.readBy.length ? t.value.parent.home.seenBy(i.readBy.map((r) => r.name).join(', ')) : '' }
   }

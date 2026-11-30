@@ -26,9 +26,12 @@ export function appendPage(shown: JournalItem[], page: JournalItem[]): JournalIt
   const ids = new Set(shown.map((i) => i.id))
   return [...shown, ...page.filter((i) => !ids.has(i.id))]
 }
-// Prochaine échéance d'une sortie en cours affichée (ms), pour relire la liste à cet instant.
-export function nextOngoingEnd(items: JournalItem[]): number | null {
-  const ends = items.flatMap((i) => (i.kind === 'unlock' && i.ongoing && i.until ? [Date.parse(i.until)] : [])).filter(Number.isFinite)
+// Prochaine relecture utile de la liste affichée (ms) : échéance d'une sortie du verrou en cours
+// (NAR-253) ; SOS en cours (NAR-252) : toutes les 30 s (pris en charge ailleurs, annulé, fini).
+export const SOS_REFRESH_MS = 30_000
+export function nextOngoingEnd(items: JournalItem[], now = Date.now()): number | null {
+  const ends = items.flatMap((i) => (i.kind === 'unlock' && i.ongoing && i.until ? [Date.parse(i.until)]
+    : i.kind === 'sos' && i.status === 'active' ? [now + SOS_REFRESH_MS] : [])).filter(Number.isFinite)
   return ends.length ? Math.min(...ends) : null
 }
 export interface JournalToday { calls: number, blocked: number, messages: number, unlocks: number, sos: number }
@@ -39,4 +42,5 @@ export interface JournalPage { items: JournalItem[], next: string | null, today?
 // day : un seul jour « AAAA-MM-JJ » (heure de Madagascar, NAR-233), ou « today » (le jour du serveur,
 // NAR-244) ; les nombres sont alors les siens. Sans day : tous les jours (accueil).
 export const getJournal = (childId: string, { kind = 'all', before, limit = 30, counts = false, day }: { kind?: JournalFilter, before?: string | null, limit?: number, counts?: boolean, day?: string } = {}) =>
-  api.get<JournalPage>(`/children/${encodeURIComponent(childId)}/journal?kind=${kind}&limit=${limit}${counts ? '&counts=1' : ''}${before ? `&before=${encodeURIComponent(before)}` : ''}${day ? `&day=${day}` : ''}`)
+  // include=sos (NAR-252) : cette app sait afficher les SOS dans « Tout » (jamais rendus aux bundles antérieurs).
+  api.get<JournalPage>(`/children/${encodeURIComponent(childId)}/journal?kind=${kind}&include=sos&limit=${limit}${counts ? '&counts=1' : ''}${before ? `&before=${encodeURIComponent(before)}` : ''}${day ? `&day=${day}` : ''}`)

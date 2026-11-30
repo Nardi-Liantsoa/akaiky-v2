@@ -264,7 +264,9 @@ test('SOS au journal : issue (pris en charge par qui, annulé, sans prise en cha
   await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '2 seconds' WHERE id = $1", [cancelled.id])
   await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '1 seconds' WHERE id = $1", [handled.id])
 
-  const all = await journal(owner, fy.kid.id, '?counts=1')
+  // App antérieure (sans include=sos) : jamais de ligne SOS dans « Tout ».
+  assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.id), [call1.id])
+  const all = await journal(owner, fy.kid.id, '?counts=1&include=sos')
   assert.equal(all.statusCode, 200, all.body)
   const body = all.json()
   assert.deepEqual(body.items.map((i) => i.id), [handled.id, cancelled.id, call1.id, missed.id])
@@ -287,8 +289,8 @@ test('SOS au journal : issue (pris en charge par qui, annulé, sans prise en cha
   assert.deepEqual((await journal(owner, fy.kid.id, '?kind=blocked')).json().items.map((i) => i.id), [call1.id])
 
   // Curseur entre un SOS et un appel : ni doublon ni trou.
-  const p1 = (await journal(owner, fy.kid.id, '?limit=2')).json()
-  const p2 = (await journal(owner, fy.kid.id, `?limit=2&before=${encodeURIComponent(p1.next)}`)).json()
+  const p1 = (await journal(owner, fy.kid.id, '?limit=2&include=sos')).json()
+  const p2 = (await journal(owner, fy.kid.id, `?limit=2&include=sos&before=${encodeURIComponent(p1.next)}`)).json()
   assert.deepEqual([...p1.items, ...p2.items].map((i) => i.id), [handled.id, cancelled.id, call1.id, missed.id])
 
   const other = await newUser(ctx)

@@ -72,7 +72,7 @@ const POSITION = {
 }
 
 // État lisible, calculé par la base (son horloge) : active, cancelled, handled, ended.
-const STATUS_SQL = `CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled'
+export const STATUS_SQL = `CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled'
                          WHEN a.handled_at IS NOT NULL THEN 'handled'
                          WHEN a.ends_at <= now() THEN 'ended' ELSE 'active' END AS status`
 const shape = (a) => ({ id: a.id, childId: a.child_id, startedAt: a.started_at, endsAt: a.ends_at, cancelledAt: a.cancelled_at ?? null, handledAt: a.handled_at ?? null, status: a.status })

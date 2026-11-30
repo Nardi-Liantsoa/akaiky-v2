@@ -11,6 +11,8 @@
 // SOS en ligne (NAR-252) : une ligne par alerte (sos_alerts), à son heure de début, avec son issue
 // (prise en charge et par qui, membre actuel seulement ; annulée ; sans prise en charge) ; jamais
 // sa position, qui reste sur l'écran de l'alerte. Alertes du téléphone : NAR-147, pas au journal.
+// `kind=all` ne les rend qu'avec `include=sos` : un bundle antérieur ne sait pas afficher cette
+// ligne (il planterait) ; `kind=sos` les rend toujours, le nombre du jour `sos` aussi (ignoré par lui).
 // Sortie du verrou en cours (NAR-253) : le téléphone n'envoie sa ligne qu'à la fermeture (durée
 // réelle) ; d'ici là, la sortie qu'il a rapportée (child_devices, NAR-216) apparaît « en cours »
 // (`ongoing`, `until`), à son heure d'ouverture (horloge du serveur), identifiant = le téléphone.
@@ -21,6 +23,7 @@ import { ROLES, requireOwnFamily } from '../families.js'
 import { openField } from '../crypto-fields.js'
 import { eventAad } from './devices.js'
 import { readersOf, sentText } from './messages.js'
+import { STATUS_SQL } from './sos.js'
 
 const KINDS = {
   all: { events: ['call_out', 'call_in', 'call_blocked', 'unlock'], messages: true, sos: true },
@@ -57,7 +60,8 @@ export async function journalRoutes(app) {
     const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
     if (!child) throw childNotFound()
 
-    const kind = KINDS[typeof req.query.kind === 'string' && KINDS[req.query.kind] ? req.query.kind : 'all']
+    const kindName = typeof req.query.kind === 'string' && KINDS[req.query.kind] ? req.query.kind : 'all'
+    const kind = kindName === 'all' && req.query.include !== 'sos' ? { ...KINDS.all, sos: false } : KINDS[kindName]
     // Jour demandé : validé avant toute lecture ; mal formé → 400 (jamais « tous les jours »).
     // « today » (NAR-244) : le jour courant du serveur à Madagascar, même horloge que les nombres
     // du jour (jamais celle du téléphone). Sans day : tous les jours (accueil).
@@ -95,8 +99,7 @@ export async function journalRoutes(app) {
            FROM child_devices d WHERE d.child_id = $1 AND d.family_id = $2 AND 'unlock' = ANY($3::text[]) AND ${ONGOING}
          UNION ALL
          SELECT 'sos', a.id, 'sos', date_trunc('milliseconds', a.started_at), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled' WHEN a.handled_at IS NOT NULL THEN 'handled'
-                     WHEN a.ends_at <= now() THEN 'ended' ELSE 'active' END,
+                ${STATUS_SQL},
                 (SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = a.family_id WHERE u.id = a.handled_by),
                 a.handled_at
            FROM sos_alerts a WHERE a.child_id = $1 AND a.family_id = $2 AND $9
