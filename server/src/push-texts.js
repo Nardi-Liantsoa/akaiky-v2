@@ -6,6 +6,10 @@ export const LANGS = ['mg', 'fr', 'en']
 export const MAX_PAYLOAD_BYTES = 4096
 // Canal Android créé par l'app (NAR-179) ; importance haute.
 export const ANDROID_CHANNEL = 'alertes'
+// Canal de l'alerte SOS (NAR-250), créé par la coque parent : importance haute, son d'alarme,
+// vibration longue, « Ne pas déranger » contourné si la personne l'autorise. Coque plus ancienne
+// sans ce canal : Android retombe sur le canal par défaut du manifeste (`alertes`).
+export const SOS_CHANNEL = 'sos'
 
 const TEXTS = {
   message: {
@@ -79,11 +83,19 @@ export function buildPayload({ event, ref, lang, name }) {
     // `apns-collapse-id`, et l'app lit `data.id`.
     const sos = SOS_EVENTS.has(event) && ref ? `sos-${ref}` : null
     const tag = sos ? { tag: sos } : {}
+    // Seule l'alerte est urgente ; son annulation la remplace sans sonner comme elle.
+    const urgent = event === 'sos'
     message = {
       notification: { title: text.title, body: text.body },
       data,
-      android: { priority: 'high', notification: { channel_id: ANDROID_CHANNEL, ...tag } },
-      apns: { headers: { 'apns-push-type': 'alert', 'apns-priority': '10', ...(sos ? { 'apns-collapse-id': sos } : {}) }, payload: { aps: { sound: 'default' } } }
+      // Écran verrouillé : titre et texte masqués (prénom de l'enfant), quel que soit le canal.
+      android: { priority: 'high', notification: { channel_id: urgent ? SOS_CHANNEL : ANDROID_CHANNEL, visibility: 'PRIVATE', ...tag } },
+      // iOS : l'alerte SOS passe les modes Concentration (`time-sensitive`, capacité de la coque).
+      // Jamais `critical` : il exige l'entitlement « Critical Alerts » d'Apple, pas accordé.
+      apns: {
+        headers: { 'apns-push-type': 'alert', 'apns-priority': '10', ...(sos ? { 'apns-collapse-id': sos } : {}) },
+        payload: { aps: { sound: 'default', ...(urgent ? { 'interruption-level': 'time-sensitive' } : {}) } }
+      }
     }
   }
   // Marge pour le jeton (4 Ko au plus pour FCM et APNs).

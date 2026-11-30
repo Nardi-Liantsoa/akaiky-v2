@@ -5,6 +5,7 @@ import type { RouteLocationRaw, Router } from 'vue-router'
 import { api } from '../api/http'
 import { locale } from '../composables/useT'
 import { MESSAGES } from '../i18n/messages'
+import { AkaikyAlerts, type SosChannelState } from '../native/alerts'
 import { FirebaseMessaging } from '../native/firebaseMessaging'
 import { auth } from '../store/auth'
 import { createPushRegistration, type PushState } from './pushRegistration'
@@ -19,8 +20,20 @@ import { routeForPush } from './pushRoute'
 // - À chaque reprise de l'app : permission relue (changée dans les réglages du téléphone)
 //   et jeton renvoyé s'il manque au serveur.
 // - App au premier plan : bannière dans l'app (pushBanner), pas de notification système.
-// - Canal Android « alertes » (celui du serveur, server/src/push.js), importance haute.
+// - Canal Android « alertes » (celui du serveur, server/src/push.js), importance haute ; canal
+//   « sos » de l'alerte SOS (NAR-250, greffon AkaikyAlerts) : son d'alarme, « Ne pas déranger »
+//   contourné si la personne l'autorise (carte « Notifications »).
 export const pushState = ref<PushState | 'off'>('off')
+// État du canal SOS ; null : pas Android, ou coque sans le greffon.
+export const sosChannel = ref<SosChannelState | null>(null)
+const android = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+export async function refreshSosChannel(): Promise<void> {
+  if (!android()) return
+  try { sosChannel.value = await AkaikyAlerts.sosChannelState() } catch { sosChannel.value = null }
+}
+export async function openSosSettings(): Promise<void> {
+  try { await AkaikyAlerts.openSosSettings() } catch { /* réglage introuvable */ }
+}
 export const pushBanner = ref<{ title: string, body: string, to: RouteLocationRaw, at: number } | null>(null)
 
 const registration = createPushRegistration({
@@ -43,6 +56,8 @@ export function startParentPush(router: Router): void {
   const channel = () => {
     if (Capacitor.getPlatform() !== 'android') return
     void FirebaseMessaging.createChannel({ id: 'alertes', name: MESSAGES[locale.value].push.channel, importance: 4, visibility: 0 }).catch(() => {})
+    const m = MESSAGES[locale.value].push
+    void AkaikyAlerts.ensureSosChannel({ name: m.sosChannel, description: m.sosChannelHint }).then((s) => { sosChannel.value = s }, () => { sosChannel.value = null })
   }
   channel()
   void FirebaseMessaging.addListener('tokenReceived', ({ token }) => { void registration.tokenChanged(token) }).catch(() => {})
@@ -77,6 +92,7 @@ export function startParentPush(router: Router): void {
     openPending()
     void refresh()
   }, { immediate: true })
-  void App.addListener('appStateChange', ({ isActive }) => { if (isActive) void refresh() }).catch(() => {})
+  // Retour des réglages du téléphone : permission et canal SOS relus.
+  void App.addListener('appStateChange', ({ isActive }) => { if (isActive) { void refresh(); void refreshSosChannel() } }).catch(() => {})
   watch(locale, () => { channel(); void registration.langChanged() })
 }

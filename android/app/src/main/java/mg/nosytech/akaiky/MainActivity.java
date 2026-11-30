@@ -22,6 +22,13 @@ public class MainActivity extends BridgeActivity {
                     throw new IllegalStateException(name + " absent de la variante enfant", e);
                 }
             }
+        } else {
+            // Canal de l'alerte SOS (NAR-250) : variante parent seulement (android/app/src/parent).
+            try {
+                registerPlugin((Class<? extends Plugin>) Class.forName("mg.nosytech.akaiky.AlertsPlugin"));
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("AlertsPlugin absent de la variante parent", e);
+            }
         }
         super.onCreate(savedInstanceState);
     }
