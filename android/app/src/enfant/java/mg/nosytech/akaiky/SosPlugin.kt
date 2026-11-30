@@ -136,6 +136,19 @@ class SosPlugin : Plugin() {
         call.resolve()
     }
 
+    /**
+     * Un parent a pris en charge l'alerte en ligne (NAR-254, lu par l'écran) : cascade arrêtée sans
+     * couper l'appel en cours, sirène arrêtée. { runId } : seulement si c'est ce SOS qui tourne.
+     */
+    @PluginMethod
+    fun handled(call: PluginCall) {
+        val runId = call.getString("runId")
+        val service = SosService.running
+        val applies = service != null && (runId == null || service.runId == runId)
+        if (applies) Handler(Looper.getMainLooper()).post { service!!.onEvent(SosCascade.Event.Handled) }
+        call.resolve(JSObject().put("handled", applies))
+    }
+
     /** « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service. */
     @PluginMethod
     fun emergency(call: PluginCall) {

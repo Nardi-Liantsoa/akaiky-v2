@@ -678,6 +678,9 @@ class SosService : Service() {
                 is SosCascade.Event.Ring -> if (event.fromContact) apply(answered)
                 SosCascade.Event.Emergency ->
                     apply(SosCascade.Step(SosCascade.State(SosCascade.Status.EMERGENCY, plan.calls.size, false), listOf(SosCascade.Action.DialEmergency)))
+                // Pris en charge avant le premier appel (NAR-254) : les SMS partent quand même, personne n'est appelé.
+                SosCascade.Event.Handled ->
+                    apply(SosCascade.Step(SosCascade.State(SosCascade.Status.HANDLED, -1, false), listOf(SosCascade.Action.StopSiren)))
                 else -> {}
             }
             return

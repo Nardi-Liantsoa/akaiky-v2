@@ -462,6 +462,9 @@ async function readSos() {
 // du SOS hors ligne et sans jamais l'attendre.
 const sosOnline = createSosOnline({
   post: (path, body) => session.post(path, body ?? {}),
+  get: (path) => session.get(path),
+  // Un parent a pris en charge l'alerte (NAR-254) : le service natif arrête la cascade.
+  onHandled: () => { void AkaikySos.handled({ runId: sosState.value?.runId }).catch(() => {}).then(() => readSos()) },
   fix: () => AkaikyLocation.currentPosition(),
   cancelFix: () => AkaikyLocation.cancel(),
   uuid: uuidV4
@@ -535,7 +538,7 @@ async function cancelSos() {
 // (appel en cours coupé) puis ouvre le composeur ; sinon, composeur ouvert directement.
 async function sosEmergency() {
   const status = sosState.value?.status
-  if (sosState.value?.active && status !== 'answered' && status !== 'cancelled') {
+  if (sosState.value?.active && status !== 'answered' && status !== 'cancelled' && status !== 'handled') {
     const res = await AkaikySos.emergency().catch(() => ({ handled: false }))
     if (res.handled) return
   }

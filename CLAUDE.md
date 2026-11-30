@@ -251,7 +251,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   service ne lance jamais ce `runId`, ni un lancement reçu plus de 4 s après la demande (`requestedAt`). SOS gardé sans
   service ni signe de vie depuis 2 min (écrit toutes les 30 s), ou au redémarrage (`BOOT_COMPLETED`) : effacé, jamais
   rejoué, état `interrupted` (« SOS interrompu », à relancer), jamais montré en cours ; l'écran relit l'état toutes les 15 s.
-  Hors périmètre (NAR-181) : arrêt par prise en charge d'un parent, journal du SOS envoyé au serveur.
+  **Arrêt sur prise en charge (NAR-254, tranche 1 de NAR-181, 30/11/2026)** : pendant le SOS, l'écran relit l'état de l'alerte
+  en ligne toutes les 5 s (`GET /api/device/sos/:id`, le téléphone de l'alerte seulement, `{ status }` sans nom ni position,
+  30 par minute ; aussi au refus `sos_closed` d'une position) ; `handled` → `AkaikySos.handled({ runId })` : statut terminal
+  `HANDLED` (règle partagée `SosCascade`/`sosCascade.ts`, cas communs) : plus d'appel ni de composeur des secours, **l'appel
+  en cours n'est jamais coupé** (le service se termine, sa coupure à 25 s comprise), sirène arrêtée, SMS déjà partis ou en
+  cours envoyés quand même ; l'écran dit « Un parent s'en occupe ». Coque antérieure : la cascade continue. Journal du SOS
+  natif envoyé au serveur : NAR-255. Nouvelle coque enfant.
 - **SOS en ligne, tranche 1 (NAR-248, 26/11/2026)** : à l'appui de 3 s, l'écran de l'enfant lance d'abord `sosOnline.start()`
   (`src/lib/sosOnline.ts`, sans attente), puis le SOS hors ligne natif (NAR-151), jamais retardé. `POST /api/device/sos`
   `{ clientId }` (uuid choisi par le téléphone, unique par téléphone : renvoi = même alerte, 201 puis 200 ; 5 par 10 min)

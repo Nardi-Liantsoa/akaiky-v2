@@ -246,3 +246,30 @@ test('alertes en cours de la famille : ouvertes et prises en charge, jamais annu
   await family(other)
   assert.deepEqual(await list(other), [])
 })
+
+// NAR-254 : le téléphone de l'alerte lit son état (arrêt de la cascade sur prise en charge).
+const deviceRead = (device, id) => native(ctx.app, 'GET', `/api/device/sos/${id}`, { token: device.accessToken })
+test('état de l’alerte pour son téléphone : active puis handled, sans nom ni position ; autre téléphone 404 ; session de compte refusée ; limite', async () => {
+  const { owner, fy } = await famille()
+  const a = (await open(fy.device)).json()
+  let res = await deviceRead(fy.device, a.id)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { status: 'active' })
+  await position(fy.device, a.id)
+  assert.equal((await act(owner, a.id, 'handle')).statusCode, 200)
+  res = await deviceRead(fy.device, a.id)
+  assert.deepEqual(res.json(), { status: 'handled' })
+  assert.doesNotMatch(res.body, /lat|lng|name|Utilisateur/)
+
+  // Autre téléphone (même famille, autre enfant) : 404, comme une alerte inconnue.
+  const mia = await pairedChild(owner, 'Mia')
+  assert.equal((await deviceRead(mia.device, a.id)).statusCode, 404)
+  assert.equal((await deviceRead(fy.device, randomUUID())).statusCode, 404)
+  assert.equal((await deviceRead(fy.device, 'pas-un-uuid')).statusCode, 404)
+  assert.ok([401, 403, 404].includes((await call(ctx.app, 'GET', `/api/device/sos/${a.id}`, { cookie: owner.cookie })).statusCode))
+
+  // Limite : relu toutes les 5 s, 30 par minute au plus.
+  let limited = false
+  for (let i = 0; i < 40 && !limited; i++) limited = (await deviceRead(fy.device, a.id)).statusCode === 429
+  assert.ok(limited)
+})

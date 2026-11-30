@@ -12,7 +12,8 @@ export interface SosState {
   // (liste épuisée si index = calls.length, sinon choisis par l'enfant).
   // failed : service impossible (SMS sans position tentés), l'écran passe à l'appel direct.
   // interrupted : SOS arrêté avant sa fin (Android, redémarrage, jamais repris) : rien ne tourne.
-  status?: 'starting' | 'calling' | 'answered' | 'cancelled' | 'emergency' | 'failed' | 'interrupted'
+  // handled (NAR-254) : un parent a pris en charge l'alerte en ligne, la cascade s'est arrêtée.
+  status?: 'starting' | 'calling' | 'answered' | 'cancelled' | 'emergency' | 'handled' | 'failed' | 'interrupted'
   // pending : état provisoire posé par le plugin au lancement, avant celui du service.
   pending?: boolean
   // resumed : SOS repris après l'arrêt de l'app ; interrupted : arrêté par Android avant la fin.
@@ -42,6 +43,9 @@ export interface AkaikySosPlugin {
   // {} : « Annuler » de l'enfant. { runId, fallback: true } : l'écran passe à l'appel direct ;
   // ce SOS est annulé s'il tourne et ne sera jamais lancé s'il n'a pas encore démarré.
   cancel(options?: { runId?: string, fallback?: boolean }): Promise<void>
+  // Un parent a pris en charge l'alerte en ligne (NAR-254) : cascade arrêtée sans couper l'appel
+  // en cours. Absent d'une coque antérieure (« not implemented ») : la cascade continue.
+  handled(options: { runId?: string }): Promise<{ handled: boolean }>
   // « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service.
   // handled faux : aucun SOS en cours, l'écran ouvre le composeur lui-même.
   emergency(): Promise<{ handled: boolean }>
