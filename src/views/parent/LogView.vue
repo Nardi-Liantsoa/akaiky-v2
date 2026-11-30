@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getJournal, JOURNAL_FILTERS, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
+import { appendPage, getJournal, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
 import LogSummary from '../../components/log/LogSummary.vue'
@@ -113,8 +113,7 @@ async function load() {
       // liste et le curseur ne bougent pas (rien de perdu, rien de doublé).
       const fresh = await getJournal(childId, { kind: filter.value, day: loadedDay.value ?? day.value ?? 'today' }).catch(() => null)
       if (fresh && mine === generation) {
-        const byId = new Map(fresh.items.map((i) => [i.id, i]))
-        items.value = items.value.map((i) => byId.get(i.id) ?? i)
+        items.value = mergeFresh(items.value, fresh.items)
       }
     }
   } catch {
@@ -130,6 +129,16 @@ watch(() => current.value?.id, () => { next.value = null; today.value = null; lo
 watch(day, () => { next.value = null; loadingMore.value = false })
 watch(() => [current.value?.id, filter.value, day.value] as const, () => { void load() }, { immediate: true })
 
+// Sortie du verrou « en cours » affichée (NAR-253) : liste relue à son échéance (horloge du
+// téléphone, 2 s de marge), pour ne jamais la montrer encore ouverte une fois finie.
+let ongoingTimer: ReturnType<typeof setTimeout> | undefined
+watch(items, (list) => {
+  clearTimeout(ongoingTimer)
+  const end = nextOngoingEnd(list)
+  if (end !== null) ongoingTimer = setTimeout(() => { void load() }, Math.min(Math.max(0, end - Date.now()) + 2000, 15 * 60_000))
+})
+onBeforeUnmount(() => clearTimeout(ongoingTimer))
+
 async function more() {
   const childId = current.value?.id
   // Pendant une relecture (filtre, enfant), le curseur est celui de l'ancienne liste.
@@ -139,7 +148,7 @@ async function more() {
   try {
     const page = await getJournal(childId, { kind: filter.value, before: next.value, day: loadedDay.value ?? day.value ?? 'today' })
     if (mine !== generation) return
-    items.value = [...items.value, ...page.items]
+    items.value = appendPage(items.value, page.items)
     next.value = page.next
     void markShownAsRead(page.items)
   } catch {

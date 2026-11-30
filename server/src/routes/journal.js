@@ -9,6 +9,11 @@
 // par curseur (date, identifiant) : ni doublon ni trou si de nouveaux événements arrivent
 // pendant la lecture. Numéros et noms déchiffrés ici seulement, champ par champ.
 // SOS et alertes du téléphone s'y ajouteront avec leurs tickets (NAR-149, NAR-147).
+// Sortie du verrou en cours (NAR-253) : le téléphone n'envoie sa ligne qu'à la fermeture (durée
+// réelle) ; d'ici là, la sortie qu'il a rapportée (child_devices, NAR-216) apparaît « en cours »
+// (`ongoing`, `until`), à son heure d'ouverture (horloge du serveur), identifiant = le téléphone.
+// Elle s'efface dès que ce téléphone a envoyé une ligne de sortie reçue après cette ouverture
+// (la ligne définitive arrive souvent avant le rapport « verrouillé ») : jamais de doublon.
 import { HttpError, isUuid } from '../lib.js'
 import { ROLES, requireOwnFamily } from '../families.js'
 import { openField } from '../crypto-fields.js'
@@ -22,6 +27,15 @@ const KINDS = {
   messages: { events: [], messages: true },
   unlocks: { events: ['unlock'], messages: false }
 }
+// Sortie rapportée ouverte par un téléphone actif, sans sa ligne définitive. Celle-ci est reconnue
+// à l'horloge du serveur seule (celle du téléphone peut être fausse) : même téléphone, même
+// origine, reçue environ « sa durée » après l'ouverture (1 min avant à 3 min après : arrondis,
+// trajet réseau). Une ligne d'une sortie précédente arrivée en retard ne l'efface donc pas.
+const ONGOING = `d.revoked_at IS NULL AND d.unlocked_until > now() AND d.unlock_started_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM device_events e WHERE e.device_id = d.id AND e.kind = 'unlock'
+                    AND e.unlock_source = d.unlock_source AND e.duration_s IS NOT NULL
+                    AND e.created_at BETWEEN d.unlock_started_at + make_interval(secs => e.duration_s - 60)
+                                         AND d.unlock_started_at + make_interval(secs => e.duration_s + 180))`
 const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
 // Jour « AAAA-MM-JJ » qui existe vraiment (pas de 2026-02-30 ramené au 2 mars), année 2000 à 2999
 // (l'an 0 ferait échouer PostgreSQL : 400, jamais 500).
@@ -66,13 +80,16 @@ export async function journalRoutes(app) {
     // où ils ont eu lieu. Une seule liste, triée sur (date, identifiant).
     const { rows } = await db.query(
       `SELECT * FROM (
-         SELECT 'event' AS source, id, kind, date_trunc('milliseconds', started_at) AS at, contact_id, name_enc, phone_enc, duration_s, unlock_source, emergency_window, NULL::smallint AS slot, NULL::bytea AS text_enc
+         SELECT 'event' AS source, id, kind, date_trunc('milliseconds', started_at) AS at, contact_id, name_enc, phone_enc, duration_s, unlock_source, emergency_window, NULL::smallint AS slot, NULL::bytea AS text_enc, NULL::timestamptz AS until
            FROM device_events WHERE child_id = $1 AND family_id = $2 AND kind = ANY($3::text[])
          UNION ALL
          -- Millisecondes : le curseur (ISO) n'en garde pas plus ; sinon un message de la même
          -- milliseconde que le dernier de la page tomberait entre deux pages.
-         SELECT 'message', id, 'message', date_trunc('milliseconds', created_at), NULL, NULL, NULL, NULL, NULL, NULL, slot, text_enc
+         SELECT 'message', id, 'message', date_trunc('milliseconds', created_at), NULL, NULL, NULL, NULL, NULL, NULL, slot, text_enc, NULL
            FROM quick_messages WHERE child_id = $1 AND family_id = $2 AND $4
+         UNION ALL
+         SELECT 'ongoing', d.id, 'unlock', date_trunc('milliseconds', d.unlock_started_at), NULL, NULL, NULL, NULL, d.unlock_source, NULL, NULL, NULL, d.unlocked_until
+           FROM child_devices d WHERE d.child_id = $1 AND d.family_id = $2 AND 'unlock' = ANY($3::text[]) AND ${ONGOING}
        ) j
        WHERE ($5::timestamptz IS NULL OR (at, id) < ($5, $6::uuid))
          AND ($8::date IS NULL OR (at >= ($8::date::timestamp AT TIME ZONE 'Indian/Antananarivo')
@@ -88,6 +105,7 @@ export async function journalRoutes(app) {
         // text : texte modifié tel qu'envoyé (NAR-173) ; null = texte par défaut traduit.
         return { id: r.id, kind: 'message', at: r.at, slot: r.slot, text: sentText(config, r), readBy: readBy.map((x) => ({ name: x.name, readAt: x.readAt })), readByMe: readBy.some((x) => x.userId === req.user.id) }
       }
+      if (r.source === 'ongoing') return { id: r.id, kind: 'unlock', at: r.at, source: r.unlock_source, durationS: null, ongoing: true, until: r.until }
       return {
         id: r.id,
         kind: r.kind,
@@ -118,10 +136,12 @@ export async function journalRoutes(app) {
          count(*) FILTER (WHERE e.kind IN ('call_out', 'call_in'))::int AS calls,
          count(*) FILTER (WHERE e.kind = 'call_blocked')::int AS blocked,
          count(*) FILTER (WHERE e.kind = 'unlock')::int AS unlocks,
-         (SELECT count(*)::int FROM quick_messages q, day WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= day.start AND q.created_at < day.stop) AS messages
+         (SELECT count(*)::int FROM quick_messages q, day WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= day.start AND q.created_at < day.stop) AS messages,
+         (SELECT count(*)::int FROM child_devices d, day WHERE d.child_id = $1 AND d.family_id = $2 AND ${ONGOING}
+             AND d.unlock_started_at >= day.start AND d.unlock_started_at < day.stop) AS ongoing
        FROM day LEFT JOIN device_events e
          ON e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop`,
       [child.id, own.familyId, day])
-    return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks } }
+    return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks + c.ongoing } }
   })
 }
