@@ -61,7 +61,7 @@ const STEP = {
     atS: { type: 'integer', minimum: 0, maximum: 86_400 },
     kind: { type: 'string', enum: ['sms', 'call', 'emergency', 'incoming', 'cancelled', 'handled'] },
     contactId: { type: 'string', pattern: UUID_PATTERN },
-    result: { type: 'string', enum: ['sent', 'failed', 'answered', 'noAnswer'] }
+    result: { type: 'string', enum: ['sent', 'failed', 'pending', 'answered', 'noAnswer'] }
   }
 }
 const RUN = {
@@ -76,8 +76,9 @@ const RUN = {
     steps: { type: 'array', maxItems: 60, items: STEP }
   }
 }
-// SMS : envoyé ou en échec ; appel : décroché, pas de réponse, ou impossible ; les autres sans résultat.
-const RESULTS = { sms: ['sent', 'failed'], call: ['answered', 'noAnswer', 'failed'] }
+// SMS : envoyé, en échec, ou sans résultat à la fin du SOS ; appel : décroché, pas de réponse, ou
+// impossible ; les autres sans résultat.
+const RESULTS = { sms: ['sent', 'failed', 'pending'], call: ['answered', 'noAnswer', 'failed'] }
 const validStep = (st) => (RESULTS[st.kind]
   ? typeof st.contactId === 'string' && RESULTS[st.kind].includes(st.result)
   : st.contactId === undefined && st.result === undefined)

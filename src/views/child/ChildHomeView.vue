@@ -443,6 +443,8 @@ let sosBusy = false
 function onSosState(s: SosState) {
   // Interrompu : rien ne tourne, jamais montré en cours ; l'enfant peut le relancer.
   if (s.interrupted === true || s.status === 'interrupted') {
+    // Son déroulé partiel part tout de suite (NAR-255).
+    flushSosJournal()
     sosInterrupted.value = true
     sosOpen.value = false
     sosState.value = null
@@ -503,9 +505,13 @@ const sosOnline = createSosOnline({
 const sosJournal = createSosJournalSync({
   journal: () => AkaikySos.journal(),
   sent: (runId) => AkaikySos.journalSent({ runId }),
-  put: (path, body) => session.put(path, body)
+  put: (path, body) => session.put(path, body),
+  // SOS de cette alerte encore en train de s'ouvrir (réseau revenu) : attendu, pour y être rattaché.
+  hold: (runId) => runId === nativeRunId && sosOnline.active() && !onlineAlertId
 })
 const flushSosJournal = () => { if (Capacitor.isNativePlatform() && state.value.kind === 'paired') void sosJournal.flush() }
+// Appairé (démarrage compris) : un déroulé laissé en attente part tout de suite.
+watch(() => state.value.kind, (kind) => { if (kind === 'paired') flushSosJournal() }, { immediate: true })
 // Ordre prévu, affiché avant le premier état du natif (même règle que lui).
 const plannedCalls = computed(() => buildSosPlan(contacts.value, emergency.value, !!school.value).calls.map((c) => c.name))
 async function sos() {

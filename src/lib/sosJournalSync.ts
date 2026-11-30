@@ -13,8 +13,10 @@ export interface PendingSosRun {
   alertId?: string
 }
 
-export function createSosJournalSync({ journal, sent, put }: {
+export function createSosJournalSync({ journal, sent, put, hold = () => false }: {
   journal(): Promise<{ runs: PendingSosRun[] }>
+  // Déroulé retenu pour l'instant : son alerte en ligne est en train de s'ouvrir (il y sera rattaché).
+  hold?(runId: string): boolean
   sent(runId: string): Promise<unknown>
   put(path: string, body: unknown): Promise<unknown>
 }) {
@@ -26,6 +28,7 @@ export function createSosJournalSync({ journal, sent, put }: {
       try {
         const { runs } = await journal()
         for (const r of runs ?? []) {
+          if (hold(r.runId)) continue
           try {
             await put(`/device/sos-runs/${encodeURIComponent(r.runId)}`, { alertId: r.alertId ?? null, ageS: r.ageS, outcome: r.outcome, steps: r.steps })
           } catch (e) {

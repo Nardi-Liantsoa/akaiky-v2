@@ -40,4 +40,14 @@ class SosJournalTest {
         assertEquals(9, SosJournal.drop(pending, "r5").length())
         assertEquals(0, SosJournal.parse("pas du json").length())
     }
+
+    @Test fun ageSurLHorlogeMonotoneBorne() {
+        // Même démarrage : horloge monotone, même si l'heure murale a sauté de 10 jours.
+        assertEquals(120, SosJournal.ageS(10L * 86_400_000 + 1_000_000, 1_000_000, 500_000, 380_000, true))
+        // Redémarré : écart d'heure murale.
+        assertEquals(60, SosJournal.ageS(61_000, 1_000, 5_000, 380_000, false))
+        // Horloge murale revenue en arrière, ou trop loin : borné.
+        assertEquals(0, SosJournal.ageS(1_000, 61_000, 0, 0, false))
+        assertEquals(SosJournal.MAX_AGE_S, SosJournal.ageS(Long.MAX_VALUE / 2, 0, 0, 0, false))
+    }
 }

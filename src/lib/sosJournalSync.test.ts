@@ -45,4 +45,13 @@ describe('createSosJournalSync (NAR-255)', () => {
     await s.flush()
     expect(put).not.toHaveBeenCalled()
   })
+
+  it('déroulé retenu (alerte en ligne en train de s’ouvrir) : pas envoyé à ce tour, les autres si', async () => {
+    const sent = vi.fn(async () => {})
+    const put = vi.fn(async (_path: string, _body: unknown) => ({ ok: true }))
+    const s = createSosJournalSync({ journal: async () => ({ runs: [run('r1'), run('r2')] }), sent, put, hold: (id) => id === 'r1' })
+    await s.flush()
+    expect(put.mock.calls.map(([p]) => p)).toEqual(['/device/sos-runs/r2'])
+    expect(sent.mock.calls).toEqual([['r2']])
+  })
 })

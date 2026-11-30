@@ -326,10 +326,13 @@ test('déroulé du SOS natif : corps refusé (position, champ inconnu, étape ma
     { ...ok, steps: [{ atS: 1, kind: 'call', result: 'answered' }] },
     { ...ok, steps: [{ atS: 1, kind: 'sms', contactId: randomUUID(), result: 'answered' }] },
     { ...ok, outcome: 'calling' },
+    { ...ok, steps: [{ atS: 1, kind: 'call', contactId: randomUUID(), result: 'pending' }] },
     { ...ok, steps: Array.from({ length: 61 }, () => ({ atS: 1, kind: 'emergency' })) }
   ]) assert.equal((await putRun(fy.device, randomUUID(), bad)).statusCode, 400, JSON.stringify(bad).slice(0, 80))
   assert.equal((await putRun(fy.device, 'pas-un-uuid', ok)).statusCode, 404)
 
+  // SMS sans résultat à la fin du SOS : « pending » accepté.
+  assert.equal((await putRun(fy.device, randomUUID(), { ...ok, steps: [{ atS: 2, kind: 'sms', contactId: randomUUID(), result: 'pending' }] })).statusCode, 200)
   const runId = randomUUID()
   assert.equal((await putRun(fy.device, runId, ok)).statusCode, 200)
   assert.equal((await putRun(mia.device, runId, ok)).statusCode, 409)

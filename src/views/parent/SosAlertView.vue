@@ -57,21 +57,20 @@ const people = computed(() => {
   }
   return [...best.values()].sort((a, b) => rank[b.kind] - rank[a.kind])
 })
-// Déroulé du SOS natif sur le téléphone (NAR-255), le plus récent : heure (début + secondes) et étape.
+// Déroulé du SOS natif sur le téléphone (NAR-255), tous ses SOS rattachés à cette alerte, dans
+// l'ordre : heure (début + secondes) et étape.
 const runSteps = computed(() => {
-  const run = alert.value?.runs?.at(-1)
-  if (!run) return []
   const s = t.value.sosAlert
-  const start = Date.parse(run.startedAt)
-  return run.steps.map((st, i) => {
+  return (alert.value?.runs ?? []).flatMap((run, r) => run.steps.map((st, i) => {
+    const start = Date.parse(run.startedAt)
     const who = st.contact || s.runRemoved
-    const text = st.kind === 'sms' ? (st.result === 'sent' ? s.runSmsSent(who) : s.runSmsFailed(who))
+    const text = st.kind === 'sms' ? (st.result === 'sent' ? s.runSmsSent(who) : st.result === 'pending' ? s.runSmsPending(who) : s.runSmsFailed(who))
       : st.kind === 'call' ? (st.result === 'answered' ? s.runAnswered(who) : st.result === 'noAnswer' ? s.runNoAnswer(who) : s.runCallFailed(who))
         : st.kind === 'emergency' ? s.runEmergency : st.kind === 'incoming' ? s.runIncoming(name.value)
           : st.kind === 'cancelled' ? s.runCancelled(name.value) : s.runHandled
     const ok = st.result === 'sent' || st.result === 'answered' || st.kind === 'handled' || st.kind === 'incoming'
-    return { key: `${i}`, time: formatClock(new Date(start + st.atS * 1000)), text, muted: !ok }
-  })
+    return { key: `${r}-${i}`, time: formatClock(new Date(start + st.atS * 1000)), text, muted: !ok }
+  }))
 })
 const personText = (p: { kind: 'seen' | 'coming' | 'handled', name: string, isMe: boolean }) =>
   p.isMe ? t.value.sosAlert[`${p.kind}Me`] : t.value.sosAlert[p.kind](p.name || t.value.sosAlert.someone)

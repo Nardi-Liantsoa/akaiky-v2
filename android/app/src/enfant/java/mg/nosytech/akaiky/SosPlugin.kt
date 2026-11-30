@@ -181,13 +181,20 @@ class SosPlugin : Plugin() {
     @PluginMethod
     fun journal(call: PluginCall) {
         val now = System.currentTimeMillis()
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val boot = SosService.bootCount(context)
         val runs = SosService.pendingRuns(context)
         val out = JSArray()
         for (i in 0 until runs.length()) {
             val r = runs.optJSONObject(i) ?: continue
-            out.put(JSObject().put("runId", r.optString("runId")).put("ageS", ((now - r.optLong("startedAt")) / 1000).coerceAtLeast(0))
+            val runId = r.optString("runId")
+            val sameBoot = boot >= 0 && r.optInt("boot", -1) == boot
+            // Alerte ouverte après la fin du SOS (réseau revenu ensuite) : rattachée à l'envoi.
+            val alertId = r.optString("alertId").takeIf { it.isNotEmpty() } ?: SosService.onlineAlertFor(context, runId)
+            out.put(JSObject().put("runId", runId)
+                .put("ageS", SosJournal.ageS(now, r.optLong("startedAt"), elapsed, r.optLong("startedElapsed"), sameBoot))
                 .put("outcome", r.optString("outcome")).put("steps", r.optJSONArray("steps") ?: JSONArray())
-                .apply { r.optString("alertId").takeIf { it.isNotEmpty() }?.let { put("alertId", it) } })
+                .apply { alertId?.let { put("alertId", it) } })
         }
         call.resolve(JSObject().put("runs", out))
     }

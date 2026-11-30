@@ -18,7 +18,7 @@ export interface SosRunStep {
   atS: number
   kind: 'sms' | 'call' | 'emergency' | 'incoming' | 'cancelled' | 'handled'
   contact?: string | null
-  result?: 'sent' | 'failed' | 'answered' | 'noAnswer'
+  result?: 'sent' | 'failed' | 'pending' | 'answered' | 'noAnswer'
 }
 export interface SosRun { startedAt: string, outcome: string, steps: SosRunStep[] }
 export interface SosDetails extends SosSummary {
