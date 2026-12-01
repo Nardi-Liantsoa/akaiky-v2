@@ -88,11 +88,16 @@ const unlockError = ref('')
 // État du téléphone relu au même rythme (NAR-216) : une sortie ouverte avec le code sur le
 // téléphone, ou refermée par l'enfant, apparaît en moins d'un relevé.
 const now = ref(Date.now())
-const clock = setInterval(() => {
-  now.value = Date.now()
+// Une relecture à la fois : une relecture forcée annule la réponse de la précédente (store), deux
+// minuteurs qui se chevauchent sur un réseau lent n'aboutiraient jamais.
+let reloading = false
+async function reload() {
   // Hors ligne ou page cachée : rien (la liste connue reste, sans erreur à chaque tour).
-  if (props.child.parentCodeSetAt && document.visibilityState === 'visible' && navigator.onLine !== false) void loadChildren(true)
-}, 30_000)
+  if (reloading || !props.child.parentCodeSetAt || document.visibilityState !== 'visible' || navigator.onLine === false) return
+  reloading = true
+  try { await loadChildren(true) } finally { reloading = false }
+}
+const clock = setInterval(() => { now.value = Date.now(); void reload() }, 30_000)
 onBeforeUnmount(() => clearInterval(clock))
 const future = (iso: string | null | undefined) => {
   const at = iso ? Date.parse(iso) : NaN
@@ -112,6 +117,25 @@ const relockSent = computed(() => {
   return !!phoneOpen.value && !Number.isNaN(asked) && asked > Date.parse(phoneOpen.value.startedAt)
 })
 const isOpen = computed(() => !!phoneOpen.value || !!unlockedUntil.value)
+// Reverrouillage en attente : le téléphone n'applique l'ordre que quand Akaiky tourne (souvent au
+// retour de l'enfant dans l'app, NAR-220) ; l'état est relu toutes les 5 s pendant 2 minutes
+// (ensuite, le relevé de 30 s suffit) pour basculer dès sa confirmation, et le bouton dit qu'on
+// attend le téléphone au lieu de reproposer l'action.
+const FAST_MS = 5_000
+const FAST_FOR_MS = 2 * 60_000
+let pendingPoll: ReturnType<typeof setInterval> | undefined
+watch(relockSent, (on) => {
+  clearInterval(pendingPoll)
+  pendingPoll = undefined
+  if (!on) return
+  const until = Date.now() + FAST_FOR_MS
+  pendingPoll = setInterval(() => {
+    now.value = Date.now()
+    if (now.value > until) { clearInterval(pendingPoll); pendingPoll = undefined; return }
+    void reload()
+  }, FAST_MS)
+}, { immediate: true })
+onBeforeUnmount(() => clearInterval(pendingPoll))
 async function unlockNow() {
   if (unlockBusy.value) return
   const child = props.child
@@ -198,12 +222,13 @@ async function relockNow() {
         <AppIcon name="unlock" :size="20" />{{ phoneOpen.source === 'remote' ? t.parentCode.openRemote(formatClock(phoneOpen.until)) : t.parentCode.openByCode(formatClock(phoneOpen.until)) }}
       </p>
       <p v-else-if="unlockedUntil" class="state" role="status">{{ t.parentCode.unlockedUntil(formatClock(unlockedUntil)) }}</p>
-      <p v-if="relockSent" class="help relock-sent" role="status">{{ t.parentCode.relockSent }}</p>
+      <p v-if="relockSent && phoneOpen" class="relock-sent" role="status"><AppIcon name="lock" :size="20" />{{ t.parentCode.relockSent(formatClock(phoneOpen.until)) }}</p>
       <p v-if="unlockError" class="error" role="alert">{{ unlockError }}</p>
       <template v-if="canManage() && !editing">
-        <AppButton v-if="isOpen" :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
+        <AppButton v-if="relockSent" disabled><AppIcon name="clock" :size="20" />{{ t.parentCode.relockPending }}</AppButton>
+        <AppButton v-else-if="isOpen" :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
         <AppButton v-else :disabled="unlockBusy" @click="unlockNow"><AppIcon name="unlock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
-        <p class="help unlock-help">{{ isOpen ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
+        <p v-if="!relockSent" class="help unlock-help">{{ isOpen ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
       </template>
       <ConfirmSheet
         v-if="relockOpen" id="relock-sheet" confirm-icon="lock" :title="t.parentCode.relockTitle" :items="t.parentCode.relockItems"
@@ -238,8 +263,21 @@ async function relockNow() {
   flex-shrink: 0;
   color: var(--accent);
 }
+/* Reverrouillage en attente du téléphone : bien visible (fond beurre), l'icône à gauche. */
 .relock-sent {
-  margin: 0 0 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+  font-weight: 700;
+}
+.relock-sent :deep(svg) {
+  flex: none;
+  margin-top: 2px;
 }
 .state.missing {
   color: var(--danger);
