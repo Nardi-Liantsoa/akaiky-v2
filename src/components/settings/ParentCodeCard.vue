@@ -88,11 +88,16 @@ const unlockError = ref('')
 // État du téléphone relu au même rythme (NAR-216) : une sortie ouverte avec le code sur le
 // téléphone, ou refermée par l'enfant, apparaît en moins d'un relevé.
 const now = ref(Date.now())
-const clock = setInterval(() => {
-  now.value = Date.now()
+// Une relecture à la fois : une relecture forcée annule la réponse de la précédente (store), deux
+// minuteurs qui se chevauchent sur un réseau lent n'aboutiraient jamais.
+let reloading = false
+async function reload() {
   // Hors ligne ou page cachée : rien (la liste connue reste, sans erreur à chaque tour).
-  if (props.child.parentCodeSetAt && document.visibilityState === 'visible' && navigator.onLine !== false) void loadChildren(true)
-}, 30_000)
+  if (reloading || !props.child.parentCodeSetAt || document.visibilityState !== 'visible' || navigator.onLine === false) return
+  reloading = true
+  try { await loadChildren(true) } finally { reloading = false }
+}
+const clock = setInterval(() => { now.value = Date.now(); void reload() }, 30_000)
 onBeforeUnmount(() => clearInterval(clock))
 const future = (iso: string | null | undefined) => {
   const at = iso ? Date.parse(iso) : NaN
@@ -113,12 +118,22 @@ const relockSent = computed(() => {
 })
 const isOpen = computed(() => !!phoneOpen.value || !!unlockedUntil.value)
 // Reverrouillage en attente : le téléphone n'applique l'ordre que quand Akaiky tourne (souvent au
-// retour de l'enfant dans l'app, NAR-220) ; l'état est relu toutes les 5 s pour basculer dès sa
-// confirmation, et le bouton dit qu'on attend le téléphone au lieu de reproposer l'action.
+// retour de l'enfant dans l'app, NAR-220) ; l'état est relu toutes les 5 s pendant 2 minutes
+// (ensuite, le relevé de 30 s suffit) pour basculer dès sa confirmation, et le bouton dit qu'on
+// attend le téléphone au lieu de reproposer l'action.
+const FAST_MS = 5_000
+const FAST_FOR_MS = 2 * 60_000
 let pendingPoll: ReturnType<typeof setInterval> | undefined
 watch(relockSent, (on) => {
   clearInterval(pendingPoll)
-  pendingPoll = on ? setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine !== false) void loadChildren(true) }, 5_000) : undefined
+  pendingPoll = undefined
+  if (!on) return
+  const until = Date.now() + FAST_FOR_MS
+  pendingPoll = setInterval(() => {
+    now.value = Date.now()
+    if (now.value > until) { clearInterval(pendingPoll); pendingPoll = undefined; return }
+    void reload()
+  }, FAST_MS)
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(pendingPoll))
 async function unlockNow() {

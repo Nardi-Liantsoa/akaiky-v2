@@ -189,7 +189,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   (`PUT /api/device/lock` `{ remainingS, openedAgoS?, source? }`, durées en secondes mesurées sur le téléphone, 15 min au
   plus, jamais son heure ; 30 par 5 min ; rend `unlockStartedAt` à l'heure du serveur) à chaque ouverture, fermeture
   (bouton, alarme, ordre du parent), reprise et tour d'une minute s'il a échoué (`src/lib/lockReport.ts`). Les membres le
-  voient (`phoneUnlock` `{ until, source, startedAt }` de `GET /api/children`, carte Code parent relue toutes les 30 s).
+  voient (`phoneUnlock` `{ until, source, startedAt }` de `GET /api/children`, carte Code parent relue toutes les 30 s ; après « Reverrouiller maintenant », bouton grisé « En attente du téléphone… », échéance affichée et relecture toutes les 5 s pendant 2 min, une relecture à la fois).
   `DELETE /api/children/:id/unlock` (`owner`/`manager`, 20 par heure) pose `relock_requested_at`, efface la demande à
   distance, avance `config_version` (déclencheur, `032_lock_state.sql`), réveille chaque téléphone actif (`config`), audité
   `remote_relock` ; rien d'ouvert : ni écriture ni audit. Le téléphone referme la sortie si `relockRequestedAt` (config) est
