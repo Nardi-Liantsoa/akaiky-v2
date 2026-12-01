@@ -23,5 +23,7 @@ describe('journal (NAR-253)', () => {
     const sos = (status: 'active' | 'ended'): JournalItem => ({ id: 's1', kind: 'sos', at: '2026-11-30T09:00:00Z', status, handledBy: null, handledAt: null })
     expect(nextOngoingEnd([sos('active')], 1000)).toBe(31_000)
     expect(nextOngoingEnd([sos('ended')], 1000)).toBeNull()
+    // SOS resté hors ligne (NAR-256) : fini par nature, jamais relu.
+    expect(nextOngoingEnd([{ id: 'r1', kind: 'sos', at: '2026-11-30T09:00:00Z', offline: true, outcome: 'interrupted', answeredBy: null }], 1000)).toBeNull()
   })
 })

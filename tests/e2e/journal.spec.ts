@@ -361,3 +361,42 @@ test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre,
   await rows.nth(0).click({ position: { x: 200, y: 10 } })
   await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS[0].id}$`))
 })
+
+// NAR-256 : SOS resté hors ligne (déroulé du SOS natif sans alerte en ligne) au journal et ouvert seul.
+test('SOS sans Internet : issue au journal, la ligne ouvre le déroulé (SMS, appels), sans position', async ({ page }) => {
+  await page.clock.setFixedTime(NOW)
+  const RUN = { id: '6f1c2b1e-0000-4000-8000-0000000005b1', kind: 'sos', at: ago(1), offline: true, outcome: 'answered', answeredBy: 'Maman' }
+  const queries: string[] = []
+  await mockApi(page, {
+    ...me,
+    'GET /api/families/me': () => ({ body: FAMILY }),
+    'GET /api/children': () => ({ body: [FY] }),
+    [`GET /api/children/${FY.id}/contacts`]: () => ({ body: { version: 1, max: 6, country: 'MG', contacts: [] } }),
+    [`GET /api/children/${FY.id}/journal`]: (req: { url(): string }) => {
+      queries.push(new URL(req.url()).searchParams.get('include') ?? '')
+      return { body: { items: [RUN, ...ITEMS].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), next: null, today: { calls: 1, blocked: 2, messages: 0, unlocks: 0, sos: 1 } } }
+    },
+    [`GET /api/sos-runs/${RUN.id}`]: () => ({
+      body: {
+        id: RUN.id, childId: FY.id, alertId: null, startedAt: RUN.at, outcome: 'answered',
+        steps: [
+          { atS: 3, kind: 'sms', contact: 'Maman', result: 'sent' },
+          { atS: 5, kind: 'call', contact: 'Papa', result: 'noAnswer' },
+          { atS: 40, kind: 'call', contact: 'Maman', result: 'answered' }
+        ]
+      }
+    })
+  })
+  await page.goto('/espace/journal')
+  const row = page.getByRole('listitem').filter({ hasText: 'SOS sans Internet' })
+  await expect(row).toContainText('Maman a répondu')
+  expect(queries[0]).toBe('sos')
+  await row.click({ position: { x: 200, y: 10 } })
+  await expect(page).toHaveURL(new RegExp(`/espace/journal/sos/${RUN.id}$`))
+  await expect(page.getByRole('heading', { name: 'SOS de Fy' })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Maman a répondu')
+  await expect(page.getByText('SMS envoyé à Maman')).toBeVisible()
+  await expect(page.getByText('Papa n’a pas répondu')).toBeVisible()
+  await expect(page.getByText('Maman a décroché')).toBeVisible()
+  await page.screenshot({ path: 'test-results/nar-256-sos-run.png', fullPage: true })
+})

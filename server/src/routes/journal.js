@@ -13,6 +13,13 @@
 // sa position, qui reste sur l'écran de l'alerte. Alertes du téléphone : NAR-147, pas au journal.
 // `kind=all` ne les rend qu'avec `include=sos` : un bundle antérieur ne sait pas afficher cette
 // ligne (il planterait) ; `kind=sos` les rend toujours, le nombre du jour `sos` aussi (ignoré par lui).
+// SOS resté hors ligne (NAR-256) : le déroulé d'un SOS natif (sos_runs) sans alerte en ligne, à son
+// heure de début (horloge du serveur), `offline: true`, son issue (`outcome`) et, s'il a été répondu,
+// le contact qui a décroché (nom de la liste actuelle). Sans position. Rendu seulement avec
+// `offline=1` (un bundle antérieur ne sait pas l'afficher ; paramètre à part : un serveur antérieur
+// lit toujours `include=sos` tel quel), compté alors dans `sos` du jour s'il n'a pas été annulé.
+// Jamais un déroulé dont l'alerte a été purgée (alert_id remis à NULL, purge à 90 jours après son
+// début) : seuls les déroulés commencés depuis moins de 90 jours moins une heure de marge.
 // Sortie du verrou en cours (NAR-253) : le téléphone n'envoie sa ligne qu'à la fermeture (durée
 // réelle) ; d'ici là, la sortie qu'il a rapportée (child_devices, NAR-216) apparaît « en cours »
 // (`ongoing`, `until`), à son heure d'ouverture (horloge du serveur), identifiant = le téléphone.
@@ -23,7 +30,7 @@ import { ROLES, requireOwnFamily } from '../families.js'
 import { openField } from '../crypto-fields.js'
 import { eventAad } from './devices.js'
 import { readersOf, sentText } from './messages.js'
-import { STATUS_SQL } from './sos.js'
+import { STATUS_SQL, answeredContactId, contactNames } from './sos.js'
 
 const KINDS = {
   all: { events: ['call_out', 'call_in', 'call_blocked', 'unlock'], messages: true, sos: true },
@@ -61,7 +68,9 @@ export async function journalRoutes(app) {
     if (!child) throw childNotFound()
 
     const kindName = typeof req.query.kind === 'string' && KINDS[req.query.kind] ? req.query.kind : 'all'
-    const kind = kindName === 'all' && req.query.include !== 'sos' ? { ...KINDS.all, sos: false } : KINDS[kindName]
+    const include = typeof req.query.include === 'string' ? req.query.include.split(',') : []
+    const kind = kindName === 'all' && !include.includes('sos') ? { ...KINDS.all, sos: false } : KINDS[kindName]
+    const offline = req.query.offline === '1'
     // Jour demandé : validé avant toute lecture ; mal formé → 400 (jamais « tous les jours »).
     // « today » (NAR-244) : le jour courant du serveur à Madagascar, même horloge que les nombres
     // du jour (jamais celle du téléphone). Sans day : tous les jours (accueil).
@@ -103,13 +112,24 @@ export async function journalRoutes(app) {
                 (SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = a.family_id WHERE u.id = a.handled_by),
                 a.handled_at
            FROM sos_alerts a WHERE a.child_id = $1 AND a.family_id = $2 AND $9
+         UNION ALL
+         SELECT 'sos_run', r.id, 'sos', date_trunc('milliseconds', r.started_at), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, r.outcome, NULL, NULL
+           FROM sos_runs r WHERE r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND $9 AND $10
+             AND r.started_at > now() - interval '90 days' + interval '1 hour'
        ) j
        WHERE ($5::timestamptz IS NULL OR (at, id) < ($5, $6::uuid))
          AND ($8::date IS NULL OR (at >= ($8::date::timestamp AT TIME ZONE 'Indian/Antananarivo')
                                 AND at < (($8::date + 1)::timestamp AT TIME ZONE 'Indian/Antananarivo')))
        ORDER BY at DESC, id DESC LIMIT $7`,
-      [child.id, own.familyId, kind.events, kind.messages, cursor[0], cursor[1], limit + 1, day, kind.sos])
+      [child.id, own.familyId, kind.events, kind.messages, cursor[0], cursor[1], limit + 1, day, kind.sos, offline])
     const page = rows.slice(0, limit)
+    // SOS hors ligne : contact qui a décroché, nommé par la liste actuelle (retiré : sans nom).
+    const runIds = page.filter((r) => r.source === 'sos_run').map((r) => r.id)
+    const { rows: runSteps } = runIds.length
+      ? await db.query('SELECT id, steps FROM sos_runs WHERE id = ANY($1::uuid[]) AND child_id = $2 AND family_id = $3', [runIds, child.id, own.familyId])
+      : { rows: [] }
+    const answeredOf = new Map(runSteps.map((r) => [r.id, answeredContactId(r.steps)]))
+    const answeredNames = await contactNames(db, config, own.familyId, [...answeredOf.values()])
     const readers = await readersOf(db, config, own.familyId, child.id, page.filter((r) => r.source === 'message').map((r) => r.id))
 
     const items = page.map((r) => {
@@ -120,6 +140,10 @@ export async function journalRoutes(app) {
       }
       // Champs nommés un à un : ni position, ni téléphone, ni identifiant de compte.
       if (r.source === 'sos') return { id: r.id, kind: 'sos', at: r.at, status: r.sos_status, handledBy: r.handler ?? null, handledAt: r.handled_at ?? null }
+      if (r.source === 'sos_run') {
+        const contactId = answeredOf.get(r.id)
+        return { id: r.id, kind: 'sos', at: r.at, offline: true, outcome: r.sos_status, answeredBy: (contactId && answeredNames.get(contactId)) || null }
+      }
       if (r.source === 'ongoing') return { id: r.id, kind: 'unlock', at: r.at, source: r.unlock_source, durationS: null, ongoing: true, until: r.until }
       return {
         id: r.id,
@@ -155,10 +179,12 @@ export async function journalRoutes(app) {
          (SELECT count(*)::int FROM child_devices d, day WHERE d.child_id = $1 AND d.family_id = $2 AND ${ONGOING}
              AND d.unlock_started_at >= day.start AND d.unlock_started_at < day.stop) AS ongoing,
          (SELECT count(*)::int FROM sos_alerts a, day WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL
-             AND a.started_at >= day.start AND a.started_at < day.stop) AS sos
+             AND a.started_at >= day.start AND a.started_at < day.stop)
+         + (SELECT count(*)::int FROM sos_runs r, day WHERE $4 AND r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL
+             AND r.outcome <> 'cancelled' AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= day.start AND r.started_at < day.stop) AS sos
        FROM day LEFT JOIN device_events e
          ON e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop`,
-      [child.id, own.familyId, day])
+      [child.id, own.familyId, day, offline])
     return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks + c.ongoing, sos: c.sos } }
   })
 }

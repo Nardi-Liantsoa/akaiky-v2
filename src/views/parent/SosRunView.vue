@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { ApiError } from '../../api/http'
+import { getSosRun, type SosRunDetails } from '../../api/sos'
+import SosRunSteps from '../../components/sos/SosRunSteps.vue'
+import AppIcon from '../../components/ui/AppIcon.vue'
+import BackLink from '../../components/ui/BackLink.vue'
+import StatusBlock from '../../components/ui/StatusBlock.vue'
+import { locale, useT } from '../../composables/useT'
+import { errorText } from '../../lib/errors'
+import { formatDateTime } from '../../lib/format'
+import { children, loadChildren } from '../../store/children'
+
+// SOS resté hors ligne (NAR-256) : le déroulé du SOS natif reçu au retour du réseau (SMS, appels,
+// secours), ouvert depuis le journal. Lecture seule, sans position ni numéro ; tout membre. Un
+// déroulé rattaché depuis à une alerte en ligne renvoie vers elle.
+const t = useT()
+const route = useRoute()
+const id = computed(() => String(route.params.id ?? ''))
+const run = ref<SosRunDetails | null>(null)
+const status = ref<'loading' | 'ready' | 'error' | 'missing'>('loading')
+const loadError = ref('')
+
+const name = computed(() => children.items.find((c) => c.id === run.value?.childId)?.firstName ?? '…')
+const outcome = computed(() => {
+  const r = run.value
+  if (!r) return ''
+  const s = t.value.sosRun
+  // Contact qui a décroché en dernier : celui que le SOS a joint ; un appel reçu ensuite (incoming) a
+  // mis fin à la cascade : personne de nommé (même règle que le serveur, answeredContactId).
+  const last = [...r.steps].reverse().find((st) => st.kind === 'incoming' || (st.kind === 'call' && st.result === 'answered'))
+  const who = last?.kind === 'call' ? last.contact : null
+  return r.outcome === 'answered' ? (who ? s.answeredBy(who) : s.answered)
+    : r.outcome === 'emergency' ? s.emergency : r.outcome === 'cancelled' ? s.cancelled(name.value)
+      : r.outcome === 'handled' ? s.handled : s.interrupted
+})
+
+let issued = 0
+async function load() {
+  const current = id.value
+  const n = ++issued
+  try {
+    const r = await getSosRun(current)
+    if (n !== issued) return
+    run.value = r
+    status.value = 'ready'
+  } catch (e) {
+    if (n !== issued) return
+    status.value = e instanceof ApiError && e.status === 404 ? 'missing' : 'error'
+    loadError.value = errorText(e, t.value)
+  }
+}
+watch(id, () => { run.value = null; status.value = 'loading'; void load() })
+onMounted(() => { void loadChildren(); void load() })
+</script>
+
+<template>
+  <section class="sos-run">
+    <BackLink :to="{ name: 'journal' }" :label="t.sosRun.back" />
+    <StatusBlock v-if="status === 'loading'" state="loading" />
+    <template v-else-if="status === 'missing' || status === 'error'">
+      <h1>{{ t.sosRun.title }}</h1>
+      <StatusBlock :state="status === 'missing' ? 'empty' : 'error'" card :text="status === 'missing' ? t.sosRun.notFound : loadError" @retry="load" />
+    </template>
+    <template v-else-if="run">
+      <header class="head">
+        <p class="kicker"><AppIcon name="warning" :size="22" />{{ run.alertId ? t.sosRun.titleOnline : t.sosRun.title }}</p>
+        <h1>{{ t.sosRun.heading(name) }}</h1>
+        <p class="meta">{{ t.sosRun.started(formatDateTime(run.startedAt, locale)) }}</p>
+      </header>
+      <p class="outcome" role="status">{{ outcome }}</p>
+      <section class="card" aria-labelledby="sos-run-steps">
+        <h2 id="sos-run-steps" class="steps-title"><AppIcon name="smartphone" :size="20" />{{ t.sosAlert.runTitle(name) }}</h2>
+        <SosRunSteps v-if="run.steps.length" :runs="[run]" :child-name="name" />
+        <p v-else class="empty">{{ t.sosRun.noSteps }}</p>
+      </section>
+      <p class="note">{{ t.sosRun.offlineNote }}</p>
+      <RouterLink v-if="run.alertId" class="btn" :to="{ name: 'sos', params: { id: run.alertId } }">{{ t.sosRun.openAlert }}</RouterLink>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.sos-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.head {
+  padding: var(--space-4);
+  border-left: 4px solid var(--sos);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--sos) 6%, var(--surface));
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-1);
+  color: var(--sos-deep);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.head h1 {
+  margin: 0;
+}
+.meta {
+  margin: var(--space-1) 0 0;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.outcome {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.card {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
+}
+.steps-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+.empty,
+.note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.btn {
+  text-align: center;
+  text-decoration: none;
+}
+</style>

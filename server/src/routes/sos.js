@@ -87,6 +87,7 @@ export const RECENT_HOURS = 24
 
 const sosNotFound = () => new HttpError(404, 'Alerte introuvable.', 'sos_not_found')
 const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
+const runNotFound = () => new HttpError(404, 'SOS introuvable.', 'sos_run_not_found')
 const noBody = (req) => {
   if (req.body != null && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) throw new HttpError(400, 'Requête invalide.')
 }
@@ -255,6 +256,37 @@ export async function deviceSosRoutes(app) {
   })
 }
 
+// Noms affichés des contacts d'une famille, par identifiant de la liste (retiré depuis : absent).
+export async function contactNames(conn, config, familyId, ids) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return new Map()
+  const { rows } = await conn.query('SELECT id, name_enc FROM allowed_contacts WHERE id = ANY($1::uuid[]) AND family_id = $2', [unique, familyId])
+  return new Map(rows.map((c) => [c.id, openField(c.name_enc, config.dataKey, contactAad(c.id, 'name'))]))
+}
+
+// Contact qui a décroché en dernier dans un déroulé (issue « répondu »), sinon null. Un contact qui a
+// appelé l'enfant après (étape `incoming`, sans identifiant) a mis fin à la cascade : personne de nommé.
+export function answeredContactId(steps) {
+  const last = steps.findLast((st) => st.kind === 'incoming' || (st.kind === 'call' && st.result === 'answered'))
+  return last?.kind === 'call' ? last.contactId ?? null : null
+}
+
+// Déroulés du SOS natif (NAR-255) : contacts nommés par la liste actuelle (retiré depuis : sans
+// nom), champ par champ, jamais de numéro ni de position.
+async function namedRuns(conn, config, familyId, runRows) {
+  const names = await contactNames(conn, config, familyId, runRows.flatMap((r) => r.steps.map((st) => st.contactId)))
+  return runRows.map((r) => ({
+    ...(r.id ? { id: r.id, childId: r.child_id } : {}),
+    startedAt: r.started_at,
+    outcome: r.outcome,
+    steps: r.steps.map((st) => ({
+      atS: st.atS, kind: st.kind,
+      ...(st.contactId !== undefined ? { contact: (st.contactId && names.get(st.contactId)) || null } : {}),
+      ...(st.result ? { result: st.result } : {})
+    }))
+  }))
+}
+
 export async function sosRoutes(app) {
   const { db, config } = app
 
@@ -288,20 +320,7 @@ export async function sosRoutes(app) {
     // (retiré depuis : sans nom), jamais de numéro ni de position.
     const { rows: runRows } = await conn.query(
       'SELECT started_at, outcome, steps FROM sos_runs WHERE alert_id = $1 AND family_id = $2 ORDER BY started_at, id', [a.id, a.family_id])
-    const contactIds = [...new Set(runRows.flatMap((r) => r.steps.map((st) => st.contactId).filter(Boolean)))]
-    const { rows: contacts } = contactIds.length
-      ? await conn.query('SELECT id, name_enc FROM allowed_contacts WHERE id = ANY($1::uuid[]) AND family_id = $2', [contactIds, a.family_id])
-      : { rows: [] }
-    const names = new Map(contacts.map((c) => [c.id, openField(c.name_enc, config.dataKey, contactAad(c.id, 'name'))]))
-    const runs = runRows.map((r) => ({
-      startedAt: r.started_at,
-      outcome: r.outcome,
-      steps: r.steps.map((st) => ({
-        atS: st.atS, kind: st.kind,
-        ...(st.contactId !== undefined ? { contact: (st.contactId && names.get(st.contactId)) || null } : {}),
-        ...(st.result ? { result: st.result } : {})
-      }))
-    }))
+    const runs = await namedRuns(conn, config, a.family_id, runRows)
     return {
       ...shape(a),
       handledBy: a.handled_at ? { name: handler?.name ?? null, isMe: a.handled_by === req.user.id } : null,
@@ -334,6 +353,18 @@ export async function sosRoutes(app) {
   })
 
   app.get('/sos/:id', async (req) => details(db, req, await alertOf(db, req)))
+
+  // Déroulé d'un SOS natif (NAR-256), surtout un SOS resté hors ligne (sans alerte en ligne) ouvert
+  // depuis le journal. Tout membre de la famille ; autre famille ou inconnu : 404 ; jamais l'admin.
+  app.get('/sos-runs/:id', async (req) => {
+    if (!isUuid(req.params.id)) throw runNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [r] } = await db.query(
+      'SELECT id, child_id, alert_id, started_at, outcome, steps FROM sos_runs WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!r) throw runNotFound()
+    const [run] = await namedRuns(db, config, own.familyId, [r])
+    return { ...run, alertId: r.alert_id ?? null }
+  })
 
   for (const kind of ['seen', 'coming']) {
     app.post(`/sos/:id/${kind}`, async (req) => {
