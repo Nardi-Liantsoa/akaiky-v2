@@ -161,11 +161,14 @@ test('sortie ouverte avec le code sur le téléphone : montrée en moins d’un 
   await sheet.getByRole('button', { name: 'Reverrouiller', exact: true }).click()
   await expect(sheet).toHaveCount(0)
   expect(calls.filter((r) => r.method() === 'DELETE' && r.url().endsWith(`/children/${FY.id}/unlock`))).toHaveLength(1)
-  await expect(page.getByRole('status').filter({ hasText: 'Reverrouillage envoyé : il s’appliquera dès que le téléphone sera joignable.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /Reverrouillage envoyé\. Le téléphone se referme dès qu’il reçoit l’ordre .*, au plus tard à \d\d:\d\d\./ })).toBeVisible()
+  // L'action n'est plus reproposée : on attend le téléphone (relu toutes les 5 s).
+  await expect(page.getByRole('button', { name: 'En attente du téléphone…' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Reverrouiller maintenant' })).toHaveCount(0)
 
   // Le téléphone reverrouille : la carte revient à « Déverrouiller 15 min ».
   current = { ...withCode, phoneUnlock: null, relockRequestedAt: relockedAt }
-  await page.clock.runFor(31_000)
+  await page.clock.runFor(6_000)
   await expect(page.getByRole('button', { name: 'Déverrouiller 15 min' })).toBeVisible()
   await expect(page.getByText(/Téléphone ouvert/)).toHaveCount(0)
   await expect(page.getByText(/Reverrouillage envoyé/)).toHaveCount(0)
