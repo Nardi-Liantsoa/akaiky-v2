@@ -10,6 +10,11 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    ignore:
+      # TypeScript 7 : refusé par typescript-eslint 8 (pair « < 6.1 ») ; à relever quand il le
+      # prendra en charge (PR #109 du 01/12/2026, npm ERESOLVE).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /server
     schedule:
