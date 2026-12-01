@@ -30,10 +30,15 @@ object LocateWake {
     fun pending(code: Int, body: String?): Boolean =
         code == 200 && (try { JSONObject(body ?: "").optBoolean("pending", false) } catch (e: Exception) { false })
 
-    /** Corps de POST /api/device/positions : âge du relevé plus l'attente avant l'envoi, 120 s au plus. */
-    fun body(r: LocationFix.Result, waitedS: Long): String =
-        JSONObject().put("lat", r.lat).put("lng", r.lng).put("accuracyM", r.accuracyM)
-            .put("ageS", (r.ageS + waitedS.coerceAtLeast(0)).coerceAtMost(LocationFix.MAX_AGE_S)).toString()
+    /**
+     * Corps de POST /api/device/positions : âge du relevé plus l'attente avant l'envoi. Plus vieux
+     * que ce que le serveur accepte : rien (jamais un âge rajeuni, qui le daterait faux).
+     */
+    fun body(r: LocationFix.Result, waitedS: Long): String? {
+        val age = r.ageS + waitedS.coerceAtLeast(0)
+        if (age > LocationFix.MAX_AGE_S) return null
+        return JSONObject().put("lat", r.lat).put("lng", r.lng).put("accuracyM", r.accuracyM).put("ageS", age).toString()
+    }
 
     /** Envoi accepté (200) ; refus du serveur (409 : plus de demande, relevé dépassé) : fini aussi. */
     fun sent(code: Int): Boolean = code == 200
@@ -51,36 +56,46 @@ class LocateService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var fix: OneFix? = null
-    private var started = false
+    /** Tour en cours (relu sur le fil principal seulement) ; le dernier ordre de démarrage reçu. */
+    private var running = false
+    private var finished = true
+    private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!goForeground()) { stopSelf(); return START_NOT_STICKY }
-        // Un réveil à la fois : un second push pendant le relevé ne relance rien.
-        if (started) return START_NOT_STICKY
-        started = true
+        lastStartId = startId
+        // Toujours au premier plan dans les 5 s d'un startForegroundService (sinon Android tue l'app).
+        if (!goForeground()) { stopSelf(startId); return START_NOT_STICKY }
+        // Un tour à la fois : un second push pendant le relevé ne relance rien (le serveur le
+        // dit dû ou non au tour suivant) ; un tour fini, lui, laisse la place à un nouveau.
+        if (running) return START_NOT_STICKY
+        running = true
+        finished = false
         handler.postDelayed({ finish("délai") }, MAX_MS)
         val base = BackgroundStatus.apiBase(this)
         val token = KeystoreTokenStore(this).read()
         if (base == null || token == null || !Kiosk.isArmed(this)) { finish("pas de jeton"); return START_NOT_STICKY }
         val auth = mapOf("Authorization" to "Heartbeat $token")
-        io.execute {
+        onIo {
             val due = try {
                 val (code, body) = ConfigWake.http.call("GET", "$base/device/locate", auth, null, 3_000)
                 if (code == 401 && KeystoreTokenStore(this).read() == token) BackgroundStatus.markNeedsToken(this)
                 LocateWake.pending(code, body)
             } catch (e: IOException) { false }
-            if (!due) { handler.post { finish("aucune demande") }; return@execute }
             handler.post {
+                // Délai passé ou service arrêté pendant la lecture : jamais de GPS lancé après.
+                if (finished) return@post
+                if (!due) return@post finish("aucune demande")
                 val f = OneFix(this, handler).also { fix = it }
                 f.start(LocationFix.TIMEOUT_MS, background = true) { r, code ->
+                    if (finished) return@start
                     if (r == null) return@start finish("relevé : $code")
                     val gotAt = SystemClock.elapsedRealtime()
-                    io.execute {
-                        val ok = try {
-                            val waited = (SystemClock.elapsedRealtime() - gotAt) / 1000
-                            LocateWake.sent(ConfigWake.http.call("POST", "$base/device/positions", auth + ("Content-Type" to "application/json"), LocateWake.body(r, waited), 3_000).first)
+                    onIo {
+                        val body = LocateWake.body(r, (SystemClock.elapsedRealtime() - gotAt) / 1000)
+                        val ok = body != null && try {
+                            LocateWake.sent(ConfigWake.http.call("POST", "$base/device/positions", auth + ("Content-Type" to "application/json"), body, 3_000).first)
                         } catch (e: IOException) { false }
                         handler.post { finish(if (ok) "envoyé" else "envoi refusé ou réseau") }
                     }
@@ -90,20 +105,30 @@ class LocateService : Service() {
         return START_NOT_STICKY
     }
 
-    private var finished = false
+    /** Sur le fil réseau ; service déjà arrêté (fil fermé) : rien, sans planter le processus. */
+    private fun onIo(block: () -> Unit) {
+        try { io.execute(block) } catch (e: java.util.concurrent.RejectedExecutionException) { handler.post { finish("arrêté") } }
+    }
+
     private fun finish(why: String) {
         if (finished) return
         finished = true
+        running = false
         Log.i(TAG, "Réveil locate : $why")
         handler.removeCallbacksAndMessages(null)
         fix?.cancel()
+        fix = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Le dernier ordre seulement : un réveil arrivé entre-temps garde le service.
+        stopSelf(lastStartId)
     }
 
     override fun onDestroy() {
+        finished = true
+        running = false
+        handler.removeCallbacksAndMessages(null)
         fix?.cancel()
-        io.shutdown()
+        io.shutdownNow()
         super.onDestroy()
     }
 
@@ -111,8 +136,9 @@ class LocateService : Service() {
         val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val title = p.getString(K_TITLE, null) ?: "Akaiky"
         val text = p.getString(K_TEXT, null) ?: DEFAULT_TEXT
+        val channel = p.getString(K_CHANNEL, null) ?: DEFAULT_CHANNEL
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, channel, NotificationManager.IMPORTANCE_LOW))
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle(title)
@@ -136,23 +162,39 @@ class LocateService : Service() {
         private const val PREFS = "akaiky.locate"
         private const val K_TITLE = "notice_title"
         private const val K_TEXT = "notice_text"
+        private const val K_CHANNEL = "notice_channel"
         /** Malgache par défaut (langue première de l'app), tant que l'écran n'a pas donné le sien. */
-        private const val DEFAULT_TEXT = "Nalefa any amin'ny ray aman-dreninao ny toerana misy anao"
+        private const val DEFAULT_TEXT = "Nalefa any amin\u2019ny ray aman-dreninao ny toerana misy anao"
+        private const val DEFAULT_CHANNEL = "Toerana"
 
-        /** Texte traduit par l'écran (LocationPlugin.setLocateNotice) ; vide ou trop long : ignoré. */
-        fun saveNotice(context: Context, title: String?, text: String?) {
+        /** Textes traduits par l'écran (LocationPlugin.setLocateNotice) ; vide ou trop long : ignoré. */
+        fun saveNotice(context: Context, title: String?, text: String?, channel: String?) {
             val ok = { s: String? -> s != null && s.isNotBlank() && s.length <= 120 }
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .apply { if (ok(title)) putString(K_TITLE, title) }
-                .apply { if (ok(text)) putString(K_TEXT, text) }.apply()
+                .apply { if (ok(text)) putString(K_TEXT, text) }
+                .apply { if (ok(channel)) putString(K_CHANNEL, channel) }.apply()
+        }
+
+        /** Écran allumé et app devant : l'écran fait lui-même le relevé (locateWatch) ; le natif s'abstient. */
+        private fun screenHandles(context: Context): Boolean {
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            val info = android.app.ActivityManager.RunningAppProcessInfo()
+            android.app.ActivityManager.getMyMemoryState(info)
+            return power?.isInteractive == true && info.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         }
 
         /** Push `locate` reçu : service au premier plan (exemption d'un push de haute priorité). */
         fun start(context: Context) {
             if (!Kiosk.isArmed(context)) return
-            val granted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (!granted) OneFix(context.applicationContext).grant(background = true)
+            // Comme l'écran : rien pendant un SOS (il a ses propres relevés), ni app devant écran allumé.
+            if (SosService.running?.inProgress() == true || screenHandles(context)) return
+            // Position, y compris en arrière-plan, accordée AVANT le premier plan de type `location`.
+            val missing = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any {
+                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+            } || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            if (missing) OneFix(context.applicationContext).grant(background = true)
             try {
                 context.startForegroundService(Intent(context, LocateService::class.java))
             } catch (e: Exception) {

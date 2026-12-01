@@ -18,13 +18,13 @@ class LocateWakeTest {
 
     @Test fun corpsEnvoyeAgeDuReleveEtAttenteBornes() {
         val r = LocationFix.Result(-18.914561, 47.531234, 12, 3)
-        val o = JSONObject(LocateWake.body(r, 2))
+        val o = JSONObject(LocateWake.body(r, 2)!!)
         assertEquals(setOf("lat", "lng", "accuracyM", "ageS"), o.keys().asSequence().toSet())
         assertEquals(5, o.getInt("ageS"))
         assertEquals(12, o.getInt("accuracyM"))
-        // Jamais plus vieux que ce que le serveur accepte ; attente négative (horloge) ignorée.
-        assertEquals(LocationFix.MAX_AGE_S, JSONObject(LocateWake.body(r, 10_000)).getLong("ageS"))
-        assertEquals(3, JSONObject(LocateWake.body(r, -5)).getInt("ageS"))
+        // Trop vieux pour le serveur : rien d'envoyé (jamais un âge rajeuni) ; attente négative ignorée.
+        assertEquals(null, LocateWake.body(r, 10_000))
+        assertEquals(3, JSONObject(LocateWake.body(r, -5)!!).getInt("ageS"))
     }
 
     @Test fun envoiAccepteSeulementSur200() {

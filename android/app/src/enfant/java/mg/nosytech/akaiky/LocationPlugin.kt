@@ -47,7 +47,7 @@ class LocationPlugin : Plugin() {
      */
     @PluginMethod
     fun setLocateNotice(call: PluginCall) {
-        LocateService.saveNotice(context, call.getString("title"), call.getString("text"))
+        LocateService.saveNotice(context, call.getString("title"), call.getString("text"), call.getString("channel"))
         call.resolve()
     }
 
