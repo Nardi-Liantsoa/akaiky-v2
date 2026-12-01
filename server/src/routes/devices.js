@@ -306,7 +306,9 @@ export async function deviceSessionRoutes(app) {
   // une configuration d'un autre enfant (téléphone réappairé) ne vaut jamais 304.
   // Le 304 ne coûte qu'une lecture ; version et liste ne sont lues ensemble, dans une
   // même photo de la base, que lorsqu'elles ont changé.
-  app.get('/config', { config: { device: true } }, async (req, reply) => {
+  // Aussi au jeton « signal de vie » (NAR-257) : le natif relit la configuration au réveil `config`,
+  // WebView endormie (app en arrière-plan, écran éteint).
+  app.get('/config', { config: { device: true, heartbeat: true } }, async (req, reply) => {
     // Le pays fait partie de la réponse : il entre dans l'ETag, sinon un changement de
     // pays (ou un téléphone mis en cache avant ce champ) resterait sur un 304.
     // Mise à jour annoncée (NAR-170) : version et fichier aussi, sinon un téléphone à jour

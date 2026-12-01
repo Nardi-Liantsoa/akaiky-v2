@@ -65,9 +65,24 @@ export async function deviceStatusRoutes(app) {
   })
 
   const lockLimit = createLimiter({ max: LOCK_REPORTS_MAX, windowMs: LOCK_REPORTS_WINDOW_MS })
-  app.put('/lock', { config: { device: true }, schema: { body: LOCK } }, async (req) => {
+  // Ordre de reverrouillage pour CE téléphone (NAR-257) : lu par le natif au réveil `config`. Dû
+  // si un parent l'a demandé après l'ouverture de la sortie en cours (deux heures du serveur, même
+  // règle que relockDue de l'écran) et que cette sortie n'est pas échue. Rien d'autre.
+  app.get('/lock', { config: { device: true, heartbeat: true } }, async (req) => {
+    if (!lockLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez dans une minute.')
+    const { rows: [r] } = await db.query(
+      `SELECT d.unlocked_until > now() AND d.unlock_started_at IS NOT NULL AND c.relock_requested_at > d.unlock_started_at AS due
+         FROM child_devices d JOIN children c ON c.id = d.child_id AND c.family_id = d.family_id
+        WHERE d.id = $1 AND d.revoked_at IS NULL`, [req.device.id])
+    if (!r) throw new HttpError(401, 'Session de l’appareil expirée.')
+    return { relockDue: r.due === true }
+  })
+
+  // Jeton « signal de vie » (NAR-257) : seulement « verrouillé », jamais l'ouverture d'une sortie.
+  app.put('/lock', { config: { device: true, heartbeat: true }, schema: { body: LOCK } }, async (req) => {
     const { remainingS, openedAgoS, source } = req.body
     const open = remainingS > 0
+    if (open && req.device.viaHeartbeatToken) throw new HttpError(403, 'Requête refusée.')
     // Sortie en cours : source et ouverture exigées ; verrouillé : rien d'autre.
     if (open ? source === undefined || openedAgoS === undefined : source !== undefined || openedAgoS !== undefined) {
       throw new HttpError(400, 'Requête invalide.')

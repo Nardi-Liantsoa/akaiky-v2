@@ -51,10 +51,7 @@ class CallPlugin : Plugin() {
         val parents = e164Set(call.getArray("parents"))
         val schedules = call.getArray("schedules")?.toString() ?: "[]"
         val timezone = call.getString("timezone")
-        prefs.edit().putStringSet("allowed", allowed).putBoolean("filtering", true)
-            .putStringSet("parents", parents).putString("schedules", schedules)
-            .apply { if (country != null) putString("country", country) }
-            .apply { if (timezone != null) putString("timezone", timezone) else remove("timezone") }.apply()
+        saveAllowed(context, allowed, parents, country, schedules, timezone)
         // Plages reçues (NAR-143) : liste du lock task relue, apps autorisées retirées si une
         // plage est déjà active, rendues sinon.
         // Filtre des appels sortants d'Android 8–9 (NAR-169) : permission accordée d'office.
@@ -63,6 +60,24 @@ class CallPlugin : Plugin() {
         LegacyIncomingCalls.grant(context)
         Kiosk.enforceOnMain(context, activity)
         call.resolve()
+    }
+
+    companion object {
+        /**
+         * Liste autorisée, parents, pays et plages gardés pour le filtre des appels (NAR-145,
+         * NAR-176). Partagé par l'écran (setAllowed) et le réveil natif `config` (NAR-257).
+         */
+        fun saveAllowed(context: Context, allowed: Set<String>, parents: Set<String>, country: String?, schedules: String, timezone: String?) {
+            context.applicationContext.getSharedPreferences("akaiky.calls", Context.MODE_PRIVATE).edit()
+                .putStringSet("allowed", allowed).putBoolean("filtering", true)
+                .putStringSet("parents", parents).putString("schedules", schedules)
+                .apply { if (country != null) putString("country", country) }
+                .apply { if (timezone != null) putString("timezone", timezone) else remove("timezone") }.apply()
+        }
+
+        /** Filtre actif (appairé, pas libéré) : seul cas où le réveil natif touche la liste. */
+        fun isFiltering(context: Context): Boolean =
+            context.applicationContext.getSharedPreferences("akaiky.calls", Context.MODE_PRIVATE).getBoolean("filtering", false)
     }
 
     /** Numéros E.164 d'une liste reçue de l'écran (le reste est ignoré). */

@@ -195,10 +195,15 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   `remote_relock` ; rien d'ouvert : ni écriture ni audit. Le téléphone referme la sortie si `relockRequestedAt` (config) est
   postérieur à `unlockStartedAt` (deux heures du serveur, `relockDue`) ; hors ligne, elle se referme à son échéance.
   Verrouillé après une sortie à distance : la demande appliquée (posée avant l’ouverture, à 10 s près, quelle que soit l’origine rapportée) est effacée,
-  une demande plus récente reste. Journal : la sortie part à sa fermeture avec sa durée réelle (au plus la durée
+  une demande plus récente reste. **Réveil natif (NAR-257, tranche 1 de NAR-220)** : le push `config` est aussi traité
+  par le natif (`EnfantMessagingService.kt`, qui remplace le service du greffon dans la variante `enfant` et le prolonge ;
+  `ConfigWake.kt`), WebView endormie ou écran éteint : ordre de reverrouillage lu (`GET /api/device/lock`, dû si demandé
+  après l'ouverture de la sortie en cours rapportée par ce téléphone), sortie refermée comme à l'échéance (app ramenée
+  devant), puis « verrouillé » rapporté ; configuration relue et appliquée au natif comme le fait l'écran (filtre des appels
+  s'il est actif, applications autorisées si le verrou est armé). Jeton « signal de vie ». Nouvelle coque enfant. Journal : la sortie part à sa fermeture avec sa durée réelle (au plus la durée
   accordée) ; d'ici là, `GET /api/children/:id/journal` la montre « en cours » dès son rapport (NAR-253 : `ongoing: true`,
   `until`, identifiant = le téléphone, heure d'ouverture du serveur, filtres `all`/`unlocks`, comptée dans `unlocks` du jour),
-  effacée dès qu'une ligne de sortie de ce téléphone est reçue après l'ouverture (jamais de doublon), à l'échéance ou au verrouillage. Limite : réveil `config` reçu au premier plan seulement (NAR-179). OTA parent et enfant, pas de coque.
+  effacée dès qu'une ligne de sortie de ce téléphone est reçue après l'ouverture (jamais de doublon), à l'échéance ou au verrouillage. Limite : réveil `config` reçu au premier plan seulement (NAR-179), levée par le réveil natif (NAR-257, nouvelle coque). OTA parent et enfant, pas de coque.
 - **Plages « école » (NAR-148, 18/11/2026)** : calculées sur le téléphone, hors ligne, dans le
   fuseau de la famille (`families.timezone`, Madagascar par défaut, pas encore modifiable par
   l'API) ; pendant une plage, l'écran ne montre que les contacts liés à un `owner`/`manager`,
@@ -482,7 +487,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   heure et par téléphone, audité `device_heartbeat_token`) en émet un nouveau, rendu une fois, qui remplace
   le précédent. Il n'ouvre **que** `POST /api/device/heartbeat` et, en lecture seule depuis NAR-254 (décision
   utilisateur du 30/11/2026), `GET /api/device/sos/:id` (statut de l'alerte de CE téléphone, relu par le service
-  du SOS pendant la cascade) (`Authorization: Heartbeat <jeton>`, routes marquées `config.heartbeat`, téléphone
+  du SOS pendant la cascade), et depuis NAR-257 (décision utilisateur du 01/12/2026) `GET /api/device/config`,
+  `GET /api/device/lock` (`{ relockDue }` de CE téléphone) et `PUT /api/device/lock` **« verrouillé » seulement**
+  (`remainingS: 0` ; une ouverture → 403) (`Authorization: Heartbeat <jeton>`, routes marquées `config.heartbeat`, téléphone
   non révoqué, accepté sans origine car envoyé hors WebView, jamais avec une origine non native) ; refusé
   partout ailleurs, y compris en `Bearer`. Révocation : `revoked_at`
   suffit, l'empreinte est aussi effacée. Natif : jeton chiffré au repos par une clé Keystore AES-GCM propre

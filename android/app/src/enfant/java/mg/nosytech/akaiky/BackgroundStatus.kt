@@ -88,6 +88,9 @@ object BackgroundStatus {
 
     fun isEnabled(context: Context) = prefs(context).getBoolean(K_ENABLED, false)
 
+    /** Adresse de l'API confiée par l'écran à l'appairage (https), aussi lue par le réveil natif `config` (NAR-257). */
+    fun apiBase(context: Context): String? = if (isEnabled(context)) HeartbeatClient.validBase(prefs(context).getString(K_BASE, null)) else null
+
     /** Jeton refusé ou illisible : l'écran doit en émettre un autre. */
     fun needsToken(context: Context) = prefs(context).getBoolean(K_NEEDS_TOKEN, false)
 
