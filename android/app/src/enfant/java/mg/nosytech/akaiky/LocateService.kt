@@ -66,13 +66,16 @@ class LocateService : Service() {
     private var posting = false
     /** Numéro du tour : une réponse d'un tour fini (lecture ou relevé en retard) ne touche jamais le suivant. */
     private var generation = 0
+    /** Écran éteint, le processeur dort sans lui : délais et relevé n'avanceraient plus (Doze). */
+    private var wake: android.os.PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         // Toujours au premier plan dans les 5 s d'un startForegroundService (sinon Android tue l'app).
-        if (!goForeground()) { stopSelf(startId); return START_NOT_STICKY }
+        // Refusé pendant un tour déjà au premier plan : le tour continue (jamais arrêté par ce push).
+        if (!goForeground()) { if (running) rerun = true else stopSelf(startId); return START_NOT_STICKY }
         // Un tour à la fois : un push reçu pendant le relevé en demande un de plus à la fin (un autre
         // membre a pu demander après ; s'il est déjà servi, le serveur dit « pas dû »).
         if (running) { rerun = true; return START_NOT_STICKY }
@@ -86,6 +89,10 @@ class LocateService : Service() {
      */
     private fun begin(deferMs: Long) {
         generation++
+        if (wake?.isHeld != true) {
+            wake = getSystemService(android.os.PowerManager::class.java)?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "akaiky:locate")
+                ?.apply { setReferenceCounted(false); acquire(MAX_MS + deferMs + POST_MAX_MS) }
+        }
         running = true
         finished = false
         rerun = false
@@ -97,11 +104,12 @@ class LocateService : Service() {
     private fun read() {
         val gen = generation
         val current = { gen == generation && !finished }
-        val base = BackgroundStatus.apiBase(this)
-        val token = KeystoreTokenStore(this).read()
-        if (base == null || token == null || !Kiosk.isArmed(this)) { finish("pas de jeton"); return }
-        val auth = mapOf("Authorization" to "Heartbeat $token")
         onIo {
+            // Jeton déchiffré (Keystore) hors du fil principal.
+            val base = BackgroundStatus.apiBase(this)
+            val token = KeystoreTokenStore(this).read()
+            if (base == null || token == null || !Kiosk.isArmed(this)) { handler.post { if (current()) finish("pas de jeton") }; return@onIo }
+            val auth = mapOf("Authorization" to "Heartbeat $token")
             val due = try {
                 val (code, body) = ConfigWake.http.call("GET", "$base/device/locate", auth, null, 3_000)
                 if (code == 401 && KeystoreTokenStore(this).read() == token) BackgroundStatus.markNeedsToken(this)
@@ -117,10 +125,14 @@ class LocateService : Service() {
                     if (r == null) return@start finish("relevé : $code")
                     val gotAt = SystemClock.elapsedRealtime()
                     posting = true
+                    // Envoi borné lui aussi (résolution DNS hors des délais de connexion).
+                    handler.postDelayed({ if (gen == generation) finish("délai d'envoi") }, POST_MAX_MS)
                     onIo {
                         val body = LocateWake.body(r, (SystemClock.elapsedRealtime() - gotAt) / 1000)
                         val ok = body != null && try {
-                            LocateWake.sent(ConfigWake.http.call("POST", "$base/device/positions", auth + ("Content-Type" to "application/json"), body, 3_000).first)
+                            val code = ConfigWake.http.call("POST", "$base/device/positions", auth + ("Content-Type" to "application/json"), body, 3_000).first
+                            if (code == 401 && KeystoreTokenStore(this).read() == token) BackgroundStatus.markNeedsToken(this)
+                            LocateWake.sent(code)
                         } catch (e: IOException) { false }
                         handler.post { if (gen == generation) finish(if (ok) "envoyé" else "envoi refusé ou réseau") }
                     }
@@ -145,12 +157,19 @@ class LocateService : Service() {
         fix = null
         // Un autre push est arrivé pendant ce tour : la demande est relue (servie : rien).
         if (rerun) { begin(0L); return }
+        releaseWake()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         // Le dernier ordre seulement : un réveil arrivé entre-temps garde le service.
         stopSelf(lastStartId)
     }
 
+    private fun releaseWake() {
+        try { if (wake?.isHeld == true) wake?.release() } catch (e: Exception) { }
+        wake = null
+    }
+
     override fun onDestroy() {
+        releaseWake()
         finished = true
         running = false
         handler.removeCallbacksAndMessages(null)
@@ -188,7 +207,9 @@ class LocateService : Service() {
         const val MAX_MS = 30_000L
         private const val EXTRA_DEFER_MS = "deferMs"
         /** App devant écran allumé : l'écran a ce délai pour faire son propre relevé. */
-        private const val DEFER_MS = 25_000L
+        private const val DEFER_MS = 10_000L
+        /** Envoi du relevé : au plus ce délai après son départ. */
+        private const val POST_MAX_MS = 10_000L
         private const val PREFS = "akaiky.locate"
         private const val K_TITLE = "notice_title"
         private const val K_TEXT = "notice_text"

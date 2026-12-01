@@ -525,7 +525,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   au passage en arrière-plan ; la destruction du greffon aussi. Écran éteint ou app en arrière-plan
   (NAR-258, tranche 2 de NAR-220) : le push `locate` démarre en natif un service court au premier plan (`LocateService.kt`,
   type `location`, notification neutre « Position demandée par tes parents » traduite par l'écran, 30 s au plus ; app devant écran
-  allumé : l'écran fait son relevé et le natif ne relit qu'après 25 s ; un push reçu pendant un tour en relance un) : demande relue
+  allumé : l'écran fait son relevé et le natif ne relit qu'après 10 s ; un push reçu pendant un tour en relance un) : demande relue
   (`GET /api/device/locate`, jeton « signal de vie », `pending` seul), un relevé avec la même règle (`OneFix.kt`, partagé avec
   le greffon ; `ACCESS_BACKGROUND_LOCATION` accordée d'office en Device Owner, à vérifier sur un téléphone provisionné par QR),
   envoi (`POST /api/device/positions`), fin ; verrou non armé : rien. Aucune position gardée sur le téléphone ni écrite dans les journaux.
