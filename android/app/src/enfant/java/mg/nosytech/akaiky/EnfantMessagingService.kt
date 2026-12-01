@@ -16,7 +16,7 @@ class EnfantMessagingService : MessagingService() {
         when (remoteMessage.data["type"]) {
             "config" -> try { ConfigWake.run(applicationContext) } catch (e: Exception) { android.util.Log.w("AkaikyConfigWake", "Réveil config en échec", e) }
             // Position demandée par un parent (NAR-258) : relevé fait par un service court.
-            "locate" -> LocateService.start(applicationContext)
+            "locate" -> try { LocateService.start(applicationContext) } catch (e: Exception) { android.util.Log.w("AkaikyLocate", "Réveil locate en échec", e) }
         }
     }
 }

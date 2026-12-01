@@ -259,9 +259,9 @@ function stopLocate() {
 // Réveils silencieux (NAR-179) : `locate` (un parent demande la position, NAR-203) et
 // `config` (contacts, plages… changés). Jeton envoyé par la session d'appareil
 // (PUT /api/device/push/token), sans permission à demander : rien n'est affiché à l'enfant.
-// Reçus quand l'app est ouverte ; app fermée ou écran éteint, ils n'atteignent pas l'écran
-// (greffon : un message « data » seul ne réveille pas le JavaScript) : le relevé régulier
-// de 15 s au premier plan reste la règle.
+// Reçus ici quand l'app est ouverte ; app fermée ou écran éteint, ils n'atteignent pas l'écran
+// (greffon : un message « data » seul ne réveille pas le JavaScript) : le natif les traite alors
+// (ConfigWake, NAR-257 ; LocateService, NAR-258), et le relevé de 15 s au premier plan demeure.
 const childPush = createPushRegistration({
   messaging: FirebaseMessaging,
   send: (r) => session.put('/device/push/token', { ...r, platform: 'android' }),
