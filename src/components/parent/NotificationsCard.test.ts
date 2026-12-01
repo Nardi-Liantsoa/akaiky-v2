@@ -16,6 +16,7 @@ vi.mock('../../lib/parentPush', async () => {
 })
 const { default: NotificationsCard } = await import('./NotificationsCard.vue')
 const p = MESSAGES.fr.push
+const alertWith = (text: string) => new RegExp(`role="alert"[^>]*>${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
 async function render(push: string, channel: SosChannelState | null) {
   ;(state.push as ReturnType<typeof ref>).value = push
   ;(state.channel as ReturnType<typeof ref>).value = channel
@@ -44,9 +45,9 @@ describe('NotificationsCard', () => {
   })
 
   it('« Ne pas déranger » actif sans contournement, ou canal coupé : alerte lue tout de suite', async () => {
-    expect(await render('granted', ch({ dndOn: true }))).toMatch(new RegExp(`role="alert"[^>]*>${p.sosDndNow}`))
+    expect(await render('granted', ch({ dndOn: true }))).toMatch(alertWith(p.sosDndNow))
     const off = await render('granted', ch({ enabled: false }))
-    expect(off).toMatch(new RegExp(`role="alert"[^>]*>${p.sosOff}`))
+    expect(off).toMatch(alertWith(p.sosOff))
     // Canal coupé : la consigne « Ne pas déranger » ne servirait à rien.
     expect(off).not.toContain(p.sosHint)
   })
@@ -57,5 +58,9 @@ describe('NotificationsCard', () => {
     expect(ask).toContain(p.enable)
     expect(ask).not.toContain(p.stateOn)
     expect(await render('granted', null)).not.toContain(p.sosChannel)
+    // Indisponibles (coque sans Firebase) : ni « Activées » ni « Désactivées ».
+    const none = await render('unavailable', null)
+    expect(none).toContain(p.unavailable)
+    expect(none).not.toContain(p.stateOff)
   })
 })

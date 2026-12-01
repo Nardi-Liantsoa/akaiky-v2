@@ -58,7 +58,8 @@ async function test() {
   <SectionCard :title="t.push.title" :help="pushState === 'granted' ? undefined : t.push.lead" icon="bell">
     <template #aside>
       <span v-if="pushState === 'granted'" class="pill ok"><AppIcon name="check" :size="16" />{{ t.push.stateOn }}</span>
-      <span v-else-if="pushState === 'denied' || pushState === 'unavailable'" class="pill none">{{ t.push.stateOff }}</span>
+      <!-- Indisponibles (coque sans Firebase) : pas « désactivées », rien à réactiver. -->
+      <span v-else-if="pushState === 'denied'" class="pill none">{{ t.push.stateOff }}</span>
     </template>
 
     <template v-if="pushState === 'granted'">
@@ -69,10 +70,11 @@ async function test() {
           <AppButton variant="ghost" small :disabled="busy" :aria-label="t.push.testLabel" @click="test">{{ t.push.test }}</AppButton>
         </li>
         <li v-if="sos" class="row">
-          <span class="row-icon" :class="sos.tone" aria-hidden="true"><AppIcon name="warning" :size="20" /></span>
+          <span class="row-icon" :class="sos.tone" aria-hidden="true"><AppIcon :name="sos.tone === 'ok' ? 'shield' : 'warning'" :size="20" /></span>
           <span class="row-text">
             <strong>{{ t.push.sosChannel }}</strong>
-            <span :class="sos.tone" :role="sos.tone === 'alert' ? 'alert' : undefined">{{ sos.text }}</span>
+            <!-- Clé = ton : un état devenu alarmant est un nouvel élément role=alert, donc annoncé. -->
+            <span :key="sos.tone" :class="sos.tone" :role="sos.tone === 'alert' ? 'alert' : undefined">{{ sos.text }}</span>
           </span>
           <AppButton v-if="sos.fix" variant="ghost" small :aria-label="t.push.sosSettingsLabel" @click="openSosSettings">{{ t.push.sosSettings }}</AppButton>
         </li>

@@ -801,7 +801,7 @@ const fr = {
     title: 'Notifications',
     lead: 'Un message de votre enfant, un souci de son téléphone (batterie, carte SIM, silence) ou un SOS.',
     enable: 'Activer les notifications',
-    on: 'Batterie, carte SIM, silence',
+    on: 'Messages, batterie, carte SIM, silence',
     test: 'Tester',
     testSent: 'Notification de test envoyée : elle arrive dans quelques secondes.',
     testNone: 'Ce téléphone n’est pas encore enregistré pour les notifications : réessayez dans une minute.',
@@ -820,8 +820,8 @@ const fr = {
     stateOn: 'Activées',
     stateOff: 'Désactivées',
     generalTitle: 'Messages et alertes',
-    testLabel: 'Envoyer une notification de test',
-    sosSettingsLabel: 'Ouvrir le réglage des alertes SOS',
+    testLabel: 'Tester une notification',
+    sosSettingsLabel: 'Régler les alertes SOS',
     sosHint: 'Dans le réglage, activez « Ignorer Ne pas déranger ». Sur certains téléphones : ajoutez Akaiky aux exceptions de « Ne pas déranger ».'
   },
   dataExport: {
@@ -1681,7 +1681,7 @@ const mg: Messages = {
     title: 'Fampandrenesana',
     lead: 'Hafatra avy amin’ny zanakao, olana amin’ny findainy (bateria, karatra SIM, tsy misy vaovao) na SOS.',
     enable: 'Alefaso ny fampandrenesana',
-    on: 'Bateria, karatra SIM, tsy misy vaovao',
+    on: 'Hafatra, bateria, karatra SIM, tsy misy vaovao',
     test: 'Andramo',
     testSent: 'Lasa ny fampandrenesana andrana : tonga afaka segondra vitsy izy.',
     testNone: 'Mbola tsy voasoratra ho an’ny fampandrenesana ity finday ity : andramo indray afaka iray minitra.',
@@ -1701,7 +1701,7 @@ const mg: Messages = {
     stateOff: 'Tsy mandeha',
     generalTitle: 'Hafatra sy fampitandremana',
     testLabel: 'Andramo ny fampandrenesana',
-    sosSettingsLabel: 'Sokafy ny fikirana ny fampitandremana SOS',
+    sosSettingsLabel: 'Amboary ny fampitandremana SOS',
     sosHint: 'Ao amin’ny fikirana, alefaso « Tsy raharahiana ny Aza manelingelina ». Amin’ny finday sasany : ampidiro ao amin’ny maningana amin’ny « Aza manelingelina » i Akaiky.'
   },
   dataExport: {
@@ -2555,7 +2555,7 @@ const en: Messages = {
     title: 'Notifications',
     lead: 'A message from your child, a problem with their phone (battery, SIM card, silence) or an SOS.',
     enable: 'Turn on notifications',
-    on: 'Battery, SIM card, silence',
+    on: 'Messages, battery, SIM card, no signal',
     test: 'Test',
     testSent: 'Test notification sent: it will arrive in a few seconds.',
     testNone: 'This phone is not registered for notifications yet: try again in a minute.',
@@ -2574,8 +2574,8 @@ const en: Messages = {
     stateOn: 'On',
     stateOff: 'Off',
     generalTitle: 'Messages and alerts',
-    testLabel: 'Send a test notification',
-    sosSettingsLabel: 'Open the SOS alert settings',
+    testLabel: 'Test a notification',
+    sosSettingsLabel: 'Settings for SOS alerts',
     sosHint: 'In the settings, turn on “Override Do Not Disturb”. On some phones: add Akaiky to the Do Not Disturb exceptions.'
   },
   dataExport: {
