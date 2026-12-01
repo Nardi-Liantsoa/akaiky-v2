@@ -72,6 +72,9 @@ object Kiosk {
     fun isUnlocked(context: Context): Boolean =
         KioskPolicy.isOpen(window(context), SystemClock.elapsedRealtime(), bootCount(context))
 
+    /** Heure réelle (ms) de la dernière fermeture d'une sortie, pour la durée au journal (NAR-257). */
+    fun closedAt(context: Context): Long? = prefs(context).getLong("closed_at", 0L).takeIf { it > 0 }
+
     /** Fin de la sortie en cours, en heure réelle (ms), pour l'affichage ; null si verrouillé. */
     fun unlockedUntil(context: Context): Long? {
         val w = window(context) ?: return null
@@ -95,7 +98,9 @@ object Kiosk {
     }
 
     fun closeWindow(context: Context) {
-        prefs(context).edit().remove("start").remove("until").remove("boot").apply()
+        // Heure de fermeture (NAR-257) : une sortie refermée par le natif (réveil `config`) pendant
+        // que l'écran dort est notée au journal avec sa vraie durée, pas jusqu'au retour de l'écran.
+        prefs(context).edit().remove("start").remove("until").remove("boot").putLong("closed_at", System.currentTimeMillis()).apply()
         cancelRelock(context)
     }
 

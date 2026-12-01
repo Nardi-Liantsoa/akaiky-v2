@@ -14,6 +14,9 @@ export interface KioskStatus {
   locked: boolean
   // Fin de la sortie temporaire en cours (ms), absente si verrouillé.
   unlockedUntil?: number
+  // Heure (ms) de la dernière fermeture d'une sortie (NAR-257 : refermée par le natif écran
+  // éteint) ; coque antérieure : absente.
+  closedAt?: number
 }
 
 // Application lançable du téléphone (NAR-143) : icône PNG 48 px en base64, absente si trop lourde.

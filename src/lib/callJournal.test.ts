@@ -95,6 +95,26 @@ describe('createCallJournal', () => {
     expect(s.queue()).toEqual([{ id: 'id-1', kind: 'unlock', source: 'code', startedAt: new Date(1_000_000).toISOString(), durationS: 900 }])
   })
 
+  it('sortie refermée par le natif écran éteint (NAR-257) : durée jusqu’à sa fermeture, pas jusqu’au retour de l’écran', async () => {
+    const s = setup()
+    await s.journal.unlockOpened('code', 15)
+    s.advance(20 * 60_000)
+    await s.journal.unlockClosed(1_000_000 + 60_000)
+    expect(s.queue()).toEqual([{ id: 'id-1', kind: 'unlock', source: 'code', startedAt: new Date(1_000_000).toISOString(), durationS: 60 }])
+  })
+
+  it('heure de fermeture d’une sortie précédente (avant l’ouverture) ou dans le futur : ignorée', async () => {
+    const s = setup()
+    await s.journal.unlockOpened('remote', 15)
+    s.advance(120_000)
+    await s.journal.unlockClosed(500_000)
+    expect(s.queue()[0].durationS).toBe(120)
+    await s.journal.unlockOpened('remote', 15)
+    s.advance(30_000)
+    await s.journal.unlockClosed(Date.now() + 10 ** 12)
+    expect(s.queue()[1].durationS).toBe(30)
+  })
+
   it('nouvelle sortie alors qu’une autre est notée ouverte : la précédente est d’abord refermée', async () => {
     const s = setup()
     await s.journal.unlockOpened('code', 15)

@@ -247,10 +247,17 @@ test('jeton « signal de vie » : configuration de SON téléphone, ordre de rev
   const hb = (method, url, payload, extra = {}) => ctx.app.inject({ method, url, headers: { authorization: `Heartbeat ${token}`, ...extra }, ...(payload ? { payload } : {}) })
   const bearer = (method, url, payload) => native(ctx.app, method, url, { token: a.device.accessToken, body: payload })
 
-  // Configuration : la même que par la session d'appareil, celle de SON enfant.
+  // Configuration de SON enfant, réduite à ce que le natif applique : ni hachage du code parent,
+  // ni demande à distance, ni nom, ni texte.
+  await call(ctx.app, 'PUT', `/api/children/${a.kid.id}/parent-code`, { cookie: a.owner.cookie, body: { code: '583920' } })
+  await call(ctx.app, 'POST', `/api/children/${a.kid.id}/contacts`, { cookie: a.owner.cookie, body: { name: 'Maman', phone: '034 12 345 67' } })
   let r = await hb('GET', '/api/device/config')
   assert.equal(r.statusCode, 200, r.body)
-  assert.deepEqual(r.json(), (await bearer('GET', '/api/device/config')).json())
+  const full = (await bearer('GET', '/api/device/config')).json()
+  assert.deepEqual(Object.keys(r.json()).sort(), ['allowedApps', 'contacts', 'country', 'schedules', 'timezone', 'version'])
+  assert.deepEqual(r.json().contacts, full.contacts.map((c) => ({ phone: c.phone, position: c.position, parent: c.parent })))
+  assert.ok(full.parentCode, 'la session d’appareil reçoit le hachage')
+  assert.doesNotMatch(r.body, /pbkdf2|Maman|parentCode|remoteUnlock|messageTexts/)
   assert.equal((await hb('GET', '/api/device/config', undefined, { origin: 'https://evil.example' })).statusCode, 403)
 
   // Rien d'ouvert : aucun ordre dû.

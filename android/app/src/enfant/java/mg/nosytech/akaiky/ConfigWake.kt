@@ -36,6 +36,8 @@ object ConfigWake {
     private const val TAG = "AkaikyConfigWake"
     /** Corps lu au plus (configuration : contacts, plages, textes, icônes absentes). */
     private const val MAX_BODY = 512 * 1024
+    /** Au-delà, la configuration n'est pas relue à ce réveil (budget d'onMessageReceived). */
+    const val CONFIG_BUDGET_MS = 6_000L
 
     /** Configuration utile au natif, déjà nettoyée comme le fait l'écran. */
     data class Parsed(
@@ -90,16 +92,20 @@ object ConfigWake {
      * Le réveil, sans Android : lit, décide, appelle les effets. `unlocked` : sortie ouverte sur
      * ce téléphone ; `relock` referme ; `apply` applique la configuration lue.
      */
-    fun handle(base: String, token: String, http: HttpCall, unlocked: () -> Boolean, relock: () -> Unit, apply: (Parsed) -> Unit): Outcome {
+    fun handle(
+        base: String, token: String, http: HttpCall, unlocked: () -> Boolean, relock: () -> Boolean, apply: (Parsed) -> Unit,
+        tokenRefused: () -> Unit = {}, clock: () -> Long = System::currentTimeMillis,
+    ): Outcome {
         val auth = mapOf("Authorization" to "Heartbeat $token")
+        val started = clock()
         var relocked = false
         var reported = false
         try {
             val (code, body) = http.call("GET", "$base/device/lock", auth, null)
-            if (relockDue(code, body) && unlocked()) {
-                relock()
-                relocked = true
-            }
+            if (code == 401) { tokenRefused(); return Outcome(false, false, false) }
+            // relock() vrai seulement si la sortie est bien refermée : jamais « verrouillé » rapporté
+            // pour un téléphone encore ouvert.
+            if (relockDue(code, body) && unlocked()) relocked = relock() && !unlocked()
         } catch (e: IOException) { /* réseau : l'écran ou l'échéance referment */ }
         if (relocked) {
             reported = try {
@@ -107,8 +113,12 @@ object ConfigWake {
             } catch (e: IOException) { false }
         }
         var applied = false
+        // Temps de FCM compté (environ 10 s pour onMessageReceived) : le reverrouillage et son rapport
+        // d'abord ; la configuration seulement s'il en reste (l'écran la relit au premier plan sinon).
+        if (clock() - started > CONFIG_BUDGET_MS) return Outcome(relocked, reported, false)
         try {
             val (code, body) = http.call("GET", "$base/device/config", auth, null)
+            if (code == 401) tokenRefused()
             val parsed = if (code == 200) parse(body) else null
             if (parsed != null) { apply(parsed); applied = true }
         } catch (e: IOException) { /* réseau : l'écran relit au premier plan */ }
@@ -123,30 +133,32 @@ object ConfigWake {
         val out = handle(base, token, http,
             unlocked = { Kiosk.isArmed(app) && Kiosk.isUnlocked(app) },
             relock = { onMain { Kiosk.closeWindow(app); Kiosk.bringToFront(app) } },
-            apply = { applyToNative(app, it) })
+            apply = { applyToNative(app, it) },
+            tokenRefused = { BackgroundStatus.markNeedsToken(app) })
         Log.i(TAG, "Réveil config : reverrouillé=${out.relocked} rapporté=${out.reported} appliqué=${out.applied}")
     }
 
     private fun applyToNative(app: Context, p: Parsed) {
         // Filtre des appels : seulement s'il est actif (téléphone libéré : rien n'est réactivé).
         if (CallPlugin.isFiltering(app)) CallPlugin.saveAllowed(app, p.numbers, p.parents, p.country, p.schedules, p.timezone)
-        // Applications autorisées : seulement verrou armé (sur leur fil propre), puis verrou relu.
-        if (Kiosk.isArmed(app)) {
-            val done = CountDownLatch(1)
-            AllowedApps.onWorker {
-                try { AllowedApps.store(app, p.packages); AllowedApps.applyHidden(app) }
-                catch (e: Exception) { Log.w(TAG, "Applications autorisées non appliquées", e) }
-                finally { done.countDown() }
-            }
-            done.await(10, TimeUnit.SECONDS)
+        // Applications autorisées : liste toujours gardée (comme l'écran), cachées seulement verrou
+        // armé (applyHidden le vérifie), sur leur fil propre, puis verrou relu. Sans attendre : le
+        // budget d'onMessageReceived reste au reverrouillage.
+        AllowedApps.onWorker {
+            try { AllowedApps.store(app, p.packages); AllowedApps.applyHidden(app) }
+            catch (e: Exception) { Log.w(TAG, "Applications autorisées non appliquées", e) }
+            Kiosk.enforceOnMain(app, null)
         }
-        Kiosk.enforceOnMain(app, null)
     }
 
-    private fun onMain(block: () -> Unit) {
+    /** Vrai si le bloc a tourné sans erreur sur le fil principal dans les 3 s. */
+    private fun onMain(block: () -> Unit): Boolean {
         val done = CountDownLatch(1)
-        Handler(Looper.getMainLooper()).post { try { block() } finally { done.countDown() } }
-        done.await(5, TimeUnit.SECONDS)
+        val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+        Handler(Looper.getMainLooper()).post {
+            try { block(); ok.set(true) } catch (e: Exception) { Log.w(TAG, "Reverrouillage non appliqué", e) } finally { done.countDown() }
+        }
+        return done.await(3, TimeUnit.SECONDS) && ok.get()
     }
 
     /** HTTPS, sans cache ni redirection, corps lu en entier jusqu'à MAX_BODY. */
@@ -154,8 +166,8 @@ object ConfigWake {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
-            c.connectTimeout = 5_000
-            c.readTimeout = 5_000
+            c.connectTimeout = 3_000
+            c.readTimeout = 3_000
             c.useCaches = false
             c.instanceFollowRedirects = false
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }

@@ -35,7 +35,7 @@ class KioskPlugin : Plugin() {
         put("deviceOwner", Kiosk.isDeviceOwner(context))
         put("armed", Kiosk.isArmed(context))
         put("locked", Kiosk.isInLockTask(context))
-        Kiosk.unlockedUntil(context)?.let { put("unlockedUntil", it) }
+        Kiosk.unlockedUntil(context)?.let { put("unlockedUntil", it) } ?: Kiosk.closedAt(context)?.let { put("closedAt", it) }
     }
 
     /** Applique sur le fil principal (lock task), puis répond avec l'état. */

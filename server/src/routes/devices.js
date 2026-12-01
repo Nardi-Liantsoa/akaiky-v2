@@ -351,6 +351,18 @@ export async function deviceSessionRoutes(app) {
       // Applications autorisées (NAR-143), dans l'ordre choisi par le parent.
       const { rows: apps } = await conn.query(
         'SELECT package, label_enc, position FROM allowed_apps WHERE child_id = $1 AND family_id = $2 ORDER BY position', [req.device.childId, req.device.familyId])
+      // Jeton « signal de vie » (réveil natif, NAR-257) : seulement ce que le natif applique —
+      // ni hachage du code parent, ni demande à distance, ni nom, ni texte.
+      if (req.device.viaHeartbeatToken) {
+        return {
+          version: Number(child.config_version),
+          country: config.phoneCountry,
+          timezone: fam.timezone,
+          allowedApps: apps.map((r) => ({ package: r.package, position: r.position })),
+          schedules: plan.map((r) => { const s = scheduleOf(config, r); return { days: s.days, startMin: s.startMin, endMin: s.endMin } }),
+          contacts: rows.map((r) => ({ phone: openField(r.phone_enc, config.dataKey, contactAad(r.id, 'phone')), position: r.position, parent: r.parent }))
+        }
+      }
       // Champ par champ : ni membre lié ni rôle, seulement ce que le téléphone affiche et appelle.
       return {
         version: Number(child.config_version),

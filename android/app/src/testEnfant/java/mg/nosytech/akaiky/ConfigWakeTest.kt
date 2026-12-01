@@ -73,8 +73,9 @@ class ConfigWakeTest {
             "GET $base/device/config" to (200 to config),
         ))
         var relocks = 0
+        var open = true
         var applied: ConfigWake.Parsed? = null
-        val out = ConfigWake.handle(base, token, http, unlocked = { true }, relock = { relocks++ }, apply = { applied = it })
+        val out = ConfigWake.handle(base, token, http, unlocked = { open }, relock = { relocks++; open = false; true }, apply = { applied = it })
         assertEquals(ConfigWake.Outcome(relocked = true, reported = true, applied = true), out)
         assertEquals(1, relocks)
         // Jeton « signal de vie » sur chaque requête ; rapport « verrouillé » seulement.
@@ -87,19 +88,47 @@ class ConfigWakeTest {
     @Test fun pasDOrdreOuDejaVerrouilleRienNEstReferme() {
         val http = Fake(mapOf("GET $base/device/lock" to (200 to """{"relockDue":true}"""), "GET $base/device/config" to (200 to config)))
         var relocks = 0
-        val out = ConfigWake.handle(base, token, http, unlocked = { false }, relock = { relocks++ }, apply = {})
+        val out = ConfigWake.handle(base, token, http, unlocked = { false }, relock = { relocks++; true }, apply = {})
         assertEquals(0, relocks)
         assertFalse(out.reported)
         assertFalse(http.seen.any { it.first == "PUT" })
         val none = Fake(mapOf("GET $base/device/lock" to (200 to """{"relockDue":false}"""), "GET $base/device/config" to (200 to config)))
-        assertFalse(ConfigWake.handle(base, token, none, unlocked = { true }, relock = { relocks++ }, apply = {}).relocked)
+        assertFalse(ConfigWake.handle(base, token, none, unlocked = { true }, relock = { relocks++; true }, apply = {}).relocked)
     }
 
     @Test fun reseauOuRefusAucuneConfigurationAppliquee() {
         val http = Fake(mapOf("GET $base/device/config" to (401 to null)), down = setOf("GET $base/device/lock"))
         var applied = 0
-        val out = ConfigWake.handle(base, token, http, unlocked = { true }, relock = {}, apply = { applied++ })
+        val out = ConfigWake.handle(base, token, http, unlocked = { true }, relock = { true }, apply = { applied++ })
         assertEquals(ConfigWake.Outcome(relocked = false, reported = false, applied = false), out)
         assertEquals(0, applied)
+    }
+
+    @Test fun fermetureNonAppliqueeJamaisRapporteeVerrouillee() {
+        val http = Fake(mapOf("GET $base/device/lock" to (200 to """{"relockDue":true}"""), "GET $base/device/config" to (200 to config)))
+        // Fil principal occupé (bloc pas joué) ou sortie toujours ouverte : rien n'est rapporté.
+        for (relock in listOf({ false }, { true })) {
+            val out = ConfigWake.handle(base, token, http, unlocked = { true }, relock = relock, apply = {})
+            assertFalse(out.relocked)
+            assertFalse(out.reported)
+        }
+        assertFalse(http.seen.any { it.first == "PUT" })
+    }
+
+    @Test fun jetonRefuseSignaleALEcran() {
+        var refused = 0
+        val http = Fake(mapOf("GET $base/device/lock" to (401 to null)))
+        val out = ConfigWake.handle(base, token, http, unlocked = { true }, relock = { true }, apply = {}, tokenRefused = { refused++ })
+        assertEquals(1, refused)
+        assertFalse(out.applied)
+        assertEquals(1, http.seen.size)
+    }
+
+    @Test fun budgetDepasseConfigurationLaisseeALEcran() {
+        val http = Fake(mapOf("GET $base/device/lock" to (200 to """{"relockDue":false}"""), "GET $base/device/config" to (200 to config)))
+        var t = 0L
+        val out = ConfigWake.handle(base, token, http, unlocked = { false }, relock = { true }, apply = {}, clock = { t.also { t += ConfigWake.CONFIG_BUDGET_MS + 1 } })
+        assertFalse(out.applied)
+        assertFalse(http.seen.any { it.second.endsWith("/device/config") })
     }
 }

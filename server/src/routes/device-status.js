@@ -68,8 +68,10 @@ export async function deviceStatusRoutes(app) {
   // Ordre de reverrouillage pour CE téléphone (NAR-257) : lu par le natif au réveil `config`. Dû
   // si un parent l'a demandé après l'ouverture de la sortie en cours (deux heures du serveur, même
   // règle que relockDue de l'écran) et que cette sortie n'est pas échue. Rien d'autre.
+  const lockReadLimit = createLimiter({ max: LOCK_REPORTS_MAX, windowMs: LOCK_REPORTS_WINDOW_MS })
   app.get('/lock', { config: { device: true, heartbeat: true } }, async (req) => {
-    if (!lockLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez dans une minute.')
+    // Compteur à part : les lectures du réveil natif ne privent jamais l'écran de ses rapports.
+    if (!lockReadLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez dans une minute.')
     const { rows: [r] } = await db.query(
       `SELECT d.unlocked_until > now() AND d.unlock_started_at IS NOT NULL AND c.relock_requested_at > d.unlock_started_at AS due
          FROM child_devices d JOIN children c ON c.id = d.child_id AND c.family_id = d.family_id
