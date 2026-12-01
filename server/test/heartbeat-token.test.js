@@ -258,6 +258,8 @@ test('jeton « signal de vie » : configuration de SON téléphone, ordre de rev
   assert.deepEqual(r.json().contacts, full.contacts.map((c) => ({ phone: c.phone, position: c.position, parent: c.parent })))
   assert.ok(full.parentCode, 'la session d’appareil reçoit le hachage')
   assert.doesNotMatch(r.body, /pbkdf2|Maman|parentCode|remoteUnlock|messageTexts/)
+  // Autre représentation : jamais l'ETag de la configuration complète.
+  assert.equal(r.headers.etag, undefined)
   assert.equal((await hb('GET', '/api/device/config', undefined, { origin: 'https://evil.example' })).statusCode, 403)
 
   // L'âge de la sortie ouverte chez le téléphone est exigé.

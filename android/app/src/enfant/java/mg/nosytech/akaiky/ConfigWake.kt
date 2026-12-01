@@ -142,9 +142,17 @@ object ConfigWake {
         val base = BackgroundStatus.apiBase(app) ?: return
         val tokens = KeystoreTokenStore(app)
         val token = tokens.read() ?: return
+        // La sortie visée : celle ouverte à la lecture de l'ordre. Une autre ouverte entre-temps
+        // (code saisi pendant la requête) n'est jamais refermée par cet ordre.
+        val target = if (Kiosk.isArmed(app)) Kiosk.openWindowStart(app) else null
         val out = handle(base, token, http,
-            openedAgoS = { if (Kiosk.isArmed(app)) Kiosk.openedAgoS(app) else null },
-            relock = { timeout -> onMain(timeout) { Kiosk.closeWindow(app); Kiosk.bringToFront(app) } },
+            openedAgoS = { if (target != null && Kiosk.openWindowStart(app) == target) Kiosk.openedAgoS(app) else null },
+            relock = { timeout ->
+                onMain(timeout) {
+                    check(target != null && Kiosk.openWindowStart(app) == target) { "Autre sortie ouverte entre-temps" }
+                    Kiosk.closeWindow(app); Kiosk.bringToFront(app)
+                }
+            },
             apply = { applyToNative(app, it) },
             // Jeton refusé : seulement s'il est toujours celui gardé (un neuf émis entre-temps reste bon).
             tokenRefused = { if (tokens.read() == token) BackgroundStatus.markNeedsToken(app) })
@@ -153,17 +161,17 @@ object ConfigWake {
 
     private fun applyToNative(app: Context, p: Parsed) {
         // Filtre des appels : seulement s'il est actif (téléphone libéré : rien n'est réactivé).
-        if (CallPlugin.isFiltering(app)) {
-            CallPlugin.saveAllowed(app, p.numbers, p.parents, p.country, p.schedules, p.timezone)
+        if (BackgroundStatus.isEnabled(app) && CallPlugin.saveAllowedIfFiltering(app, p.numbers, p.parents, p.country, p.schedules, p.timezone)) {
             // Comme setAllowed : permissions des filtres d'Android 8–9, puis verrou relu (plages).
             OutgoingCalls.grant(app)
             LegacyIncomingCalls.grant(app)
             Kiosk.enforceOnMain(app, null)
         }
-        // Applications autorisées : liste toujours gardée (comme l'écran), cachées seulement verrou
-        // armé (applyHidden le vérifie), sur leur fil propre, puis verrou relu. Sans attendre : le
-        // budget d'onMessageReceived reste au reverrouillage.
+        // Applications autorisées : seulement verrou armé, relu sur leur fil propre au moment
+        // d'écrire (une libération concurrente, qui oublie la liste sur ce même fil, n'est jamais
+        // défaite), puis verrou relu. Sans attendre : le budget d'onMessageReceived reste au reverrouillage.
         AllowedApps.onWorker {
+            if (!Kiosk.isArmed(app) || !BackgroundStatus.isEnabled(app)) return@onWorker
             try { AllowedApps.store(app, p.packages); AllowedApps.applyHidden(app) }
             catch (e: Exception) { Log.w(TAG, "Applications autorisées non appliquées", e) }
             Kiosk.enforceOnMain(app, null)
@@ -184,7 +192,8 @@ object ConfigWake {
         }
         if (done.await(timeoutMs, TimeUnit.MILLISECONDS)) return ok.get()
         if (state.compareAndSet(0, 2)) return false
-        done.await(5, TimeUnit.SECONDS)
+        // Commencé de justesse : fermeture et retour devant sont brefs ; attendus une seconde au plus.
+        done.await(1, TimeUnit.SECONDS)
         return ok.get()
     }
 

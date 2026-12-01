@@ -354,6 +354,8 @@ export async function deviceSessionRoutes(app) {
       // Jeton « signal de vie » (réveil natif, NAR-257) : seulement ce que le natif applique —
       // ni hachage du code parent, ni demande à distance, ni nom, ni texte.
       if (req.device.viaHeartbeatToken) {
+        // Autre représentation : jamais le même validateur que la configuration complète.
+        reply.removeHeader('etag')
         return {
           version: Number(child.config_version),
           country: config.phoneCountry,

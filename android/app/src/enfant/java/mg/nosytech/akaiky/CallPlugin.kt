@@ -75,9 +75,19 @@ class CallPlugin : Plugin() {
                 .apply { if (timezone != null) putString("timezone", timezone) else remove("timezone") }.apply()
         }
 
-        /** Filtre actif (appairé, pas libéré) : seul cas où le réveil natif touche la liste. */
-        fun isFiltering(context: Context): Boolean =
-            context.applicationContext.getSharedPreferences("akaiky.calls", Context.MODE_PRIVATE).getBoolean("filtering", false)
+        /** Libération (stopFiltering) et écriture du réveil natif sérialisées. */
+        private val FILTER_LOCK = Any()
+
+        /**
+         * Réveil natif (NAR-257) : liste gardée seulement si le filtre est actif (appairé, pas libéré),
+         * vérifié et écrit d'un bloc : une libération concurrente n'est jamais défaite. Vrai si écrit.
+         */
+        fun saveAllowedIfFiltering(context: Context, allowed: Set<String>, parents: Set<String>, country: String?, schedules: String, timezone: String?): Boolean =
+            synchronized(FILTER_LOCK) {
+                val on = context.applicationContext.getSharedPreferences("akaiky.calls", Context.MODE_PRIVATE).getBoolean("filtering", false)
+                if (on) saveAllowed(context, allowed, parents, country, schedules, timezone)
+                on
+            }
     }
 
     /** Numéros E.164 d'une liste reçue de l'écran (le reste est ignoré). */
@@ -87,7 +97,9 @@ class CallPlugin : Plugin() {
     /** Téléphone libéré par le parent : plus aucun appel filtré. */
     @PluginMethod
     fun stopFiltering(call: PluginCall) {
-        prefs.edit().putBoolean("filtering", false).remove("allowed").remove("parents").remove("schedules").remove("timezone").apply()
+        synchronized(FILTER_LOCK) {
+            prefs.edit().putBoolean("filtering", false).remove("allowed").remove("parents").remove("schedules").remove("timezone").commit()
+        }
         Kiosk.enforceOnMain(context, activity)
         call.resolve()
     }
