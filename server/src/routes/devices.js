@@ -306,7 +306,9 @@ export async function deviceSessionRoutes(app) {
   // une configuration d'un autre enfant (téléphone réappairé) ne vaut jamais 304.
   // Le 304 ne coûte qu'une lecture ; version et liste ne sont lues ensemble, dans une
   // même photo de la base, que lorsqu'elles ont changé.
-  app.get('/config', { config: { device: true } }, async (req, reply) => {
+  // Aussi au jeton « signal de vie » (NAR-257) : le natif relit la configuration au réveil `config`,
+  // WebView endormie (app en arrière-plan, écran éteint).
+  app.get('/config', { config: { device: true, heartbeat: true } }, async (req, reply) => {
     // Le pays fait partie de la réponse : il entre dans l'ETag, sinon un changement de
     // pays (ou un téléphone mis en cache avant ce champ) resterait sur un 304.
     // Mise à jour annoncée (NAR-170) : version et fichier aussi, sinon un téléphone à jour
@@ -349,6 +351,20 @@ export async function deviceSessionRoutes(app) {
       // Applications autorisées (NAR-143), dans l'ordre choisi par le parent.
       const { rows: apps } = await conn.query(
         'SELECT package, label_enc, position FROM allowed_apps WHERE child_id = $1 AND family_id = $2 ORDER BY position', [req.device.childId, req.device.familyId])
+      // Jeton « signal de vie » (réveil natif, NAR-257) : seulement ce que le natif applique —
+      // ni hachage du code parent, ni demande à distance, ni nom, ni texte.
+      if (req.device.viaHeartbeatToken) {
+        // Autre représentation : jamais le même validateur que la configuration complète.
+        reply.removeHeader('etag')
+        return {
+          version: Number(child.config_version),
+          country: config.phoneCountry,
+          timezone: fam.timezone,
+          allowedApps: apps.map((r) => ({ package: r.package, position: r.position })),
+          schedules: plan.map((r) => { const s = scheduleOf(config, r); return { days: s.days, startMin: s.startMin, endMin: s.endMin } }),
+          contacts: rows.map((r) => ({ phone: openField(r.phone_enc, config.dataKey, contactAad(r.id, 'phone')), position: r.position, parent: r.parent }))
+        }
+      }
       // Champ par champ : ni membre lié ni rôle, seulement ce que le téléphone affiche et appelle.
       return {
         version: Number(child.config_version),

@@ -65,9 +65,33 @@ export async function deviceStatusRoutes(app) {
   })
 
   const lockLimit = createLimiter({ max: LOCK_REPORTS_MAX, windowMs: LOCK_REPORTS_WINDOW_MS })
-  app.put('/lock', { config: { device: true }, schema: { body: LOCK } }, async (req) => {
+  // Ordre de reverrouillage pour CE téléphone (NAR-257) : lu par le natif au réveil `config`, qui
+  // donne l'âge de la sortie ouverte EN CE MOMENT chez lui (`openedAgoS`, horloge monotone, jamais
+  // son heure). Dû si un parent l'a demandé après cette ouverture (placée sur l'horloge du serveur,
+  // même règle que relockDue de l'écran) : jamais pour une sortie plus ancienne que le serveur
+  // croirait encore ouverte. Rien d'autre.
+  const lockReadLimit = createLimiter({ max: LOCK_REPORTS_MAX, windowMs: LOCK_REPORTS_WINDOW_MS })
+  app.get('/lock', { config: { device: true, heartbeat: true } }, async (req) => {
+    // Seul paramètre : un entier de secondes (0 à 15 min) ; tout autre ou absent → 400.
+    const keys = Object.keys(req.query ?? {})
+    const raw = req.query?.openedAgoS
+    const openedAgoS = typeof raw === 'string' && /^\d{1,4}$/.test(raw) ? Number(raw) : NaN
+    if (keys.length !== 1 || !(openedAgoS <= LOCK_MAX_S)) throw new HttpError(400, 'Requête invalide.')
+    // Compteur à part : les lectures du réveil natif ne privent jamais l'écran de ses rapports.
+    if (!lockReadLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez dans une minute.')
+    const { rows: [r] } = await db.query(
+      `SELECT c.relock_requested_at > now() - make_interval(secs => $2) AS due
+         FROM child_devices d JOIN children c ON c.id = d.child_id AND c.family_id = d.family_id
+        WHERE d.id = $1 AND d.revoked_at IS NULL`, [req.device.id, openedAgoS])
+    if (!r) throw new HttpError(401, 'Session de l’appareil expirée.')
+    return { relockDue: r.due === true }
+  })
+
+  // Jeton « signal de vie » (NAR-257) : seulement « verrouillé », jamais l'ouverture d'une sortie.
+  app.put('/lock', { config: { device: true, heartbeat: true }, schema: { body: LOCK } }, async (req) => {
     const { remainingS, openedAgoS, source } = req.body
     const open = remainingS > 0
+    if (open && req.device.viaHeartbeatToken) throw new HttpError(403, 'Requête refusée.')
     // Sortie en cours : source et ouverture exigées ; verrouillé : rien d'autre.
     if (open ? source === undefined || openedAgoS === undefined : source !== undefined || openedAgoS !== undefined) {
       throw new HttpError(400, 'Requête invalide.')

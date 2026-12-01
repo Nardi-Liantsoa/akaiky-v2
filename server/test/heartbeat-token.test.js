@@ -19,6 +19,7 @@ const beatWith = (token, { origin, body = OK } = {}) => ctx.app.inject({
   method: 'POST', url: '/api/device/heartbeat', payload: body,
   headers: { authorization: `Heartbeat ${token}`, ...(origin ? { origin } : {}) }
 })
+const OPENED = ['GET /api/device/sos/:id', 'GET /api/device/config', 'GET /api/device/lock', 'PUT /api/device/lock']
 const statusOf = async (id) => (await ctx.db.query('SELECT battery_pct, status_at, heartbeat_token_hash, heartbeat_token_expires_at FROM child_devices WHERE id = $1', [id])).rows[0]
 
 // Arbre de printRoutes() remis à plat : un nœud enfant prolonge le chemin de son parent.
@@ -105,8 +106,9 @@ test('portée : le jeton n’ouvre aucune autre route d’appareil ni de compte'
   }
   const PUBLIC = ['POST /api/device/pair', 'POST /api/device/refresh']
   for (const [method, url] of routes) {
-    // GET /api/device/sos/:id : ouvert au jeton depuis NAR-254, testé à part ci-dessous.
-    if (url === '/api/device/heartbeat' || PUBLIC.includes(`${method} ${url}`) || `${method} ${url}` === 'GET /api/device/sos/:id') continue
+    // GET /api/device/sos/:id (NAR-254), GET /api/device/config, GET et PUT /api/device/lock
+    // (NAR-257) : ouverts au jeton, testés à part ci-dessous.
+    if (url === '/api/device/heartbeat' || PUBLIC.includes(`${method} ${url}`) || OPENED.includes(`${method} ${url}`)) continue
     for (const headers of [{ authorization: `Heartbeat ${token}`, origin: 'capacitor://localhost' }, { authorization: `Bearer ${token}`, origin: 'capacitor://localhost' }]) {
       // Le corps est validé avant la session (400 possible) : le jeton ne doit rien donner de
       // plus qu'une requête sans session, et jamais une réponse servie.
@@ -234,4 +236,56 @@ test('jeton « signal de vie » : lit l’état de l’alerte de SON téléphone
   // Révoqué : plus rien.
   await ctx.db.query('UPDATE child_devices SET revoked_at = now(), heartbeat_token_hash = NULL WHERE child_id = $1', [a.kid.id])
   assert.equal((await read(alertA.id, { authorization: `Heartbeat ${token}` })).statusCode, 401)
+})
+
+// NAR-257 : réveil natif `config` (WebView endormie) — configuration et ordre de reverrouillage
+// lus, « verrouillé » rapporté ; jamais l'ouverture d'une sortie.
+test('jeton « signal de vie » : configuration de SON téléphone, ordre de reverrouillage, rapport « verrouillé » seulement', async () => {
+  const a = await familyWithDevice()
+  const b = await familyWithDevice()
+  const { token } = (await issue(a.device)).json()
+  const hb = (method, url, payload, extra = {}) => ctx.app.inject({ method, url, headers: { authorization: `Heartbeat ${token}`, ...extra }, ...(payload ? { payload } : {}) })
+  const bearer = (method, url, payload) => native(ctx.app, method, url, { token: a.device.accessToken, body: payload })
+
+  // Configuration de SON enfant, réduite à ce que le natif applique : ni hachage du code parent,
+  // ni demande à distance, ni nom, ni texte.
+  await call(ctx.app, 'PUT', `/api/children/${a.kid.id}/parent-code`, { cookie: a.owner.cookie, body: { code: '583920' } })
+  await call(ctx.app, 'POST', `/api/children/${a.kid.id}/contacts`, { cookie: a.owner.cookie, body: { name: 'Maman', phone: '034 12 345 67' } })
+  let r = await hb('GET', '/api/device/config')
+  assert.equal(r.statusCode, 200, r.body)
+  const full = (await bearer('GET', '/api/device/config')).json()
+  assert.deepEqual(Object.keys(r.json()).sort(), ['allowedApps', 'contacts', 'country', 'schedules', 'timezone', 'version'])
+  assert.deepEqual(r.json().contacts, full.contacts.map((c) => ({ phone: c.phone, position: c.position, parent: c.parent })))
+  assert.ok(full.parentCode, 'la session d’appareil reçoit le hachage')
+  assert.doesNotMatch(r.body, /pbkdf2|Maman|parentCode|remoteUnlock|messageTexts/)
+  // Autre représentation : jamais l'ETag de la configuration complète.
+  assert.equal(r.headers.etag, undefined)
+  assert.equal((await hb('GET', '/api/device/config', undefined, { origin: 'https://evil.example' })).statusCode, 403)
+
+  // L'âge de la sortie ouverte chez le téléphone est exigé.
+  assert.equal((await hb('GET', '/api/device/lock')).statusCode, 400)
+  assert.deepEqual((await hb('GET', '/api/device/lock?openedAgoS=30')).json(), { relockDue: false })
+  // Reverrouillage demandé par le parent pendant une sortie ouverte il y a 30 s : dû.
+  assert.equal((await bearer('PUT', '/api/device/lock', { remainingS: 600, openedAgoS: 30, source: 'remote' })).statusCode, 200)
+  assert.equal((await call(ctx.app, 'DELETE', `/api/children/${a.kid.id}/unlock`, { cookie: a.owner.cookie })).statusCode, 200)
+  assert.deepEqual((await hb('GET', '/api/device/lock?openedAgoS=30')).json(), { relockDue: true })
+  // Sortie rouverte depuis (ouverte « maintenant » chez le téléphone) : l'ordre, plus ancien, ne la vise pas.
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual((await hb('GET', '/api/device/lock?openedAgoS=0')).json(), { relockDue: false })
+  // Le téléphone de B ne voit jamais l'ordre de A.
+  assert.deepEqual((await native(ctx.app, 'GET', '/api/device/lock?openedAgoS=30', { token: b.device.accessToken })).json(), { relockDue: false })
+
+  // Le jeton n'ouvre jamais une sortie ; il rapporte « verrouillé », et le parent le voit.
+  r = await hb('PUT', '/api/device/lock', { remainingS: 600, openedAgoS: 0, source: 'code' })
+  assert.equal(r.statusCode, 403)
+  r = await hb('PUT', '/api/device/lock', { remainingS: 0 })
+  assert.equal(r.statusCode, 200, r.body)
+  const kid = (await call(ctx.app, 'GET', '/api/children', { cookie: a.owner.cookie })).json().find((c) => c.id === a.kid.id)
+  assert.equal(kid.phoneUnlock, null)
+
+  // Révoqué : plus rien.
+  await ctx.db.query('UPDATE child_devices SET revoked_at = now(), heartbeat_token_hash = NULL WHERE child_id = $1', [a.kid.id])
+  for (const [m, u, body] of [['GET', '/api/device/config'], ['GET', '/api/device/lock?openedAgoS=0'], ['PUT', '/api/device/lock', { remainingS: 0 }]]) {
+    assert.equal((await hb(m, u, body)).statusCode, 401, `${m} ${u}`)
+  }
 })

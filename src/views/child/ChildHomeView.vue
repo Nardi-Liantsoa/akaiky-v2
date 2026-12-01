@@ -681,7 +681,7 @@ async function reportLock() {
   const now = Date.now()
   const open = until !== undefined && until > now
   if (!open && (await callJournal.openWindow().catch(() => null))) {
-    await callJournal.unlockClosed().catch(() => {})
+    await callJournal.unlockClosed(kiosk.status.closedAt).catch(() => {})
     syncJournal()
   }
   const window = open ? matchingWindow(until, await callJournal.openWindow().catch(() => null)) : null

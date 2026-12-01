@@ -98,10 +98,13 @@ export function createCallJournal(deps: JournalDeps) {
   }
   // Fermeture : durée réelle, entre 0 et la durée accordée (fermée par l'alarme pendant que
   // l'app dormait : la durée accordée).
-  const closeWindow = async () => {
+  // closedAt : heure de fermeture notée par le natif (NAR-257), sinon maintenant. Jamais avant
+  // l'ouverture (heure d'une sortie précédente) ; toujours au plus la durée accordée.
+  const closeWindow = async (closedAt?: number) => {
     const w = await readWindow()
     if (!w) return
-    const durationS = Math.min(w.plannedS, Math.max(0, Math.round((deps.now() - w.startedAt) / 1000)))
+    const end = closedAt !== undefined && closedAt >= w.startedAt && closedAt <= deps.now() ? closedAt : deps.now()
+    const durationS = Math.min(w.plannedS, Math.max(0, Math.round((end - w.startedAt) / 1000)))
     await append([{ id: w.id, kind: 'unlock', source: w.source, startedAt: new Date(w.startedAt).toISOString(), durationS }])
     await deps.store.remove(WINDOW_KEY)
   }
@@ -181,8 +184,8 @@ export function createCallJournal(deps: JournalDeps) {
       })
     },
     // Sortie refermée (bouton, alarme, demande d'un parent) : dans la file, durée réelle.
-    unlockClosed(): Promise<void> {
-      return windowLock(closeWindow)
+    unlockClosed(closedAt?: number): Promise<void> {
+      return windowLock(() => closeWindow(closedAt))
     },
     openWindow(): Promise<UnlockWindow | null> {
       return windowLock(readWindow)

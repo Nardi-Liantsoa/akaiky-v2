@@ -72,6 +72,19 @@ object Kiosk {
     fun isUnlocked(context: Context): Boolean =
         KioskPolicy.isOpen(window(context), SystemClock.elapsedRealtime(), bootCount(context))
 
+    /** Début (horloge monotone) de la sortie ouverte en ce moment, null si verrouillé : identifie CETTE sortie (NAR-257). */
+    fun openWindowStart(context: Context): Long? = window(context)?.takeIf { isUnlocked(context) }?.startElapsed
+
+    /** Secondes depuis l'ouverture de la sortie ouverte en ce moment (horloge monotone), null si verrouillé (NAR-257). */
+    fun openedAgoS(context: Context): Long? {
+        val w = window(context) ?: return null
+        if (!isUnlocked(context)) return null
+        return ((SystemClock.elapsedRealtime() - w.startElapsed) / 1000).coerceAtLeast(0)
+    }
+
+    /** Heure réelle (ms) de la dernière fermeture d'une sortie, pour la durée au journal (NAR-257). */
+    fun closedAt(context: Context): Long? = prefs(context).getLong("closed_at", 0L).takeIf { it > 0 }
+
     /** Fin de la sortie en cours, en heure réelle (ms), pour l'affichage ; null si verrouillé. */
     fun unlockedUntil(context: Context): Long? {
         val w = window(context) ?: return null
@@ -95,7 +108,20 @@ object Kiosk {
     }
 
     fun closeWindow(context: Context) {
-        prefs(context).edit().remove("start").remove("until").remove("boot").apply()
+        // Heure de fermeture (NAR-257) : une sortie refermée par le natif (réveil `config`) pendant
+        // que l'écran dort est notée au journal avec sa vraie durée, pas jusqu'au retour de l'écran.
+        val p = prefs(context)
+        // Seulement une sortie qui existait : un appel sans fenêtre (libération, nettoyage) ne
+        // change pas l'heure de la dernière fermeture. Fenêtre déjà échue (fermée longtemps après,
+        // au démarrage ou à la reprise) : son échéance, pas l'heure du nettoyage.
+        val w = window(context)
+        val closedAt = when {
+            w == null -> null
+            isUnlocked(context) -> System.currentTimeMillis()
+            w.boot == bootCount(context) -> System.currentTimeMillis() - (SystemClock.elapsedRealtime() - w.untilElapsed).coerceAtLeast(0)
+            else -> null
+        }
+        p.edit().remove("start").remove("until").remove("boot").apply { if (closedAt != null) putLong("closed_at", closedAt) }.apply()
         cancelRelock(context)
     }
 

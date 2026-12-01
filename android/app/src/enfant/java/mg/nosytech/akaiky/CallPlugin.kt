@@ -51,10 +51,7 @@ class CallPlugin : Plugin() {
         val parents = e164Set(call.getArray("parents"))
         val schedules = call.getArray("schedules")?.toString() ?: "[]"
         val timezone = call.getString("timezone")
-        prefs.edit().putStringSet("allowed", allowed).putBoolean("filtering", true)
-            .putStringSet("parents", parents).putString("schedules", schedules)
-            .apply { if (country != null) putString("country", country) }
-            .apply { if (timezone != null) putString("timezone", timezone) else remove("timezone") }.apply()
+        saveAllowed(context, allowed, parents, country, schedules, timezone)
         // Plages reçues (NAR-143) : liste du lock task relue, apps autorisées retirées si une
         // plage est déjà active, rendues sinon.
         // Filtre des appels sortants d'Android 8–9 (NAR-169) : permission accordée d'office.
@@ -65,6 +62,34 @@ class CallPlugin : Plugin() {
         call.resolve()
     }
 
+    companion object {
+        /**
+         * Liste autorisée, parents, pays et plages gardés pour le filtre des appels (NAR-145,
+         * NAR-176). Partagé par l'écran (setAllowed) et le réveil natif `config` (NAR-257).
+         */
+        fun saveAllowed(context: Context, allowed: Set<String>, parents: Set<String>, country: String?, schedules: String, timezone: String?) {
+            context.applicationContext.getSharedPreferences("akaiky.calls", Context.MODE_PRIVATE).edit()
+                .putStringSet("allowed", allowed).putBoolean("filtering", true)
+                .putStringSet("parents", parents).putString("schedules", schedules)
+                .apply { if (country != null) putString("country", country) }
+                .apply { if (timezone != null) putString("timezone", timezone) else remove("timezone") }.apply()
+        }
+
+        /** Libération (stopFiltering) et écriture du réveil natif sérialisées. */
+        private val FILTER_LOCK = Any()
+
+        /**
+         * Réveil natif (NAR-257) : liste gardée seulement si le filtre est actif (appairé, pas libéré),
+         * vérifié et écrit d'un bloc : une libération concurrente n'est jamais défaite. Vrai si écrit.
+         */
+        fun saveAllowedIfFiltering(context: Context, allowed: Set<String>, parents: Set<String>, country: String?, schedules: String, timezone: String?): Boolean =
+            synchronized(FILTER_LOCK) {
+                val on = context.applicationContext.getSharedPreferences("akaiky.calls", Context.MODE_PRIVATE).getBoolean("filtering", false)
+                if (on) saveAllowed(context, allowed, parents, country, schedules, timezone)
+                on
+            }
+    }
+
     /** Numéros E.164 d'une liste reçue de l'écran (le reste est ignoré). */
     private fun e164Set(a: JSArray?): Set<String> =
         if (a == null) emptySet() else (0 until a.length()).mapNotNull { CallPolicy.normalize(a.optString(it)) }.filter { it.startsWith("+") }.toSet()
@@ -72,7 +97,9 @@ class CallPlugin : Plugin() {
     /** Téléphone libéré par le parent : plus aucun appel filtré. */
     @PluginMethod
     fun stopFiltering(call: PluginCall) {
-        prefs.edit().putBoolean("filtering", false).remove("allowed").remove("parents").remove("schedules").remove("timezone").apply()
+        synchronized(FILTER_LOCK) {
+            prefs.edit().putBoolean("filtering", false).remove("allowed").remove("parents").remove("schedules").remove("timezone").commit()
+        }
         Kiosk.enforceOnMain(context, activity)
         call.resolve()
     }
