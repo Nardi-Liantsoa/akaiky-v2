@@ -20,7 +20,11 @@ export interface SosRunStep {
   contact?: string | null
   result?: 'sent' | 'failed' | 'pending' | 'answered' | 'noAnswer'
 }
-export interface SosRun { startedAt: string, outcome: string, steps: SosRunStep[] }
+// Issue d'un SOS natif : répondu, secours, annulé, pris en charge par un parent, interrompu.
+export type SosRunOutcome = 'answered' | 'cancelled' | 'emergency' | 'handled' | 'interrupted'
+export interface SosRun { startedAt: string, outcome: SosRunOutcome, steps: SosRunStep[] }
+// Un SOS natif lu seul (NAR-256) : alertId null = resté hors ligne.
+export interface SosRunDetails extends SosRun { id: string, childId: string, alertId: string | null }
 export interface SosDetails extends SosSummary {
   handledBy: { name: string | null, isMe: boolean } | null
   position: { lat: number, lng: number, accuracyM: number, recordedAt: string } | null
@@ -31,4 +35,5 @@ export interface SosDetails extends SosSummary {
 const one = (id: string) => `/sos/${encodeURIComponent(id)}`
 export const activeSos = () => api.get<{ alerts: SosSummary[] }>('/families/me/sos')
 export const getSos = (id: string) => api.get<SosDetails>(one(id))
+export const getSosRun = (id: string) => api.get<SosRunDetails>(`/sos-runs/${encodeURIComponent(id)}`)
 export const markSos = (id: string, kind: 'seen' | 'coming' | 'handle') => api.post<SosDetails>(`${one(id)}/${kind}`, {})

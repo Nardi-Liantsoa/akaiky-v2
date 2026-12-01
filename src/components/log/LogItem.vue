@@ -13,6 +13,7 @@ import AppIcon from '../ui/AppIcon.vue'
 // Une ligne du journal (NAR-152, maquette écran 9). Appel bloqué : « Autoriser » ouvre
 // l'ajout d'un contact pré-rempli avec le numéro (gestionnaires seulement, numéro connu).
 // SOS (NAR-252) : « SOS » et son issue ; toute la ligne ouvre l'écran de l'alerte. Jamais de position.
+// SOS resté hors ligne (NAR-256) : « SOS sans Internet » et son issue ; la ligne ouvre son déroulé.
 const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean }>()
 const t = useT()
 
@@ -38,6 +39,13 @@ const view = computed(() => {
       : { tone: 'blocked', title: log.blocked, number: i.phone ? formatPhone(i.phone) : '', detail: i.phone ? log.notRung : `${log.hiddenNumber} · ${log.notRung}` }
     case 'sos': {
       const child = children.items.find((c) => c.id === props.childId)?.firstName ?? log.sosChild
+      // Resté hors ligne (NAR-256) : issue du SOS natif ; la ligne ouvre son déroulé.
+      if (i.offline) {
+        const detail = i.outcome === 'answered' ? (i.answeredBy ? log.sosAnsweredBy(i.answeredBy) : log.sosAnswered)
+          : i.outcome === 'emergency' ? log.sosEmergency : i.outcome === 'cancelled' ? log.sosCancelled(child)
+            : i.outcome === 'handled' ? log.sosRunHandled : log.sosInterrupted
+        return { tone: 'sos', title: log.sosOffline, detail, open: log.sosRunOpen(child, formatClock(new Date(i.at))) }
+      }
       const at = i.handledAt ? formatClock(new Date(i.handledAt)) : ''
       const detail = i.status === 'handled' ? (i.handledBy ? log.sosHandled(i.handledBy, at) : log.sosHandledAnon(at))
         : i.status === 'cancelled' ? log.sosCancelled(child) : i.status === 'ended' ? log.sosEnded : log.sosActive
@@ -63,7 +71,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
     </span>
     <span class="body">
       <!-- SOS : le lien couvre toute la ligne (::after), nommé pour les lecteurs d'écran. -->
-      <RouterLink v-if="item.kind === 'sos'" class="title open" :to="{ name: 'sos', params: { id: item.id } }" :aria-label="'open' in view ? view.open : undefined">{{ view.title }}</RouterLink>
+      <RouterLink v-if="item.kind === 'sos'" class="title open" :to="{ name: item.offline ? 'sos-run' : 'sos', params: { id: item.id } }" :aria-label="'open' in view ? view.open : undefined">{{ view.title }}</RouterLink>
       <span v-else class="title">{{ view.title }}</span>
       <span v-if="view.detail" class="detail" data-selectable><template v-if="'number' in view && view.number"><span class="number">{{ view.number }}</span>{{ ` · ${view.detail}` }}</template><template v-else>{{ view.detail }}</template></span>
     </span>

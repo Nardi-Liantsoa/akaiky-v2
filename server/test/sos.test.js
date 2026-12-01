@@ -348,3 +348,81 @@ test('déroulé du SOS natif : corps refusé (position, champ inconnu, étape ma
   // Session de compte : jamais la route du téléphone.
   assert.ok([401, 403].includes((await call(ctx.app, 'PUT', `/api/device/sos-runs/${randomUUID()}`, { cookie: owner.cookie, body: ok })).statusCode))
 })
+
+// NAR-256 : SOS resté hors ligne (déroulé sans alerte en ligne) au journal de l'enfant et ouvert seul.
+const journal = (u, childId, q = 'kind=all&include=sos&offline=1&counts=1') => call(ctx.app, 'GET', `/api/children/${childId}/journal?${q}`, { cookie: u.cookie })
+const readRun = (u, id) => call(ctx.app, 'GET', `/api/sos-runs/${id}`, { cookie: u.cookie })
+test('SOS hors ligne : au journal avec son issue et qui a décroché, compté du jour, déroulé lisible par tout membre, sans position', async () => {
+  const { owner, member, fy } = await famille()
+  const maman = (await call(ctx.app, 'POST', `/api/children/${fy.kid.id}/contacts`, { cookie: owner.cookie, body: { name: 'Maman', phone: '034 12 345 67' } })).json()
+  const answered = randomUUID()
+  assert.equal((await putRun(fy.device, answered, {
+    ageS: 60, outcome: 'answered',
+    steps: [{ atS: 3, kind: 'sms', contactId: maman.id, result: 'sent' }, { atS: 20, kind: 'call', contactId: maman.id, result: 'answered' }]
+  })).statusCode, 200)
+  const cancelled = randomUUID()
+  assert.equal((await putRun(fy.device, cancelled, { ageS: 30, outcome: 'cancelled', steps: [{ atS: 2, kind: 'cancelled' }] })).statusCode, 200)
+  // Déroulé rattaché à une alerte en ligne : jamais en double (l'alerte a déjà sa ligne).
+  const a = (await open(fy.device)).json()
+  const linked = randomUUID()
+  assert.equal((await putRun(fy.device, linked, { alertId: a.id, ageS: 5, outcome: 'emergency', steps: [{ atS: 1, kind: 'emergency' }] })).statusCode, 200)
+
+  let res = await journal(member, fy.kid.id)
+  assert.equal(res.statusCode, 200, res.body)
+  const sos = res.json().items.filter((i) => i.kind === 'sos')
+  assert.deepEqual(sos.map((i) => i.id), [a.id, cancelled, answered])
+  assert.deepEqual(sos.find((i) => i.id === answered), { id: answered, kind: 'sos', at: sos.find((i) => i.id === answered).at, offline: true, outcome: 'answered', answeredBy: 'Maman' })
+  assert.equal(sos.find((i) => i.id === cancelled).answeredBy, null)
+  // Alerte en ligne + SOS hors ligne répondu ; l'annulé n'est pas compté.
+  assert.equal(res.json().today.sos, 2)
+  assert.doesNotMatch(res.body, /\+261|"lat|"lng/)
+  // Filtre SOS : aussi ; bundle antérieur (sans « offline ») : ni ligne ni compte.
+  assert.equal((await journal(member, fy.kid.id, 'kind=sos&offline=1')).json().items.length, 3)
+  res = await journal(member, fy.kid.id, 'kind=all&include=sos&counts=1')
+  assert.deepEqual(res.json().items.filter((i) => i.kind === 'sos').map((i) => i.id), [a.id])
+  assert.equal(res.json().today.sos, 1)
+  assert.equal((await journal(member, fy.kid.id, 'kind=sos')).json().items.length, 1)
+
+  res = await readRun(member, answered)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual({ ...res.json(), startedAt: undefined }, {
+    id: answered, childId: fy.kid.id, alertId: null, outcome: 'answered', startedAt: undefined,
+    steps: [{ atS: 3, kind: 'sms', contact: 'Maman', result: 'sent' }, { atS: 20, kind: 'call', contact: 'Maman', result: 'answered' }]
+  })
+  assert.equal(res.json().alertId, null)
+  assert.equal((await readRun(owner, linked)).json().alertId, a.id)
+
+  // Cascade arrêtée par un contact qui appelle après un décroché coupé : personne de nommé.
+  const incoming = randomUUID()
+  assert.equal((await putRun(fy.device, incoming, {
+    ageS: 20, outcome: 'answered',
+    steps: [{ atS: 3, kind: 'call', contactId: maman.id, result: 'answered' }, { atS: 40, kind: 'incoming' }]
+  })).statusCode, 200)
+  assert.equal((await journal(member, fy.kid.id)).json().items.find((i) => i.id === incoming).answeredBy, null)
+  // Alerte purgée (alert_id remis à NULL) : son déroulé ne devient jamais un « SOS sans Internet ».
+  const purged = randomUUID()
+  assert.equal((await putRun(fy.device, purged, { ageS: 90 * 86_400 - 60, outcome: 'emergency', steps: [] })).statusCode, 200)
+  assert.equal((await journal(member, fy.kid.id)).json().items.some((i) => i.id === purged), false)
+
+  // Contact retiré depuis : sans nom, au journal comme au déroulé.
+  assert.equal((await call(ctx.app, 'DELETE', `/api/contacts/${maman.id}`, { cookie: owner.cookie })).statusCode, 200)
+  assert.equal((await journal(owner, fy.kid.id)).json().items.find((i) => i.id === answered).answeredBy, null)
+  assert.equal((await readRun(owner, answered)).json().steps[1].contact, null)
+})
+
+test('SOS hors ligne : autre famille 404 (journal et déroulé), inconnu ou mal formé 404, sans session 401, admin sans accès', async () => {
+  const { fy } = await famille()
+  const runId = randomUUID()
+  assert.equal((await putRun(fy.device, runId, { ageS: 10, outcome: 'interrupted', steps: [] })).statusCode, 200)
+  const other = await newUser(ctx)
+  await family(other)
+  assert.equal((await readRun(other, runId)).statusCode, 404)
+  assert.equal((await journal(other, fy.kid.id)).statusCode, 404)
+  assert.equal((await readRun(other, randomUUID())).statusCode, 404)
+  assert.equal((await readRun(other, 'pas-un-uuid')).statusCode, 404)
+  assert.equal((await call(ctx.app, 'GET', `/api/sos-runs/${runId}`)).statusCode, 401)
+  const admin = await newUser(ctx, { admin: true })
+  assert.ok([403, 404].includes((await readRun(admin, runId)).statusCode))
+  // Le téléphone ne lit pas les déroulés par la route des membres.
+  assert.ok([401, 403].includes((await native(ctx.app, 'GET', `/api/sos-runs/${runId}`, { token: fy.device.accessToken })).statusCode))
+})
