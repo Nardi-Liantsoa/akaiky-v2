@@ -168,6 +168,11 @@ async function pushAllowed() {
 }
 // Contacts, pays ou plages changés : renvoyés au natif (filtre des appels entrants compris).
 watch(() => [deviceConfig.config?.contacts, deviceConfig.config?.country, deviceConfig.config?.schedules, deviceConfig.config?.timezone] as const, () => { void pushAllowed() }, { immediate: true })
+// Texte de la notification du relevé fait par le natif écran éteint (NAR-258), dans la langue de
+// l'enfant ; renvoyé à chaque changement de langue. Coque antérieure : rejet ignoré.
+watch(() => [t.value.child.locateNotice, t.value.child.locateChannel] as const, ([text, channel]) => {
+  if (Capacitor.isNativePlatform()) void AkaikyLocation.setLocateNotice({ title: 'Akaiky', text, channel }).catch(() => {})
+}, { immediate: true })
 
 // Applications autorisées (NAR-143). Inventaire du téléphone relu au passage à « appairé » et
 // à chaque reprise, envoyé au serveur seulement s'il a changé (empreinte). Liste du parent
@@ -219,7 +224,8 @@ watch(() => state.value.kind === 'paired', startStatus)
 
 // Position à la demande (NAR-204) : tant que l'accueil est au premier plan, l'écran demande au
 // serveur toutes les 15 s si un membre regarde ; si un relevé est dû, un relevé unique part
-// (natif, 20 s au plus). Rien en arrière-plan : le réveil push `locate` viendra avec NAR-179.
+// (natif, 20 s au plus). Écran éteint ou app en arrière-plan : le natif s'en charge au push
+// `locate` (LocateService, NAR-258).
 // Coque plus ancienne sans le greffon : le relevé est refusé, seul l'indicateur s'affiche.
 const watchers = ref<string[]>([])
 let watchEnd: ReturnType<typeof setTimeout> | undefined
@@ -253,9 +259,9 @@ function stopLocate() {
 // Réveils silencieux (NAR-179) : `locate` (un parent demande la position, NAR-203) et
 // `config` (contacts, plages… changés). Jeton envoyé par la session d'appareil
 // (PUT /api/device/push/token), sans permission à demander : rien n'est affiché à l'enfant.
-// Reçus quand l'app est ouverte ; app fermée ou écran éteint, ils n'atteignent pas l'écran
-// (greffon : un message « data » seul ne réveille pas le JavaScript) : le relevé régulier
-// de 15 s au premier plan reste la règle.
+// Reçus ici quand l'app est ouverte ; app fermée ou écran éteint, ils n'atteignent pas l'écran
+// (greffon : un message « data » seul ne réveille pas le JavaScript) : le natif les traite alors
+// (ConfigWake, NAR-257 ; LocateService, NAR-258), et le relevé de 15 s au premier plan demeure.
 const childPush = createPushRegistration({
   messaging: FirebaseMessaging,
   send: (r) => session.put('/device/push/token', { ...r, platform: 'android' }),

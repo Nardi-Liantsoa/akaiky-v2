@@ -1,7 +1,7 @@
 import type { Fix } from '../native/akaikyLocation'
 
 // Position à la demande, côté téléphone de l'enfant (NAR-204). À chaque tour (minuteur de
-// l'écran au premier plan ; plus tard le réveil push `locate`, NAR-179) : GET /device/locate
+// l'écran au premier plan ; écran éteint, le natif le fait au push `locate`, NAR-258) : GET /device/locate
 // dit qui regarde et si un relevé est dû ; s'il l'est, un relevé unique (natif) part vers
 // POST /device/positions. Jamais de relevé sans demande : c'est le serveur qui le dit dû, et
 // il refuserait un relevé hors demande (409 no_request). Aucune position gardée ici.

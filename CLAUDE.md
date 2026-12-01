@@ -489,7 +489,8 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   utilisateur du 30/11/2026), `GET /api/device/sos/:id` (statut de l'alerte de CE téléphone, relu par le service
   du SOS pendant la cascade), et depuis NAR-257 (décision utilisateur du 01/12/2026) `GET /api/device/config`,
   `GET /api/device/lock?openedAgoS=` (`{ relockDue }` de CE téléphone, pour la sortie ouverte chez lui depuis `openedAgoS` s) et `PUT /api/device/lock` **« verrouillé » seulement**
-  (`remainingS: 0` ; une ouverture → 403) (`Authorization: Heartbeat <jeton>`, routes marquées `config.heartbeat`, téléphone
+  (`remainingS: 0` ; une ouverture → 403), puis depuis NAR-258 (même décision) `GET /api/device/locate` (`{ pending }` seul) et
+  `POST /api/device/positions` (mêmes refus : sans demande ouverte d'un membre actuel → 409) (`Authorization: Heartbeat <jeton>`, routes marquées `config.heartbeat`, téléphone
   non révoqué, accepté sans origine car envoyé hors WebView, jamais avec une origine non native) ; refusé
   partout ailleurs, y compris en `Bearer`. Révocation : `revoked_at`
   suffit, l'empreinte est aussi effacée. Natif : jeton chiffré au repos par une clé Keystore AES-GCM propre
@@ -521,8 +522,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   secondes entières, sans le trajet réseau). Permission de position accordée d'office en Device Owner. Indicateur
   « Papa regarde où tu es » (`WatchingBadge.vue`) dès la lecture de la demande, effacé à la fin de la consultation
   (`watchingForMs` du serveur décompté par un minuteur, jamais l'heure du téléphone). `AkaikyLocation.cancel` rend le GPS
-  au passage en arrière-plan ; la destruction du greffon aussi. Rien en arrière-plan ni écran éteint :
-  le réveil push `locate` arrive avec NAR-179. Aucune position gardée sur le téléphone ni écrite dans les journaux.
+  au passage en arrière-plan ; la destruction du greffon aussi. Écran éteint ou app en arrière-plan
+  (NAR-258, tranche 2 de NAR-220) : le push `locate` démarre en natif un service court au premier plan (`LocateService.kt`,
+  type `location`, notification neutre « Position demandée par tes parents » traduite par l'écran, 30 s au plus ; app devant écran
+  allumé : l'écran fait son relevé et le natif ne relit qu'après 10 s ; un push reçu pendant un tour en relance un) : demande relue
+  (`GET /api/device/locate`, jeton « signal de vie », `pending` seul), un relevé avec la même règle (`OneFix.kt`, partagé avec
+  le greffon ; `ACCESS_BACKGROUND_LOCATION` accordée d'office en Device Owner, à vérifier sur un téléphone provisionné par QR),
+  envoi (`POST /api/device/positions`), fin ; verrou non armé : rien. Aucune position gardée sur le téléphone ni écrite dans les journaux.
   Nouvelle coque enfant.
 - **Domaine** : inconnu. Provisoire `akaiky.a-definir.invalid` (`.env.example`,
   `NOSYHOST.md`, `server/src/config.js`, `src/api/transport-native.ts`, `docs/MOBILE.md`).
@@ -575,7 +581,7 @@ Sessions d'appareil (NAR-138) : `server/src/app.js` cherche un jeton Bearer des 
 parmi les seules `device_sessions` (appareil non révoqué), jamais par cookie ni parmi les sessions de
 compte ; une session de compte n'atteint jamais ces routes, une session d'appareil aucune autre.
 Jeton « signal de vie » (NAR-180) : schéma `Heartbeat`, cherché dans `child_devices.heartbeat_token_hash`
-pour les seules routes `config.heartbeat` (`POST /api/device/heartbeat`, `GET /api/device/sos/:id`, `GET /api/device/config` réduite, `GET /api/device/lock`, `PUT /api/device/lock` « verrouillé »). Tests : `server/test/devices.test.js`,
+pour les seules routes `config.heartbeat` (`POST /api/device/heartbeat`, `GET /api/device/sos/:id`, `GET /api/device/config` réduite, `GET /api/device/lock`, `PUT /api/device/lock` « verrouillé », `GET /api/device/locate`, `POST /api/device/positions`). Tests : `server/test/devices.test.js`,
 `server/test/heartbeat-token.test.js`.
 
 Garde : `server/src/families.js` — `requireFamilyRole(db, req, familyId, roles)` (pas membre → 404,

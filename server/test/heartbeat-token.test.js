@@ -19,7 +19,7 @@ const beatWith = (token, { origin, body = OK } = {}) => ctx.app.inject({
   method: 'POST', url: '/api/device/heartbeat', payload: body,
   headers: { authorization: `Heartbeat ${token}`, ...(origin ? { origin } : {}) }
 })
-const OPENED = ['GET /api/device/sos/:id', 'GET /api/device/config', 'GET /api/device/lock', 'PUT /api/device/lock']
+const OPENED = ['GET /api/device/sos/:id', 'GET /api/device/config', 'GET /api/device/lock', 'PUT /api/device/lock', 'GET /api/device/locate', 'POST /api/device/positions']
 const statusOf = async (id) => (await ctx.db.query('SELECT battery_pct, status_at, heartbeat_token_hash, heartbeat_token_expires_at FROM child_devices WHERE id = $1', [id])).rows[0]
 
 // Arbre de printRoutes() remis à plat : un nœud enfant prolonge le chemin de son parent.
@@ -288,4 +288,43 @@ test('jeton « signal de vie » : configuration de SON téléphone, ordre de rev
   for (const [m, u, body] of [['GET', '/api/device/config'], ['GET', '/api/device/lock?openedAgoS=0'], ['PUT', '/api/device/lock', { remainingS: 0 }]]) {
     assert.equal((await hb(m, u, body)).statusCode, 401, `${m} ${u}`)
   }
+})
+
+// NAR-258 : réveil natif `locate` — demande lue (`pending` seul), relevé envoyé sous les mêmes refus.
+test('jeton « signal de vie » : demande de position de SON enfant et relevé, refusé sans demande ouverte', async () => {
+  const a = await familyWithDevice()
+  const b = await familyWithDevice()
+  const { token } = (await issue(a.device)).json()
+  const hb = (method, url, payload, extra = {}) => ctx.app.inject({ method, url, headers: { authorization: `Heartbeat ${token}`, ...extra }, ...(payload ? { payload } : {}) })
+  const fix = { lat: -18.914561, lng: 47.531234, accuracyM: 12, ageS: 0 }
+
+  assert.deepEqual((await hb('GET', '/api/device/locate')).json(), { pending: false })
+  // Sans demande ouverte : aucune position gardée.
+  let r = await hb('POST', '/api/device/positions', fix)
+  assert.equal(r.statusCode, 409)
+  assert.equal(r.json().code, 'no_request')
+
+  // Un membre de la famille de A demande : `pending`, sans nom ni durée vers le natif.
+  assert.equal((await call(ctx.app, 'POST', `/api/children/${a.kid.id}/locate`, { cookie: a.owner.cookie })).statusCode, 200)
+  r = await hb('GET', '/api/device/locate')
+  assert.deepEqual(r.json(), { pending: true })
+  assert.equal((await hb('GET', '/api/device/locate', undefined, { origin: 'https://evil.example' })).statusCode, 403)
+  // Le téléphone de B ne voit pas la demande de A.
+  assert.equal((await native(ctx.app, 'GET', '/api/device/locate', { token: b.device.accessToken })).json().pending, false)
+
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  r = await hb('POST', '/api/device/positions', fix)
+  assert.equal(r.statusCode, 200, r.body)
+  const pos = await call(ctx.app, 'GET', `/api/children/${a.kid.id}/position`, { cookie: a.owner.cookie })
+  assert.equal(pos.json().position.accuracyM, 12)
+  // Relevé envoyé : la demande est satisfaite ; un relevé pris avant la demande est refusé.
+  assert.deepEqual((await hb('GET', '/api/device/locate')).json(), { pending: false })
+  assert.equal((await hb('POST', '/api/device/positions', { ...fix, ageS: 120 })).statusCode, 409)
+  // La position de B n'est jamais écrite par le jeton de A.
+  assert.equal((await ctx.db.query('SELECT count(*)::int AS n FROM positions WHERE child_id = $1', [b.kid.id])).rows[0].n, 0)
+
+  // Révoqué : plus rien.
+  await ctx.db.query('UPDATE child_devices SET revoked_at = now(), heartbeat_token_hash = NULL WHERE child_id = $1', [a.kid.id])
+  assert.equal((await hb('GET', '/api/device/locate')).statusCode, 401)
+  assert.equal((await hb('POST', '/api/device/positions', fix)).statusCode, 401)
 })

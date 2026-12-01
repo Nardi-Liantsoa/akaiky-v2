@@ -10,6 +10,9 @@ export interface AkaikyLocationPlugin {
   currentPosition(options?: { timeoutMs?: number }): Promise<Fix>
   // Relevé en cours abandonné (son appel est refusé, `cancelled`) ; sans effet s'il n'y en a pas.
   cancel(): Promise<void>
+  // Texte de la notification du relevé fait par le natif écran éteint (NAR-258), dans la langue de
+  // l'enfant ; coque antérieure : absent (rejet ignoré).
+  setLocateNotice(options: { title: string, text: string, channel: string }): Promise<void>
 }
 
 export const AkaikyLocation = registerPlugin<AkaikyLocationPlugin>('AkaikyLocation')

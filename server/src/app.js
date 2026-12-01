@@ -96,14 +96,17 @@ const bearerOf = (req) => {
 // de son téléphone (NAR-254 : le service du SOS le relit pendant la cascade, WebView suspendue
 // derrière l'écran d'appel), puis, pour le réveil natif `config` (NAR-257, décision utilisateur du
 // 01/12/2026), la configuration de son téléphone en lecture, l'ordre de reverrouillage en lecture
-// et le rapport « verrouillé » (jamais l'ouverture d'une sortie). Ailleurs, il n'ouvre rien
-// (routes marquées `config.heartbeat`).
+// et le rapport « verrouillé » (jamais l'ouverture d'une sortie), puis, pour le réveil natif
+// `locate` (NAR-258, même décision), la demande de position en lecture et l'envoi du relevé
+// (refusé sans demande ouverte d'un membre). Ailleurs, il n'ouvre rien (routes marquées `config.heartbeat`).
 const HEARTBEAT_PATH = /^\/api\/device\/heartbeat(?:\?|$)/
 const HEARTBEAT_SOS_PATH = /^\/api\/device\/sos\/[0-9a-f-]{36}(?:\?|$)/i
 const HEARTBEAT_CONFIG_PATH = /^\/api\/device\/config(?:\?|$)/
 const HEARTBEAT_LOCK_PATH = /^\/api\/device\/lock(?:\?|$)/
-const heartbeatPath = (req) => (req.method === 'POST' && HEARTBEAT_PATH.test(req.url))
-  || (req.method === 'GET' && (HEARTBEAT_SOS_PATH.test(req.url) || HEARTBEAT_CONFIG_PATH.test(req.url) || HEARTBEAT_LOCK_PATH.test(req.url)))
+const HEARTBEAT_LOCATE_PATH = /^\/api\/device\/locate(?:\?|$)/
+const HEARTBEAT_POSITIONS_PATH = /^\/api\/device\/positions(?:\?|$)/
+const heartbeatPath = (req) => (req.method === 'POST' && (HEARTBEAT_PATH.test(req.url) || HEARTBEAT_POSITIONS_PATH.test(req.url)))
+  || (req.method === 'GET' && (HEARTBEAT_SOS_PATH.test(req.url) || HEARTBEAT_CONFIG_PATH.test(req.url) || HEARTBEAT_LOCK_PATH.test(req.url) || HEARTBEAT_LOCATE_PATH.test(req.url)))
   || (req.method === 'PUT' && HEARTBEAT_LOCK_PATH.test(req.url))
 // Serveur OTA (NAR-189, routes/ota.js) : appelé par le greffon natif, sans session ni origine.
 // Routes publiques en lecture seule : ni cookie lu, ni contrôle CSRF (rien n'est écrit).
