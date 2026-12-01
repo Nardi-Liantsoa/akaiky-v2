@@ -16,7 +16,7 @@ import org.json.JSONObject
 /** Requête HTTP du natif : code et corps (null si illisible). */
 fun interface HttpCall {
     @Throws(IOException::class)
-    fun call(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String?>
+    fun call(method: String, url: String, headers: Map<String, String>, body: String?, timeoutMs: Long): Pair<Int, String?>
 }
 
 /**
@@ -36,8 +36,6 @@ object ConfigWake {
     private const val TAG = "AkaikyConfigWake"
     /** Corps lu au plus (configuration : contacts, plages, textes, icônes absentes). */
     private const val MAX_BODY = 512 * 1024
-    /** Au-delà, la configuration n'est pas relue à ce réveil (budget d'onMessageReceived). */
-    const val CONFIG_BUDGET_MS = 6_000L
 
     /** Configuration utile au natif, déjà nettoyée comme le fait l'écran. */
     data class Parsed(
@@ -89,35 +87,48 @@ object ConfigWake {
     data class Outcome(val relocked: Boolean, val reported: Boolean, val applied: Boolean)
 
     /**
-     * Le réveil, sans Android : lit, décide, appelle les effets. `unlocked` : sortie ouverte sur
-     * ce téléphone ; `relock` referme ; `apply` applique la configuration lue.
+     * Échéance unique du réveil (onMessageReceived : environ 10 s accordées par FCM) : chaque
+     * requête n'a que le temps qui reste ; le reverrouillage et son rapport passent d'abord, la
+     * configuration seulement s'il reste de quoi la lire (l'écran la relit au premier plan sinon).
+     */
+    const val DEADLINE_MS = 8_000L
+    private const val MIN_CALL_MS = 1_500L
+    private const val MIN_CONFIG_MS = 3_000L
+    private const val MAX_CALL_MS = 3_000L
+
+    /**
+     * Le réveil, sans Android. `openedAgoS` : secondes depuis l'ouverture de la sortie ouverte EN CE
+     * MOMENT sur ce téléphone (horloge monotone), null si verrouillé : le serveur ne dit « dû » que
+     * pour un ordre postérieur à CETTE ouverture (jamais une sortie plus ancienne qu'il croit
+     * encore ouverte). `relock(timeoutMs)` : vrai seulement si la sortie est bien refermée.
      */
     fun handle(
-        base: String, token: String, http: HttpCall, unlocked: () -> Boolean, relock: () -> Boolean, apply: (Parsed) -> Unit,
+        base: String, token: String, http: HttpCall, openedAgoS: () -> Long?, relock: (Long) -> Boolean, apply: (Parsed) -> Unit,
         tokenRefused: () -> Unit = {}, clock: () -> Long = System::currentTimeMillis,
     ): Outcome {
         val auth = mapOf("Authorization" to "Heartbeat $token")
         val started = clock()
+        val left = { DEADLINE_MS - (clock() - started) }
+        val budget = { minOf(MAX_CALL_MS, left()) }
         var relocked = false
         var reported = false
-        try {
-            val (code, body) = http.call("GET", "$base/device/lock", auth, null)
-            if (code == 401) { tokenRefused(); return Outcome(false, false, false) }
-            // relock() vrai seulement si la sortie est bien refermée : jamais « verrouillé » rapporté
-            // pour un téléphone encore ouvert.
-            if (relockDue(code, body) && unlocked()) relocked = relock() && !unlocked()
-        } catch (e: IOException) { /* réseau : l'écran ou l'échéance referment */ }
-        if (relocked) {
+        val opened = openedAgoS()
+        if (opened != null) {
+            try {
+                val (code, body) = http.call("GET", "$base/device/lock?openedAgoS=${opened.coerceIn(0, 900)}", auth, null, budget())
+                if (code == 401) { tokenRefused(); return Outcome(false, false, false) }
+                if (relockDue(code, body) && left() >= MIN_CALL_MS) relocked = relock(minOf(2_000L, left())) && openedAgoS() == null
+            } catch (e: IOException) { /* réseau : l'écran ou l'échéance referment */ }
+        }
+        if (relocked && left() >= MIN_CALL_MS) {
             reported = try {
-                http.call("PUT", "$base/device/lock", auth + ("Content-Type" to "application/json"), """{"remainingS":0}""").first == 200
+                http.call("PUT", "$base/device/lock", auth + ("Content-Type" to "application/json"), """{"remainingS":0}""", budget()).first == 200
             } catch (e: IOException) { false }
         }
         var applied = false
-        // Temps de FCM compté (environ 10 s pour onMessageReceived) : le reverrouillage et son rapport
-        // d'abord ; la configuration seulement s'il en reste (l'écran la relit au premier plan sinon).
-        if (clock() - started > CONFIG_BUDGET_MS) return Outcome(relocked, reported, false)
+        if (left() < MIN_CONFIG_MS) return Outcome(relocked, reported, false)
         try {
-            val (code, body) = http.call("GET", "$base/device/config", auth, null)
+            val (code, body) = http.call("GET", "$base/device/config", auth, null, budget())
             if (code == 401) tokenRefused()
             val parsed = if (code == 200) parse(body) else null
             if (parsed != null) { apply(parsed); applied = true }
@@ -129,18 +140,26 @@ object ConfigWake {
     fun run(context: Context) {
         val app = context.applicationContext
         val base = BackgroundStatus.apiBase(app) ?: return
-        val token = KeystoreTokenStore(app).read() ?: return
+        val tokens = KeystoreTokenStore(app)
+        val token = tokens.read() ?: return
         val out = handle(base, token, http,
-            unlocked = { Kiosk.isArmed(app) && Kiosk.isUnlocked(app) },
-            relock = { onMain { Kiosk.closeWindow(app); Kiosk.bringToFront(app) } },
+            openedAgoS = { if (Kiosk.isArmed(app)) Kiosk.openedAgoS(app) else null },
+            relock = { timeout -> onMain(timeout) { Kiosk.closeWindow(app); Kiosk.bringToFront(app) } },
             apply = { applyToNative(app, it) },
-            tokenRefused = { BackgroundStatus.markNeedsToken(app) })
+            // Jeton refusé : seulement s'il est toujours celui gardé (un neuf émis entre-temps reste bon).
+            tokenRefused = { if (tokens.read() == token) BackgroundStatus.markNeedsToken(app) })
         Log.i(TAG, "Réveil config : reverrouillé=${out.relocked} rapporté=${out.reported} appliqué=${out.applied}")
     }
 
     private fun applyToNative(app: Context, p: Parsed) {
         // Filtre des appels : seulement s'il est actif (téléphone libéré : rien n'est réactivé).
-        if (CallPlugin.isFiltering(app)) CallPlugin.saveAllowed(app, p.numbers, p.parents, p.country, p.schedules, p.timezone)
+        if (CallPlugin.isFiltering(app)) {
+            CallPlugin.saveAllowed(app, p.numbers, p.parents, p.country, p.schedules, p.timezone)
+            // Comme setAllowed : permissions des filtres d'Android 8–9, puis verrou relu (plages).
+            OutgoingCalls.grant(app)
+            LegacyIncomingCalls.grant(app)
+            Kiosk.enforceOnMain(app, null)
+        }
         // Applications autorisées : liste toujours gardée (comme l'écran), cachées seulement verrou
         // armé (applyHidden le vérifie), sur leur fil propre, puis verrou relu. Sans attendre : le
         // budget d'onMessageReceived reste au reverrouillage.
@@ -151,23 +170,31 @@ object ConfigWake {
         }
     }
 
-    /** Vrai si le bloc a tourné sans erreur sur le fil principal dans les 3 s. */
-    private fun onMain(block: () -> Unit): Boolean {
-        val done = CountDownLatch(1)
+    /**
+     * Bloc joué sur le fil principal, attendu au plus `timeoutMs`. Pas commencé à temps : annulé
+     * (il ne tournera jamais plus tard, à l'insu du rapport) ; commencé : attendu jusqu'au bout.
+     */
+    private fun onMain(timeoutMs: Long, block: () -> Unit): Boolean {
+        val state = java.util.concurrent.atomic.AtomicInteger(0) // 0 en attente, 1 commencé, 2 annulé
         val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+        val done = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {
+            if (!state.compareAndSet(0, 1)) return@post
             try { block(); ok.set(true) } catch (e: Exception) { Log.w(TAG, "Reverrouillage non appliqué", e) } finally { done.countDown() }
         }
-        return done.await(3, TimeUnit.SECONDS) && ok.get()
+        if (done.await(timeoutMs, TimeUnit.MILLISECONDS)) return ok.get()
+        if (state.compareAndSet(0, 2)) return false
+        done.await(5, TimeUnit.SECONDS)
+        return ok.get()
     }
 
     /** HTTPS, sans cache ni redirection, corps lu en entier jusqu'à MAX_BODY. */
-    val http = HttpCall { method, url, headers, body ->
+    val http = HttpCall { method, url, headers, body, timeoutMs ->
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
-            c.connectTimeout = 3_000
-            c.readTimeout = 3_000
+            c.connectTimeout = timeoutMs.coerceIn(500, MAX_CALL_MS).toInt()
+            c.readTimeout = timeoutMs.coerceIn(500, MAX_CALL_MS).toInt()
             c.useCaches = false
             c.instanceFollowRedirects = false
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }

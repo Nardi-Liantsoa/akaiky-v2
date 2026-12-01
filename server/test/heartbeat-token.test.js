@@ -260,28 +260,30 @@ test('jeton « signal de vie » : configuration de SON téléphone, ordre de rev
   assert.doesNotMatch(r.body, /pbkdf2|Maman|parentCode|remoteUnlock|messageTexts/)
   assert.equal((await hb('GET', '/api/device/config', undefined, { origin: 'https://evil.example' })).statusCode, 403)
 
-  // Rien d'ouvert : aucun ordre dû.
-  assert.deepEqual((await hb('GET', '/api/device/lock')).json(), { relockDue: false })
-  // Sortie ouverte (rapportée par l'écran), puis reverrouillage demandé par le parent : dû.
+  // L'âge de la sortie ouverte chez le téléphone est exigé.
+  assert.equal((await hb('GET', '/api/device/lock')).statusCode, 400)
+  assert.deepEqual((await hb('GET', '/api/device/lock?openedAgoS=30')).json(), { relockDue: false })
+  // Reverrouillage demandé par le parent pendant une sortie ouverte il y a 30 s : dû.
   assert.equal((await bearer('PUT', '/api/device/lock', { remainingS: 600, openedAgoS: 30, source: 'remote' })).statusCode, 200)
-  assert.deepEqual((await hb('GET', '/api/device/lock')).json(), { relockDue: false })
   assert.equal((await call(ctx.app, 'DELETE', `/api/children/${a.kid.id}/unlock`, { cookie: a.owner.cookie })).statusCode, 200)
-  assert.deepEqual((await hb('GET', '/api/device/lock')).json(), { relockDue: true })
+  assert.deepEqual((await hb('GET', '/api/device/lock?openedAgoS=30')).json(), { relockDue: true })
+  // Sortie rouverte depuis (ouverte « maintenant » chez le téléphone) : l'ordre, plus ancien, ne la vise pas.
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual((await hb('GET', '/api/device/lock?openedAgoS=0')).json(), { relockDue: false })
   // Le téléphone de B ne voit jamais l'ordre de A.
-  assert.deepEqual((await native(ctx.app, 'GET', '/api/device/lock', { token: b.device.accessToken })).json(), { relockDue: false })
+  assert.deepEqual((await native(ctx.app, 'GET', '/api/device/lock?openedAgoS=30', { token: b.device.accessToken })).json(), { relockDue: false })
 
   // Le jeton n'ouvre jamais une sortie ; il rapporte « verrouillé », et le parent le voit.
   r = await hb('PUT', '/api/device/lock', { remainingS: 600, openedAgoS: 0, source: 'code' })
   assert.equal(r.statusCode, 403)
   r = await hb('PUT', '/api/device/lock', { remainingS: 0 })
   assert.equal(r.statusCode, 200, r.body)
-  assert.deepEqual((await hb('GET', '/api/device/lock')).json(), { relockDue: false })
   const kid = (await call(ctx.app, 'GET', '/api/children', { cookie: a.owner.cookie })).json().find((c) => c.id === a.kid.id)
   assert.equal(kid.phoneUnlock, null)
 
   // Révoqué : plus rien.
   await ctx.db.query('UPDATE child_devices SET revoked_at = now(), heartbeat_token_hash = NULL WHERE child_id = $1', [a.kid.id])
-  for (const [m, u, body] of [['GET', '/api/device/config'], ['GET', '/api/device/lock'], ['PUT', '/api/device/lock', { remainingS: 0 }]]) {
+  for (const [m, u, body] of [['GET', '/api/device/config'], ['GET', '/api/device/lock?openedAgoS=0'], ['PUT', '/api/device/lock', { remainingS: 0 }]]) {
     assert.equal((await hb(m, u, body)).statusCode, 401, `${m} ${u}`)
   }
 })
