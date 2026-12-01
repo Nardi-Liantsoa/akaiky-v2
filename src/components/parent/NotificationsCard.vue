@@ -13,8 +13,9 @@ import SectionCard from '../ui/SectionCard.vue'
 // réactiver dans les réglages du téléphone. Notification de test : 5 par heure (serveur).
 // Android (NAR-250) : état du canal « Alertes SOS » et lien vers son réglage, où la personne
 // autorise « Ne pas déranger » (une app ne peut pas se l'accorder).
-// Mise en page : une pastille d'état à côté du titre, puis une ligne par sorte de notification
-// (icône, nom, état en une ligne, action courte à droite) ; la consigne longue seulement si utile.
+// Agencement : l'état « activées » et son test dans un premier bloc, les alertes SOS dans un
+// second, teinté selon leur état (vert : rien à faire ; beurre : à régler ; rouge : un SOS ne
+// sonnerait pas), le bouton de réglage dans le bloc qu'il corrige.
 const t = useT()
 const busy = ref(false)
 const message = ref('')
@@ -22,15 +23,13 @@ const error = ref('')
 onMounted(() => { void refreshSosChannel() })
 
 type Tone = 'ok' | 'warn' | 'alert'
-// Alertes SOS (Android) : coupées et « Ne pas déranger » actif sans contournement = un SOS ne
-// sonnerait pas (alerte) ; contournement non autorisé = muettes plus tard (avertissement).
 const sos = computed<{ tone: Tone, text: string, fix: boolean } | null>(() => {
   const ch = sosChannel.value
   if (!ch?.exists) return null
   const p = t.value.push
   if (!ch.enabled) return { tone: 'alert', text: p.sosOff, fix: true }
   if (ch.bypassDnd) return { tone: 'ok', text: p.sosDndOn, fix: false }
-  return ch.dndOn ? { tone: 'alert', text: p.sosDndNow, fix: true } : { tone: 'warn', text: p.sosDndAsk, fix: true }
+  return ch.dndOn ? { tone: 'alert', text: `${p.sosDndNow} ${p.sosDndAsk}`, fix: true } : { tone: 'warn', text: p.sosDndAsk, fix: true }
 })
 
 async function enable() {
@@ -55,33 +54,22 @@ async function test() {
 </script>
 
 <template>
-  <SectionCard :title="t.push.title" :help="pushState === 'granted' ? undefined : t.push.lead" icon="bell">
-    <template #aside>
-      <span v-if="pushState === 'granted'" class="pill ok"><AppIcon name="check" :size="16" />{{ t.push.stateOn }}</span>
-      <!-- Indisponibles (coque sans Firebase) : pas « désactivées », rien à réactiver. -->
-      <span v-else-if="pushState === 'denied'" class="pill none">{{ t.push.stateOff }}</span>
-    </template>
-
+  <SectionCard :title="t.push.title" :help="t.push.lead" icon="bell">
     <template v-if="pushState === 'granted'">
-      <ul class="rows">
-        <li class="row">
-          <span class="row-icon ok" aria-hidden="true"><AppIcon name="mail" :size="20" /></span>
-          <span class="row-text"><strong>{{ t.push.generalTitle }}</strong><span>{{ t.push.on }}</span></span>
-          <AppButton variant="ghost" small :disabled="busy" :aria-label="t.push.testLabel" @click="test">{{ t.push.test }}</AppButton>
-        </li>
-        <li v-if="sos" class="row">
-          <span class="row-icon" :class="sos.tone" aria-hidden="true"><AppIcon :name="sos.tone === 'ok' ? 'shield' : 'warning'" :size="20" /></span>
-          <span class="row-text">
-            <strong>{{ t.push.sosChannel }}</strong>
-            <!-- Clé = ton : un état devenu alarmant est un nouvel élément role=alert, donc annoncé. -->
-            <span :key="sos.tone" :class="sos.tone" :role="sos.tone === 'alert' ? 'alert' : undefined">{{ sos.text }}</span>
-          </span>
-          <AppButton v-if="sos.fix" variant="ghost" small :aria-label="t.push.sosSettingsLabel" @click="openSosSettings">{{ t.push.sosSettings }}</AppButton>
-        </li>
-      </ul>
-      <p v-if="sos?.fix && sosChannel?.enabled" class="help hint">{{ t.push.sosHint }}</p>
-      <p v-if="message" class="help" role="status">{{ message }}</p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div class="block">
+        <p class="state"><span class="dot" aria-hidden="true"><AppIcon name="check" :size="16" /></span>{{ t.push.on }}</p>
+        <AppButton variant="ghost" small block :disabled="busy" @click="test">{{ t.push.test }}</AppButton>
+        <p v-if="message" class="help" role="status">{{ message }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+      </div>
+      <div v-if="sos" class="block sos" :class="sos.tone">
+        <!-- Clé = ton : un état devenu alarmant est un nouvel élément role=alert, donc annoncé. -->
+        <p :key="sos.tone" class="sos-text" :role="sos.tone === 'alert' ? 'alert' : undefined">
+          <AppIcon :name="sos.tone === 'ok' ? 'shield' : 'warning'" :size="20" />
+          <span>{{ sos.text }}</span>
+        </p>
+        <AppButton v-if="sos.fix" variant="ghost" small block @click="openSosSettings"><AppIcon name="gear" :size="18" />{{ t.push.sosSettings }}</AppButton>
+      </div>
     </template>
     <p v-else-if="pushState === 'denied'" class="help">{{ t.push.denied }}</p>
     <p v-else-if="pushState === 'unavailable'" class="help">{{ t.push.unavailable }}</p>
@@ -90,89 +78,65 @@ async function test() {
 </template>
 
 <style scoped>
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 10px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-small);
-  font-weight: 800;
-  white-space: nowrap;
+.block {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
 }
-.pill.ok {
-  padding-left: 6px;
-  background: var(--tint-mint);
-  color: var(--call);
+.block + .block {
+  margin-top: var(--space-2);
 }
-.pill.none {
-  background: var(--surface-muted);
-  color: var(--ink-soft);
-}
-.rows {
-  display: grid;
+.block p {
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
-.row {
+.state {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
+  gap: var(--space-2);
+  font-weight: 700;
 }
-.row + .row {
-  border-top: 1px solid var(--border);
-}
-.row:first-child {
-  padding-top: 0;
-}
-.row-icon {
+.dot {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-}
-.row-icon.ok {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   background: var(--tint-mint);
   color: var(--call);
 }
-.row-icon.warn {
-  background: var(--warning-bg);
-  color: var(--warning-ink);
-}
-.row-icon.alert {
-  background: color-mix(in srgb, var(--sos) 14%, var(--surface-card));
-  color: var(--sos-deep);
-}
-.row-text {
+.sos-text {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-.row-text > span {
-  color: var(--text-soft);
+  align-items: flex-start;
+  gap: var(--space-2);
   font-size: var(--fs-small);
   font-weight: 600;
 }
-.row-text > span.warn {
+.sos-text :deep(svg) {
+  flex: none;
+  margin-top: 1px;
+}
+.sos.ok {
+  background: var(--tint-mint);
+  color: var(--accent-deep);
+}
+.sos.warn {
+  background: var(--warning-bg);
   color: var(--warning-ink);
 }
-.row-text > span.alert {
+.sos.alert {
+  background: color-mix(in srgb, var(--sos) 12%, var(--surface-card));
   color: var(--sos-deep);
+}
+.sos.alert .sos-text {
   font-weight: 700;
 }
-.row :deep(.btn) {
-  flex: none;
-}
-.hint {
-  margin: var(--space-1) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  color: var(--text-soft);
+.block :deep(.btn) {
+  padding-inline: var(--space-2);
+  background: var(--surface-card);
 }
 </style>
