@@ -7,6 +7,8 @@ import type { Fix } from '../native/akaikyLocation'
 // seule alerte), envoie la position tout de suite puis toutes les 30 s, pendant 15 min au plus
 // ou jusqu'à ce que le serveur dise l'alerte terminée (prise en charge, annulée, échue).
 // Au premier plan : la WebView peut être ralentie quand le composeur est devant (cascade).
+// État relu toutes les 5 s (NAR-254) : pris en charge par un parent → onHandled (le service natif
+// arrête la cascade d'appels sans couper l'appel en cours) ; annulée ou échue → fini.
 export const SOS_ONLINE_MS = 15 * 60_000
 export const POSITION_EVERY_MS = 30_000
 export const OPEN_RETRY_MS = 5_000
@@ -15,9 +17,14 @@ export const OPEN_RETRY_MS = 5_000
 export const CANCEL_WINDOW_MS = 5_000
 export const CANCEL_RETRY_MS = 1_000
 export const CANCEL_RETRY_FOR_MS = 10_000
+export const STATUS_EVERY_MS = 5_000
 
-export function createSosOnline({ post, fix, cancelFix, uuid }: {
+export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, onOpened }: {
   post(path: string, body?: unknown): Promise<unknown>
+  get(path: string): Promise<unknown>
+  onHandled(): void
+  // Alerte ouverte (identifiant) : confiée au service natif, qui la relit pendant la cascade.
+  onOpened?(id: string): void
   fix(): Promise<Fix>
   cancelFix(): Promise<unknown>
   uuid(): string
@@ -60,6 +67,32 @@ export function createSosOnline({ post, fix, cancelFix, uuid }: {
     return null
   }
 
+  // Vrai si l'alerte est finie pour le serveur (prise en charge : onHandled d'abord). Réseau en
+  // échec : faux, relue au tour suivant.
+  async function check(gen: number): Promise<boolean> {
+    try {
+      const res = await get(`/device/sos/${id}`) as { status?: unknown }
+      if (gen !== generation) return true
+      if (res?.status === 'active') return false
+      if (res?.status === 'handled') onHandled()
+      finish()
+      return true
+    } catch (e) {
+      if (!closed(e) || gen !== generation) return gen !== generation
+      finish()
+      return true
+    }
+  }
+  // Attente jusqu'au prochain relevé, l'état relu toutes les 5 s ; vrai : continuer.
+  async function wait(gen: number): Promise<boolean> {
+    for (let t = 0; t < POSITION_EVERY_MS; t += STATUS_EVERY_MS) {
+      if (!(await sleep(STATUS_EVERY_MS, gen))) return false
+      if (await check(gen)) return false
+    }
+    return true
+  }
+
+  let closedSeen = false
   async function run(gen: number) {
     const clientId = uuid()
     opening = open(clientId, gen)
@@ -68,20 +101,24 @@ export function createSosOnline({ post, fix, cancelFix, uuid }: {
     if (gen !== generation) return
     if (!opened) { finish(); return }
     id = opened
+    onOpened?.(opened)
     // Annulé par l'enfant dans les 5 s, avant que l'alerte soit ouverte (réseau lent ou absent) :
     // annulée dès son ouverture. Touché plus tard : l'alerte reste aux parents.
     if (wantCancel && cancelAt - startedAt <= CANCEL_WINDOW_MS && !(await sendCancel(gen))) return
     while (gen === generation && Date.now() < endAt) {
       let reading: Fix | null = null
-      try { reading = await fix() } catch { /* relevé impossible : ce tour n'envoie rien */ }
+      // Position refusée (alerte close) : plus de relevé, l'état seul est relu jusqu'à le connaître.
+      if (!closedSeen) try { reading = await fix() } catch { /* relevé impossible : ce tour n'envoie rien */ }
       if (gen !== generation) return
       if (reading) {
         try { await post(`/device/sos/${id}/positions`, reading) } catch (e) {
-          // Alerte terminée (prise en charge, annulée, échue) : plus rien à envoyer.
-          if (closed(e)) { finish(); return }
+          // Alerte terminée (prise en charge, annulée, échue) : plus rien à envoyer ; son état dit
+          // si un parent l'a prise en charge.
+          // Réseau en échec à cette lecture : relue toutes les 5 s, jamais un arrêt muet.
+          if (closed(e)) { closedSeen = true; if (await check(gen)) return }
         }
       }
-      if (!(await sleep(POSITION_EVERY_MS, gen))) return
+      if (!(await wait(gen))) return
     }
     if (gen === generation) finish()
   }
@@ -109,6 +146,7 @@ export function createSosOnline({ post, fix, cancelFix, uuid }: {
       if (running) return
       running = true
       wantCancel = false
+      closedSeen = false
       id = null
       startedAt = Date.now()
       endAt = startedAt + SOS_ONLINE_MS

@@ -8,6 +8,7 @@ import { startChild, type ChildState } from '../../lib/childStartup'
 import { appInventory, callJournal, childIdentity, configSync, deviceSession as session, parentCodeStore, countryStore, remoteUnlockSeen, messageOutbox, heartbeat, lockReporter } from '../../lib/deviceSessionInstance'
 import { lockBody, matchingWindow, relockDue } from '../../lib/lockReport'
 import { createSosOnline } from '../../lib/sosOnline'
+import { createSosJournalSync } from '../../lib/sosJournalSync'
 import { uuidV4 } from '../../lib/uuid'
 import { deviceConfig, pause, pollNow, refreshNow, resume, startDeviceConfig, stopDeviceConfig } from '../../composables/useDeviceConfig'
 import { emergencyNumber } from '../../lib/emergency'
@@ -100,7 +101,7 @@ onMounted(async () => {
   const handle = await App.addListener('appStateChange', ({ isActive }) => {
     foreground = isActive
     if (isActive) startClock(); else stopClock()
-    if (isActive) { void refreshKiosk().catch(() => {}).then(() => { void applyRemoteUnlock(); void reportLock() }); void readScreening(); void readSos() }
+    if (isActive) { void refreshKiosk().catch(() => {}).then(() => { void applyRemoteUnlock(); void reportLock() }); void readScreening(); void readSos(); flushSosJournal() }
     if (isActive && state.value.kind === 'paired') { resume(); startStatus(); startLocate(); syncJournal(); void backgroundStatus.ensure(); void syncApps(); checkUpdate(); void registerPush(state.value) } else { pause(); stopStatus(); stopLocate(); clearTimeout(journalRetry) }
   })
   // SOS en cours (NAR-151) : état poussé par le service natif quand la WebView est éveillée,
@@ -212,7 +213,7 @@ function startStatus() {
   // Le téléphone reste sur l'app (verrou) : les appels bloqués sont repris chaque minute.
   // Liste renvoyée aussi : un premier envoi manqué laisserait le filtre inactif.
   // État du verrou renvoyé aussi : un rapport manqué (hors ligne) repart à ce tour.
-  statusTimer = setInterval(() => { void readStatus(); syncJournal(); void pushAllowed(); void reportLock() }, 60_000)
+  statusTimer = setInterval(() => { void readStatus(); syncJournal(); void pushAllowed(); void reportLock(); flushSosJournal() }, 60_000)
 }
 watch(() => state.value.kind === 'paired', startStatus)
 
@@ -442,14 +443,43 @@ let sosBusy = false
 function onSosState(s: SosState) {
   // Interrompu : rien ne tourne, jamais montré en cours ; l'enfant peut le relancer.
   if (s.interrupted === true || s.status === 'interrupted') {
+    // Son déroulé partiel part tout de suite (NAR-255).
+    flushSosJournal()
     sosInterrupted.value = true
     sosOpen.value = false
     sosState.value = null
     return
   }
+  // SOS natif fini : son déroulé part au serveur (NAR-255).
+  if (!s.active && sosState.value?.active) flushSosJournal()
   sosState.value = s
   if (s.active) sosOpen.value = true
   if (s.status === 'failed') sosFailed.value = true
+  // SOS natif confirmé : son identifiant relie l'alerte en ligne à CE SOS (NAR-254).
+  if (s.active && s.pending !== true && s.runId && s.runId !== nativeRunId) {
+    nativeRunId = s.runId
+    linkOnline()
+    void sendHandled()
+  }
+}
+// Prise en charge par un parent (NAR-254). L'alerte en ligne est confiée au service natif, qui la
+// relit lui-même pendant la cascade (WebView suspendue derrière l'écran d'appel) ; l'écran relaie
+// aussi la prise en charge qu'il voit, gardée jusqu'à ce que le SOS natif soit connu, renvoyée
+// 3 fois si le pont échoue. Jamais sans identifiant : un autre SOS n'est jamais arrêté.
+let nativeRunId: string | null = null
+let onlineAlertId: string | null = null
+let handledPending = false
+function linkOnline() {
+  if (!nativeRunId || !onlineAlertId) return
+  void AkaikySos.watchOnline({ runId: nativeRunId, alertId: onlineAlertId, apiBase: API_BASE }).catch(() => {})
+}
+async function sendHandled() {
+  const runId = nativeRunId
+  if (!handledPending || !runId) return
+  for (let i = 0; i < 3 && handledPending && runId === nativeRunId; i++) {
+    try { await AkaikySos.handled({ runId }); handledPending = false } catch { await new Promise((r) => setTimeout(r, 1000)) }
+  }
+  void readSos()
 }
 // SOS affiché en cours : état relu toutes les 15 s (un SOS perdu sans événement passe à « interrompu »).
 const sosWatch = setInterval(() => { if (sosOpen.value && sosState.value?.active && !sosBusy) void readSos() }, 15_000)
@@ -462,10 +492,26 @@ async function readSos() {
 // du SOS hors ligne et sans jamais l'attendre.
 const sosOnline = createSosOnline({
   post: (path, body) => session.post(path, body ?? {}),
+  get: (path) => session.get(path),
+  // Un parent a pris en charge l'alerte (NAR-254) : le service natif arrête la cascade.
+  onHandled: () => { handledPending = true; void sendHandled() },
+  onOpened: (id) => { onlineAlertId = id; linkOnline() },
   fix: () => AkaikyLocation.currentPosition(),
   cancelFix: () => AkaikyLocation.cancel(),
   uuid: uuidV4
 })
+// Déroulé des SOS natifs (NAR-255), envoyé au serveur dès que possible : à l'appairage, au retour
+// au premier plan, chaque minute et à la fin d'un SOS.
+const sosJournal = createSosJournalSync({
+  journal: () => AkaikySos.journal(),
+  sent: (runId) => AkaikySos.journalSent({ runId }),
+  put: (path, body) => session.put(path, body),
+  // SOS de cette alerte encore en train de s'ouvrir (réseau revenu) : attendu, pour y être rattaché.
+  hold: (runId) => runId === nativeRunId && sosOnline.active() && !onlineAlertId
+})
+const flushSosJournal = () => { if (Capacitor.isNativePlatform() && state.value.kind === 'paired') void sosJournal.flush() }
+// Appairé (démarrage compris) : un déroulé laissé en attente part tout de suite.
+watch(() => state.value.kind, (kind) => { if (kind === 'paired') flushSosJournal() }, { immediate: true })
 // Ordre prévu, affiché avant le premier état du natif (même règle que lui).
 const plannedCalls = computed(() => buildSosPlan(contacts.value, emergency.value, !!school.value).calls.map((c) => c.name))
 async function sos() {
@@ -477,6 +523,11 @@ async function runSos() {
   callError.value = false
   sosFailed.value = false
   sosInterrupted.value = false
+  // Nouveau SOS natif : relié à l'alerte en ligne une fois confirmé. Alerte encore suivie (SOS
+  // relancé dans ses 15 min) : la même, c'est le même appel à l'aide.
+  nativeRunId = null
+  handledPending = false
+  if (!sosOnline.active()) onlineAlertId = null
   // Lancé d'abord, sans attente : rien ici ne retarde le SOS hors ligne ci-dessous. Gardé même
   // si le service natif refuse ou passe à l'appel direct : l'enfant a demandé de l'aide.
   if (Capacitor.isNativePlatform() && state.value.kind === 'paired') sosOnline.start()
@@ -535,7 +586,7 @@ async function cancelSos() {
 // (appel en cours coupé) puis ouvre le composeur ; sinon, composeur ouvert directement.
 async function sosEmergency() {
   const status = sosState.value?.status
-  if (sosState.value?.active && status !== 'answered' && status !== 'cancelled') {
+  if (sosState.value?.active && status !== 'answered' && status !== 'cancelled' && status !== 'handled') {
     const res = await AkaikySos.emergency().catch(() => ({ handled: false }))
     if (res.handled) return
   }

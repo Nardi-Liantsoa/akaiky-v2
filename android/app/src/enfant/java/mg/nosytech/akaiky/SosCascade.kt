@@ -31,7 +31,8 @@ object SosCascade {
     data class Target(val id: String, val name: String, val number: String)
     data class Plan(val sms: List<Target>, val calls: List<Target>, val emergency: String)
 
-    enum class Status { CALLING, ANSWERED, CANCELLED, EMERGENCY }
+    /** HANDLED (NAR-254) : un parent a pris en charge l'alerte en ligne ; terminal comme ANSWERED. */
+    enum class Status { CALLING, ANSWERED, CANCELLED, EMERGENCY, HANDLED }
     data class State(val status: Status, val index: Int, val redial: Boolean)
 
     sealed class Event {
@@ -42,6 +43,8 @@ object SosCascade {
         /** Le téléphone sonne pendant le SOS : seul un contact joignable prend le relais. */
         data class Ring(val fromContact: Boolean) : Event()
         object Emergency : Event()
+        /** Un parent a pris en charge l'alerte en ligne (NAR-254). */
+        object Handled : Event()
     }
 
     sealed class Action {
@@ -73,7 +76,7 @@ object SosCascade {
 
     fun step(plan: Plan, state: State, event: Event): Step {
         val done = Step(state, emptyList())
-        if (state.status == Status.ANSWERED || state.status == Status.CANCELLED) return done
+        if (state.status == Status.ANSWERED || state.status == Status.CANCELLED || state.status == Status.HANDLED) return done
         return when (event) {
             Event.Cancel -> Step(
                 state.copy(status = Status.CANCELLED),
@@ -88,6 +91,11 @@ object SosCascade {
                 state.copy(status = Status.EMERGENCY),
                 if (state.status == Status.CALLING) listOf(Action.EndCall, Action.DialEmergency) else listOf(Action.DialEmergency)
             )
+            // Prise en charge par un parent (NAR-254) : plus d'appel ni de composeur des secours ;
+            // l'appel en cours n'est jamais coupé (l'enfant parle peut-être à un parent).
+            // Secours choisis par l'enfant (composeur ouvert avant la fin de la liste) : jamais interrompus.
+            Event.Handled -> if (state.status == Status.EMERGENCY && state.index < plan.calls.size) done
+                else Step(state.copy(status = Status.HANDLED), listOf(Action.StopSiren))
             Event.Failed -> if (state.status == Status.CALLING) callAt(plan, state.index + 1) else done
             is Event.Ended -> when {
                 state.status != Status.CALLING -> done
@@ -216,7 +224,7 @@ object SosCascade {
             null -> Resume(ResumeKind.RESTART, unsent)
             Status.CALLING -> Resume(ResumeKind.CHECK_CALL, unsent)
             Status.EMERGENCY -> Resume(ResumeKind.EMERGENCY, unsent)
-            Status.ANSWERED, Status.CANCELLED -> Resume(ResumeKind.DONE, emptyList())
+            Status.ANSWERED, Status.CANCELLED, Status.HANDLED -> Resume(ResumeKind.DONE, emptyList())
         }
     }
 

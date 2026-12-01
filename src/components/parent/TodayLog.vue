@@ -2,7 +2,7 @@
 import AppIcon from '../ui/AppIcon.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { getJournal, type JournalItem } from '../../api/journal'
+import { getJournal, mergeFresh, type JournalItem } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import { useT } from '../../composables/useT'
 import { selectChild } from '../../store/children'
@@ -37,8 +37,7 @@ async function load() {
     if (await markShownAsRead(items.value) && mine === generation) {
       const fresh = await getJournal(childId, { limit: 3, day: page.day ?? 'today' }).catch(() => null)
       if (fresh && mine === generation) {
-        const byId = new Map(fresh.items.map((i) => [i.id, i]))
-        items.value = items.value.map((i) => byId.get(i.id) ?? i)
+        items.value = mergeFresh(items.value, fresh.items)
       }
     }
   } catch {

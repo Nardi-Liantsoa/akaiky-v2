@@ -6,14 +6,15 @@ import type { IconName } from '../ui/icons'
 
 // Tuiles de synthèse du journal (NAR-175, design A) : nombres du jour, et filtres.
 // Toucher une tuile filtre la liste ; la retoucher revient à « Tout ». Grille 2 × 2 sur
-// téléphone (rien n'est coupé à 320 px), 4 colonnes au-delà.
+// téléphone (rien n'est coupé à 320 px), 4 colonnes au-delà ; tuile SOS (NAR-252) en tête, sur
+// toute la largeur.
 // title : « Aujourd'hui en bref » ou « Ce jour en bref » (jour choisi, NAR-233), lu seulement.
 const props = defineProps<{ modelValue: JournalFilter, today: JournalToday | null, title: string }>()
 const emit = defineEmits<{ 'update:modelValue': [JournalFilter] }>()
 const t = useT()
-const TILES = ['calls', 'blocked', 'messages', 'unlocks'] as const
+const TILES = ['sos', 'calls', 'blocked', 'messages', 'unlocks'] as const
 // Une icône par tuile (NAR-231), mêmes icônes que les lignes du journal.
-const ICONS: Record<typeof TILES[number], IconName> = { calls: 'phone', blocked: 'blocked', messages: 'mail', unlocks: 'unlock' }
+const ICONS: Record<typeof TILES[number], IconName> = { sos: 'warning', calls: 'phone', blocked: 'blocked', messages: 'mail', unlocks: 'unlock' }
 const toggle = (key: JournalFilter) => emit('update:modelValue', props.modelValue === key ? 'all' : key)
 </script>
 
@@ -30,7 +31,7 @@ const toggle = (key: JournalFilter) => emit('update:modelValue', props.modelValu
         <!-- Tuile active : la pastille montre une coche (jamais la couleur seule), dans le flux. -->
         <span class="tile-icon" aria-hidden="true"><AppIcon :name="modelValue === key ? 'check' : ICONS[key]" :size="22" /></span>
         <span class="text">
-          <span class="count" :class="{ alert: key === 'blocked' && today && today.blocked > 0 }">{{ today ? today[key] : '–' }}</span>
+          <span class="count" :class="{ alert: (key === 'blocked' || key === 'sos') && today && (today[key] ?? 0) > 0 }">{{ today ? today[key] ?? 0 : '–' }}</span>
           <span class="label">{{ t.parent.log.summary[key] }}</span>
         </span>
       </button>
@@ -77,6 +78,10 @@ const toggle = (key: JournalFilter) => emit('update:modelValue', props.modelValu
 .blocked .tile-icon { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .messages .tile-icon { background: var(--tint-mint); }
 .unlocks .tile-icon { background: var(--tint-butter); }
+.sos {
+  grid-column: 1 / -1;
+}
+.sos .tile-icon { background: color-mix(in srgb, var(--sos) 14%, transparent); color: var(--sos); }
 .text {
   display: flex;
   min-width: 0;

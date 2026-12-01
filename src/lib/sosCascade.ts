@@ -38,8 +38,9 @@ export function buildSosPlan(contacts: readonly SosContact[], emergency: string,
 }
 
 // calling : un appel du plan est en cours (index) ; emergency : liste épuisée, composeur
-// des secours ouvert (la sirène continue) ; answered et cancelled : fin.
-export type CascadeStatus = 'calling' | 'answered' | 'cancelled' | 'emergency'
+// des secours ouvert (la sirène continue) ; answered, cancelled et handled (un parent a pris en
+// charge l'alerte en ligne, NAR-254) : fin.
+export type CascadeStatus = 'calling' | 'answered' | 'cancelled' | 'emergency' | 'handled'
 export interface CascadeState { status: CascadeStatus, index: number, redial: boolean }
 export type CascadeEvent =
   | { type: 'ended', connectedS: number, endedByUs: boolean }
@@ -50,6 +51,8 @@ export type CascadeEvent =
   // (numéro lu, ou laissé sonner par le filtre à l'instant). Un inconnu est ignoré.
   | { type: 'ring', fromContact: boolean }
   | { type: 'emergency' }
+  // Un parent a pris en charge l'alerte en ligne (NAR-254).
+  | { type: 'handled' }
 // call.timeout : couper l'appel après NO_ANSWER_S en ligne (faux pour un rappel).
 export type CascadeAction =
   | { type: 'call', index: number, timeout: boolean }
@@ -67,7 +70,7 @@ export const startCascade = (plan: SosPlan): CascadeStep => callAt(plan, 0)
 
 export function stepCascade(plan: SosPlan, state: CascadeState, event: CascadeEvent): CascadeStep {
   const done = { state, actions: [] }
-  if (state.status === 'answered' || state.status === 'cancelled') return done
+  if (state.status === 'answered' || state.status === 'cancelled' || state.status === 'handled') return done
   switch (event.type) {
     case 'cancel':
       return { state: { ...state, status: 'cancelled' }, actions: state.status === 'calling' ? [{ type: 'endCall' }, { type: 'stopSiren' }] : [{ type: 'stopSiren' }] }
@@ -81,6 +84,13 @@ export function stepCascade(plan: SosPlan, state: CascadeState, event: CascadeEv
     // composeur des secours ouvert ; la sirène continue, comme pour une liste épuisée.
     case 'emergency':
       return { state: { ...state, status: 'emergency' }, actions: state.status === 'calling' ? [{ type: 'endCall' }, { type: 'dialEmergency' }] : [{ type: 'dialEmergency' }] }
+    // Un parent a pris en charge l'alerte en ligne (NAR-254) : plus d'appel ni de composeur des
+    // secours ; l'appel en cours n'est jamais coupé (l'enfant parle peut-être à un parent), la
+    // sirène s'arrête. Secours choisis par l'enfant (composeur ouvert avant la fin de la liste) :
+    // jamais interrompus, la prise en charge est ignorée.
+    case 'handled':
+      if (state.status === 'emergency' && state.index < plan.calls.length) return done
+      return { state: { ...state, status: 'handled' }, actions: [{ type: 'stopSiren' }] }
     case 'failed':
       return state.status === 'calling' ? callAt(plan, state.index + 1) : done
     case 'ended': {

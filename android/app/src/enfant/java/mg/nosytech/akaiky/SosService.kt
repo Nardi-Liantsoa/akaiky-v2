@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.content.SharedPreferences
 import android.provider.CallLog
 import android.telecom.TelecomManager
@@ -55,6 +56,12 @@ import java.time.format.DateTimeFormatter
  */
 class SosService : Service() {
     private val handler = Handler(Looper.getMainLooper())
+    /** Relecture de l'alerte en ligne (NAR-254), sur son propre fil. */
+    private var onlineWatch: SosOnlineWatch? = null
+    /** Déroulé de ce SOS (NAR-255) : étapes sans numéro ni position, gardées à chaque ajout. */
+    private var journal = org.json.JSONArray()
+    /** Début de ce SOS sur l'horloge monotone (NAR-255) : les heures du déroulé n'en dépendent pas de l'heure du téléphone. */
+    private var startedElapsed = 0L
     private lateinit var config: JSONObject
     private lateinit var plan: SosCascade.Plan
     var runId = ""
@@ -159,6 +166,9 @@ class SosService : Service() {
         running = this
         if (saved != null) resume(saved) else begin()
         handler.postDelayed(touch, TOUCH_MS)
+        // Alerte en ligne confiée par l'écran avant le service (NAR-254), ou déjà prise en charge.
+        prefs.getString(KEY_ONLINE, null)?.let { o -> JSONObject(o).takeIf { it.optString("runId") == runId }?.let { watchOnline(it.optString("apiBase"), it.optString("alertId")) } }
+        if (prefs.getString(KEY_HANDLED, null) == runId) onEvent(SosCascade.Event.Handled)
         return START_REDELIVER_INTENT
     }
 
@@ -179,7 +189,9 @@ class SosService : Service() {
         checking = null
         idleCheck = null
         callStateKnown = false
+        journal = org.json.JSONArray()
         startedAt = System.currentTimeMillis()
+        startedElapsed = SystemClock.elapsedRealtime()
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -250,6 +262,9 @@ class SosService : Service() {
     private fun resume(p: SosCascade.Progress) {
         resumed = true
         startedAt = p.startedAt
+        journal = savedJournal(this, runId) ?: org.json.JSONArray()
+        // Même démarrage : le début monotone gardé ; sinon estimé depuis l'heure murale.
+        startedElapsed = savedElapsed(this, runId) ?: (SystemClock.elapsedRealtime() - (System.currentTimeMillis() - startedAt)).coerceAtLeast(1)
         plan = planOf(config)
         plan.sms.forEach { smsStatus[it.id] = p.sms[it.id] ?: "pending" }
         state = p.state
@@ -370,11 +385,11 @@ class SosService : Service() {
                     val ok = resultCode == Activity.RESULT_OK
                     Log.i(TAG, "SMS ${intent.getIntExtra("n", 0) + 1} : résultat ${if (ok) "OK" else "erreur $resultCode"}")
                     if (smsStatus[id] != "pending") return
-                    if (!ok) smsStatus[id] = "failed"
+                    if (!ok) { smsStatus[id] = "failed"; note(SosJournal.Kind.SMS, id, "failed") }
                     else {
                         val left = (smsRemaining[id] ?: 1) - 1
                         smsRemaining[id] = left
-                        if (left <= 0) smsStatus[id] = "sent"
+                        if (left <= 0) { smsStatus[id] = "sent"; note(SosJournal.Kind.SMS, id, "sent") }
                     }
                     persist()
                     publish()
@@ -402,6 +417,7 @@ class SosService : Service() {
                 Log.i(TAG, "SMS ${i + 1}/${plan.sms.size} confié à SmsManager (${parts.size} partie(s), ${text.length} caractères, position ${loc != null})")
             } catch (e: Exception) {
                 smsStatus[t.id] = "failed"
+                note(SosJournal.Kind.SMS, t.id, "failed")
                 Log.w(TAG, "SMS ${i + 1} impossible : ${e.javaClass.simpleName}")
             }
         }
@@ -658,9 +674,26 @@ class SosService : Service() {
         // Android interdit l'appel direct d'un numéro d'urgence à une app : composeur prérempli.
         try {
             startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // Déroulé : seulement un composeur réellement ouvert.
+            note(SosJournal.Kind.EMERGENCY)
         } catch (e: Exception) {
             Log.w(TAG, "Composeur indisponible", e)
         }
+    }
+
+    /**
+     * Relit l'alerte en ligne de ce SOS toutes les 5 s (NAR-254), écran d'appel devant compris :
+     * prise en charge → cascade arrêtée (Event.Handled) sans couper l'appel en cours.
+     */
+    fun watchOnline(apiBase: String?, alertId: String?) {
+        val base = HeartbeatClient.validBase(apiBase) ?: return
+        val id = SosOnlineStatus.validAlertId(alertId) ?: return
+        if (finished) return
+        onlineWatch?.stop()
+        val tokens = KeystoreTokenStore(this)
+        onlineWatch = SosOnlineWatch(base, id, { tokens.read() }, SosOnlineStatus.urlConnection,
+            onHandled = { handler.post { prefs.edit().putString(KEY_HANDLED, runId).commit(); onEvent(SosCascade.Event.Handled) } },
+            log = { Log.i(TAG, it) }).also { it.start() }
     }
 
     // --- Machine à états ----------------------------------------------------------------
@@ -670,19 +703,56 @@ class SosService : Service() {
         if (finished || !::plan.isInitialized) return
         if (s == null) {
             // Avant la première étape (position, SMS) : rien ne sera appelé ; annulé, pas de SMS.
+            // Déroulé (NAR-255) : noté par applyFirst.
             val answered = SosCascade.Step(SosCascade.State(SosCascade.Status.ANSWERED, -1, false), listOf(SosCascade.Action.StopSiren))
             when (event) {
                 SosCascade.Event.Cancel ->
-                    apply(SosCascade.Step(SosCascade.State(SosCascade.Status.CANCELLED, -1, false), listOf(SosCascade.Action.StopSiren)))
-                SosCascade.Event.Incoming -> apply(answered)
-                is SosCascade.Event.Ring -> if (event.fromContact) apply(answered)
+                    applyFirst(SosCascade.Step(SosCascade.State(SosCascade.Status.CANCELLED, -1, false), listOf(SosCascade.Action.StopSiren)))
+                SosCascade.Event.Incoming -> applyFirst(answered)
+                is SosCascade.Event.Ring -> if (event.fromContact) applyFirst(answered)
                 SosCascade.Event.Emergency ->
-                    apply(SosCascade.Step(SosCascade.State(SosCascade.Status.EMERGENCY, plan.calls.size, false), listOf(SosCascade.Action.DialEmergency)))
+                    applyFirst(SosCascade.Step(SosCascade.State(SosCascade.Status.EMERGENCY, plan.calls.size, false), listOf(SosCascade.Action.DialEmergency)))
+                // Pris en charge avant le premier appel (NAR-254) : les SMS partent quand même, personne n'est appelé.
+                SosCascade.Event.Handled ->
+                    applyFirst(SosCascade.Step(SosCascade.State(SosCascade.Status.HANDLED, -1, false), listOf(SosCascade.Action.StopSiren)))
                 else -> {}
             }
             return
         }
-        apply(SosCascade.step(plan, s, event))
+        // Déroulé (NAR-255) : issue de l'appel en cours, puis ce qui a changé.
+        if (s.status == SosCascade.Status.CALLING) plan.calls.getOrNull(s.index)?.let { c ->
+            when (event) {
+                is SosCascade.Event.Ended -> note(SosJournal.Kind.CALL, c.id, if (event.connectedS >= SosCascade.ANSWERED_MIN_S) "answered" else "noAnswer")
+                SosCascade.Event.Failed -> note(SosJournal.Kind.CALL, c.id, "failed")
+                else -> {}
+            }
+        }
+        val step = SosCascade.step(plan, s, event)
+        noteChange(s.status, step.state)
+        apply(step)
+    }
+
+    private fun applyFirst(step: SosCascade.Step) {
+        noteChange(null, step.state)
+        apply(step)
+    }
+
+    /** Fin de cascade par un contact qui appelle, une annulation ou une prise en charge. */
+    private fun noteChange(before: SosCascade.Status?, after: SosCascade.State) {
+        if (after.status == before) return
+        when (after.status) {
+            SosCascade.Status.ANSWERED -> if (after.index < 0) note(SosJournal.Kind.INCOMING)
+            SosCascade.Status.CANCELLED -> note(SosJournal.Kind.CANCELLED)
+            SosCascade.Status.HANDLED -> note(SosJournal.Kind.HANDLED)
+            else -> {}
+        }
+    }
+
+    private fun note(kind: SosJournal.Kind, contactId: String? = null, result: String? = null) {
+        if (runId.isEmpty() || finished) return
+        journal = SosJournal.add(journal, startedElapsed, SystemClock.elapsedRealtime(), kind, contactId, result)
+        prefs.edit().putString(KEY_JOURNAL, JSONObject().put("runId", runId).put("startedAt", startedAt)
+            .put("startedElapsed", startedElapsed).put("boot", bootCount(this)).put("steps", journal).toString()).commit()
     }
 
     private fun apply(step: SosCascade.Step) {
@@ -716,6 +786,7 @@ class SosService : Service() {
             return
         }
         finished = true
+        archive(SosJournal.outcome(s.status))
         publish()
         clearProgress()
         cleanup()
@@ -733,6 +804,16 @@ class SosService : Service() {
         prefs.edit().putString(KEY_PROGRESS, p.toJson()).commit()
     }
 
+    /** Déroulé de ce SOS rangé avec ceux à envoyer au serveur (NAR-255). */
+    private fun archive(outcome: String) {
+        if (runId.isEmpty()) return
+        if (::plan.isInitialized) {
+            val waiting = plan.sms.map { it.id }.filter { smsStatus[it] == "pending" }
+            journal = SosJournal.pendingSms(journal, startedElapsed, SystemClock.elapsedRealtime(), waiting)
+        }
+        archiveRun(this, runId, startedAt, outcome, journal, startedElapsed, bootCount(this))
+    }
+
     /** SOS fini : avancement effacé, son identifiant gardé pour ne jamais le rejouer. */
     private fun clearProgress() {
         prefs.edit().remove(KEY_PROGRESS).putString(KEY_DONE, runId).commit()
@@ -740,6 +821,8 @@ class SosService : Service() {
 
     /** Écouteurs, minuteries, sirène et récepteur libérés (le SOS en cours garde son appel). */
     private fun release() {
+        onlineWatch?.stop()
+        onlineWatch = null
         handler.removeCallbacksAndMessages(null)
         siren?.stop()
         smsReceiver?.let { try { unregisterReceiver(it) } catch (e: Exception) { } }
@@ -767,7 +850,7 @@ class SosService : Service() {
             finished = true
             cleanup()
             // Arrêté avant la fin (par le système) : l'écran le voit, jamais un SOS muet.
-            if (::plan.isInitialized) { clearProgress(); publish(interrupted = true) }
+            if (::plan.isInitialized) { archive("interrupted"); clearProgress(); publish(interrupted = true) }
         }
         super.onDestroy()
     }
@@ -812,6 +895,13 @@ class SosService : Service() {
         private const val KEY_FALLBACK = "fallbackRunId"
         /** SOS perdu au redémarrage du téléphone : dit une fois à l'écran. */
         private const val KEY_INTERRUPTED = "interruptedRunId"
+        /** Alerte en ligne de ce SOS ({ runId, alertId, apiBase }), relue par le service (NAR-254). */
+        private const val KEY_ONLINE = "onlineAlert"
+        /** SOS dont l'alerte en ligne est prise en charge par un parent (NAR-254). */
+        private const val KEY_HANDLED = "handledRunId"
+        /** Déroulé du SOS en cours ({ runId, startedAt, steps }) et SOS finis à envoyer (NAR-255). */
+        private const val KEY_JOURNAL = "journal"
+        private const val KEY_RUNS = "runsToSend"
         @Volatile var running: SosService? = null
 
         fun planOf(config: JSONObject): SosCascade.Plan {
@@ -851,6 +941,7 @@ class SosService : Service() {
 
         /** SOS gardé jamais repris : effacé, jamais rejoué (identifiant gardé), « interrompu » publié. */
         fun interruptPersisted(context: Context, runId: String): JSONObject {
+            persistedRun(context)?.takeIf { it.runId == runId }?.let { archiveInterrupted(context, it) }
             prefsOf(context).edit().remove(KEY_PROGRESS).putString(KEY_DONE, runId).remove(KEY_INTERRUPTED).commit()
             Log.w(TAG, "SOS gardé sans service : interrompu")
             return interruptedState(runId).also { SosRun.publish(it) }
@@ -859,6 +950,7 @@ class SosService : Service() {
         /** Redémarrage du téléphone : aucun SOS n'y survit (ni service ni appel) ; l'écran le dira. */
         fun onBoot(context: Context) {
             val p = persistedRun(context) ?: return
+            archiveInterrupted(context, p)
             prefsOf(context).edit().remove(KEY_PROGRESS).putString(KEY_DONE, p.runId).putString(KEY_INTERRUPTED, p.runId).commit()
             Log.w(TAG, "SOS perdu au redémarrage : interrompu")
         }
@@ -868,6 +960,66 @@ class SosService : Service() {
             val id = prefsOf(context).getString(KEY_INTERRUPTED, null) ?: return null
             prefsOf(context).edit().remove(KEY_INTERRUPTED).commit()
             return id
+        }
+
+        private fun savedJournal(context: Context, runId: String): org.json.JSONArray? {
+            val raw = prefsOf(context).getString(KEY_JOURNAL, null) ?: return null
+            return try { JSONObject(raw).takeIf { it.optString("runId") == runId }?.optJSONArray("steps") } catch (e: Exception) { null }
+        }
+
+        /** Déroulé rangé pour l'envoi, celui du SOS en cours effacé. */
+        /** Compteur de démarrages du téléphone : l'horloge monotone ne vaut que dans le même. */
+        fun bootCount(context: Context): Int = try {
+            android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+        } catch (e: Exception) { -1 }
+
+        /** Début monotone gardé pour ce SOS, s'il date du démarrage en cours. */
+        private fun savedElapsed(context: Context, runId: String): Long? {
+            val raw = prefsOf(context).getString(KEY_JOURNAL, null) ?: return null
+            return try {
+                JSONObject(raw).takeIf { it.optString("runId") == runId && it.optInt("boot", -2) == bootCount(context) && it.optInt("boot", -1) >= 0 }
+                    ?.optLong("startedElapsed")?.takeIf { it > 0 }
+            } catch (e: Exception) { null }
+        }
+
+        /** File des déroulés à envoyer : lue et réécrite sous ce verrou seulement (service et greffon). */
+        private val runsLock = Any()
+
+        /** Alerte en ligne confiée pour ce SOS (NAR-254), si l'écran l'a fait. */
+        fun onlineAlertFor(context: Context, runId: String): String? = try {
+            prefsOf(context).getString(KEY_ONLINE, null)?.let { JSONObject(it) }?.takeIf { it.optString("runId") == runId }?.optString("alertId")?.takeIf { it.isNotEmpty() }
+        } catch (e: Exception) { null }
+
+        fun archiveRun(context: Context, runId: String, startedAt: Long, outcome: String, steps: org.json.JSONArray, startedElapsed: Long = 0, boot: Int = -1) = synchronized(runsLock) {
+            val p = prefsOf(context)
+            // Alerte en ligne de ce SOS (NAR-254), si l'écran l'a confiée : le serveur y rattache le déroulé.
+            val alertId = onlineAlertFor(context, runId)
+            val runs = SosJournal.finish(SosJournal.parse(p.getString(KEY_RUNS, null)), runId, startedAt, outcome, steps, startedElapsed, boot)
+            alertId?.takeIf { it.isNotEmpty() }?.let { runs.optJSONObject(runs.length() - 1)?.put("alertId", it) }
+            p.edit().putString(KEY_RUNS, runs.toString()).remove(KEY_JOURNAL).commit()
+        }
+
+        /** SOS gardé jamais repris (interrompu) : son déroulé partiel part quand même. */
+        private fun archiveInterrupted(context: Context, p: SosCascade.Progress) {
+            archiveRun(context, p.runId, p.startedAt, "interrupted", savedJournal(context, p.runId) ?: org.json.JSONArray(), savedElapsed(context, p.runId) ?: 0, bootCount(context))
+        }
+
+        /** SOS finis en attente d'envoi (NAR-255). */
+        fun pendingRuns(context: Context): org.json.JSONArray = synchronized(runsLock) { SosJournal.parse(prefsOf(context).getString(KEY_RUNS, null)) }
+
+        fun dropRun(context: Context, runId: String) = synchronized(runsLock) {
+            val p = prefsOf(context)
+            p.edit().putString(KEY_RUNS, SosJournal.drop(SosJournal.parse(p.getString(KEY_RUNS, null)), runId).toString()).commit()
+        }
+
+        /** Alerte en ligne de ce SOS : gardée pour le service (lancé ou repris plus tard). */
+        fun setOnline(context: Context, runId: String, alertId: String, apiBase: String) {
+            prefsOf(context).edit().putString(KEY_ONLINE, JSONObject().put("runId", runId).put("alertId", alertId).put("apiBase", apiBase).toString()).commit()
+        }
+
+        /** Prise en charge vue par l'écran avant que le service tienne ce SOS : appliquée à son départ. */
+        fun markHandled(context: Context, runId: String) {
+            prefsOf(context).edit().putString(KEY_HANDLED, runId).commit()
         }
 
         /** L'écran est passé à l'appel direct : ce SOS ne sera jamais lancé par le service. */

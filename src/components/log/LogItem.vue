@@ -6,11 +6,14 @@ import { useT } from '../../composables/useT'
 import { formatClock } from '../../lib/format'
 import { formatPhone, isE164 } from '../../lib/phone'
 import { QUICK_TINT, quickText } from '../../lib/quickMessages'
+import { children } from '../../store/children'
 import QuickIcon from '../messages/QuickIcon.vue'
 import AppIcon from '../ui/AppIcon.vue'
 
 // Une ligne du journal (NAR-152, maquette écran 9). Appel bloqué : « Autoriser » ouvre
 // l'ajout d'un contact pré-rempli avec le numéro (gestionnaires seulement, numéro connu).
+// SOS (NAR-252) : « SOS » et son issue ; toute la ligne ouvre l'écran de l'alerte. Jamais de position.
+// SOS resté hors ligne (NAR-256) : « SOS sans Internet » et son issue ; la ligne ouvre son déroulé.
 const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean }>()
 const t = useT()
 
@@ -34,7 +37,22 @@ const view = computed(() => {
       ? { tone: 'blocked', title: log.blockedContact(i.name), detail: `${log.duringSchedule} · ${log.notRung}` }
       // Numéro à part, jamais coupé (NAR-231) : à 360 px, « n'a pas sonné » passe à la ligne, pas lui.
       : { tone: 'blocked', title: log.blocked, number: i.phone ? formatPhone(i.phone) : '', detail: i.phone ? log.notRung : `${log.hiddenNumber} · ${log.notRung}` }
-    case 'unlock': return { tone: 'unlock', title: i.source === 'remote' ? log.unlockRemote : log.unlockCode, detail: i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : '' }
+    case 'sos': {
+      const child = children.items.find((c) => c.id === props.childId)?.firstName ?? log.sosChild
+      // Resté hors ligne (NAR-256) : issue du SOS natif ; la ligne ouvre son déroulé.
+      if (i.offline) {
+        const detail = i.outcome === 'answered' ? (i.answeredBy ? log.sosAnsweredBy(i.answeredBy) : log.sosAnswered)
+          : i.outcome === 'emergency' ? log.sosEmergency : i.outcome === 'cancelled' ? log.sosCancelled(child)
+            : i.outcome === 'handled' ? log.sosRunHandled : log.sosInterrupted
+        return { tone: 'sos', title: log.sosOffline, detail, open: log.sosRunOpen(child, formatClock(new Date(i.at))) }
+      }
+      const at = i.handledAt ? formatClock(new Date(i.handledAt)) : ''
+      const detail = i.status === 'handled' ? (i.handledBy ? log.sosHandled(i.handledBy, at) : log.sosHandledAnon(at))
+        : i.status === 'cancelled' ? log.sosCancelled(child) : i.status === 'ended' ? log.sosEnded : log.sosActive
+      return { tone: 'sos', title: log.sos, detail, open: log.sosOpen(child, formatClock(new Date(i.at))) }
+    }
+    // Sortie encore ouverte (NAR-253) : « en cours, jusqu'à 14:35 ».
+    case 'unlock': return { tone: 'unlock', title: i.source === 'remote' ? log.unlockRemote : log.unlockCode, detail: i.ongoing && i.until ? log.unlockOngoing(formatClock(new Date(i.until))) : i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : '' }
     default: return { tone: 'message', title: quickText(i.slot, t.value.child.quick.texts, i.text), detail: i.readBy.length ? t.value.parent.home.seenBy(i.readBy.map((r) => r.name).join(', ')) : '' }
   }
 })
@@ -49,14 +67,17 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   <li class="item" :class="view.tone">
     <span class="icon" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
       <QuickIcon v-if="item.kind === 'message'" :kind="item.slot" :size="24" />
-      <AppIcon v-else :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : 'phone'" />
+      <AppIcon v-else :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : item.kind === 'sos' ? 'warning' : 'phone'" />
     </span>
     <span class="body">
-      <span class="title">{{ view.title }}</span>
+      <!-- SOS : le lien couvre toute la ligne (::after), nommé pour les lecteurs d'écran. -->
+      <RouterLink v-if="item.kind === 'sos'" class="title open" :to="{ name: item.offline ? 'sos-run' : 'sos', params: { id: item.id } }" :aria-label="'open' in view ? view.open : undefined">{{ view.title }}</RouterLink>
+      <span v-else class="title">{{ view.title }}</span>
       <span v-if="view.detail" class="detail" data-selectable><template v-if="'number' in view && view.number"><span class="number">{{ view.number }}</span>{{ ` · ${view.detail}` }}</template><template v-else>{{ view.detail }}</template></span>
     </span>
     <span class="side">
       <time :datetime="item.at">{{ time }}</time>
+      <AppIcon v-if="item.kind === 'sos'" name="chevron-right" :size="20" />
     </span>
     <!-- Appel bloqué : la décision du parent, sur toute la largeur (NAR-175). -->
     <RouterLink v-if="allowPhone" class="btn allow" :to="{ name: 'contact-nouveau', params: { childId }, query: { phone: allowPhone } }">{{ t.parent.log.allowNumber }}</RouterLink>
@@ -89,6 +110,34 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 }
 .unlock .icon {
   background: var(--tint-butter);
+}
+/* SOS (NAR-252) : même langage que l'appel bloqué, à la couleur du SOS ; ligne entière cliquable. */
+.sos {
+  position: relative;
+  padding-left: 10px;
+  padding-right: 10px;
+  border-left: 4px solid var(--sos);
+  background: color-mix(in srgb, var(--sos) 6%, transparent);
+}
+.sos .icon {
+  background: color-mix(in srgb, var(--sos) 14%, transparent);
+  color: var(--sos);
+}
+.open {
+  color: var(--sos-deep);
+  text-decoration: none;
+}
+.open::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.open:focus-visible {
+  outline: none;
+}
+.sos:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .body {
   display: flex;

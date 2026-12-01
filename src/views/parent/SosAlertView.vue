@@ -5,11 +5,13 @@ import { ApiError } from '../../api/http'
 import { getChildStatus } from '../../api/devices'
 import { getSos, markSos, type SosDetails } from '../../api/sos'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import SosRunSteps from '../../components/sos/SosRunSteps.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { formatClock } from '../../lib/format'
+import { removeSosNotification } from '../../lib/sosNotifications'
 import { formatCoord, shortDuration } from '../../lib/sosTime'
 import { children, loadChildren } from '../../store/children'
 
@@ -82,8 +84,9 @@ async function load() {
     apply(n, a)
     status.value = 'ready'
     loadError.value = ''
-    // Vu une fois par alerte et par écran (le serveur n'en garde qu'un par membre).
-    if (seenSent !== a.id && !a.events.some((e) => e.kind === 'seen' && e.isMe)) {
+    // Vu une fois par alerte et par écran (le serveur n'en garde qu'un par membre). Alerte en
+    // cours seulement : rouvrir un SOS fini depuis le journal (NAR-252) ne réécrit pas l'histoire.
+    if (a.status === 'active' && seenSent !== a.id && !a.events.some((e) => e.kind === 'seen' && e.isMe)) {
       seenSent = a.id
       const m = ++issued
       void markSos(a.id, 'seen').then((fresh) => apply(m, fresh)).catch(() => { seenSent = '' })
@@ -127,7 +130,8 @@ async function act(kind: 'coming' | 'handle') {
 
 const tick = () => { if (document.visibilityState === 'visible' && !settled.value && !busy.value) void load() }
 // Retour au premier plan : relue tout de suite, sans attendre le tour suivant.
-const onVisible = () => { if (document.visibilityState === 'visible') { now.value = Date.now(); tick(); void readBattery() } }
+// Une notification arrivée pendant l'arrière-plan pour l'alerte affichée est retirée aussi.
+const onVisible = () => { if (document.visibilityState === 'visible') { now.value = Date.now(); tick(); void readBattery(); if (alert.value) void removeSosNotification(alert.value.id) } }
 function start() {
   stop()
   void load()
@@ -136,6 +140,9 @@ function start() {
   batteryTimer = setInterval(() => { if (!settled.value) void readBattery() }, BATTERY_MS)
 }
 function stop() { clearInterval(timer); clearInterval(clock); clearInterval(batteryTimer) }
+// Notification de l'alerte retirée du volet (NAR-251) : à l'ouverture (vue), puis à chaque
+// changement d'état (prise en charge, annulation reçue entre-temps, fin).
+watch(() => (alert.value ? `${alert.value.id}:${alert.value.status}` : ''), (k) => { if (k && alert.value) void removeSosNotification(alert.value.id) })
 watch(id, () => { alert.value = null; status.value = 'loading'; seenSent = ''; start() })
 onMounted(() => { void loadChildren(); start(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', onVisible) })
@@ -197,6 +204,12 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
             <span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span>
           </li>
         </ul>
+
+        <!-- Déroulé sur le téléphone (NAR-255), reçu au retour du réseau : SMS et appels, sans position. -->
+        <section v-if="alert.runs?.some((r) => r.steps.length)" class="run card" aria-labelledby="sos-run-title">
+          <h2 id="sos-run-title" class="run-title"><AppIcon name="smartphone" :size="20" />{{ t.sosAlert.runTitle(name) }}</h2>
+          <SosRunSteps :runs="alert.runs ?? []" :child-name="name" />
+        </section>
 
         <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
         <p v-if="loadError && status === 'ready'" class="help" role="status">{{ loadError }}</p>
@@ -352,6 +365,13 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 .people .strong {
   color: var(--text);
   font-weight: 800;
+}
+.run-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
 }
 .state {
   display: flex;

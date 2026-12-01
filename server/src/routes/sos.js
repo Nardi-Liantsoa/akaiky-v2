@@ -14,6 +14,8 @@
 //   POST /sos/:id/positions     { lat, lng, accuracyM, ageS } : relevé pendant l'alerte ouverte
 //                               (ni annulée, ni prise en charge, moins de 15 min), sinon 409
 //                               `sos_closed`. Chiffré comme une position à la demande.
+//   GET  /sos/:id               { status } de SON alerte (NAR-254 : la cascade s'arrête sur
+//                               prise en charge), ni nom ni position ; 30 par minute.
 // Membres (session de compte, préfixe /api ; tous les rôles, `member` compris) :
 //   GET  /families/me/sos       alertes en cours de la famille (ni annulées, ni échues ; prises
 //                               en charge comprises) : bandeau de l'accueil (NAR-249), relu
@@ -30,7 +32,8 @@ import { HttpError, audit, isUuid } from '../lib.js'
 import { withTransaction } from '../db.js'
 import { ROLES, requireOwnFamily } from '../families.js'
 import { createLimiter } from '../security.js'
-import { sealField } from '../crypto-fields.js'
+import { openField, sealField } from '../crypto-fields.js'
+import { contactAad } from './contacts.js'
 import { notifyFamily } from '../push.js'
 import { openPosition, positionAad, coord, MAX_AGE_S } from './location.js'
 
@@ -44,11 +47,47 @@ const SOS_FLOOD_MAX = 30
 // Une position toutes les 30 s, plus quelques renvois (réseau qui revient).
 export const SOS_POSITIONS_MAX = 6
 export const SOS_POSITIONS_WINDOW_MS = 60_000
+// État relu par le téléphone pendant le SOS (NAR-254) : toutes les 5 s, 30 par minute au plus.
+export const SOS_STATUS_MAX = 30
+// Déroulés du SOS natif envoyés par un téléphone (NAR-255) : 30 par heure.
+export const SOS_RUNS_MAX = 30
+const UUID_PATTERN = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+// Étape du déroulé : jamais de numéro ni de position, un contact par son identifiant de la liste.
+const STEP = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['atS', 'kind'],
+  properties: {
+    atS: { type: 'integer', minimum: 0, maximum: 86_400 },
+    kind: { type: 'string', enum: ['sms', 'call', 'emergency', 'incoming', 'cancelled', 'handled'] },
+    contactId: { type: 'string', pattern: UUID_PATTERN },
+    result: { type: 'string', enum: ['sent', 'failed', 'pending', 'answered', 'noAnswer'] }
+  }
+}
+const RUN = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['ageS', 'outcome', 'steps'],
+  properties: {
+    alertId: { anyOf: [{ type: 'string', pattern: UUID_PATTERN }, { type: 'null' }] },
+    // Âge du début du SOS mesuré par le téléphone (90 jours au plus : purgé ensuite).
+    ageS: { type: 'integer', minimum: 0, maximum: 90 * 86_400 },
+    outcome: { type: 'string', enum: ['answered', 'cancelled', 'emergency', 'handled', 'interrupted'] },
+    steps: { type: 'array', maxItems: 60, items: STEP }
+  }
+}
+// SMS : envoyé, en échec, ou sans résultat à la fin du SOS ; appel : décroché, pas de réponse, ou
+// impossible ; les autres sans résultat.
+const RESULTS = { sms: ['sent', 'failed', 'pending'], call: ['answered', 'noAnswer', 'failed'] }
+const validStep = (st) => (RESULTS[st.kind]
+  ? typeof st.contactId === 'string' && RESULTS[st.kind].includes(st.result)
+  : st.contactId === undefined && st.result === undefined)
 // Une alerte plus vieille n'est plus montrée comme « la dernière » de l'enfant.
 export const RECENT_HOURS = 24
 
 const sosNotFound = () => new HttpError(404, 'Alerte introuvable.', 'sos_not_found')
 const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
+const runNotFound = () => new HttpError(404, 'SOS introuvable.', 'sos_run_not_found')
 const noBody = (req) => {
   if (req.body != null && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) throw new HttpError(400, 'Requête invalide.')
 }
@@ -72,7 +111,7 @@ const POSITION = {
 }
 
 // État lisible, calculé par la base (son horloge) : active, cancelled, handled, ended.
-const STATUS_SQL = `CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled'
+export const STATUS_SQL = `CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled'
                          WHEN a.handled_at IS NOT NULL THEN 'handled'
                          WHEN a.ends_at <= now() THEN 'ended' ELSE 'active' END AS status`
 const shape = (a) => ({ id: a.id, childId: a.child_id, startedAt: a.started_at, endsAt: a.ends_at, cancelledAt: a.cancelled_at ?? null, handledAt: a.handled_at ?? null, status: a.status })
@@ -136,6 +175,61 @@ export async function deviceSosRoutes(app) {
     })
   })
 
+  // État de l'alerte pour SON téléphone (NAR-254) : la cascade d'appels s'arrête sur prise en
+  // charge. Statut seul : ni nom, ni position. Alerte d'un autre téléphone ou inconnue : 404.
+  const statusLimit = createLimiter({ max: SOS_STATUS_MAX, windowMs: 60_000 })
+  // `heartbeat` : aussi lu par le service natif du SOS avec le jeton « signal de vie » (NAR-254).
+  app.get('/sos/:id', { config: { device: true, heartbeat: true } }, async (req) => {
+    const id = mine(req)
+    if (!statusLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop de lectures. Réessayez dans une minute.', 'sos_status_rate_limited')
+    const { rows: [a] } = await db.query(`SELECT ${STATUS_SQL} FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id])
+    if (!a) throw sosNotFound()
+    return { status: a.status }
+  })
+
+  // Déroulé d'un SOS natif fini (NAR-255), envoyé par l'écran au retour du réseau. Identifiant =
+  // celui du SOS sur le téléphone : un renvoi rend 200 sans rien écrire ; l'identifiant d'un autre
+  // téléphone → 409. Contact qui n'est pas (ou plus) dans la liste de l'enfant : étape gardée sans
+  // lui. Alerte d'un autre téléphone : déroulé gardé, non rattaché.
+  const runsLimit = createLimiter({ max: SOS_RUNS_MAX, windowMs: 60 * 60_000 })
+  app.put('/sos-runs/:id', { config: { device: true }, schema: { body: RUN } }, async (req) => {
+    const id = mine(req)
+    const { alertId, ageS, outcome, steps } = req.body
+    if (!steps.every(validStep)) throw new HttpError(400, 'Requête invalide.')
+    if (!runsLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez plus tard.', 'sos_runs_rate_limited')
+    return withTransaction(db, async (conn) => {
+      const { rows: [known] } = await conn.query('SELECT device_id FROM sos_runs WHERE id = $1', [id])
+      if (known) {
+        if (known.device_id !== req.device.id) throw new HttpError(409, 'Identifiant déjà utilisé.', 'sos_run_conflict')
+        return { ok: true }
+      }
+      const ids = [...new Set(steps.map((st) => st.contactId).filter(Boolean).map((c) => c.toLowerCase()))]
+      const { rows: listed } = ids.length
+        ? await conn.query('SELECT id FROM allowed_contacts WHERE id = ANY($1::uuid[]) AND child_id = $2 AND family_id = $3', [ids, req.device.childId, req.device.familyId])
+        : { rows: [] }
+      const ok = new Set(listed.map((r) => r.id))
+      const kept = steps.map((st) => {
+        const c = st.contactId?.toLowerCase()
+        return { atS: st.atS, kind: st.kind, ...(st.contactId !== undefined ? { contactId: ok.has(c) ? c : null } : {}), ...(st.result ? { result: st.result } : {}) }
+      })
+      const { rows: [alert] } = alertId
+        ? await conn.query('SELECT id FROM sos_alerts WHERE id = $1 AND device_id = $2', [alertId.toLowerCase(), req.device.id])
+        : { rows: [] }
+      const { rowCount } = await conn.query(
+        `INSERT INTO sos_runs(id, family_id, child_id, device_id, alert_id, started_at, outcome, steps)
+         SELECT $1, d.family_id, d.child_id, d.id, $3, now() - make_interval(secs => $4), $5, $6
+           FROM child_devices d WHERE d.id = $2 AND d.revoked_at IS NULL
+         ON CONFLICT (id) DO NOTHING`,
+        [id, req.device.id, alert?.id ?? null, ageS, outcome, JSON.stringify(kept)])
+      // Envoi concurrent du même déroulé : déjà là, même réponse.
+      if (!rowCount) {
+        const { rows: [again] } = await conn.query('SELECT device_id FROM sos_runs WHERE id = $1', [id])
+        if (again && again.device_id !== req.device.id) throw new HttpError(409, 'Identifiant déjà utilisé.', 'sos_run_conflict')
+      }
+      return { ok: true }
+    })
+  })
+
   app.post('/sos/:id/positions', { config: { device: true }, schema: { body: POSITION } }, async (req) => {
     const id = mine(req)
     const { lat, lng, accuracyM, ageS } = req.body
@@ -160,6 +254,37 @@ export async function deviceSosRoutes(app) {
       return { ok: true }
     })
   })
+}
+
+// Noms affichés des contacts d'une famille, par identifiant de la liste (retiré depuis : absent).
+export async function contactNames(conn, config, familyId, ids) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return new Map()
+  const { rows } = await conn.query('SELECT id, name_enc FROM allowed_contacts WHERE id = ANY($1::uuid[]) AND family_id = $2', [unique, familyId])
+  return new Map(rows.map((c) => [c.id, openField(c.name_enc, config.dataKey, contactAad(c.id, 'name'))]))
+}
+
+// Contact qui a décroché en dernier dans un déroulé (issue « répondu »), sinon null. Un contact qui a
+// appelé l'enfant après (étape `incoming`, sans identifiant) a mis fin à la cascade : personne de nommé.
+export function answeredContactId(steps) {
+  const last = steps.findLast((st) => st.kind === 'incoming' || (st.kind === 'call' && st.result === 'answered'))
+  return last?.kind === 'call' ? last.contactId ?? null : null
+}
+
+// Déroulés du SOS natif (NAR-255) : contacts nommés par la liste actuelle (retiré depuis : sans
+// nom), champ par champ, jamais de numéro ni de position.
+async function namedRuns(conn, config, familyId, runRows) {
+  const names = await contactNames(conn, config, familyId, runRows.flatMap((r) => r.steps.map((st) => st.contactId)))
+  return runRows.map((r) => ({
+    ...(r.id ? { id: r.id, childId: r.child_id } : {}),
+    startedAt: r.started_at,
+    outcome: r.outcome,
+    steps: r.steps.map((st) => ({
+      atS: st.atS, kind: st.kind,
+      ...(st.contactId !== undefined ? { contact: (st.contactId && names.get(st.contactId)) || null } : {}),
+      ...(st.result ? { result: st.result } : {})
+    }))
+  }))
 }
 
 export async function sosRoutes(app) {
@@ -191,11 +316,17 @@ export async function sosRoutes(app) {
     // Auteur de la prise en charge : nommé tant qu'il est membre (parti : sans nom, comme les événements).
     const { rows: [handler] } = a.handled_by ? await conn.query(
       'SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = $2 WHERE u.id = $1', [a.handled_by, a.family_id]) : { rows: [] }
+    // Déroulé du SOS natif sur le téléphone (NAR-255) : contacts nommés par la liste actuelle
+    // (retiré depuis : sans nom), jamais de numéro ni de position.
+    const { rows: runRows } = await conn.query(
+      'SELECT started_at, outcome, steps FROM sos_runs WHERE alert_id = $1 AND family_id = $2 ORDER BY started_at, id', [a.id, a.family_id])
+    const runs = await namedRuns(conn, config, a.family_id, runRows)
     return {
       ...shape(a),
       handledBy: a.handled_at ? { name: handler?.name ?? null, isMe: a.handled_by === req.user.id } : null,
       position,
-      events: events.map((e) => ({ kind: e.kind, at: e.at, name: e.name, isMe: e.user_id === req.user.id }))
+      events: events.map((e) => ({ kind: e.kind, at: e.at, name: e.name, isMe: e.user_id === req.user.id })),
+      runs
     }
   }
 
@@ -222,6 +353,18 @@ export async function sosRoutes(app) {
   })
 
   app.get('/sos/:id', async (req) => details(db, req, await alertOf(db, req)))
+
+  // Déroulé d'un SOS natif (NAR-256), surtout un SOS resté hors ligne (sans alerte en ligne) ouvert
+  // depuis le journal. Tout membre de la famille ; autre famille ou inconnu : 404 ; jamais l'admin.
+  app.get('/sos-runs/:id', async (req) => {
+    if (!isUuid(req.params.id)) throw runNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [r] } = await db.query(
+      'SELECT id, child_id, alert_id, started_at, outcome, steps FROM sos_runs WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!r) throw runNotFound()
+    const [run] = await namedRuns(db, config, own.familyId, [r])
+    return { ...run, alertId: r.alert_id ?? null }
+  })
 
   for (const kind of ['seen', 'coming']) {
     app.post(`/sos/:id/${kind}`, async (req) => {

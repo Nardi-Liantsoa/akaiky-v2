@@ -92,8 +92,12 @@ const bearerOf = (req) => {
   return m ? m[1] : null
 }
 // Jeton « signal de vie » du natif en arrière-plan (NAR-180, 021_heartbeat_tokens.sql) :
-// schéma à part, accepté sur la seule route du signal. Ailleurs, il n'ouvre rien.
+// schéma à part, accepté sur la route du signal et, en lecture seule, sur l'état de l'alerte SOS
+// de son téléphone (NAR-254 : le service du SOS le relit pendant la cascade, WebView suspendue
+// derrière l'écran d'appel). Ailleurs, il n'ouvre rien (routes marquées `config.heartbeat`).
 const HEARTBEAT_PATH = /^\/api\/device\/heartbeat(?:\?|$)/
+const HEARTBEAT_SOS_PATH = /^\/api\/device\/sos\/[0-9a-f-]{36}(?:\?|$)/i
+const heartbeatPath = (req) => (req.method === 'POST' && HEARTBEAT_PATH.test(req.url)) || (req.method === 'GET' && HEARTBEAT_SOS_PATH.test(req.url))
 // Serveur OTA (NAR-189, routes/ota.js) : appelé par le greffon natif, sans session ni origine.
 // Routes publiques en lecture seule : ni cookie lu, ni contrôle CSRF (rien n'est écrit).
 const OTA_PATH = /^\/api\/ota\//
@@ -207,7 +211,7 @@ export async function buildApp({ config, db, mailer, sms, logger = true, dbReady
     // Signal du natif (NAR-180) : envoyé hors WebView, donc sans origine. Un navigateur en
     // met toujours une sur un POST, et l'en-tête Authorization impose un pré-vol refusé hors
     // des origines natives : aucune page ne l'atteint. Ni cookie ni contrôle CSRF.
-    if (HEARTBEAT_PATH.test(req.url) && heartbeatOf(req) && (!origin || natives.has(origin))) {
+    if (heartbeatPath(req) && heartbeatOf(req) && (!origin || natives.has(origin))) {
       req.authTransport = 'heartbeat'
       return
     }

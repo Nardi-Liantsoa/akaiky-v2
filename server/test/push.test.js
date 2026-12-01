@@ -507,6 +507,34 @@ test('contenu : textes dans la langue du jeton, prénom borné, charge utile sou
   assert.throws(() => buildPayload({ event: 'autre', lang: 'fr' }), /inconnu/)
 })
 
+test('SOS : notification Android étiquetée par alerte (retirée du volet par l’app, l’annulation remplace l’alerte) ; les autres sans étiquette', () => {
+  const id = randomUUID()
+  assert.equal(buildPayload({ event: 'sos', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, `sos-${id}`)
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, `sos-${id}`)
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Fy' }).apns.headers['apns-collapse-id'], `sos-${id}`)
+  assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Fy' }).android.notification.tag, undefined)
+  assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Fy' }).apns.headers['apns-collapse-id'], undefined)
+})
+
+test('SOS prioritaire (NAR-250) : canal Android « sos », iOS time-sensitive et priorité 10, jamais « critical » ; l’annulation et le reste restent ordinaires', () => {
+  const id = randomUUID()
+  const sos = buildPayload({ event: 'sos', ref: id, lang: 'fr', name: 'Fy' })
+  assert.equal(sos.android.priority, 'high')
+  assert.equal(sos.android.notification.channel_id, 'sos')
+  assert.equal(sos.apns.headers['apns-priority'], '10')
+  assert.equal(sos.apns.payload.aps['interruption-level'], 'time-sensitive')
+  for (const event of ['sos', 'sos_cancelled', 'message', 'battery_low', 'test']) {
+    const p = buildPayload({ event, ref: id, lang: 'fr', name: 'Fy' })
+    // Sans l'entitlement Apple « Critical Alerts », une charge critique serait refusée : jamais envoyée.
+    assert.notEqual(p.apns.payload.aps['interruption-level'], 'critical', event)
+    assert.equal(typeof p.apns.payload.aps.sound, 'string', event)
+    assert.equal(p.android.notification.visibility, 'PRIVATE', event)
+    if (event === 'sos') continue
+    assert.equal(p.android.notification.channel_id, 'alertes', event)
+    assert.equal(p.apns.payload.aps['interruption-level'], undefined, event)
+  }
+})
+
 // ---------------------------------------------------------------- FCM sans réseau
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })

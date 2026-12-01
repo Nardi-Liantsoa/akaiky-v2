@@ -359,7 +359,9 @@ Firebase créé **au nom du client** (sur ordre) :
    GoogleService-Info.plist » le copie dans l'app s'il est là (absent : avertissement en Debug, build refusé pour toute autre configuration, Profile compris, et pour une archive ; un plist d’une autre app est refusé). La cible App n’a pas le sandboxing des scripts (`ENABLE_USER_SCRIPT_SANDBOXING = NO`) : un fichier facultatif ne se déclare pas sous le sandboxing.
    `android/app/build.gradle` n'applique le greffon `google-services` que si le fichier est là.
 3. Déposer la clé APNs `.p8` dans Firebase (Paramètres du projet → Cloud Messaging), et activer la capacité
-   « Push Notifications » de l'identifiant d'app chez Apple (`ios/App/App/App.entitlements` la déclare).
+   « Push Notifications » de l'identifiant d'app chez Apple (`ios/App/App/App.entitlements` la déclare), ainsi que
+   « Time Sensitive Notifications » (alerte SOS, NAR-250, déclarée aussi) : sans elle, un profil de signature manuel
+   ou de CI refuse de signer l'app. « Critical Alerts » : seulement après accord d'Apple (demande sur ordre).
 4. Restreindre la clé API de ces fichiers dans la console Google Cloud (paquets Android et empreinte, bundle iOS).
 5. Serveur : `PUSH_PROVIDER=fcm` et `FCM_SERVICE_ACCOUNT` (compte de service, jamais dans le dépôt), `NOSYHOST.md`.
 6. Vérifier sur un Android et un iPhone réels : Mon compte → Notifications → Activer, puis « Envoyer une notification de
