@@ -168,6 +168,11 @@ async function pushAllowed() {
 }
 // Contacts, pays ou plages changés : renvoyés au natif (filtre des appels entrants compris).
 watch(() => [deviceConfig.config?.contacts, deviceConfig.config?.country, deviceConfig.config?.schedules, deviceConfig.config?.timezone] as const, () => { void pushAllowed() }, { immediate: true })
+// Texte de la notification du relevé fait par le natif écran éteint (NAR-258), dans la langue de
+// l'enfant ; renvoyé à chaque changement de langue. Coque antérieure : rejet ignoré.
+watch(() => t.value.child.locateNotice, (text) => {
+  if (Capacitor.isNativePlatform()) void AkaikyLocation.setLocateNotice({ title: 'Akaiky', text }).catch(() => {})
+}, { immediate: true })
 
 // Applications autorisées (NAR-143). Inventaire du téléphone relu au passage à « appairé » et
 // à chaque reprise, envoyé au serveur seulement s'il a changé (empreinte). Liste du parent

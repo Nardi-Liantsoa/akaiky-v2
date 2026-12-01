@@ -564,6 +564,8 @@ const fr = {
     watching: (names: string[]) => names.length > 1
       ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]} regardent où tu es`
       : `${names[0]} regarde où tu es`,
+    // Notification du relevé fait par le téléphone écran éteint (NAR-258).
+    locateNotice: 'Position envoyée à tes parents',
     connecting: 'Connexion du téléphone…',
     expired: 'Le QR code a expiré ou a déjà servi.',
     expiredHint: 'Un parent doit afficher un nouveau QR code, puis réinitialiser ce téléphone et le scanner à nouveau.',
@@ -1464,6 +1466,7 @@ const mg: Messages = {
     watching: (names: string[]) => names.length > 1
       ? `Mijery ny toerana misy anao i ${names.slice(0, -1).join(', ')} sy ${names[names.length - 1]}`
       : `Mijery ny toerana misy anao i ${names[0]}`,
+    locateNotice: 'Nalefa any amin’ny ray aman-dreninao ny toerana misy anao',
     connecting: 'Mampifandray ny finday…',
     expired: 'Lany daty na efa nampiasaina ny QR code.',
     expiredHint: 'Tokony hampiseho QR code vaovao ny ray aman-dreny iray, dia haverina amin’ny toerana niaviany ity finday ity ary hoscannena indray.',
@@ -2333,6 +2336,7 @@ const en: Messages = {
     watching: (names: string[]) => names.length > 1
       ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are checking where you are`
       : `${names[0]} is checking where you are`,
+    locateNotice: 'Location sent to your parents',
     connecting: 'Connecting the phone…',
     expired: 'The QR code has expired or was already used.',
     expiredHint: 'A parent needs to show a new QR code, then reset this phone and scan it again.',

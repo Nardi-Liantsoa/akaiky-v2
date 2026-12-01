@@ -167,7 +167,8 @@ export async function deviceLocationRoutes(app) {
       WHERE r.child_id = $1 AND r.family_id = $2 AND r.watch_until > now()
       ORDER BY r.created_at`, [device.childId, device.familyId])
 
-  app.get('/locate', { config: { device: true } }, async (req) => {
+  // Aussi au jeton « signal de vie » (NAR-258, réveil natif `locate`) : `pending` seul, ni nom ni durée.
+  app.get('/locate', { config: { device: true, heartbeat: true } }, async (req) => {
     const { rows } = await openRequests(db, req.device)
     // Dernière position de l'enfant, quel que soit le téléphone qui l'a envoyée : un relevé
     // fait par l'un suffit, l'autre ne refait pas le sien.
@@ -177,6 +178,7 @@ export async function deviceLocationRoutes(app) {
                        WHERE r.child_id = $1 AND r.family_id = $2 AND r.watch_until > now() AND r.user_id = ANY($3::uuid[])
                          AND r.created_at > COALESCE((SELECT max(recorded_at) FROM positions WHERE child_id = $1 AND family_id = $2), '-infinity')) AS pending`,
       [req.device.childId, req.device.familyId, rows.map((r) => r.user_id)])
+    if (req.device.viaHeartbeatToken) return { pending: due.pending }
     // Un contact lié au membre donne son nom (« Maman »), sinon le nom du compte ; jamais
     // d'identifiant de compte ni d'adresse vers le téléphone.
     const watchers = rows.map((r) => {
@@ -194,7 +196,9 @@ export async function deviceLocationRoutes(app) {
     }
   })
 
-  app.post('/positions', { config: { device: true }, schema: { body: POSITION } }, async (req) => {
+  // Aussi au jeton « signal de vie » (NAR-258) : mêmes refus (aucune demande ouverte d'un membre
+  // actuel, relevé antérieur à la demande ou déjà dépassé), même limite par téléphone.
+  app.post('/positions', { config: { device: true, heartbeat: true }, schema: { body: POSITION } }, async (req) => {
     const { lat, lng, accuracyM, ageS } = req.body
     if (!limit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez dans une minute.', 'positions_rate_limited')
     return withTransaction(db, async (conn) => {

@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- « Où est Fy ? » écran éteint (NAR-258) : relevé par un service au premier plan démarré
+         depuis l'arrière-plan (push) ; accordée d'office en Device Owner. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
@@ -184,6 +187,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Réveil natif `locate` (NAR-258) : relevé unique, 30 s au plus, notification brève. -->
+        <service
+            android:name="mg.nosytech.akaiky.LocateService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <!-- Réception FCM (NAR-257) : le service du greffon est remplacé par sa sous-classe, qui
              traite en plus le réveil `config` en natif (WebView endormie, écran éteint). -->
         <service android:name="io.capawesome.capacitorjs.plugins.firebase.messaging.MessagingService" tools:node="remove" />
