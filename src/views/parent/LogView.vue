@@ -188,7 +188,7 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
       <div v-else class="days" :class="{ refreshing }" :aria-busy="refreshing">
-        <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list bounded" tabindex="0" :aria-label="listLabel">
+        <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list" :aria-label="listLabel">
           <LogItem v-for="i in items" :key="i.id" :item="i" :child-id="current.id" :can-allow="canManage()" />
         </ul>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
@@ -227,16 +227,8 @@ h1 {
   margin: 0;
   padding: 4px 16px;
 }
-/* Au bout de la liste, le défilement passe à la page (pas de overscroll-behavior: contain) :
- * le bas de la carte remonte au-dessus de la barre d'onglets, rien ne reste caché dessous. */
-.list.bounded {
-  max-height: min(440px, 50vh);
-  overflow-y: auto;
-}
-.list.bounded:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
+/* Liste à sa hauteur naturelle (02/12/2026) : plus de cadre défilant ; seule la page défile, et
+   seulement quand le journal dépasse l'écran. */
 .refreshing {
   opacity: 0.45;
   pointer-events: none;

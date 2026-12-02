@@ -88,8 +88,8 @@ async function move(index: number, delta: number) {
             </span>
             <span :id="`contact-phone-${c.id}`" class="phone" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>
-          <!-- Téléphone : la ligne s'ouvre ; le chevron le montre (caché sous 400 px, place au numéro). -->
-          <AppIcon v-if="canManage() && !wide" class="go" name="chevron-right" :size="20" />
+          <!-- Téléphone : la ligne s'ouvre pour modifier ; l'icône crayon le montre (cachée sous 400 px, place au numéro). -->
+          <AppIcon v-if="canManage() && !wide" class="go" name="edit" :size="20" />
         </component>
         <span v-if="canManage()" class="actions">
           <!-- Déplacement impossible (premier, dernier) : flèche absente plutôt que grisée (NAR-222) ;
@@ -103,7 +103,7 @@ async function move(index: number, delta: number) {
           v-if="canManage() && wide" class="btn btn-ghost edit" :to="{ name: 'contact', params: { childId, id: c.id } }"
           :aria-label="t.contacts.edit(c.name)"
         >
-          {{ t.contacts.editShort }}
+          <AppIcon name="edit" :size="18" />{{ t.contacts.editShort }}
         </RouterLink>
       </li>
     </ol>
@@ -235,7 +235,6 @@ async function move(index: number, delta: number) {
 }
 .go {
   flex: none;
-  color: var(--text-soft);
 }
 .icon:focus-visible,
 .contact:focus-visible,

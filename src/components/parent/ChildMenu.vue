@@ -25,13 +25,13 @@ async function openParentCode() {
 <template>
   <ChildSheet :title="t.children.actions(child.firstName)" :opener="opener" close-icon @close="emit('close')">
     <nav class="menu">
-      <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'position', params: { id: child.id } }" @click="emit('close')"><span class="icon" aria-hidden="true"><AppIcon name="pin" :size="20" /></span>{{ t.locate.menu(child.firstName) }}</RouterLink>
+      <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'position', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="pin" :size="20" /></span><span class="text"><span class="label">{{ t.locate.menu(child.firstName) }}</span><span class="hint">{{ t.children.menu.locateHint }}</span></span></RouterLink>
       <template v-if="canManage()">
-        <RouterLink class="item" :to="{ name: 'enfant', params: { id: child.id } }" @click="emit('close')"><span class="icon" aria-hidden="true"><AppIcon name="edit" :size="20" /></span>{{ t.children.edit }}</RouterLink>
+        <RouterLink class="item" :to="{ name: 'enfant', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="edit" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.edit }}</span><span class="hint">{{ t.children.menu.editHint }}</span></span></RouterLink>
         <!-- Sans téléphone relié (même test que la carte, phoneLastSeenAt), la carte offre déjà
              « Relier le téléphone » : pas de doublon ici (NAR-195). -->
-        <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')"><span class="icon" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>{{ t.children.phone }}</RouterLink>
-        <button class="item" type="button" @click="openParentCode"><span class="icon" aria-hidden="true"><AppIcon name="lock" :size="20" /></span>{{ t.children.parentCode }}</button>
+        <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.phone(child.firstName) }}</span><span class="hint">{{ t.children.menu.phoneHint }}</span></span></RouterLink>
+        <button class="item" type="button" @click="openParentCode"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="lock" :size="20" /></span><span class="text"><span class="label">{{ t.children.parentCode }}</span><span class="hint">{{ t.children.menu.parentCodeHint }}</span></span></button>
       </template>
     </nav>
   </ChildSheet>
@@ -58,6 +58,19 @@ async function openParentCode() {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+/* Libellé puis ce que fait l'action, en dessous (02/12/2026). */
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 0;
+}
+.hint {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 600;
 }
 /* Icône de chaque action (02/12/2026), dans une pastille neutre comme celles de la feuille du filtre du journal. */
 .icon {

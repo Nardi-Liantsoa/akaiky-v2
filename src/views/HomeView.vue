@@ -45,7 +45,7 @@ const PREVIEW_TIME = '14:32'
     </section>
     <ul class="features" :aria-label="t.home.featuresLabel">
       <li v-for="(f, i) in t.home.features" :key="f.title" class="feature">
-        <span class="icon" :class="`icon-${i}`" aria-hidden="true"><AppIcon :name="FEATURE_ICONS[i]" /></span>
+        <span class="icon icon-chip" :class="`icon-${i}`" aria-hidden="true"><AppIcon :name="FEATURE_ICONS[i]" /></span>
         <div>
           <h2>{{ f.title }}</h2>
           <p>{{ f.text }}</p>

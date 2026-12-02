@@ -205,35 +205,39 @@ test('appel laissé passer par la fenêtre des secours (NAR-196) : marqué, num�
 })
 
 // NAR-231 : une icône par tuile ; « Aujourd'hui » défile dans sa carte, les jours suivants restent après.
-test('liste du jour défilable ; nombres du jour dans la feuille du filtre', async ({ page }) => {
+test('défilement seulement quand le journal dépasse l’écran ; nombres du jour dans la feuille du filtre', async ({ page }) => {
   await page.clock.setFixedTime(NOW)
   await page.setViewportSize({ width: 360, height: 800 })
+  // Peu de lignes : rien ne défile, ni la liste ni la page.
+  const short = journalApi()
+  await mockApi(page, short.handlers)
+  await page.goto('/espace/journal')
+  const today = page.getByRole('list', { name: 'Aujourd’hui' })
+  await expect(today.locator('li').first()).toBeVisible()
+  expect(await today.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1)
+
+  // Beaucoup de lignes : la liste garde sa hauteur naturelle, seule la page défile.
   const many = Array.from({ length: 30 }, (_, n) => ({
     id: `6f1c2b1e-0000-4000-8000-0000000005${String(n).padStart(2, '0')}`, kind: 'call_in', at: ago(0.01 * (n + 1)), contactId: 'c1', name: 'Maman', phone: '+261341234567', durationS: 60
   }))
   const api = journalApi()
   api.handlers[`GET /api/children/${FY.id}/journal`] = () => ({ body: { items: [...many, ITEMS[2]], next: null, today: { calls: 30, blocked: 0, messages: 0, unlocks: 0 } } })
   await mockApi(page, api.handlers)
-  await page.goto('/espace/journal')
+  await page.reload()
   // Nombres du jour dans la feuille du filtre (SOS en tête, après « Tout »).
   expect((await counts(page)).slice(0, 3)).toEqual(['Tout 30', 'SOS 0', 'Appels 30'])
-  const today = page.getByRole('list', { name: 'Aujourd’hui' })
-  await expect(today).toHaveAttribute('tabindex', '0')
-  const sizes = await today.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
-  expect(sizes.scroll).toBeGreaterThan(sizes.client)
-  expect(sizes.client).toBeLessThanOrEqual(440)
-  // Liste et page au bout : la dernière ligne du jour reste au-dessus de la barre d'onglets.
-  await today.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await expect(today.locator('li')).toHaveCount(31)
+  expect(await today.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeGreaterThan(800)
+  // Page au bout : la dernière ligne reste au-dessus de la barre d'onglets.
   await page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight))
   const last = await today.locator('li').last().boundingBox()
   const bar = await page.getByRole('navigation').last().boundingBox()
   expect(last!.y + last!.height).toBeLessThanOrEqual(bar!.y)
-  // Un autre filtre : la liste du jour repart en haut.
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await today.evaluate((el) => { el.scrollTop = 300 })
-  await filterTo(page, 'Appels')
-  await expect.poll(() => page.getByRole('list', { name: 'Aujourd’hui' }).evaluate((el) => el.scrollTop)).toBe(0)
   // Filtre choisi : nommé sur le bouton, teinté.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await filterTo(page, 'Appels')
   await expect(page.getByRole('button', { name: /^Afficher : Appels/ })).toHaveClass(/\bactive\b/)
 })
 

@@ -239,6 +239,8 @@ const fr = {
     tooMany: 'Nombre maximal de téléphones atteint pour cet enfant : retirez-en un avant d’en configurer un autre.'
   },
   children: {
+    // Menu « ⋯ » d'un enfant (02/12/2026) : libellé explicite et ce que fait chaque action.
+    menu: { locateHint: 'Voir sa position sur la carte', edit: 'Modifier le profil', editHint: 'Prénom, couleur, numéro de téléphone', phone: (name: string) => `Téléphone de ${name}`, phoneHint: 'Relier ou retirer son téléphone', parentCodeHint: 'Sortir du verrou, déverrouiller à distance' },
     pickerLabel: 'Enfants de la famille',
     seenToday: (time: string) => `Téléphone vu à ${time}`,
     seenOn: (day: string, time: string) => `Téléphone vu le ${day} à ${time}`,
@@ -1164,6 +1166,7 @@ const mg: Messages = {
     tooMany: 'Tratra ny isa ambony indrindra amin’ny finday ho an’ity zaza ity : esory ny iray alohan’ny handrindrana hafa.'
   },
   children: {
+    menu: { locateHint: 'Jereo eo amin’ny sarintany ny toerana misy azy', edit: 'Ovay ny mombamomba azy', editHint: 'Anarana, loko, laharan’ny finday', phone: (name: string) => `Findain’i ${name}`, phoneHint: 'Ampifandraisina na esorina ny findainy', parentCodeHint: 'Hivoaka amin’ny hidy, hanokatra lavitra' },
     pickerLabel: 'Ankizy ao amin’ny fianakaviana',
     seenToday: (time: string) => `Hita tamin’ny ${time} ny finday`,
     seenOn: (day: string, time: string) => `Hita ny ${day} tamin’ny ${time} ny finday`,
@@ -2039,6 +2042,7 @@ const en: Messages = {
     tooMany: 'This child has reached the maximum number of phones: remove one before setting up another.'
   },
   children: {
+    menu: { locateHint: 'See their location on the map', edit: 'Edit profile', editHint: 'First name, colour, phone number', phone: (name: string) => `${name}’s phone`, phoneHint: 'Link or remove their phone', parentCodeHint: 'Leave the lock, unlock remotely' },
     pickerLabel: 'Children in the family',
     seenToday: (time: string) => `Phone seen at ${time}`,
     seenOn: (day: string, time: string) => `Phone seen on ${day} at ${time}`,

@@ -16,10 +16,10 @@ const titleId = useId()
 <template>
   <section class="card section-card" :aria-labelledby="titleId">
     <div v-if="slots.aside" class="section-head">
-      <component :is="`h${level}`" :id="titleId" class="section-title"><span v-if="icon" class="title-icon" aria-hidden="true"><AppIcon :name="icon" :size="20" /></span>{{ title }}</component>
+      <component :is="`h${level}`" :id="titleId" class="section-title"><span v-if="icon" class="title-icon icon-chip" aria-hidden="true"><AppIcon :name="icon" :size="20" /></span>{{ title }}</component>
       <slot name="aside" />
     </div>
-    <component :is="`h${level}`" v-else :id="titleId" class="section-title"><span v-if="icon" class="title-icon" aria-hidden="true"><AppIcon :name="icon" :size="20" /></span>{{ title }}</component>
+    <component :is="`h${level}`" v-else :id="titleId" class="section-title"><span v-if="icon" class="title-icon icon-chip" aria-hidden="true"><AppIcon :name="icon" :size="20" /></span>{{ title }}</component>
     <p v-if="help" class="help section-help">{{ help }}</p>
     <slot />
   </section>
