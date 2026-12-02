@@ -12,9 +12,10 @@ updates:
         dependency-type: development
     ignore:
       # TypeScript 7 : refusé par typescript-eslint 8 (pair « < 6.1 ») ; à relever quand il le
-      # prendra en charge (PR #109 du 01/12/2026, npm ERESOLVE).
+      # prendra en charge (PR #109 et #124, npm ERESOLVE). Plage de versions plutôt que
+      # « semver-major » : celle-ci n'a pas écarté la mise à jour groupée (#124, 01/12/2026).
       - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
+        versions: [">=6.1.0"]
   - package-ecosystem: npm
     directory: /server
     schedule:

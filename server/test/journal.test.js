@@ -203,6 +203,10 @@ test('sortie du verrou en cours : au journal dès son ouverture, comptée du jou
   const member = await join(owner, 'member')
   const fy = await pairedChild(owner, 'Fy')
   assert.equal((await lock(fy.device, { remainingS: 600, openedAgoS: 300, source: 'remote' })).statusCode, 200)
+  // Nombres du jour : jour de Madagascar. Juste après minuit là-bas (21:00 UTC), une sortie ouverte
+  // il y a 5 min (ou une ligne datée d'il y a 15 min) est d'hier : comptée 0, pas 1.
+  const { rows: [{ start }] } = await ctx.db.query("SELECT date_trunc('day', now() AT TIME ZONE 'Indian/Antananarivo') AT TIME ZONE 'Indian/Antananarivo' AS start")
+  const todayCount = (iso) => (Date.parse(iso) >= start.getTime() ? 1 : 0)
 
   const res = (await journal(member, fy.kid.id, '?counts=1')).json()
   assert.equal(res.items.length, 1)
@@ -213,10 +217,10 @@ test('sortie du verrou en cours : au journal dès son ouverture, comptée du jou
   assert.equal(open.durationS, null)
   assert.ok(Math.abs(Date.parse(open.until) - (Date.now() + 600_000)) < 10_000, open.until)
   assert.ok(Math.abs(Date.parse(open.at) - (Date.now() - 300_000)) < 10_000, open.at)
-  assert.equal(res.today.unlocks, 1)
+  assert.equal(res.today.unlocks, todayCount(open.at))
   assert.deepEqual((await journal(owner, fy.kid.id, '?kind=unlocks')).json().items.map((i) => i.ongoing), [true])
   assert.deepEqual((await journal(owner, fy.kid.id, '?kind=calls')).json().items, [])
-  assert.deepEqual((await journal(owner, fy.kid.id, '?day=today')).json().items.map((i) => i.ongoing), [true])
+  assert.deepEqual((await journal(owner, fy.kid.id, '?day=today')).json().items.map((i) => i.ongoing), todayCount(open.at) ? [true] : [])
 
   // Fermeture : la ligne définitive arrive (souvent avant le rapport « verrouillé ») ; jamais deux lignes.
   // Horloge du téléphone en retard de 10 minutes : la ligne est reconnue quand même (heure du serveur).
@@ -224,7 +228,7 @@ test('sortie du verrou en cours : au journal dès son ouverture, comptée du jou
   assert.equal((await events(fy.device, [closed])).json().accepted.length, 1)
   const between = (await journal(owner, fy.kid.id, '?counts=1')).json()
   assert.deepEqual(between.items.map((i) => [i.id, i.ongoing ?? false]), [[closed.id, false]])
-  assert.equal(between.today.unlocks, 1)
+  assert.equal(between.today.unlocks, todayCount(closed.startedAt))
   assert.equal((await lock(fy.device, { remainingS: 0 })).statusCode, 200)
   assert.deepEqual((await journal(owner, fy.kid.id)).json().items.map((i) => i.id), [closed.id])
 
