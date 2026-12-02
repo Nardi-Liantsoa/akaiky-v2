@@ -328,3 +328,11 @@ onglets empilés en haut, colonne centrée dans la place restante. Mêmes liens 
   (§5.3) ; libellé à valider.
 - Écrans absents de la maquette : inscription, famille / invitations, code parent,
   back-office, réception d'un appel entrant, journal d'une plage horaire, consentement RGPD.
+
+## État appuyé (02/12/2026)
+
+La zone bleue du navigateur au toucher est retirée (`-webkit-tap-highlight-color: transparent`). Tout ce qui se
+touche s'enfonce et s'assombrit le temps de l'appui : jetons `--press-scale` (0,97) et `--press-dim` (0,92), 0,12 s ;
+liens dans un paragraphe estompés ; bouton transparent (`.btn-ghost`) : fond `--surface-muted`. Jamais sur un élément
+désactivé ; jamais de changement de taille sur le bouton SOS de l'enfant (`data-no-press`). « Réduire les animations » :
+assombrissement seul.

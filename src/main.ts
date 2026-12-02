@@ -30,6 +30,9 @@ if (Capacitor.isNativePlatform()) {
 // Notifications push de l'app parent (NAR-179) : app native seulement.
 void appKind().then((kind) => { if (kind === 'parent') { syncAccountLang(); startParentPush(router) } }).catch(() => {})
 
+// État appuyé (:active, style.css) : Safari et la WebView iOS ne l'appliquent qu'avec un écouteur
+// touchstart sur la page ; passif, il ne retarde aucun défilement.
+document.addEventListener('touchstart', () => {}, { passive: true })
 createApp(App).use(router).mount('#app')
 
 // App enfant : un seul écran, sans historique. Le bouton retour d'Android fermerait
