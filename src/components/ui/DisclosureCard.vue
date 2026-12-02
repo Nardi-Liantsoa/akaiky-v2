@@ -13,7 +13,7 @@ defineProps<{ title: string, summary?: string, open?: boolean, icon?: IconName }
 <template>
   <details class="card disclosure" :open="open">
     <summary>
-      <span v-if="icon" class="icon" aria-hidden="true"><AppIcon :name="icon" /></span>
+      <span v-if="icon" class="icon icon-chip" aria-hidden="true"><AppIcon :name="icon" /></span>
       <span class="text">
         <!-- Titre de section (navigation par titres), permis dans <summary>. -->
         <h2 class="title">{{ title }}</h2>

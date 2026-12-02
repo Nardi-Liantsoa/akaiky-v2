@@ -333,6 +333,67 @@ h2 {
   color: var(--text-soft);
 }
 
+/* Couleur des icônes (02/12/2026) : chaque icône a sa couleur, la même partout (jetons --icon-*,
+   contraste ≥ 3:1 sur fond clair). Sélecteurs dans :where (spécificité nulle) : un composant qui
+   colore lui-même son icône (état en défaut, ligne d'état du téléphone…) le garde. Sur un fond
+   plein ou dans un état déjà coloré (bouton plein, bandeau, pastille d'état, barre d'onglets,
+   alerte), l'icône garde la couleur du texte : jamais une icône colorée sur un fond coloré.
+   App de l'enfant : inchangée (tuiles colorées). Icônes sans couleur propre : croix, chevrons,
+   « ⋯ », effacer, éclair, batterie, réseau, carte SIM (couleur de leur contexte). */
+:root {
+  --icon-call: var(--accent-blue);
+  --icon-mail: var(--call);
+  --icon-alert: var(--sos);
+  --icon-lock: var(--accent-orange-deep);
+  --icon-place: var(--accent-violet);
+  --icon-people: var(--accent-violet);
+  --icon-time: var(--navy);
+  --icon-device: var(--navy);
+  --icon-edit: var(--accent-blue);
+  --icon-ok: var(--call);
+  --icon-danger: var(--danger);
+  --icon-info: var(--accent-blue);
+  --icon-settings: var(--ink-soft);
+}
+:where(:root:not([data-child-app])) :where(svg[data-icon='phone'], svg[data-icon='call']) { color: var(--icon-call); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='mail']) { color: var(--icon-mail); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='warning'], svg[data-icon='siren'], svg[data-icon='alert-circle'], svg[data-icon='blocked']) { color: var(--icon-alert); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='lock'], svg[data-icon='unlock'], svg[data-icon='bell'], svg[data-icon='cap']) { color: var(--icon-lock); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='pin'], svg[data-icon='navigate'], svg[data-icon='globe']) { color: var(--icon-place); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='user'], svg[data-icon='users']) { color: var(--icon-people); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='calendar'], svg[data-icon='clock']) { color: var(--icon-time); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='smartphone'], svg[data-icon='qr'], svg[data-icon='monitor'], svg[data-icon='grid']) { color: var(--icon-device); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='edit'], svg[data-icon='refresh'], svg[data-icon='download'], svg[data-icon='list']) { color: var(--icon-edit); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='check'], svg[data-icon='shield'], svg[data-icon='plus']) { color: var(--icon-ok); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='trash'], svg[data-icon='logout']) { color: var(--icon-danger); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='info']) { color: var(--icon-info); }
+:where(:root:not([data-child-app])) :where(svg[data-icon='gear'], svg[data-icon='sliders']) { color: var(--icon-settings); }
+/* Fond plein ou état déjà coloré : la couleur du texte (après les règles ci-dessus, même spécificité nulle). */
+:where(.btn:not(.btn-ghost, .btn-link, .btn-danger-link), .pill, .banner, .tabbar, [role='alert'], .sos-alert .state, .relock-sent,
+  .sos-text, .sos-alert .head, .low, .alert, .warn, .active, [aria-pressed='true'], [aria-current='page'], .dot, .count) :where(svg[data-icon]) {
+  color: inherit;
+}
+
+/* Pastilles d'icône (.icon-chip, 02/12/2026) : fond de la couleur de l'icône, icône blanche (contraste
+   ≥ 3:1 pour chaque jeton). La pastille reconnaît son icône par :has (Chrome 105, iOS 15.4) ; sans :has,
+   elle garde son ancienne teinte et son icône colorée. !important : passe devant les teintes propres à
+   chaque composant (lignes du journal, tuiles…), qui datent d'avant. Icône sans couleur propre
+   (chevron…) : pastille inchangée. App de l'enfant : inchangée. */
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='phone'], > svg[data-icon='call']) { background: var(--icon-call) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='mail']) { background: var(--icon-mail) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked']) { background: var(--icon-alert) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap']) { background: var(--icon-lock) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe']) { background: var(--icon-place) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='user'], > svg[data-icon='users']) { background: var(--icon-people) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='calendar'], > svg[data-icon='clock']) { background: var(--icon-time) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid']) { background: var(--icon-device) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list']) { background: var(--icon-edit) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus']) { background: var(--icon-ok) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='trash'], > svg[data-icon='logout']) { background: var(--icon-danger) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='info']) { background: var(--icon-info) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='gear'], > svg[data-icon='sliders']) { background: var(--icon-settings) !important; }
+:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='phone'], > svg[data-icon='call'], > svg[data-icon='mail'], > svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked'], > svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap'], > svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe'], > svg[data-icon='user'], > svg[data-icon='users'], > svg[data-icon='calendar'], > svg[data-icon='clock'], > svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid'], > svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list'], > svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus'], > svg[data-icon='trash'], > svg[data-icon='logout'], > svg[data-icon='info'], > svg[data-icon='gear'], > svg[data-icon='sliders']) > svg { color: var(--on-color) !important; }
+
 /* État appuyé de tout ce qui se touche (la zone bleue du navigateur étant retirée) : léger
    enfoncement et assombrissement le temps de l'appui (jetons --press-*). Tout le sélecteur est
    dans :where → spécificité nulle : un composant qui a son propre état appuyé, ou qui place un

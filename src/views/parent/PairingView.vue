@@ -171,7 +171,7 @@ watch(childId, () => {
       <ol class="steps card">
         <li v-for="(s, i) in t.pairing.steps" :key="i">
           <span class="num" aria-hidden="true">{{ i + 1 }}</span>
-          <span class="step-icon" aria-hidden="true"><AppIcon :name="STEP_ICONS[i] ?? 'qr'" :size="22" /></span>
+          <span class="step-icon icon-chip" aria-hidden="true"><AppIcon :name="STEP_ICONS[i] ?? 'qr'" :size="22" /></span>
           <span class="step-text">
             <span class="visually-hidden">{{ t.pairing.step(i + 1, t.pairing.steps.length) }}</span>{{ s }}
           </span>
@@ -196,7 +196,7 @@ watch(childId, () => {
 
       <p class="warning">{{ t.pairing.warning }}</p>
 
-      <h2 class="devices-title"><span class="title-icon" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>{{ t.pairing.devices }}</h2>
+      <h2 class="devices-title"><span class="title-icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>{{ t.pairing.devices }}</h2>
       <StatusBlock v-if="devicesStatus === 'error'" state="error" :text="t.pairing.loadError" @retry="refreshDevices()" />
       <p v-else-if="devicesStatus === 'ready' && !devices.length" class="help">{{ t.pairing.none }}</p>
       <ul v-else-if="devicesStatus === 'ready'" class="devices">

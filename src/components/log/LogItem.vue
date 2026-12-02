@@ -65,7 +65,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 
 <template>
   <li class="item" :class="view.tone">
-    <span class="icon" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
+    <span class="icon" :class="{ 'icon-chip': item.kind !== 'message' }" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
       <QuickIcon v-if="item.kind === 'message'" :kind="item.slot" :size="24" />
       <AppIcon v-else :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : item.kind === 'sos' ? 'warning' : 'phone'" />
     </span>

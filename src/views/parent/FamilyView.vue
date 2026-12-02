@@ -133,7 +133,7 @@ async function save() {
     <!-- Le compte de la session a sa page (NAR-209) : un seul lien ici, famille lisible ou non ;
          la zone sensible reste la dernière. -->
     <RouterLink class="card account-link" :to="{ name: 'securite' }">
-      <span class="account-icon" aria-hidden="true"><AppIcon name="user" /></span>
+      <span class="account-icon icon-chip" aria-hidden="true"><AppIcon name="user" /></span>
       <span class="account-text">
         <span class="account-title">{{ t.parent.account.title }}</span>
         <span class="account-summary">{{ t.parent.account.summary }}</span>

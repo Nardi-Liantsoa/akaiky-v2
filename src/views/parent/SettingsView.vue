@@ -62,7 +62,7 @@ function retryAll() {
     <ul class="rows card" :aria-busy="busy">
       <li v-for="r in rows" :key="r.key">
         <RouterLink class="row" :to="{ name: r.route }">
-          <span class="icon" aria-hidden="true"><AppIcon :name="r.icon" /></span>
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon :name="r.icon" /></span>
           <span class="text">
             <span class="title">{{ r.title }}</span>
             <span class="desc">{{ t.parent.settings.descriptions[r.key] }}</span>

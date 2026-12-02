@@ -20,6 +20,6 @@ describe('SectionCard', () => {
 
   it('icon : pastille décorative avant le titre, le nom de la section reste le texte (NAR-228)', async () => {
     const html = await render({ title: 'Notifications', icon: 'bell' })
-    expect(html).toMatch(/<h2[^>]*><span class="title-icon" aria-hidden="true"[^>]*><svg[^>]*>.*<\/svg><\/span>Notifications<\/h2>/s)
+    expect(html).toMatch(/<h2[^>]*><span class="title-icon icon-chip" aria-hidden="true"[^>]*><svg[^>]*>.*<\/svg><\/span>Notifications<\/h2>/s)
   })
 })

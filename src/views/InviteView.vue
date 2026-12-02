@@ -73,7 +73,7 @@ async function accept() {
     <!-- Invitation (NAR-230, design créé d'après les cartes de l'app) : pastille enveloppe, qui
          invite, dans quelle famille et comme quoi, puis les actions avec leur icône. -->
     <section class="card invite">
-      <span class="badge-icon" aria-hidden="true"><AppIcon name="mail" :size="28" /></span>
+      <span class="badge-icon icon-chip" aria-hidden="true"><AppIcon name="mail" :size="28" /></span>
       <h1>{{ t.invite.title }}</h1>
       <StatusBlock v-if="state === 'loading'" state="loading" />
       <p v-else-if="state === 'missing'">{{ t.invite.missing }}</p>

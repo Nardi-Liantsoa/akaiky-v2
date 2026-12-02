@@ -20,6 +20,7 @@ const height = computed(() => {
     :viewBox="viewBox" :width="size" :height="height"
     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
     v-bind="icon.svg"
+    :data-icon="name"
     :role="label ? 'img' : undefined" :aria-label="label || undefined" :aria-hidden="label ? undefined : 'true'"
   >
     <template v-for="(s, i) in icon.shapes" :key="i">

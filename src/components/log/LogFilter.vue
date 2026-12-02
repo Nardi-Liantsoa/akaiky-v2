@@ -54,7 +54,7 @@ function pick(key: JournalFilter) {
     <ul class="options">
       <li v-for="key in OPTIONS" :key="key">
         <button type="button" class="option" :class="key" :aria-pressed="modelValue === key" @click="pick(key)">
-          <span class="option-icon" aria-hidden="true"><AppIcon :name="ICONS[key]" :size="20" /></span>
+          <span class="option-icon icon-chip" aria-hidden="true"><AppIcon :name="ICONS[key]" :size="20" /></span>
           <span class="name">{{ label(key) }}</span>
           <span v-if="count(key) !== null" class="count" :class="{ alert: alarming(key) }">{{ count(key) }}</span>
           <AppIcon v-if="modelValue === key" name="check" :size="20" class="check" />

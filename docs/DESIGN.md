@@ -155,8 +155,8 @@ la marge, ou la taille quand l'écran l'exige (écrans enfant, titres de jour du
   sous 360 px, sans chevron. Le filtre ouvre une feuille du bas « Afficher dans le journal » (« Nombres : <jour> » en tête) :
   Tout, SOS, Appels, Bloqués, Messages, Sorties du verrou, chacun avec sa pastille d'icône teintée 40 px identique à celle
   des lignes, son nombre du jour à droite (« Tout » : le total ; bloqués et SOS en rouge dès 1) et une
-  coche pour le choix actif ; un choix ferme la feuille. « Aujourd'hui » défile dans sa
-  carte (440 px ou la moitié de l'écran au plus ; au bout, le défilement passe à la page) ;
+  coche pour le choix actif ; un choix ferme la feuille. La liste du jour est à sa
+  hauteur naturelle (02/12/2026 : plus de cadre défilant) ; seule la page défile, quand le journal dépasse l'écran ;
   pas de ligne « Filtre : … · Tout afficher » (lue par les
   lecteurs d'écran seulement, NAR-243) ; numéro d'un appel bloqué jamais coupé (heure en haut à droite de la ligne).
   Sélecteur de jour (NAR-233) : « Aujourd'hui », « Hier », sinon la date en toutes lettres (coupée par une ellipse
@@ -340,3 +340,13 @@ assombrissement seul.
 
 Chaque action a son icône dans une pastille neutre 36 px (`--surface-muted`) : Où est … ? (repère), Modifier (crayon),
 Téléphone (téléphone), Code parent (cadenas).
+
+## Couleur des icônes (02/12/2026)
+
+Chaque icône a sa couleur, la même partout dans l'app parent (jetons `--icon-*` de `src/style.css`) : appel bleu
+(`--accent-blue`), message vert (`--call`), alerte, SOS et appel bloqué rouge (`--sos`), cadenas, cloche et école orange
+(`--accent-orange-deep`), lieu et personnes violet (`--accent-violet`), jour, heure et téléphone marine (`--navy`),
+modifier, rafraîchir, télécharger et liste bleu, coche, bouclier et « + » vert, supprimer et déconnexion rouge
+(`--danger`), réglages gris (`--ink-soft`). Pastille d'icône (`.icon-chip`) : fond de cette couleur, icône blanche. Icône
+seule : de cette couleur. Sur un fond plein (bouton plein, bandeau, pastille d'état, barre d'onglets), l'icône garde la
+couleur du texte. App de l'enfant et pastilles des messages rapides : inchangées.

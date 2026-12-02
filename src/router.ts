@@ -101,4 +101,8 @@ router.beforeEach(async (to) => {
 })
 
 // Nouvel écran : aucune feuille ne reste ouverte par-dessus (pile des feuilles, ampy-vue).
-router.afterEach(() => { closeAllSheets() })
+router.afterEach((to) => {
+  closeAllSheets()
+  // App de l'enfant : ses icônes gardent la couleur de leur tuile (style.css, couleur des icônes).
+  document.documentElement.toggleAttribute('data-child-app', !!to.meta.childApp)
+})

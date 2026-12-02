@@ -59,13 +59,15 @@ test('menu « ⋯ » : « Téléphone » seulement quand un téléphone est reli
   // Fy, sans téléphone : la carte propose « Relier le téléphone », le menu ne le répète pas.
   await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toBeVisible()
   await more(page, 'Fy').click()
-  await expect(menu(page, 'Fy').getByRole('link')).toHaveText(['Modifier'])
+  await expect(menu(page, 'Fy').getByRole('link').locator('.label')).toHaveText(['Modifier le profil'])
+  // Chaque action dit ce qu'elle fait (02/12/2026).
+  await expect(menu(page, 'Fy').getByRole('link').locator('.hint')).toHaveText(['Prénom, couleur, numéro de téléphone'])
   await expect(menu(page, 'Fy').getByRole('button', { name: 'Code parent' })).toBeVisible()
   await page.keyboard.press('Escape')
   // Tiana, téléphone relié : « Où est Tiana ? » en tête (NAR-205), « Téléphone » mène à l'appairage.
   await more(page, 'Tiana').click()
-  await expect(menu(page, 'Tiana').getByRole('link')).toHaveText(['Où est Tiana ?', 'Modifier', 'Téléphone'])
-  await menu(page, 'Tiana').getByRole('link', { name: 'Téléphone' }).click()
+  await expect(menu(page, 'Tiana').getByRole('link').locator('.label')).toHaveText(['Où est Tiana ?', 'Modifier le profil', 'Téléphone de Tiana'])
+  await menu(page, 'Tiana').getByRole('link', { name: /^Téléphone de Tiana/ }).click()
   await expect(page).toHaveURL(new RegExp(`/espace/enfant/${TIANA.id}/telephone$`))
 })
 
