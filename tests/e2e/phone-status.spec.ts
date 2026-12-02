@@ -49,7 +49,7 @@ test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu)
   await expect(state.locator('.item.low')).toHaveCount(0)
   // Simple texte : aucun bouton ni lien dans la ligne d'état ; heure du relevé à droite.
   await expect(state.locator('button, a')).toHaveCount(0)
-  await expect(state.locator('.at')).toHaveText(/^relevé à \d\d:\d\d$/)
+  await expect(state.locator('.at')).toHaveText('relevé il y a 2 minutes')
 })
 
 // Les icônes suivent le relevé du téléphone de l'enfant : niveau de batterie, éclair en charge,
@@ -72,14 +72,18 @@ test('icônes dynamiques : batterie remplie selon le pourcentage, charge, type d
   await expect(state.locator('.item.sim path').last()).toHaveAttribute('d', 'M3 3l18 18')
   // Valeur en défaut en tête de ligne.
   await expect(state.locator('.item').first()).toHaveClass(/\bsim\b.*\blow\b|\blow\b.*\bsim\b/)
-  await expect(state.locator('.at')).toHaveText(/^ancien relevé · \d\d:\d\d$/)
+  await expect(state.locator('.at')).toHaveText('ancien relevé, il y a 45 minutes')
   await expect(state.locator('.at')).toHaveClass(/\bold\b/)
+  // Relevés inconnus : aucune batterie vide dessinée, icônes estompées.
+  current = device({ batteryPct: null, network: 'unknown' })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(level).toHaveCount(0)
+  await expect(state.locator('.battery-icon')).toHaveClass(/\bunknown\b/)
+  await expect(state.locator('.item.network svg')).toHaveClass(/\bunknown\b/)
   // Aucun réseau : barres barrées.
   current = device({ network: 'none' })
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(state.locator('.item.network path')).toHaveAttribute('d', /M3 4l18 16$/)
-  await page.setViewportSize({ width: 360, height: 800 })
-  await page.locator('.child').first().screenshot({ path: 'test-results/etat-telephone.png' })
 })
 
 // Chaque alerte : bandeau avec icône et texte court sans prénom, pastille du bon niveau,

@@ -2,12 +2,13 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
-import { formatClock, relativeTime } from '../../lib/format'
+import { relativeTime } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 
 // État du téléphone sur la carte de l'enfant (NAR-147, maquette écran 6) : bandeau par
-// alerte ouverte, tuiles Batterie · Réseau · Carte SIM. Relu chaque minute et au retour au
+// alerte ouverte, ligne d'état Batterie · Réseau · Carte SIM (02/12/2026 : une ligne de texte
+// discrète au lieu de pavés qui ressemblaient à des boutons) et âge du relevé. Relu chaque minute et au retour au
 // premier plan ; pendant une relecture, le contenu connu reste affiché (estompé seulement
 // s'il appartient à un autre enfant), jamais de clignotement.
 // NAR-193 : un seul bandeau (le plus grave) ; « +N » (bouton à aria-expanded) déplie les autres.
@@ -16,7 +17,7 @@ import type { IconName } from '../ui/icons'
 // lues ici (`alerts`) pour sa pastille, sans second chargement : `null` tant que l'état
 // n'est pas lu, après un échec (jamais un « Tout va bien » périmé) et sans aucun relevé
 // (« Pas encore de nouvelles » ne vaut pas « Tout va bien »). Pendant le premier
-// chargement, la hauteur des tuiles est réservée : la carte ne saute pas.
+// chargement, la hauteur de la ligne d'état est réservée : la carte ne saute pas.
 const props = defineProps<{ childId: string, name: string }>()
 const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null] }>()
 const t = useT()
@@ -93,15 +94,19 @@ function items(d: DeviceStatusInfo): Item[] {
   ]
   return [...list.filter((i) => i.low), ...list.filter((i) => !i.low)]
 }
-// Niveau dessiné dans la batterie (cadre de 24 × 12, intérieur de 18 de large).
-const level = (d: DeviceStatusInfo) => Math.max(0, Math.min(100, d.batteryPct ?? 0)) / 100 * 18
+// Niveau dessiné dans la batterie (cadre de 24 × 12, intérieur de 18 de large) ; relevé inconnu : aucun
+// niveau (jamais une batterie vide dessinée pour « Inconnu »), icône estompée.
+const level = (d: DeviceStatusInfo) => (d.batteryPct === null ? null : Math.max(0, Math.min(100, d.batteryPct)) / 100 * 18)
+// Réseau : Wi-Fi, mobile (barres), aucun (barres barrées) ; inconnu : barres estompées.
 const networkIcon = (d: DeviceStatusInfo): IconName => (d.network === 'wifi' ? 'wifi' : d.network === 'none' ? 'signal-off' : 'signal')
+const networkUnknown = (d: DeviceStatusInfo) => !d.network || d.network === 'unknown'
 // Relevé de plus de 30 min : dit « ancien », jamais présenté comme l'état du moment.
 const OLD_MS = 30 * 60_000
+// Âge relatif (« il y a 3 minutes »), comme le reste de la carte : jamais une heure d'un autre fuseau.
 const readAt = (d: DeviceStatusInfo) => {
   if (!d.statusAt) return null
-  const at = new Date(d.statusAt)
-  return { text: (now.value.getTime() - at.getTime() > OLD_MS ? t.value.phoneState.oldReading : t.value.phoneState.readAt)(formatClock(at)), old: now.value.getTime() - at.getTime() > OLD_MS }
+  const old = now.value.getTime() - Date.parse(d.statusAt) > OLD_MS
+  return { text: (old ? t.value.phoneState.oldReading : t.value.phoneState.readAt)(ago(d.statusAt)), old }
 }
 // Titre du bandeau (maquette 01) : « Batterie faible · 12 % » quand le relevé est connu.
 function alertTitle(a: { kind: AlertKind, deviceId: string }) {
@@ -163,13 +168,13 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
               <div v-for="it in items(d)" :key="it.key" class="item" :class="[it.key, { low: it.low }]">
                 <dt class="visually-hidden">{{ it.label }}</dt>
                 <dd>
-                  <span v-if="it.key === 'battery'" class="battery-icon">
+                  <span v-if="it.key === 'battery'" class="battery-icon" :class="{ unknown: level(d) === null }">
                     <AppIcon name="battery" :size="20" class="icon">
-                      <rect x="1.5" y="1.5" :width="level(d)" height="9" rx="1.5" fill="currentColor" stroke="none" class="level" />
+                      <rect v-if="level(d) !== null" x="1.5" y="1.5" :width="level(d) ?? 0" height="9" rx="1.5" fill="currentColor" stroke="none" class="level" />
                     </AppIcon>
                     <AppIcon v-if="d.charging" name="bolt" :size="12" class="bolt" />
                   </span>
-                  <AppIcon v-else-if="it.key === 'network'" :name="networkIcon(d)" :size="18" class="icon" />
+                  <AppIcon v-else-if="it.key === 'network'" :name="networkIcon(d)" :size="18" class="icon" :class="{ unknown: networkUnknown(d) }" />
                   <AppIcon v-else :name="d.simState === 'absent' ? 'sim-off' : 'sim'" :size="18" class="icon" />
                   <span v-if="it.low" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ it.text }}
                 </dd>
@@ -303,15 +308,14 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   flex-direction: column;
   gap: 6px;
 }
-/* Ligne d'état : texte discret ; l'heure du relevé à droite, passée à la ligne si la place manque. */
+/* Ligne d'état : valeurs, puis l'âge du relevé dessous ; même hauteur que la réserve du premier
+   chargement (deux lignes) : la carte ne saute pas. */
 .line {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  /* Même hauteur que la réserve du premier chargement : la carte ne saute pas. */
-  min-height: 28px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
 }
 .items {
   display: flex;
@@ -331,6 +335,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   align-items: center;
   gap: 5px;
   margin: 0;
+  line-height: 24px;
   color: var(--ink-soft);
   font-size: 0.92rem;
   font-weight: 700;
@@ -351,7 +356,13 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
 .bolt {
   position: absolute;
   left: 4px;
-  color: var(--accent-yellow);
+  /* Encre foncée : lisible sur le niveau vert comme sur le fond clair. */
+  color: var(--warning-ink);
+}
+/* Relevé inconnu : icône estompée (le texte dit « Inconnu »). */
+.icon.unknown,
+.battery-icon.unknown .icon {
+  opacity: 0.4;
 }
 /* En défaut : valeur en rouge, encadrée (jamais la couleur seule : « en défaut » est lu). */
 .item.low dd {
@@ -366,6 +377,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   color: var(--sos);
 }
 .at {
+  line-height: 18px;
   color: var(--ink-mute);
   font-size: 0.85rem;
   font-weight: 700;

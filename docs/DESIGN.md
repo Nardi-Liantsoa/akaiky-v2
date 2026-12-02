@@ -118,7 +118,10 @@ la marge, ou la taille quand l'écran l'exige (écrans enfant, titres de jour du
   « Vos enfants ». Carte : bord jaune (à vérifier) ou rouge (ne répond plus), badge d'état et
   « vu à », bandeau « Batterie faible · 12 % » + « Signalé il y a … . Pensez à lui rappeler de
   charger. », puis **Appeler** (plein) et **Message** (teinté `--accent-soft` / `--accent-deep`),
-  puis pastilles compactes icône + valeur (en défaut : rouge), puis la ligne « Aujourd'hui · N
+  puis une ligne d'état discrète (02/12/2026 : texte, plus de pastilles qui ressemblaient à des boutons) —
+  icônes qui suivent le relevé (batterie remplie selon le pourcentage, éclair en charge ; Wi-Fi, mobile, aucun
+  réseau ; carte SIM barrée), valeur en défaut en tête, en rouge et encadrée, « relevé il y a … » dessous
+  (« ancien relevé » au-delà de 30 min) —, puis la ligne « Aujourd'hui · N
   appels, N bloqués › » (`TodaySummary`). Sans téléphone : « Téléphone non relié », phrase en
   3 étapes, « Relier le téléphone » avec l'icône QR. « ⋯ » sans contour. Ordinateur : panneau
   « Derniers événements » à droite, « Voir tout le journal › » en bas ; actions teintées
