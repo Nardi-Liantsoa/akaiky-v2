@@ -149,15 +149,14 @@ la marge, ou la taille quand l'écran l'exige (écrans enfant, titres de jour du
   jeton annule le QR déjà affiché ailleurs : jamais créé sans geste). Boutons avec icône (QR, nouveau QR, retirer) ; titre « Téléphones
   appairés » avec la pastille téléphone, cartes des téléphones sans icône (demande utilisateur).
 - **Journal** (NAR-231, design créé sans maquette, d'après les cartes et les lignes du journal) —
-  tuiles du jour sans titre visible (« Aujourd'hui en bref » lu par les lecteurs d'écran seulement), blanches (`--surface`, `--radius`), pastille d'icône teintée
-  44 px identique à celle des lignes (appels `--tint-sky`, bloqués rouge, messages `--tint-mint`,
-  sorties du verrou `--tint-butter`), nombre puis libellé ; nombre de bloqués en rouge dès 1 ;
-  tuile active : bord `--accent`, fond `--accent-soft`, coche dans la pastille `--accent`. « Aujourd'hui » défile dans sa
+  filtre (02/12/2026, plus de tuiles cliquables) : sous le sélecteur de jour, « Afficher » puis un bouton pilule
+  « [icône] Tout ▾ » (48 px, bord `--border-strong` ; filtre choisi : bord `--accent`, fond `--accent-soft`, encre
+  `--accent-deep`) qui ouvre une feuille du bas « Afficher dans le journal » : Tout, SOS, Appels, Bloqués, Messages,
+  Sorties du verrou, chacun avec sa pastille d'icône teintée 40 px identique à celle des lignes (appels `--tint-sky`,
+  bloqués rouge, messages `--tint-mint`, sorties du verrou `--tint-butter`, SOS rouge), son nombre du jour à droite et une
+  coche pour le choix actif ; un choix ferme la feuille. « Aujourd'hui » défile dans sa
   carte (440 px ou la moitié de l'écran au plus ; au bout, le défilement passe à la page) ;
-  sous les tuiles, un bandeau d'information toujours visible (fond neutre `--surface-muted`, jamais la teinte d'une
-  tuile ; icône « i ») :
-  « Touchez une case pour filtrer le journal. », puis, filtre choisi, « Touchez à nouveau la case
-  pour tout afficher. » (NAR-235) ; pas de ligne « Filtre : … · Tout afficher » (lue par les
+  pas de ligne « Filtre : … · Tout afficher » (lue par les
   lecteurs d'écran seulement, NAR-243) ; numéro d'un appel bloqué jamais coupé (heure en haut à droite de la ligne).
   Sélecteur de jour (NAR-233) sous le titre : ‹ · [calendrier] jour affiché · ›, pastilles de 48 px
   bordées comme le sélecteur d'enfant ; « Aujourd'hui », « Hier », sinon la date en toutes lettres ;

@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { appendPage, getJournal, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
-import LogSummary from '../../components/log/LogSummary.vue'
+import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
 import DayPicker from '../../components/log/DayPicker.vue'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
@@ -14,7 +14,6 @@ import { dayName, shiftDay } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
-import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 // Journal de l'enfant (NAR-152, maquette écran 9) : appels, appels bloqués, déverrouillages
@@ -173,14 +172,10 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
     </div>
     <template v-if="listed && current">
       <DayPicker v-model="shownDay" :today-key="todayKey" />
-      <LogSummary v-model="filter" :today="today" :title="isToday ? t.parent.log.summaryTitle : t.parent.log.summaryTitleDay" />
-      <!-- Zone annoncée toujours présente (une zone insérée déjà remplie n'est pas lue) ;
-           le bouton est à côté, pas dedans. -->
-      <!-- Information (NAR-235), toujours là : comment filtrer, puis comment tout réafficher.
-           Hors de la zone annoncée (role=status) : le filtre choisi y est déjà dit. -->
-      <p class="filter-hint"><AppIcon name="info" :size="18" />{{ filter === 'all' ? t.parent.log.filterHint : t.parent.log.filterHintActive }}</p>
-      <!-- Filtre choisi : annoncé aux lecteurs d'écran seulement (NAR-243) ; à l'écran, la tuile
-           cochée et le bandeau le disent, la retoucher affiche tout. -->
+      <!-- Filtre (02/12/2026) : bouton qui ouvre une feuille de choix avec les nombres du jour ; les
+           anciennes tuiles (NAR-175) sont retirées. -->
+      <LogFilter v-model="filter" :today="today" />
+      <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
     </template>
     <StatusBlock v-if="loading" state="loading" fill />
@@ -219,21 +214,6 @@ h1 {
 }
 /* Bandeau d'information : fond neutre (jamais la teinte d'une tuile : le bleu est celui des
  * appels), icône « i », texte d'aide (jamais une action). */
-.filter-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  color: var(--text);
-  font-size: var(--fs-small);
-  font-weight: 600;
-}
-.filter-hint :deep(svg) {
-  flex: none;
-}
 .list {
   list-style: none;
   margin: 0;
