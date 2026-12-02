@@ -835,7 +835,9 @@ const fr = {
     action: 'Exporter',
     busy: 'Préparation du fichier…',
     tooMany: 'Trop d’exports : réessayez dans une heure.',
-    nativeHint: 'L’export se fait depuis la version web d’Akaiky (navigateur).'
+    nativeHint: 'L’export se fait depuis la version web d’Akaiky (navigateur).',
+    // Titre de la feuille de partage du téléphone (Android), app native (02/12/2026).
+    shareTitle: 'Enregistrer ou envoyer le fichier'
   },
   admin: {
     title: 'Administration',
@@ -1715,7 +1717,8 @@ const mg: Messages = {
     action: 'Haondrana',
     busy: 'Manomana ny rakitra…',
     tooMany: 'Be loatra ny fanondranana: andramo indray afaka iray ora.',
-    nativeHint: 'Ny dikan’i Akaiky amin’ny tranonkala (navigateur) no anaovana ny fanondranana.'
+    nativeHint: 'Ny dikan’i Akaiky amin’ny tranonkala (navigateur) no anaovana ny fanondranana.',
+    shareTitle: 'Tehirizo na alefaso ilay rakitra'
   },
   admin: {
     title: 'Fitantanana',
@@ -2590,7 +2593,8 @@ const en: Messages = {
     action: 'Export',
     busy: 'Preparing the file…',
     tooMany: 'Too many exports: try again in an hour.',
-    nativeHint: 'Export is done from the web version of Akaiky (browser).'
+    nativeHint: 'Export is done from the web version of Akaiky (browser).',
+    shareTitle: 'Save or send the file'
   },
   admin: {
     title: 'Administration',

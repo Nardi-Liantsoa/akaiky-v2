@@ -2,6 +2,7 @@
 import AppIcon from '../ui/AppIcon.vue'
 import { ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
+import { canShareExport, exportFileName, shareExport } from '../../lib/exportFile'
 import { exportFamily } from '../../api/families'
 import { ApiError } from '../../api/http'
 import { useT } from '../../composables/useT'
@@ -11,26 +12,33 @@ import AppButton from '../ui/AppButton.vue'
 
 // Export des données de la famille (NAR-178, droit d'accès), sur l'écran Famille (NAR-209) :
 // monté pour owner et manager seulement, le serveur refuse les autres.
-// Fichier construit par le serveur, enregistré par un lien de téléchargement temporaire.
-// Pas d'export dans l'app native : la WebView ignore ce téléchargement (Filesystem/Share
-// demanderait une nouvelle coque) ; on renvoie vers la version web.
+// Fichier construit par le serveur. Web : lien de téléchargement temporaire. App native : la
+// WebView ignore ce téléchargement, le fichier passe par la feuille de partage du téléphone
+// (`lib/exportFile.ts`, greffons Filesystem et Share, 02/12/2026) ; une coque antérieure, sans
+// ces greffons, renvoie vers la version web.
 const t = useT()
 const root = ref<HTMLElement | null>(null)
-const nativeApp = Capacitor.isNativePlatform()
+const nativeShare = canShareExport()
+const oldShell = Capacitor.isNativePlatform() && !nativeShare
 const exporting = ref(false)
 const exportError = ref('')
 
 async function downloadExport() {
-  if (nativeApp || exporting.value) return
+  if (oldShell || exporting.value) return
   exporting.value = true
   exportError.value = ''
   try {
     const data = await exportFamily()
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const json = JSON.stringify(data, null, 2)
+    if (nativeShare) {
+      await shareExport(json, exportFileName(), t.value.dataExport.shareTitle)
+      return
+    }
+    const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `akaiky-famille-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = exportFileName()
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -52,7 +60,7 @@ async function downloadExport() {
        « Exporter » à droite. -->
   <div ref="root" class="export-bare">
     <p class="help">{{ t.dataExport.lead }}</p>
-    <p v-if="nativeApp" class="help">{{ t.dataExport.nativeHint }}</p>
+    <p v-if="oldShell" class="help">{{ t.dataExport.nativeHint }}</p>
     <template v-else>
       <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
       <AppButton variant="ghost" small :disabled="exporting" @click="downloadExport"><AppIcon name="download" :size="18" />{{ exporting ? t.dataExport.busy : t.dataExport.action }}</AppButton>
