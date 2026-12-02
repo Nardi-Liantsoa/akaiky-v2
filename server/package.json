@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "fastify": "^5.12.5",
-    "nodemailer": "^10.0.16",
+    "nodemailer": "^10.6.1",
     "pg": "^8.23.1"
   }
 }
