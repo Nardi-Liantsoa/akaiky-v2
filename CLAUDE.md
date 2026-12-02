@@ -326,8 +326,12 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
 - **SOS au journal (NAR-252, 30/11/2026)** : `GET /api/children/:id/journal` rend chaque alerte `sos_alerts` de l'enfant
   (`kind: 'sos'`, heure de début, `status`, `handledBy` = nom du membre actuel qui l'a prise en charge, `handledAt`), filtre
   `kind=sos` (et `all`), nombre du jour `sos` (alertes non annulées, jour de Madagascar). **Aucune position.** Ligne « SOS » et
-  son issue (pris en charge par…, annulé par l'enfant, sans prise en charge), toute la ligne ouvre `/espace/sos/:id` ; tuile
-  « SOS » en tête, sur toute la largeur des tuiles ; « Aujourd'hui · 1 SOS, … » sur la carte de l'enfant dès un SOS. OTA parent.
+  son issue (pris en charge par…, annulé par l'enfant, sans prise en charge), toute la ligne ouvre `/espace/sos/:id` ; « SOS »
+  en tête des choix du filtre ; « Aujourd'hui · 1 SOS, … » sur la carte de l'enfant dès un SOS. OTA parent.
+  **Filtre du journal (02/12/2026)** : les tuiles (NAR-175) sont retirées. Sous le titre, deux boutons à parts égales :
+  le jour (calendrier natif, sans flèches précédent / suivant) et le filtre, qui ouvre une feuille du bas (Tout, SOS, Appels,
+  Bloqués, Messages, Sorties du verrou, avec le nombre du jour affiché ; « Tout » : le total ; bloqués et SOS en rouge dès 1,
+  et un point rouge sur le bouton). OTA parent.
 - **Applications autorisées (NAR-143, 19/11/2026)** : inventaire envoyé par le téléphone (`PUT /api/device/apps`,
   paquet, nom, icône PNG 48 px ≤ 4 Ko ; aucune donnée d'usage ; envoyé quand son empreinte change), 4 applications au
   plus choisies par un `owner`/`manager` parmi l'inventaire de l'enfant, reçues dans `allowedApps` de `/api/device/config`.

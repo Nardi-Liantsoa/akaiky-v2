@@ -18,7 +18,7 @@ export type JournalItem =
   // qui a décroché (null : retiré depuis, ou personne).
   | { id: string, kind: 'sos', at: string, offline: true, outcome: SosRunOutcome, answeredBy: string | null }
 
-// today : nombres du jour (heure de Madagascar) pour les tuiles de synthèse (NAR-175).
+// today : nombres du jour (heure de Madagascar), montrés dans la feuille du filtre du journal.
 // Relecture d'une liste affichée (« vu par ») : chaque élément mis à jour par identifiant, liste et
 // curseur inchangés ; une sortie « en cours » que le serveur ne renvoie plus est retirée (NAR-253).
 export function mergeFresh(shown: JournalItem[], fresh: JournalItem[]): JournalItem[] {

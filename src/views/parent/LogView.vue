@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { appendPage, getJournal, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
-import LogSummary from '../../components/log/LogSummary.vue'
+import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
 import DayPicker from '../../components/log/DayPicker.vue'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
@@ -14,7 +14,6 @@ import { dayName, shiftDay } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
-import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 // Journal de l'enfant (NAR-152, maquette écran 9) : appels, appels bloqués, déverrouillages
@@ -67,7 +66,7 @@ watch(todayKey, (key, old) => {
 })
 const items = ref<JournalItem[]>([])
 const next = ref<string | null>(null)
-// Nombres du jour (tuiles) ; null pendant le chargement d'un autre enfant.
+// Nombres du jour affiché (feuille du filtre) ; null pendant le chargement d'un autre enfant ou jour.
 const today = ref<JournalToday | null>(null)
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 const loadingMore = ref(false)
@@ -92,8 +91,8 @@ async function load() {
   if (status.value !== 'ready') status.value = 'loading'
   refreshing.value = true
   try {
-    // Nombres du jour relus à chaque chargement (une seule requête légère) : les tuiles
-    // restent d'accord avec la liste, y compris après minuit.
+    // Nombres du jour relus à chaque chargement (une seule requête légère) : la feuille du filtre
+    // reste d'accord avec la liste, y compris après minuit.
     const page = await getJournal(childId, { kind: filter.value, counts: true, day: day.value ?? 'today' })
     if (mine !== generation) return
     loadedDay.value = page.day ?? day.value
@@ -126,7 +125,7 @@ async function load() {
 // nouvelle (pas de clignement) ; nombres du jour et curseur repartent de zéro.
 watch(() => current.value?.id, () => { next.value = null; today.value = null; loadingMore.value = false; refreshing.value = true })
 // Autre jour : même règle que le filtre (liste gardée estompée, curseur oublié).
-watch(day, () => { next.value = null; loadingMore.value = false })
+watch(day, () => { next.value = null; today.value = null; loadingMore.value = false })
 watch(() => [current.value?.id, filter.value, day.value] as const, () => { void load() }, { immediate: true })
 
 // Sortie du verrou « en cours » affichée (NAR-253) : liste relue à son échéance (horloge du
@@ -172,15 +171,13 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
       <span v-if="listed && current && children.items.length > 1" class="head-switch"><ChildSwitcher /></span>
     </div>
     <template v-if="listed && current">
-      <DayPicker v-model="shownDay" :today-key="todayKey" />
-      <LogSummary v-model="filter" :today="today" :title="isToday ? t.parent.log.summaryTitle : t.parent.log.summaryTitleDay" />
-      <!-- Zone annoncée toujours présente (une zone insérée déjà remplie n'est pas lue) ;
-           le bouton est à côté, pas dedans. -->
-      <!-- Information (NAR-235), toujours là : comment filtrer, puis comment tout réafficher.
-           Hors de la zone annoncée (role=status) : le filtre choisi y est déjà dit. -->
-      <p class="filter-hint"><AppIcon name="info" :size="18" />{{ filter === 'all' ? t.parent.log.filterHint : t.parent.log.filterHintActive }}</p>
-      <!-- Filtre choisi : annoncé aux lecteurs d'écran seulement (NAR-243) ; à l'écran, la tuile
-           cochée et le bandeau le disent, la retoucher affiche tout. -->
+      <!-- Jour et filtre côte à côte (02/12/2026) : le jour ouvre le calendrier ; le filtre ouvre une
+           feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
+      <div class="filters">
+        <DayPicker v-model="shownDay" :today-key="todayKey" />
+        <LogFilter v-model="filter" :today="today" :day-label="listLabel" />
+      </div>
+      <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
     </template>
     <StatusBlock v-if="loading" state="loading" fill />
@@ -217,22 +214,13 @@ h1 {
 .head-switch :deep(.switch) {
   margin-bottom: 0;
 }
-/* Bandeau d'information : fond neutre (jamais la teinte d'une tuile : le bleu est celui des
- * appels), icône « i », texte d'aide (jamais une action). */
-.filter-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* Jour et filtre sur une ligne, à parts égales (02/12/2026) ; un libellé trop long est coupé
+   par une ellipse dans son bouton. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
   margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  color: var(--text);
-  font-size: var(--fs-small);
-  font-weight: 600;
-}
-.filter-hint :deep(svg) {
-  flex: none;
 }
 .list {
   list-style: none;
