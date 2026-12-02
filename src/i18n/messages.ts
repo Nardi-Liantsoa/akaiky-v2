@@ -325,6 +325,7 @@ const fr = {
     refreshing: 'Actualisation…',
     refreshLabel: (name: string) => `Actualiser l’état du téléphone de ${name}`,
     noAnswer: 'Le téléphone n’a pas répondu : éteint ou sans réseau ?',
+    unreachable: 'Le téléphone ne peut pas être joint à distance pour l’instant.',
     refreshFailed: 'Actualisation impossible. Réessayez.',
     refreshTooMany: 'Trop de demandes : réessayez dans quelques minutes.'
   },
@@ -1247,6 +1248,7 @@ const mg: Messages = {
     refreshing: 'Manavao…',
     refreshLabel: (name: string) => `Havaozina ny toetry ny findain’i ${name}`,
     noAnswer: 'Tsy namaly ny finday : maty sa tsy misy tambajotra ?',
+    unreachable: 'Tsy azo antsoina lavitra aloha ilay finday.',
     refreshFailed: 'Tsy afaka nohavaozina. Andramo indray.',
     refreshTooMany: 'Be loatra ny fangatahana : andramo indray afaka minitra vitsivitsy.'
   },
@@ -2130,6 +2132,7 @@ const en: Messages = {
     refreshing: 'Refreshing…',
     refreshLabel: (name: string) => `Refresh the status of ${name}’s phone`,
     noAnswer: 'The phone did not answer: switched off or no network?',
+    unreachable: 'The phone cannot be reached remotely for now.',
     refreshFailed: 'Could not refresh. Try again.',
     refreshTooMany: 'Too many requests: try again in a few minutes.'
   },

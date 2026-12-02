@@ -194,7 +194,7 @@ test('« Actualiser » : demande au téléphone, relecture jusqu’au nouveau re
   await page.route(`**/api/children/${FY}/status/refresh`, async (route) => {
     asked++
     setTimeout(() => { fresh = true }, 1_000)
-    await route.fulfill({ json: { requestedAt, devices: 1, woken: 1 } })
+    await route.fulfill({ json: { requestedAt, devices: 1, woken: 1, pending: 1 } })
   })
   await page.goto('/espace')
   const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
@@ -217,5 +217,15 @@ test('« Actualiser » refusé (trop de demandes) : message, bouton rendu', asyn
   const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
   await state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' }).click()
   await expect(state.getByRole('status')).toHaveText('Trop de demandes : réessayez dans quelques minutes.')
+  await expect(state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })).toBeEnabled()
+})
+
+test('« Actualiser » sans téléphone joignable (aucun jeton push) : dit tout de suite, sans attendre', async ({ page }) => {
+  await home(page, () => ({ body: { devices: [device()] } }))
+  await page.route(`**/api/children/${FY}/status/refresh`, (route) => route.fulfill({ json: { requestedAt: new Date().toISOString(), devices: 1, woken: 0, pending: 0 } }))
+  await page.goto('/espace')
+  const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
+  await state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' }).click()
+  await expect(state.getByRole('status')).toHaveText('Le téléphone ne peut pas être joint à distance pour l’instant.', { timeout: 2_000 })
   await expect(state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })).toBeEnabled()
 })

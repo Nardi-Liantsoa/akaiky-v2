@@ -473,8 +473,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   membre et par enfant, non audité) met en file un réveil silencieux `status` (`data` = `{ type, id: enfant }`, plafond propre
   `device:<id>:status`, abandonné après 2 min, pas de second réveil d'un téléphone en moins de 20 s ; `035_status_wake.sql`)
   pour chaque téléphone actif, et rend `requestedAt` (heure du serveur). Le téléphone envoie aussitôt son signal : écran au
-  premier plan (`heartbeat.tick(…, { force: true })`) et natif écran éteint (`BackgroundStatus.requestNow`, jeton « signal de
-  vie », tâche immédiate si le réseau manque ; nouvelle coque enfant). Le parent relit l'état toutes les 3 s, 30 s au plus,
+  premier plan (`heartbeat.tick(…, { force: true })`) ou natif quand l'app n'est pas au premier plan (`BackgroundStatus.requestNow` :
+  tâche immédiate, jeton « signal de vie », jamais d'envoi sur le fil du push ; nouvelle coque enfant). Un réveil récent
+  réutilisé rend son heure (`requestedAt`) ; `pending` 0 (aucun téléphone joignable) : « ne peut pas être joint » sans attendre. Le parent relit l'état toutes les 3 s, 30 s au plus,
   jusqu'à un relevé postérieur à `requestedAt`, sinon « le téléphone n'a pas répondu ». Signal : 10 par 5 min (au lieu de 5).
 - **Signal en arrière-plan (NAR-180, 19/11/2026)** : natif (`BackgroundStatus.kt`), écran éteint et WebView
   endormie : WorkManager périodique de 15 min (minimum Android, réseau exigé, survit au redémarrage) ; tâche

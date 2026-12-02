@@ -36,4 +36,4 @@ export interface DeviceStatusInfo {
 }
 export const getChildStatus = (childId: string) => api.get<{ devices: DeviceStatusInfo[] }>(`${child(childId)}/status`)
 // Réveil du téléphone pour qu'il envoie son état tout de suite (02/12/2026) ; heure du serveur.
-export const refreshChildStatus = (childId: string) => api.post<{ requestedAt: string, devices: number, woken: number }>(`${child(childId)}/status/refresh`)
+export const refreshChildStatus = (childId: string) => api.post<{ requestedAt: string, devices: number, woken: number, pending: number }>(`${child(childId)}/status/refresh`)

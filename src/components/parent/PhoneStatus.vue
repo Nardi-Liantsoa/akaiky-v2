@@ -55,7 +55,7 @@ async function load() {
 const REFRESH_POLL_MS = 3_000
 const REFRESH_TRIES = 10
 const refreshing = ref(false)
-const refreshNote = ref<'' | 'noAnswer' | 'failed' | 'tooMany'>('')
+const refreshNote = ref<'' | 'noAnswer' | 'unreachable' | 'failed' | 'tooMany'>('')
 let refreshRun = 0
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 async function refreshNow() {
@@ -65,7 +65,11 @@ async function refreshNow() {
   refreshing.value = true
   refreshNote.value = ''
   try {
-    const since = Date.parse((await refreshChildStatus(childId)).requestedAt)
+    const asked = await refreshChildStatus(childId)
+    if (run !== refreshRun) return
+    // Aucun téléphone joignable à distance (pas de jeton push) : dit tout de suite, sans attendre 30 s.
+    if (!asked.pending) { refreshNote.value = 'unreachable'; return }
+    const since = Date.parse(asked.requestedAt)
     for (let i = 0; i < REFRESH_TRIES; i++) {
       await pause(REFRESH_POLL_MS)
       if (run !== refreshRun) return
@@ -82,7 +86,7 @@ async function refreshNow() {
 }
 const refreshText = computed(() => {
   const p = t.value.phoneState
-  return refreshNote.value === 'noAnswer' ? p.noAnswer : refreshNote.value === 'tooMany' ? p.refreshTooMany : refreshNote.value === 'failed' ? p.refreshFailed : ''
+  return refreshNote.value === 'noAnswer' ? p.noAnswer : refreshNote.value === 'unreachable' ? p.unreachable : refreshNote.value === 'tooMany' ? p.refreshTooMany : refreshNote.value === 'failed' ? p.refreshFailed : ''
 })
 watch(() => props.childId, () => {
   // Montage ou autre enfant : les alertes connues (ancien téléphone, autre enfant) ne valent plus.

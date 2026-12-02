@@ -66,7 +66,8 @@ export function createHeartbeat({ post, now, online = browserOnline, timeoutMs =
   let generation = 0
   return {
     // Renvoie vrai si un signal est parti. `status` null : relevé natif en échec. `force` :
-    // état demandé par un parent (push `status`, 02/12/2026), envoyé même s'il n'est pas dû.
+    // état demandé par un parent (push `status`, 02/12/2026), envoyé même s'il n'est pas dû. Un
+    // envoi déjà en vol l'emporte (même relevé, à quelques secondes près) : rien n'est rejoué.
     async tick(status: DeviceStatus | null, { force = false }: { force?: boolean } = {}): Promise<boolean> {
       if (inflight) return false
       const body = heartbeatBody(status, status ? undefined : online())

@@ -26,7 +26,8 @@
 //                              signal ; le parent relit ensuite GET …/status. Pas de réveil en
 //                              double tant qu'un précédent a moins de 20 s. STATUS_REFRESH_MAX par
 //                              STATUS_REFRESH_WINDOW_MS, par membre et par enfant. Rend
-//                              { requestedAt, devices, woken } (heure du serveur).
+//                              { requestedAt, devices, woken, pending } (heure du serveur ; si un
+//                              réveil récent est réutilisé, l'heure de ce réveil).
 import { HttpError, audit, isUuid } from '../lib.js'
 import { withTransaction } from '../db.js'
 import { ROLES, requireOwnFamily } from '../families.js'
@@ -178,14 +179,28 @@ export async function childStatusRoutes(app) {
       const { rows: devices } = await conn.query(
         'SELECT id FROM child_devices WHERE child_id = $1 AND family_id = $2 AND revoked_at IS NULL', [child.id, own.familyId])
       let woken = 0
+      let pending = 0
+      // Heure rendue : la plus ancienne des demandes qui comptent (réveil récent réutilisé, ou
+      // celle-ci). Un téléphone qui a déjà répondu au réveil d'un autre membre satisfait aussi
+      // celui-ci : jamais un « n'a pas répondu » pour un téléphone qui vient de répondre.
+      let requestedAt = child.at
       for (const d of devices) {
-        const { rowCount: recent } = await conn.query(
-          `SELECT 1 FROM push_outbox o JOIN push_tokens t ON t.id = o.token_id
+        const { rows: [recent] } = await conn.query(
+          `SELECT o.created_at FROM push_outbox o JOIN push_tokens t ON t.id = o.token_id
             WHERE t.device_id = $1 AND o.event = 'status' AND o.status <> 'failed'
-              AND o.created_at > now() - make_interval(secs => $2) LIMIT 1`, [d.id, STATUS_WAKE_DEDUP_S])
-        if (!recent) woken += (await notifyDevice(conn, d.id, 'status', child.id)).queued
+              AND o.created_at > now() - make_interval(secs => $2) ORDER BY o.created_at LIMIT 1`, [d.id, STATUS_WAKE_DEDUP_S])
+        if (recent) {
+          pending++
+          if (recent.created_at < requestedAt) requestedAt = recent.created_at
+          continue
+        }
+        const queued = (await notifyDevice(conn, d.id, 'status', child.id)).queued
+        woken += queued
+        if (queued) pending++
       }
-      return { requestedAt: child.at, devices: devices.length, woken }
+      // `pending` : téléphones qu'un réveil atteindra (nouveau ou récent) ; 0 = aucun joignable à
+      // distance (pas de jeton push, plafond atteint), l'écran le dit sans attendre.
+      return { requestedAt, devices: devices.length, woken, pending }
     })
   })
   app.get('/children/:id/status', async (req) => {

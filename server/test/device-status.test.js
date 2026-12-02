@@ -326,13 +326,16 @@ test('statut demandé : tout membre réveille chaque téléphone actif (silencie
 
   const res = await refresh(member, kid.id)
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual([res.json().devices, res.json().woken], [1, 1])
+  assert.deepEqual([res.json().devices, res.json().woken, res.json().pending], [1, 1, 1])
   assert.ok(Math.abs(Date.parse(res.json().requestedAt) - Date.now()) < 5_000, 'heure du serveur')
   const { rows } = await ctx.db.query("SELECT kind, owner_key, ref FROM push_outbox WHERE event = 'status'")
   assert.deepEqual(rows, [{ kind: 'data', owner_key: `device:${device.device.id}:status`, ref: kid.id }])
 
-  // Deuxième demande aussitôt (autre membre) : le réveil en cours suffit.
-  assert.equal((await refresh(owner, kid.id)).json().woken, 0)
+  // Deuxième demande aussitôt (autre membre) : le réveil en cours suffit, et son heure est rendue
+  // (un relevé envoyé pour lui répond aussi à cette demande).
+  const again = (await refresh(owner, kid.id)).json()
+  assert.deepEqual([again.woken, again.pending], [0, 1])
+  assert.ok(Date.parse(again.requestedAt) <= Date.parse(res.json().requestedAt), 'heure du premier réveil')
   // Plus de 20 s après : nouveau réveil.
   await ctx.db.query("UPDATE push_outbox SET created_at = now() - interval '30 seconds' WHERE event = 'status'")
   assert.equal((await refresh(owner, kid.id)).json().woken, 1)
@@ -358,7 +361,7 @@ test('statut demandé : autre famille ou inconnu → 404 ; champ envoyé → 400
 
   await devicePushToken(device)
   assert.equal((await call(ctx.app, 'POST', `/api/devices/${device.device.id}/revoke`, { cookie: owner.cookie })).statusCode, 200)
-  assert.deepEqual([(await refresh(owner, kid.id)).json().devices, (await refresh(owner, kid.id)).json().woken], [0, 0])
+  assert.deepEqual([(await refresh(owner, kid.id)).json().devices, (await refresh(owner, kid.id)).json().pending], [0, 0])
 
   for (let i = 2; i < 6; i++) assert.equal((await refresh(owner, kid.id)).statusCode, 200)
   const over = await refresh(owner, kid.id)
