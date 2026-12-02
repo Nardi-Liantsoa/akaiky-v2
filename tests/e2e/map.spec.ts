@@ -28,14 +28,16 @@ async function serveMap(page: Page, { tiles = true } = {}) {
 }
 
 // Routes de la carte posées APRÈS l'API simulée : la dernière route enregistrée passe d'abord.
-async function locate(page: Page, position: object | null, map: { tiles?: boolean } = {}) {
+// position : objet fixe, ou fonction appelée à chaque lecture (relevé daté par rapport à la demande,
+// quelle que soit la lenteur du navigateur de test).
+async function locate(page: Page, position: object | null | (() => object), map: { tiles?: boolean } = {}) {
   let asked = 0
   const calls = await mockApi(page, {
     ...me,
     'GET /api/families/me': () => ({ body: MEMBER }),
     'GET /api/children': () => ({ body: [FY] }),
     [`POST /api/children/${FY.id}/locate`]: () => { asked++; return { body: { requestedAt: new Date(Date.now() - 2000).toISOString(), watchingUntil: new Date(Date.now() + 120_000).toISOString() } } },
-    [`GET /api/children/${FY.id}/position`]: () => ({ body: { position, requestedAt: new Date(Date.now() - 2000).toISOString(), watchingUntil: new Date(Date.now() + 120_000).toISOString() } })
+    [`GET /api/children/${FY.id}/position`]: () => ({ body: { position: typeof position === 'function' ? position() : position, requestedAt: new Date(Date.now() - 2000).toISOString(), watchingUntil: new Date(Date.now() + 120_000).toISOString() } })
   })
   const ranges = await serveMap(page, map)
   return { calls, ranges, asked: () => asked }
@@ -44,7 +46,8 @@ const outside: string[] = []
 test.beforeEach(({ page }) => { outside.length = 0; page.on('request', (r: Request) => { if (!r.url().startsWith('http://127.0.0.1:4173')) outside.push(r.url()) }) })
 
 test('« Où est Fy ? » : un contact la demande depuis le menu, la carte la montre avec sa précision et son heure ; aucun tiers', async ({ page }) => {
-  const t = await locate(page, { ...POS, recordedAt: new Date(Date.now() - 1000).toISOString() })
+  // Relevé pris 1 s avant la lecture : toujours après la demande (2 s avant), même sur une CI lente.
+  const t = await locate(page, () => ({ ...POS, recordedAt: new Date(Date.now() - 1000).toISOString() }))
   await page.goto('/espace')
   await page.getByRole('button', { name: /Actions pour Fy/ }).click()
   // Un contact ne voit que « Où est Fy ? » (pas Modifier ni le code parent).
