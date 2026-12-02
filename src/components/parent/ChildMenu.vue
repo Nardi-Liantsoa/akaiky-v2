@@ -5,6 +5,7 @@ import { useT } from '../../composables/useT'
 import { selectChild } from '../../store/children'
 import { canManage } from '../../store/family'
 import ChildSheet from './ChildSheet.vue'
+import AppIcon from '../ui/AppIcon.vue'
 
 // Actions d'un enfant (« ⋯ » de sa carte) : « Où est … ? » pour tout membre si un téléphone est
 // relié (NAR-205) ; modifier, téléphone, code parent pour les gestionnaires. Fermé par ×, le
@@ -24,13 +25,13 @@ async function openParentCode() {
 <template>
   <ChildSheet :title="t.children.actions(child.firstName)" :opener="opener" close-icon @close="emit('close')">
     <nav class="menu">
-      <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'position', params: { id: child.id } }" @click="emit('close')">{{ t.locate.menu(child.firstName) }}</RouterLink>
+      <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'position', params: { id: child.id } }" @click="emit('close')"><span class="icon" aria-hidden="true"><AppIcon name="pin" :size="20" /></span>{{ t.locate.menu(child.firstName) }}</RouterLink>
       <template v-if="canManage()">
-        <RouterLink class="item" :to="{ name: 'enfant', params: { id: child.id } }" @click="emit('close')">{{ t.children.edit }}</RouterLink>
+        <RouterLink class="item" :to="{ name: 'enfant', params: { id: child.id } }" @click="emit('close')"><span class="icon" aria-hidden="true"><AppIcon name="edit" :size="20" /></span>{{ t.children.edit }}</RouterLink>
         <!-- Sans téléphone relié (même test que la carte, phoneLastSeenAt), la carte offre déjà
              « Relier le téléphone » : pas de doublon ici (NAR-195). -->
-        <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')">{{ t.children.phone }}</RouterLink>
-        <button class="item" type="button" @click="openParentCode">{{ t.children.parentCode }}</button>
+        <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')"><span class="icon" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>{{ t.children.phone }}</RouterLink>
+        <button class="item" type="button" @click="openParentCode"><span class="icon" aria-hidden="true"><AppIcon name="lock" :size="20" /></span>{{ t.children.parentCode }}</button>
       </template>
     </nav>
   </ChildSheet>
@@ -44,6 +45,7 @@ async function openParentCode() {
 .item {
   display: flex;
   align-items: center;
+  gap: 12px;
   min-height: 56px;
   padding: 0 4px;
   border: 0;
@@ -56,6 +58,17 @@ async function openParentCode() {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+/* Icône de chaque action (02/12/2026), dans une pastille neutre comme celles de la feuille du filtre du journal. */
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text);
 }
 .item:focus-visible {
   outline: 3px solid var(--accent);

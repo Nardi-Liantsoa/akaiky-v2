@@ -2,13 +2,14 @@
 import { computed, ref } from 'vue'
 import { locale, useT } from '../../composables/useT'
 import { formatLongDate } from '../../lib/format'
-import { clampDay, dayBounds, dayName, shiftDay } from '../../lib/journalDay'
+import { clampDay, dayBounds, dayName } from '../../lib/journalDay'
 import AppIcon from '../ui/AppIcon.vue'
 
-// Sélecteur de jour du journal (NAR-233, design créé d'après le sélecteur d'enfant) :
-// ‹ jour précédent · [calendrier] jour affiché · jour suivant ›. 90 jours au plus, jamais demain.
-// Le bouton du milieu ouvre le calendrier natif du champ date (showPicker). Sans showPicker
-// (WebView Android < 99), le champ, invisible, couvre le bouton : le toucher l'ouvre.
+// Sélecteur de jour du journal (NAR-233, design créé d'après le sélecteur d'enfant) : un bouton
+// « [calendrier] jour affiché », à côté du filtre (02/12/2026 : sans flèches jour précédent /
+// suivant). 90 jours au plus, jamais demain. Le bouton ouvre le calendrier natif du champ date
+// (showPicker). Sans showPicker (WebView Android < 99), le champ, invisible, couvre le bouton :
+// le toucher l'ouvre.
 // todayKey : aujourd'hui, tenu à jour par l'écran (passage de minuit compris).
 const props = defineProps<{ modelValue: string, todayKey: string }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
@@ -17,10 +18,6 @@ const bounds = computed(() => dayBounds(props.todayKey))
 const label = computed(() => dayName(props.modelValue, props.todayKey, t.value.parent.log, (d) => formatLongDate(d, locale.value)))
 const canShowPicker = typeof HTMLInputElement !== 'undefined' && 'showPicker' in HTMLInputElement.prototype
 const field = ref<HTMLInputElement | null>(null)
-function go(days: number) {
-  const next = clampDay(shiftDay(props.modelValue, days), props.todayKey)
-  if (next) emit('update:modelValue', next)
-}
 function pick(e: Event) {
   if (!(e.target instanceof HTMLInputElement)) return
   const day = clampDay(e.target.value, props.todayKey)
@@ -37,20 +34,15 @@ function open() {
 
 <template>
   <div class="day-picker" role="group" :aria-label="t.parent.log.dayPicker.label">
-    <button type="button" class="step" :aria-label="t.parent.log.dayPicker.prev" :disabled="modelValue <= bounds.min" @click="go(-1)">
-      <AppIcon name="chevron-left" :size="22" />
-    </button>
     <button type="button" class="current" :aria-label="t.parent.log.dayPicker.pick(label)" @click="open">
       <AppIcon name="calendar" :size="20" />
       <span>{{ label }}</span>
+      <AppIcon name="chevron-down" :size="18" class="chevron" />
     </button>
     <input
       ref="field" class="native" :class="{ cover: !canShowPicker }" type="date" :value="modelValue" :min="bounds.min" :max="bounds.max"
       :aria-label="t.parent.log.dayPicker.field" tabindex="-1" @change="pick"
     >
-    <button type="button" class="step" :aria-label="t.parent.log.dayPicker.next" :disabled="modelValue >= bounds.max" @click="go(1)">
-      <AppIcon name="chevron-right" :size="22" />
-    </button>
   </div>
 </template>
 
@@ -58,47 +50,50 @@ function open() {
 .day-picker {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  /* Toute sa colonne (moitié de la ligne, à côté du filtre). */
+  min-width: 0;
 }
-.step,
 .current {
   display: inline-flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: var(--tap);
-  border: 1.5px solid var(--border-strong);
-  border-radius: 999px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
 }
-.step {
+/* Date longue (« mardi 10 novembre ») : coupée par une ellipse plutôt que de pousser le filtre. */
+.current span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.current .chevron {
+  color: var(--text-mute);
+}
+.current > :deep(svg) {
   flex: none;
-  width: var(--tap);
 }
-.step:disabled {
-  opacity: 0.4;
-  cursor: default;
+/* Très petit écran (320 px) : sans chevron, un peu plus serré, « Aujourd'hui » tient en entier. */
+@media (max-width: 359px) {
+  .current {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 0.92rem;
+  }
+  .current .chevron {
+    display: none;
+  }
 }
-.current {
-  flex: 1;
-  gap: 8px;
-  padding: 0 16px;
-}
-/* Sans showPicker : le champ couvre le bouton du milieu (entre les deux flèches). */
-.native.cover {
-  left: calc(var(--tap) + 8px);
-  right: calc(var(--tap) + 8px);
-  top: 0;
-  width: auto;
-  height: 100%;
-  pointer-events: auto;
-}
-/* Champ natif sous le bouton du milieu : porte le calendrier, invisible. */
+/* Champ natif sous le bouton : porte le calendrier, invisible. */
 .native {
   position: absolute;
   left: 50%;
@@ -108,15 +103,15 @@ function open() {
   opacity: 0;
   pointer-events: none;
 }
-.step:focus-visible,
-.current:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+/* Sans showPicker : le champ couvre le bouton (le toucher ouvre le calendrier). */
+.native.cover {
+  inset: 0;
+  width: auto;
+  height: 100%;
+  pointer-events: auto;
 }
-@media (min-width: 560px) {
-  .current {
-    flex: 0 1 auto;
-    min-width: 240px;
-  }
+.current:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 </style>

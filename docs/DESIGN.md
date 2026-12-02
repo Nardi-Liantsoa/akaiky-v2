@@ -149,18 +149,18 @@ la marge, ou la taille quand l'écran l'exige (écrans enfant, titres de jour du
   jeton annule le QR déjà affiché ailleurs : jamais créé sans geste). Boutons avec icône (QR, nouveau QR, retirer) ; titre « Téléphones
   appairés » avec la pastille téléphone, cartes des téléphones sans icône (demande utilisateur).
 - **Journal** (NAR-231, design créé sans maquette, d'après les cartes et les lignes du journal) —
-  filtre (02/12/2026, plus de tuiles cliquables) : sous le sélecteur de jour, « Afficher » puis un bouton pilule
-  « [icône] Tout ▾ » (48 px, bord `--border-strong` ; filtre choisi : bord `--accent`, fond `--accent-soft`, encre
-  `--accent-deep`) qui ouvre une feuille du bas « Afficher dans le journal » : Tout, SOS, Appels, Bloqués, Messages,
-  Sorties du verrou, chacun avec sa pastille d'icône teintée 40 px identique à celle des lignes (appels `--tint-sky`,
-  bloqués rouge, messages `--tint-mint`, sorties du verrou `--tint-butter`, SOS rouge), son nombre du jour à droite et une
+  jour et filtre (02/12/2026, plus de tuiles) : sous le titre, deux boutons pilules à parts égales (48 px, bord
+  `--border-strong`), « [calendrier] Aujourd'hui ▾ » (calendrier natif, sans flèches) et « [icône] Tout ▾ » (filtre choisi :
+  bord `--accent`, fond `--accent-soft`, encre `--accent-deep` ; point rouge s'il y a des appels bloqués ou un SOS ce jour) ;
+  sous 360 px, sans chevron. Le filtre ouvre une feuille du bas « Afficher dans le journal » (« Nombres : <jour> » en tête) :
+  Tout, SOS, Appels, Bloqués, Messages, Sorties du verrou, chacun avec sa pastille d'icône teintée 40 px identique à celle
+  des lignes, son nombre du jour à droite (« Tout » : le total ; bloqués et SOS en rouge dès 1) et une
   coche pour le choix actif ; un choix ferme la feuille. « Aujourd'hui » défile dans sa
   carte (440 px ou la moitié de l'écran au plus ; au bout, le défilement passe à la page) ;
   pas de ligne « Filtre : … · Tout afficher » (lue par les
   lecteurs d'écran seulement, NAR-243) ; numéro d'un appel bloqué jamais coupé (heure en haut à droite de la ligne).
-  Sélecteur de jour (NAR-233) sous le titre : ‹ · [calendrier] jour affiché · ›, pastilles de 48 px
-  bordées comme le sélecteur d'enfant ; « Aujourd'hui », « Hier », sinon la date en toutes lettres ;
-  le bouton du milieu ouvre le calendrier natif ; 90 jours au plus, jamais demain (› grisé). Une
+  Sélecteur de jour (NAR-233) : « Aujourd'hui », « Hier », sinon la date en toutes lettres (coupée par une ellipse
+  si la place manque) ; le bouton ouvre le calendrier natif ; 90 jours au plus, jamais demain. Une
   seule carte par jour affiché, sans titre de jour (le sélecteur le dit) ; « Rien ce jour-là. »
   Sélecteur d'enfant (dès deux enfants) à droite du titre, sur la même ligne (position de la
   maquette 05 ; menu déroulant gardé à la place de ses onglets avatars, qui ne tiennent pas à
@@ -335,3 +335,8 @@ touche s'enfonce et s'assombrit le temps de l'appui : jetons `--press-scale` (0,
 liens dans un paragraphe estompés ; bouton transparent (`.btn-ghost`) : fond `--surface-muted`. Jamais sur un élément
 désactivé ; jamais de changement de taille sur le bouton SOS de l'enfant (`data-no-press`). « Réduire les animations » :
 assombrissement seul.
+
+## Menu « ⋯ » d'un enfant (02/12/2026)
+
+Chaque action a son icône dans une pastille neutre 36 px (`--surface-muted`) : Où est … ? (repère), Modifier (crayon),
+Téléphone (téléphone), Code parent (cadenas).

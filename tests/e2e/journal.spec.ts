@@ -4,14 +4,14 @@ import { FAMILY, mockApi, USER } from './mock'
 // Filtre par la feuille de choix (02/12/2026), qui porte aussi les nombres du jour ; plus de tuiles.
 const option = (page: import('@playwright/test').Page, label: RegExp) => page.getByRole('dialog', { name: 'Afficher dans le journal' }).locator('.option').filter({ hasText: label })
 async function counts(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: /^Afficher : .*Changer le filtre$/ }).click()
+  await page.getByRole('button', { name: /^Afficher : .*Changer le filtre/ }).click()
   const texts = await page.getByRole('dialog', { name: 'Afficher dans le journal' }).locator('.option').allInnerTexts()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   return texts.map((x) => x.replace(/\s+/g, ' ').trim())
 }
 async function filterTo(page: import('@playwright/test').Page, label: string) {
-  await page.getByRole('button', { name: /^Afficher : .*Changer le filtre$/ }).click()
+  await page.getByRole('button', { name: /^Afficher : .*Changer le filtre/ }).click()
   await page.getByRole('dialog', { name: 'Afficher dans le journal' }).getByRole('button', { name: new RegExp(`^${label}\\b`) }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
@@ -77,15 +77,21 @@ test('journal : groupé par jour, compteur « Bloqués », filtres, « Autoriser
   // Plus de tuiles (02/12/2026) : les nombres du jour sont dans la feuille du filtre.
   await expect(page.locator('.summary')).toHaveCount(0)
   // Filtre (02/12/2026) : « Afficher : Tout ▾ » ouvre une feuille de choix, avec le nombre du jour.
-  const pick = page.getByRole('button', { name: 'Afficher : Tout. Changer le filtre' })
+  const pick = page.getByRole('button', { name: /^Afficher : Tout\. Changer le filtre/ })
   await expect(pick).toHaveAttribute('aria-haspopup', 'dialog')
   await pick.click()
   const sheet = page.getByRole('dialog', { name: 'Afficher dans le journal' })
-  await expect(sheet.locator('.option')).toHaveText(['Tout', /^SOS\s*0$/, /^Appels\s*0$/, /^Bloqués\s*2$/, /^Messages\s*0$/, /^Sorties du verrou\s*0$/])
+  await expect(sheet.locator('.option')).toHaveText([/^Tout\s*2$/, /^SOS\s*0$/, /^Appels\s*0$/, /^Bloqués\s*2$/, /^Messages\s*0$/, /^Sorties du verrou\s*0$/])
   await expect(sheet.getByRole('button', { name: /^Tout/ })).toHaveAttribute('aria-pressed', 'true')
+  // Jour des nombres dit en tête ; bloqués en rouge dès 1 ; point rouge sur le bouton, dit aussi dans son nom.
+  await expect(sheet.locator('.counts-day')).toHaveText('Nombres : Aujourd’hui')
+  await expect(sheet.locator('.option.blocked .count')).toHaveClass(/\balert\b/)
+  await expect(sheet.locator('.option.calls .count')).not.toHaveClass(/\balert\b/)
+  await expect(pick.locator('.dot')).toHaveCount(1)
+  await expect(pick).toHaveAccessibleName(/\(appels bloqués ou SOS ce jour-là\)$/)
   await sheet.getByRole('button', { name: /^Bloqués/ }).click()
   await expect(sheet).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Afficher : Bloqués. Changer le filtre' })).toBeFocused()
+  await expect(page.getByRole('button', { name: /^Afficher : Bloqués\. Changer le filtre/ })).toBeFocused()
   await expect(page.getByText('Appel de Maman')).toHaveCount(0)
   expect(api.queries).toContain('blocked')
   // Nombres gardés après le filtre (pas redemandés) ; filtre annoncé.
@@ -210,7 +216,7 @@ test('liste du jour défilable ; nombres du jour dans la feuille du filtre', asy
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
   // Nombres du jour dans la feuille du filtre (SOS en tête, après « Tout »).
-  expect((await counts(page)).slice(0, 3)).toEqual(['Tout', 'SOS 0', 'Appels 30'])
+  expect((await counts(page)).slice(0, 3)).toEqual(['Tout 30', 'SOS 0', 'Appels 30'])
   const today = page.getByRole('list', { name: 'Aujourd’hui' })
   await expect(today).toHaveAttribute('tabindex', '0')
   const sizes = await today.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
@@ -249,40 +255,46 @@ test('sélecteur de jour : jour précédent, calendrier, bornes', async ({ page 
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
   const picker = page.getByRole('group', { name: 'Jour affiché' })
-  const next = picker.getByRole('button', { name: 'Jour suivant' })
-  const prev = picker.getByRole('button', { name: 'Jour précédent' })
-  await expect(next).toBeDisabled()
+  // Plus de flèches jour précédent / suivant (02/12/2026) : le calendrier seul, à côté du filtre.
+  await expect(picker.getByRole('button')).toHaveCount(1)
+  const pickBtn = picker.getByRole('button', { name: /^Choisir le jour/ })
+  expect((await pickBtn.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  const filterBtn = await page.getByRole('button', { name: /^Afficher : / }).boundingBox()
+  const dayBtn = await pickBtn.boundingBox()
+  expect(Math.abs(filterBtn!.y - dayBtn!.y)).toBeLessThan(4)
+  expect(filterBtn!.x).toBeGreaterThan(dayBtn!.x)
+  // À parts égales.
+  expect(Math.abs(filterBtn!.width - dayBtn!.width)).toBeLessThan(2)
   await expect(page.getByText('Appel à Papa')).toHaveCount(0)
-  for (const b of [prev, next, picker.getByRole('button', { name: /^Choisir le jour/ })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  const field = picker.getByLabel('Jour', { exact: true })
 
-  await prev.click()
+  await field.fill('2026-11-17')
   await expect(picker.getByRole('button', { name: 'Choisir le jour, Hier' })).toBeVisible()
   await expect(page.getByText('Appel à Papa')).toBeVisible()
   await expect(page.getByText('Appel de Maman')).toHaveCount(0)
   expect(await counts(page)).toContain('Appels 1')
   expect(days).toContain('2026-11-17')
-  await expect(next).toBeEnabled()
 
-  // Calendrier natif : un jour sans rien, puis les bornes du champ.
-  const field = picker.getByLabel('Jour', { exact: true })
+  // Calendrier natif : bornes du champ, puis un jour sans rien.
   await expect(field).toHaveAttribute('max', '2026-11-18')
   await expect(field).toHaveAttribute('min', '2026-08-21')
-  // Retour à aujourd'hui par › : « today » envoyé (le jour du serveur).
-  await next.click()
+  // Retour à aujourd'hui : « today » envoyé (le jour du serveur).
+  await field.fill('2026-11-18')
   await expect(picker.getByRole('button', { name: 'Choisir le jour, Aujourd’hui' })).toBeVisible()
   expect(days.at(-1)).toBe('today')
-  await prev.click()
+  await field.fill('2026-11-17')
   await expect(picker.getByRole('button', { name: 'Choisir le jour, Hier' })).toBeVisible()
   // La liste porte le même nom que le sélecteur.
   await expect(page.getByRole('list', { name: 'Hier' })).toBeVisible()
   await field.fill('2026-11-10')
   await expect(picker.getByRole('button', { name: /^Choisir le jour, / })).not.toHaveAccessibleName(/Hier|Aujourd’hui/)
   await expect(page.getByText('Rien ce jour-là.')).toBeVisible()
-  await field.fill('2026-08-21')
-  await expect(prev).toBeDisabled()
+  // Hors bornes (demain) : refusé, le jour affiché reste.
+  await field.fill('2026-11-19')
+  await expect(picker.getByRole('button', { name: /^Choisir le jour, / })).not.toHaveAccessibleName(/Hier|Aujourd’hui/)
 })
 
-// Revue NAR-233 : passé minuit, l'écran resté ouvert suit le nouveau jour (› de nouveau grisé).
+// Revue NAR-233 : passé minuit, l'écran resté ouvert suit le nouveau jour.
 test('sélecteur de jour : minuit passé, « Aujourd’hui » suit', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-18T20:58:00Z') }) // 23:58 à Antananarivo
   const api = journalApi()
@@ -296,7 +308,6 @@ test('sélecteur de jour : minuit passé, « Aujourd’hui » suit', async ({ pa
   await page.clock.runFor(3 * 60_000)
   await expect(field).toHaveAttribute('max', '2026-11-19')
   await expect(picker.getByRole('button', { name: 'Choisir le jour, Aujourd’hui' })).toBeVisible()
-  await expect(picker.getByRole('button', { name: 'Jour suivant' })).toBeDisabled()
   // Aujourd'hui relu au serveur (toujours « today »).
   await expect.poll(() => api.days.length).toBeGreaterThan(before)
   expect(api.days.at(-1)).toBe('today')
@@ -371,7 +382,7 @@ test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre,
   await expect(rows.nth(1)).toContainText('annulé par Fy')
   await expect(rows.nth(2)).toContainText('sans prise en charge')
   // « SOS » en tête des choix (après « Tout »), avec le nombre du jour ; il filtre.
-  expect((await counts(page)).slice(0, 2)).toEqual(['Tout', 'SOS 2'])
+  expect((await counts(page)).slice(1, 2)).toEqual(['SOS 2'])
   await filterTo(page, 'SOS')
   await expect.poll(() => kinds.at(-1)).toBe('sos')
   await expect(page.getByText('Appel de Maman')).toHaveCount(0)
