@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
-import { relativeTime } from '../../lib/format'
+import { formatClock, relativeTime } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 
@@ -79,6 +79,30 @@ const ago = (iso: string | null) => relativeTime(iso, t.value, locale.value, now
 const battery = (d: DeviceStatusInfo) => d.batteryPct === null ? t.value.phoneState.unknown : t.value.phoneState.percent(d.batteryPct)
 const network = (d: DeviceStatusInfo) => d.network && d.network !== 'unknown' ? t.value.phoneState.networks[d.network] : t.value.phoneState.unknown
 const lowBattery = (d: DeviceStatusInfo) => d.batteryPct !== null && d.batteryPct < 15 && !d.charging
+// Ligne d'état (une par téléphone) : batterie, réseau, carte SIM, chacun avec une icône qui suit
+// le relevé (batterie remplie selon le pourcentage, éclair en charge ; Wi-Fi, mobile ou aucun
+// réseau ; carte barrée si absente). Discrète quand tout va bien ; une valeur en défaut passe en
+// tête, en couleur, encadrée et lue « en défaut ». Simple texte : rien n'y est cliquable.
+type Item = { key: 'battery' | 'network' | 'sim', label: string, text: string, low: boolean }
+function items(d: DeviceStatusInfo): Item[] {
+  const p = t.value.phoneState
+  const list: Item[] = [
+    { key: 'battery', label: p.battery, text: battery(d) + (d.charging ? ` · ${p.charging}` : ''), low: lowBattery(d) },
+    { key: 'network', label: p.network, text: network(d), low: d.network === 'none' },
+    { key: 'sim', label: p.sim, text: p.simChip[d.simState ?? 'unknown'], low: d.simState === 'absent' }
+  ]
+  return [...list.filter((i) => i.low), ...list.filter((i) => !i.low)]
+}
+// Niveau dessiné dans la batterie (cadre de 24 × 12, intérieur de 18 de large).
+const level = (d: DeviceStatusInfo) => Math.max(0, Math.min(100, d.batteryPct ?? 0)) / 100 * 18
+const networkIcon = (d: DeviceStatusInfo): IconName => (d.network === 'wifi' ? 'wifi' : d.network === 'none' ? 'signal-off' : 'signal')
+// Relevé de plus de 30 min : dit « ancien », jamais présenté comme l'état du moment.
+const OLD_MS = 30 * 60_000
+const readAt = (d: DeviceStatusInfo) => {
+  if (!d.statusAt) return null
+  const at = new Date(d.statusAt)
+  return { text: (now.value.getTime() - at.getTime() > OLD_MS ? t.value.phoneState.oldReading : t.value.phoneState.readAt)(formatClock(at)), old: now.value.getTime() - at.getTime() > OLD_MS }
+}
 // Titre du bandeau (maquette 01) : « Batterie faible · 12 % » quand le relevé est connu.
 function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   const title = t.value.phoneState.alerts[a.kind]
@@ -124,32 +148,35 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
     </div>
     <slot name="actions" />
     <div v-if="status === 'loading'" class="device" aria-hidden="true">
-      <div class="tiles placeholder">
-        <div v-for="i in 3" :key="i" class="tile"><span>&nbsp;</span></div>
-      </div>
+      <p class="line placeholder">&nbsp;</p>
     </div>
     <section v-else class="tiles-region" :aria-busy="reloading" :aria-label="t.phoneState.label(name)">
       <p v-if="status === 'error'" class="unavailable">{{ t.phoneState.loadError }}</p>
       <div v-for="d in devices" :key="d.id" class="device">
         <p v-if="devices.length > 1 && d.model" class="model">{{ d.model }}</p>
         <template v-if="d.statusAt">
-          <!-- Pastilles compactes (maquette 01, NAR-227) : icône et valeur ; le libellé reste lu (dt).
-               Pastille en défaut : en rouge (maquette) et encadrée, « en défaut » lu ; le bandeau d'alerte
-             au-dessus la nomme en toutes lettres : jamais la couleur seule. -->
-          <dl class="tiles">
-            <div class="tile" :class="{ low: lowBattery(d) }">
-              <dt class="visually-hidden">{{ t.phoneState.battery }}</dt>
-              <dd><AppIcon name="battery" :size="18" class="icon" /><span v-if="lowBattery(d)" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ battery(d) }}<span v-if="d.charging" class="extra"> · {{ t.phoneState.charging }}</span></dd>
-            </div>
-            <div class="tile" :class="{ low: d.network === 'none' }">
-              <dt class="visually-hidden">{{ t.phoneState.network }}</dt>
-              <dd><AppIcon name="signal" :size="18" class="icon" /><span v-if="d.network === 'none'" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ network(d) }}</dd>
-            </div>
-            <div class="tile" :class="{ low: d.simState === 'absent' }">
-              <dt class="visually-hidden">{{ t.phoneState.sim }}</dt>
-              <dd><AppIcon name="sim" :size="18" class="icon" /><span v-if="d.simState === 'absent'" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ t.phoneState.simChip[d.simState ?? 'unknown'] }}</dd>
-            </div>
-          </dl>
+          <!-- Une ligne discrète (et non des pavés qui ressemblent à des boutons) : icône et valeur ;
+               le libellé reste lu (dt). Valeur en défaut : en tête, en rouge, encadrée, « en défaut » lu ;
+               le bandeau d'alerte au-dessus la nomme en toutes lettres : jamais la couleur seule. -->
+          <div class="line">
+            <dl class="items">
+              <div v-for="it in items(d)" :key="it.key" class="item" :class="[it.key, { low: it.low }]">
+                <dt class="visually-hidden">{{ it.label }}</dt>
+                <dd>
+                  <span v-if="it.key === 'battery'" class="battery-icon">
+                    <AppIcon name="battery" :size="20" class="icon">
+                      <rect x="1.5" y="1.5" :width="level(d)" height="9" rx="1.5" fill="currentColor" stroke="none" class="level" />
+                    </AppIcon>
+                    <AppIcon v-if="d.charging" name="bolt" :size="12" class="bolt" />
+                  </span>
+                  <AppIcon v-else-if="it.key === 'network'" :name="networkIcon(d)" :size="18" class="icon" />
+                  <AppIcon v-else :name="d.simState === 'absent' ? 'sim-off' : 'sim'" :size="18" class="icon" />
+                  <span v-if="it.low" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ it.text }}
+                </dd>
+              </div>
+            </dl>
+            <span v-if="readAt(d)" class="at" :class="{ old: readAt(d)?.old }">{{ readAt(d)?.text }}</span>
+          </div>
         </template>
         <p v-else class="seen">{{ t.phoneState.noSignal }}</p>
       </div>
@@ -172,9 +199,8 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   flex-direction: column;
   gap: 10px;
 }
-.placeholder .tile span {
-  font-size: 0.95rem;
-  font-weight: 800;
+.line.placeholder {
+  margin: 0;
 }
 .stale {
   opacity: 0.45;
@@ -277,44 +303,76 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   flex-direction: column;
   gap: 6px;
 }
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+/* Ligne d'état : texte discret ; l'heure du relevé à droite, passée à la ligne si la place manque. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  /* Même hauteur que la réserve du premier chargement : la carte ne saute pas. */
+  min-height: 28px;
+}
+.items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
   margin: 0;
 }
-.tile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  min-height: 40px;
-  padding: 6px 4px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
+.item + .item::before {
+  content: '·';
+  margin: 0 8px;
+  color: var(--ink-mute);
+  font-weight: 700;
 }
-.tile dd {
-  display: flex;
+.item dd {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 5px;
   margin: 0;
-  color: var(--ink);
-  font-size: 0.95rem;
-  font-weight: 800;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  font-weight: 700;
   white-space: nowrap;
 }
-.tile.low {
-  box-shadow: inset 0 0 0 1.5px var(--sos);
+.item .icon {
+  flex: none;
+  color: var(--ink-mute);
 }
-.tile.low dd {
+.battery-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.battery-icon .level {
+  color: var(--call);
+}
+.bolt {
+  position: absolute;
+  left: 4px;
+  color: var(--accent-yellow);
+}
+/* En défaut : valeur en rouge, encadrée (jamais la couleur seule : « en défaut » est lu). */
+.item.low dd {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1.5px var(--sos);
+  color: var(--sos-deep);
+  font-weight: 800;
+}
+.item.low .icon,
+.item.low .battery-icon .level {
   color: var(--sos);
 }
-.tile dd .icon {
-  flex: none;
-  margin-right: 4px;
-}
-.extra {
-  font-weight: 700;
+.at {
+  color: var(--ink-mute);
   font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
+.at.old {
+  color: var(--warning-ink);
+}
+
 </style>

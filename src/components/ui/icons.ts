@@ -77,6 +77,9 @@ export const ICONS = {
   plus: { shapes: [path('M12 5v14M5 12h14')] },
   // Réseau (pastille de l'état du téléphone, maquette 01, NAR-227).
   signal: { shapes: [path('M5 19v-2M9 19v-5M13 19v-8M17 19V8M21 19V5')] },
+  // Réseau du téléphone de l'enfant (carte d'état) : Wi-Fi, et aucun réseau (barres barrées).
+  wifi: { shapes: [path('M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16.2a5 5 0 0 1 7 0M12 20h.01')] },
+  'signal-off': { shapes: [path('M5 19v-2M9 19v-5M13 19v-3M17 19v-1M3 4l18 16')] },
   // Code QR (« Relier le téléphone », maquette 01, NAR-227).
   qr: { shapes: [rect({ x: 4, y: 4, width: 6, height: 6, rx: 1 }), rect({ x: 14, y: 4, width: 6, height: 6, rx: 1 }), rect({ x: 4, y: 14, width: 6, height: 6, rx: 1 }), path('M14 14h2v2h-2zM18 14h2M14 18h2M18 18h2v2h-2z')] },
   globe: { shapes: [circle(12, 12, 9), path('M3 12h18'), path('M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18')] },
@@ -89,6 +92,10 @@ export const ICONS = {
   warning: { shapes: [path('M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'), path('M12 9v4M12 17h.01')] },
   cross: { shapes: [path('M6 6l12 12M18 6 6 18')] },
   sim: { shapes: [path('M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'), rect({ x: 9, y: 11, width: 6, height: 6, rx: 1 })] },
+  // Carte SIM absente : la carte barrée.
+  'sim-off': { shapes: [path('M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'), path('M3 3l18 18')] },
+  // Batterie en charge : éclair, posé à côté de la batterie.
+  bolt: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [path('M13 2 4 14h7l-1 8 9-12h-7z')] },
   // Menu « ⋯ » de la carte d'un enfant : trois points pleins.
   more: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [circle(5, 12, 2), circle(12, 12, 2), circle(19, 12, 2)] },
   // Batterie : contour et borne ; le niveau, variable, est passé dans l'emplacement.

@@ -314,7 +314,10 @@ const fr = {
     since: (when: string) => `Signalé ${when}`,
     // « +N » d'un bandeau d'alertes regroupées (NAR-193), lu après « +N ».
     moreAlerts: (n: number): string => (n === 1 ? 'autre alerte' : 'autres alertes'),
-    loadError: 'État du téléphone indisponible pour le moment.'
+    loadError: 'État du téléphone indisponible pour le moment.',
+    // Heure du dernier relevé, et relevé de plus de 30 min (carte d'état).
+    readAt: (time: string) => `relevé à ${time}`,
+    oldReading: (time: string) => `ancien relevé · ${time}`
   },
   // Durées relatives (« il y a 2 minutes ») : repli quand Intl.RelativeTimeFormat manque.
   relative: {
@@ -1224,7 +1227,9 @@ const mg: Messages = {
     },
     since: (when: string) => `Voamarika ${when}`,
     moreAlerts: (_n: number) => 'fampitandremana hafa', // Tsy misy endrika maro amin'ny teny malagasy.
-    loadError: 'Tsy azo jerena amin’izao ny toetry ny finday.'
+    loadError: 'Tsy azo jerena amin’izao ny toetry ny finday.',
+    readAt: (time: string) => `voaray tamin’ny ${time}`,
+    oldReading: (time: string) => `vaovao efa ela · ${time}`
   },
   // Tsy manana fiteny malagasy ny Intl.RelativeTimeFormat : ireto no ampiasaina.
   relative: {
@@ -2096,7 +2101,9 @@ const en: Messages = {
     },
     since: (when: string) => `Reported ${when}`,
     moreAlerts: (n: number) => (n === 1 ? 'more alert' : 'more alerts'),
-    loadError: 'Phone status unavailable right now.'
+    loadError: 'Phone status unavailable right now.',
+    readAt: (time: string) => `read at ${time}`,
+    oldReading: (time: string) => `old reading · ${time}`
   },
   relative: {
     justNow: 'just now',

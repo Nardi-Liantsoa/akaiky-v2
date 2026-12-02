@@ -46,15 +46,48 @@ test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu)
   await expect(page.getByRole('alert')).toHaveCount(0)
   // Maquette 01 (NAR-227) : une icône par pastille ; aucune en défaut.
   await expect(state.locator('dd svg')).toHaveCount(3)
-  await expect(state.locator('.tile.low')).toHaveCount(0)
+  await expect(state.locator('.item.low')).toHaveCount(0)
+  // Simple texte : aucun bouton ni lien dans la ligne d'état ; heure du relevé à droite.
+  await expect(state.locator('button, a')).toHaveCount(0)
+  await expect(state.locator('.at')).toHaveText(/^relevé à \d\d:\d\d$/)
+})
+
+// Les icônes suivent le relevé du téléphone de l'enfant : niveau de batterie, éclair en charge,
+// Wi-Fi / mobile / aucun réseau, carte SIM barrée si absente ; relevé de plus de 30 min « ancien ».
+test('icônes dynamiques : batterie remplie selon le pourcentage, charge, type de réseau, SIM absente ; ancien relevé', async ({ page }) => {
+  let current = device({ batteryPct: 100, network: 'wifi' })
+  await home(page, () => ({ body: { devices: [current] } }))
+  await page.goto('/espace')
+  const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
+  const level = state.locator('.battery-icon .level')
+  await expect(level).toHaveAttribute('width', '18')
+  await expect(state.locator('.item.network path')).toHaveAttribute('d', /^M2 8\.8/)
+  await expect(state.locator('.bolt')).toHaveCount(0)
+  // Relu (60 s) : 25 % en charge, réseau mobile, carte SIM absente, relevé vieux de 45 min.
+  current = device({ batteryPct: 25, charging: true, network: 'mobile', simState: 'absent', statusAt: minutesAgo(45) })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(level).toHaveAttribute('width', '4.5')
+  await expect(state.locator('.bolt')).toHaveCount(1)
+  await expect(state.locator('.item.network path')).toHaveAttribute('d', /^M5 19v-2M9 19v-5M13 19v-8/)
+  await expect(state.locator('.item.sim path').last()).toHaveAttribute('d', 'M3 3l18 18')
+  // Valeur en défaut en tête de ligne.
+  await expect(state.locator('.item').first()).toHaveClass(/\bsim\b.*\blow\b|\blow\b.*\bsim\b/)
+  await expect(state.locator('.at')).toHaveText(/^ancien relevé · \d\d:\d\d$/)
+  await expect(state.locator('.at')).toHaveClass(/\bold\b/)
+  // Aucun réseau : barres barrées.
+  current = device({ network: 'none' })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(state.locator('.item.network path')).toHaveAttribute('d', /M3 4l18 16$/)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.locator('.child').first().screenshot({ path: 'test-results/etat-telephone.png' })
 })
 
 // Chaque alerte : bandeau avec icône et texte court sans prénom, pastille du bon niveau,
 // tuile en défaut marquée d'une icône (jamais la couleur seule).
 const CASES = [
-  { kind: 'battery_low', over: { batteryPct: 12 }, banner: 'Batterie faible · 12 %', mg: 'Efa ho lany ny bateria · 12 %', pill: 'À vérifier', level: 'warn', tile: 0 },
-  { kind: 'sim_absent', over: { simState: 'absent' }, banner: 'Pas de carte SIM', mg: 'Tsy misy karatra SIM', pill: 'À vérifier', level: 'warn', tile: 2 },
-  { kind: 'silent', over: { network: 'none', statusAt: minutesAgo(90) }, banner: 'Le téléphone ne répond plus', mg: 'Tsy mamaly intsony ny finday', pill: 'Ne répond plus', level: 'alert', tile: 1 }
+  { kind: 'battery_low', over: { batteryPct: 12 }, banner: 'Batterie faible · 12 %', mg: 'Efa ho lany ny bateria · 12 %', pill: 'À vérifier', level: 'warn', item: 'battery' },
+  { kind: 'sim_absent', over: { simState: 'absent' }, banner: 'Pas de carte SIM', mg: 'Tsy misy karatra SIM', pill: 'À vérifier', level: 'warn', item: 'sim' },
+  { kind: 'silent', over: { network: 'none', statusAt: minutesAgo(90) }, banner: 'Le téléphone ne répond plus', mg: 'Tsy mamaly intsony ny finday', pill: 'Ne répond plus', level: 'alert', item: 'network' }
 ] as const
 for (const c of CASES) {
   test(`alerte ${c.kind} : bandeau avec icône, pastille « ${c.pill} », tuile marquée ; malgache`, async ({ page }) => {
@@ -69,8 +102,10 @@ for (const c of CASES) {
     await expectPill(page, c.pill, c.level)
     const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
     // Pastille en défaut en rouge (maquette 01) ; le bandeau au-dessus nomme l'alerte en toutes lettres.
-    await expect(state.locator('.tile').nth(c.tile)).toHaveClass(/\blow\b/)
-    await expect(state.locator('.tile.low')).toHaveCount(1)
+    await expect(state.locator(`.item.${c.item}`)).toHaveClass(/\blow\b/)
+    await expect(state.locator('.item.low')).toHaveCount(1)
+    // La valeur en défaut passe en tête de ligne.
+    await expect(state.locator('.item').first()).toHaveClass(new RegExp(`\\b${c.item}\\b`))
     await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
     await page.reload()
     await expect(page.getByRole('alert').locator('strong')).toHaveText(c.mg)
