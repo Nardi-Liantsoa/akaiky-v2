@@ -418,7 +418,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
 - **Export et consentement (NAR-178, 19/11/2026)** : `GET /api/families/me/export` (`server/src/routes/export.js`),
   `owner`/`manager`, 5 par heure et par compte, audité `family_exported` ; JSON construit champ par champ,
   champs chiffrés ouverts, jamais de hachage, jeton, index aveugle, identifiant de compte, audit ni IP ;
-  adresse du seul demandeur. Consentement exigé à l'inscription (`consent`) et à l'ajout d'un enfant
+  adresse du seul demandeur. App native (02/12/2026) : fichier écrit dans le cache privé de l'app (`@capacitor/filesystem` 8.1.5, un seul export gardé, le précédent effacé) puis feuille de partage du système (`@capacitor/share` 8.0.3, `src/lib/exportFile.ts`) ; coque antérieure sans ces greffons : renvoi vers la version web. Nouvelle coque parent (greffons aussi dans la coque enfant, inutilisés). Consentement exigé à l'inscription (`consent`) et à l'ajout d'un enfant
   (`parentalConsent`), dates gardées (`018_consent.sql`, comptes antérieurs à NULL). Politique de
   confidentialité : brouillon `docs/confidentialite.md`, à valider avec le client.
 - **Notifications push, serveur (NAR-141, 19/11/2026)** : FCM HTTP v1 en direct (Android, et iOS par la
