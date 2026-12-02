@@ -5,7 +5,7 @@ import { startDb, startApp, call, native, newUser, tokenIn } from './helpers.js'
 import { createPool } from '../src/db.js'
 import { runRetention } from '../src/jobs.js'
 import { createFakeProvider, runPushWorker } from '../src/push.js'
-import { runSilentWatch } from '../src/device-status.js'
+import { runBatteryWatch, runSilentWatch } from '../src/device-status.js'
 import { HEARTBEAT_MAX } from '../src/routes/device-status.js'
 
 const APK = { DEVICE_APK_URL: 'https://akaiky.test/downloads/akaiky-enfant.apk', DEVICE_APK_SIGNATURE_SHA256: 'A'.repeat(43) }
@@ -368,4 +368,49 @@ test('statut demandé : autre famille ou inconnu → 404 ; champ envoyé → 400
   assert.equal(over.statusCode, 429)
   assert.equal(over.json().code, 'status_rate_limited')
   assert.equal((await refresh(stranger.owner, stranger.kid.id)).statusCode, 200, 'un autre membre ou enfant n’est pas freiné')
+})
+
+// NAR-260 : batterie restée basse pendant la pause d'une heure → alerte à la fin de la pause.
+const LOW = { ...OK, batteryPct: 14 }
+const batteryAlerts = async (deviceId) => (await alertsOf(deviceId)).filter((a) => a.kind === 'battery_low')
+test('batterie basse retenue par la pause : alerte ouverte par la tâche à sa fin, une fois, famille prévenue', async () => {
+  const { owner, kid, device } = await familyWithChild()
+  await putToken(owner)
+  const id = device.device.id
+  await beat(device, { ...OK, batteryPct: 10 })
+  await beat(device, { ...OK, batteryPct: 25 })
+  await ctx.db.query('DELETE FROM push_outbox')
+  await beat(device, LOW)
+  assert.equal((await batteryAlerts(id)).length, 1, 'pause en cours : rien de plus au signal')
+
+  await runBatteryWatch(ctx.db)
+  assert.deepEqual(await openKinds(id), [], 'pause en cours : rien à la tâche non plus')
+
+  await closedAgo(id, 'battery_low', 61)
+  assert.ok(await runBatteryWatch(ctx.db) >= 1)
+  assert.deepEqual(await openKinds(id), ['battery_low'])
+  const mine = async () => (await outbox()).filter((r) => r.ref === kid.id)
+  assert.deepEqual(await mine(), [{ event: 'battery_low', ref: kid.id }], 'famille prévenue une fois (prénom lu par le worker)')
+
+  await runBatteryWatch(ctx.db)
+  assert.equal((await batteryAlerts(id)).filter((a) => !a.closed_at).length, 1, 'pas de doublon')
+  assert.equal((await mine()).length, 1)
+})
+
+test('tâche batterie : rien en charge, à 15 % ou plus, sur un relevé de plus de 20 min ni pour un téléphone révoqué', async () => {
+  const charging = await familyWithChild()
+  await beat(charging.device, { ...LOW, charging: true })
+  const fifteen = await familyWithChild()
+  await beat(fifteen.device, { ...OK, batteryPct: 15 })
+  const old = await familyWithChild()
+  await beat(old.device, OK)
+  await ctx.db.query('UPDATE child_devices SET battery_pct = 9, charging = false WHERE id = $1', [old.device.device.id])
+  await age(old.device.device.id, 21)
+  const revoked = await familyWithChild()
+  await beat(revoked.device, OK)
+  await ctx.db.query('UPDATE child_devices SET battery_pct = 9, charging = false WHERE id = $1', [revoked.device.device.id])
+  assert.equal((await call(ctx.app, 'POST', `/api/devices/${revoked.device.device.id}/revoke`, { cookie: revoked.owner.cookie })).statusCode, 200)
+
+  await runBatteryWatch(ctx.db)
+  for (const f of [charging, fifteen, old, revoked]) assert.deepEqual(await openKinds(f.device.device.id), [])
 })
