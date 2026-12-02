@@ -53,7 +53,8 @@ const TEXTS = {
 }
 // Événements silencieux (réveil du téléphone de l'enfant) : aucune partie `notification`.
 // `locate` (NAR-203) : un membre demande la position ; `id` = l'enfant, jamais de position.
-const DATA_EVENTS = new Set(['config', 'locate'])
+// `status` (02/12/2026) : un membre demande l'état du téléphone ; `id` = l'enfant.
+const DATA_EVENTS = new Set(['config', 'locate', 'status'])
 // Événements dont `ref` est l'enfant (prénom lu sur l'enfant, NAR-147).
 export const CHILD_EVENTS = new Set(['battery_low', 'sim_absent', 'silent'])
 // Événements dont `ref` est une alerte SOS (prénom lu sur son enfant, NAR-248).

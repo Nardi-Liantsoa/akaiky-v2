@@ -157,6 +157,25 @@ object BackgroundStatus {
         }
     }
 
+    /**
+     * État demandé par un parent (push `status`, 02/12/2026), WebView endormie ou écran éteint :
+     * relevé noté comme un événement, envoyé par la tâche immédiate (jeton « signal de vie »,
+     * attend le réseau). Jamais d'envoi sur le fil du push : il ne retarde aucun autre réveil
+     * (reverrouillage). App au premier plan : l'écran répond lui-même, le natif s'abstient (un
+     * seul signal par demande, le plafond du serveur est partagé).
+     */
+    fun requestNow(context: Context) {
+        if (!isEnabled(context) || inForeground()) return
+        runner(context).force(read(context))
+        enqueueNow(context)
+    }
+
+    private fun inForeground(): Boolean {
+        val info = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(info)
+        return info.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
     /** Écoute des diffusions non déclarables dans le manifeste ; une fois par processus. */
     fun ensureReceivers(context: Context) {
         if (receiver != null) return

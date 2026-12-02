@@ -206,9 +206,9 @@ async function launch(pkg: string) {
 // si la batterie passe sous 15 % ou si la carte SIM change (règle dans lib/heartbeat.ts).
 const status = ref<DeviceStatus | null>(null)
 let statusTimer: ReturnType<typeof setInterval> | undefined
-async function readStatus() {
+async function readStatus(force = false) {
   status.value = await AkaikyDevice.getStatus().catch(() => null)
-  if (state.value.kind === 'paired') void heartbeat.tick(status.value)
+  if (state.value.kind === 'paired') void heartbeat.tick(status.value, { force })
 }
 function stopStatus() { clearInterval(statusTimer); statusTimer = undefined }
 function startStatus() {
@@ -281,6 +281,8 @@ function startPush(): Promise<void> {
         if (state.value.kind !== 'paired' || !foreground) return
         const type = pushType(notification.data)
         if (type === 'locate') readLocate()
+        // État du téléphone demandé par un parent : relevé envoyé tout de suite (02/12/2026).
+        else if (type === 'status') void readStatus(true)
         // Pendant une sortie du verrou, l'app est en arrière-plan : relevé quand même (NAR-216).
         else if (type === 'config') void (isUnlocked() ? pollNow() : refreshNow())
       })

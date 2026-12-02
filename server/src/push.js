@@ -291,13 +291,13 @@ export function notifyFamily(conn, familyId, event, ref = null, { exceptUserId =
     [familyId, exceptUserId, suffix], event, ref)
 }
 
-// Téléphone de l'enfant (non révoqué). Réveils silencieux : `config` (prêt, pas encore branché),
-// `locate` (demande de position, NAR-203) ; reçus par l'app avec NAR-179.
+// Téléphone de l'enfant (non révoqué). Réveils silencieux : `config`, `locate` (demande de
+// position, NAR-203), `status` (état du téléphone demandé par un parent, 02/12/2026).
 export function notifyDevice(conn, deviceId, event, ref = null) {
   return enqueue(conn,
-    // `locate` a son propre plafond horaire : une consultation longue n'épuise pas celui des
-    // autres réveils du téléphone.
-    `SELECT t.id, 'device:' || t.device_id || CASE WHEN $2::text = 'locate' THEN ':locate' ELSE '' END AS owner FROM push_tokens t
+    // `locate` et `status` ont chacun leur plafond horaire : des demandes répétées n'épuisent pas
+    // celui des autres réveils du téléphone.
+    `SELECT t.id, 'device:' || t.device_id || CASE WHEN $2::text IN ('locate', 'status') THEN ':' || $2::text ELSE '' END AS owner FROM push_tokens t
        JOIN child_devices d ON d.id = t.device_id AND d.family_id = t.family_id
       WHERE t.device_id = $1 AND d.revoked_at IS NULL`, [deviceId, event], event, ref)
 }
@@ -330,7 +330,7 @@ export async function runPushWorker(db, provider, config, log, { batch = 50, con
       WHERE o.id IN (SELECT id FROM push_outbox WHERE status = 'pending' AND next_attempt_at <= now()
                       ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED)
       RETURNING o.id, o.token_id, o.event, o.ref, o.attempts,
-                (o.event = 'locate' AND o.created_at < now() - make_interval(secs => $2)) AS late`, [batch, LOCATE_RETRY_MS / 1000])
+                (o.event IN ('locate', 'status') AND o.created_at < now() - make_interval(secs => $2)) AS late`, [batch, LOCATE_RETRY_MS / 1000])
   const summary = { claimed: claimed.length, sent: 0, retried: 0, failed: 0, removedTokens: 0 }
   if (!claimed.length) return summary
 
@@ -408,7 +408,7 @@ export async function runPushWorker(db, provider, config, log, { batch = 50, con
       configAlarm = true
       log.error({ push: row.id, error: result.error }, 'push : configuration FCM refusée (projet Firebase ou compte de service)')
     }
-    // `locate` : retenté seulement pendant la consultation (2 minutes, routes/location.js ;
+    // `locate`, `status` : retentés seulement pendant 2 minutes (routes/location.js ;
     // `late` calculé par la base à la réservation) : un réveil tardif ne sert à rien.
     if (result.outcome === 'retry' && row.attempts < MAX_ATTEMPTS) {
       await db.query(

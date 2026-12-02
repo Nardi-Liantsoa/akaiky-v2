@@ -319,7 +319,15 @@ const fr = {
     loadError: 'État du téléphone indisponible pour le moment.',
     // Heure du dernier relevé, et relevé de plus de 30 min (carte d'état).
     readAt: (when: string) => `relevé ${when}`,
-    oldReading: (when: string) => `ancien relevé, ${when}`
+    oldReading: (when: string) => `ancien relevé, ${when}`,
+    // Statut demandé tout de suite au téléphone (02/12/2026).
+    refresh: 'Actualiser',
+    refreshing: 'Actualisation…',
+    refreshLabel: (name: string) => `Actualiser l’état du téléphone de ${name}`,
+    noAnswer: 'Le téléphone n’a pas répondu : éteint ou sans réseau ?',
+    unreachable: 'Le téléphone ne peut pas être joint à distance pour l’instant.',
+    refreshFailed: 'Actualisation impossible. Réessayez.',
+    refreshTooMany: 'Trop de demandes : réessayez dans quelques minutes.'
   },
   // Durées relatives (« il y a 2 minutes ») : repli quand Intl.RelativeTimeFormat manque.
   relative: {
@@ -1235,7 +1243,14 @@ const mg: Messages = {
     moreAlerts: (_n: number) => 'fampitandremana hafa', // Tsy misy endrika maro amin'ny teny malagasy.
     loadError: 'Tsy azo jerena amin’izao ny toetry ny finday.',
     readAt: (when: string) => `voaray ${when}`,
-    oldReading: (when: string) => `vaovao efa ela, ${when}`
+    oldReading: (when: string) => `vaovao efa ela, ${when}`,
+    refresh: 'Havaozina',
+    refreshing: 'Manavao…',
+    refreshLabel: (name: string) => `Havaozina ny toetry ny findain’i ${name}`,
+    noAnswer: 'Tsy namaly ny finday : maty sa tsy misy tambajotra ?',
+    unreachable: 'Tsy azo antsoina lavitra aloha ilay finday.',
+    refreshFailed: 'Tsy afaka nohavaozina. Andramo indray.',
+    refreshTooMany: 'Be loatra ny fangatahana : andramo indray afaka minitra vitsivitsy.'
   },
   // Tsy manana fiteny malagasy ny Intl.RelativeTimeFormat : ireto no ampiasaina.
   relative: {
@@ -2112,7 +2127,14 @@ const en: Messages = {
     moreAlerts: (n: number) => (n === 1 ? 'more alert' : 'more alerts'),
     loadError: 'Phone status unavailable right now.',
     readAt: (when: string) => `read ${when}`,
-    oldReading: (when: string) => `old reading, ${when}`
+    oldReading: (when: string) => `old reading, ${when}`,
+    refresh: 'Refresh',
+    refreshing: 'Refreshing…',
+    refreshLabel: (name: string) => `Refresh the status of ${name}’s phone`,
+    noAnswer: 'The phone did not answer: switched off or no network?',
+    unreachable: 'The phone cannot be reached remotely for now.',
+    refreshFailed: 'Could not refresh. Try again.',
+    refreshTooMany: 'Too many requests: try again in a few minutes.'
   },
   relative: {
     justNow: 'just now',
