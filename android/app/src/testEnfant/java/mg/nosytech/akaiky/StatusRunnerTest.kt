@@ -57,6 +57,20 @@ class StatusRunnerTest {
         assertEquals(2, f.sent.size)
     }
 
+    @Test fun etatDemandeEnvoyeMemeSiPasDu() {
+        val f = Fixture(ok)
+        f.runner.run {}
+        f.now += 2 * min
+        assertNull("pas dû", f.runner.run {})
+        f.status = StatusSnapshot(79, false, "mobile", "ready")
+        f.runner.force(f.status)
+        assertEquals("demandé par un parent : envoyé", SendOutcome.SENT, f.runner.run {})
+        assertEquals("mobile", f.sent.last().second.getString("network"))
+        f.now += 1 * min
+        assertNull("ensuite, plus rien de dû", f.runner.run {})
+        assertEquals(2, f.sent.size)
+    }
+
     @Test fun aucunEnvoiDesactive() {
         val f = Fixture(ok)
         f.enabled.set(false)

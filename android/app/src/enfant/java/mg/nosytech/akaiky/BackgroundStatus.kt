@@ -157,6 +157,18 @@ object BackgroundStatus {
         }
     }
 
+    /**
+     * État demandé par un parent (push `status`, 02/12/2026), WebView endormie ou écran éteint :
+     * relevé noté comme un événement et envoyé aussitôt, sur le fil du push (le jeton « signal de
+     * vie » suffit) ; réseau en échec : confié à la tâche immédiate, qui attend le réseau.
+     */
+    fun requestNow(context: Context) {
+        if (!isEnabled(context)) return
+        runner(context).force(read(context))
+        val outcome = run(context)
+        if (outcome == SendOutcome.RETRY || outcome == SendOutcome.NO_TOKEN) enqueueNow(context)
+    }
+
     /** Écoute des diffusions non déclarables dans le manifeste ; une fois par processus. */
     fun ensureReceivers(context: Context) {
         if (receiver != null) return

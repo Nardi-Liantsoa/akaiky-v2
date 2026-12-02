@@ -42,6 +42,12 @@ class StatusRunner(
         if (event || always) queue.offer(current, event) else null
     }
 
+    /**
+     * État demandé par un parent (push `status`, 02/12/2026) : le relevé actuel est noté comme un
+     * événement, donc envoyé au prochain `run` même s'il n'est pas dû.
+     */
+    fun force(current: StatusSnapshot): PendingStatus = synchronized(queue) { queue.offer(current, true) }
+
     /** Envoi du relevé en attente (ou de l'actuel) s'il est dû ; null si rien n'est parti. */
     fun run(onRefused: () -> Unit): SendOutcome? {
         if (!isEnabled()) return null

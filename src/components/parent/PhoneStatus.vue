@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { getChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
+import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
+import { ApiError } from '../../api/http'
 import { locale, useT } from '../../composables/useT'
 import { relativeTime } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
@@ -48,8 +49,47 @@ async function load() {
     if (mine === generation) { now.value = new Date(); reloading.value = false }
   }
 }
+// « Actualiser » (02/12/2026) : le serveur réveille le téléphone (push silencieux `status`), qui
+// envoie aussitôt son état ; relu toutes les 3 s jusqu'à un relevé postérieur à la demande (heures
+// du serveur des deux côtés), 30 s au plus, sinon « le téléphone n'a pas répondu ».
+const REFRESH_POLL_MS = 3_000
+const REFRESH_TRIES = 10
+const refreshing = ref(false)
+const refreshNote = ref<'' | 'noAnswer' | 'failed' | 'tooMany'>('')
+let refreshRun = 0
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+async function refreshNow() {
+  if (refreshing.value) return
+  const run = ++refreshRun
+  const childId = props.childId
+  refreshing.value = true
+  refreshNote.value = ''
+  try {
+    const since = Date.parse((await refreshChildStatus(childId)).requestedAt)
+    for (let i = 0; i < REFRESH_TRIES; i++) {
+      await pause(REFRESH_POLL_MS)
+      if (run !== refreshRun) return
+      await load()
+      if (run !== refreshRun) return
+      if (devices.value.some((d) => d.statusAt && Date.parse(d.statusAt) >= since)) return
+    }
+    refreshNote.value = 'noAnswer'
+  } catch (e) {
+    if (run === refreshRun) refreshNote.value = e instanceof ApiError && e.status === 429 ? 'tooMany' : 'failed'
+  } finally {
+    if (run === refreshRun) refreshing.value = false
+  }
+}
+const refreshText = computed(() => {
+  const p = t.value.phoneState
+  return refreshNote.value === 'noAnswer' ? p.noAnswer : refreshNote.value === 'tooMany' ? p.refreshTooMany : refreshNote.value === 'failed' ? p.refreshFailed : ''
+})
 watch(() => props.childId, () => {
   // Montage ou autre enfant : les alertes connues (ancien téléphone, autre enfant) ne valent plus.
+  // Une actualisation en cours appartient à l'enfant précédent : abandonnée.
+  refreshRun++
+  refreshing.value = false
+  refreshNote.value = ''
   emit('alerts', null)
   reloading.value = true
   void load()
@@ -57,7 +97,7 @@ watch(() => props.childId, () => {
 const timer = setInterval(() => { if (document.visibilityState === 'visible') void load() }, 60_000)
 const onVisible = () => { if (document.visibilityState === 'visible') void load() }
 document.addEventListener('visibilitychange', onVisible)
-onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); generation++ })
+onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); generation++; refreshRun++ })
 
 // Les plus graves d'abord : silence, carte SIM, batterie.
 const ORDER: AlertKind[] = ['silent', 'sim_absent', 'battery_low']
@@ -157,7 +197,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
     </div>
     <section v-else class="tiles-region" :aria-busy="reloading" :aria-label="t.phoneState.label(name)">
       <p v-if="status === 'error'" class="unavailable">{{ t.phoneState.loadError }}</p>
-      <div v-for="d in devices" :key="d.id" class="device">
+      <div v-for="(d, i) in devices" :key="d.id" class="device">
         <p v-if="devices.length > 1 && d.model" class="model">{{ d.model }}</p>
         <template v-if="d.statusAt">
           <!-- Une ligne discrète (et non des pavés qui ressemblent à des boutons) : icône et valeur ;
@@ -180,11 +220,23 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
                 </dd>
               </div>
             </dl>
-            <span v-if="readAt(d)" class="at" :class="{ old: readAt(d)?.old }">{{ readAt(d)?.text }}</span>
+            <div class="meta">
+              <span v-if="readAt(d)" class="at" :class="{ old: readAt(d)?.old }">{{ readAt(d)?.text }}</span>
+              <!-- Une demande réveille tous les téléphones de l'enfant : un seul bouton, sur le premier. -->
+              <button v-if="i === 0" type="button" class="refresh" :disabled="refreshing" :aria-label="t.phoneState.refreshLabel(name)" @click="refreshNow">
+                <AppIcon name="refresh" :size="16" :class="{ spin: refreshing }" />{{ refreshing ? t.phoneState.refreshing : t.phoneState.refresh }}
+              </button>
+            </div>
           </div>
         </template>
-        <p v-else class="seen">{{ t.phoneState.noSignal }}</p>
+        <div v-else class="meta">
+          <p class="seen">{{ t.phoneState.noSignal }}</p>
+          <button v-if="i === 0" type="button" class="refresh" :disabled="refreshing" :aria-label="t.phoneState.refreshLabel(name)" @click="refreshNow">
+            <AppIcon name="refresh" :size="16" :class="{ spin: refreshing }" />{{ refreshing ? t.phoneState.refreshing : t.phoneState.refresh }}
+          </button>
+        </div>
       </div>
+      <p v-if="refreshText" class="refresh-note" role="status">{{ refreshText }}</p>
     </section>
   </div>
   <!-- Pas encore de relevé : la carte garde ses actions (Appeler, Message). -->
@@ -386,5 +438,52 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
 .at.old {
   color: var(--warning-ink);
 }
-
+/* Âge du relevé et « Actualiser » sur une ligne ; le bouton garde une cible de 48 px sans
+   agrandir la ligne (marges négatives). */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--tap);
+  /* 48 px − 2 × 15 = 18 px : la hauteur de la ligne « relevé … », la carte ne bouge pas. */
+  margin: -15px 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-blue);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.refresh:disabled {
+  color: var(--ink-mute);
+  cursor: default;
+}
+.refresh:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.spin {
+  animation: refresh-spin 0.9s linear infinite;
+}
+@keyframes refresh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+.refresh-note {
+  margin: 0;
+  color: var(--warning-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
 </style>

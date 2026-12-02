@@ -40,6 +40,18 @@ describe('createHeartbeat', () => {
     expect(s.post).toHaveBeenLastCalledWith({ batteryPct: 70, charging: false, network: 'wifi', simState: 'unknown' })
   })
 
+  it('état demandé par un parent (force) : envoyé même s’il n’est pas dû, puis sert de référence', async () => {
+    const s = setup()
+    await s.hb.tick(status({ battery: 80 }))
+    s.advance(60_000)
+    expect(await s.hb.tick(status({ battery: 79 }))).toBe(false)
+    expect(await s.hb.tick(status({ battery: 79 }), { force: true })).toBe(true)
+    expect(s.post).toHaveBeenLastCalledWith({ batteryPct: 79, charging: false, network: 'wifi', simState: 'unknown' })
+    s.advance(60_000)
+    expect(await s.hb.tick(status({ battery: 78 }))).toBe(false)
+    expect(s.post).toHaveBeenCalledTimes(2)
+  })
+
   it('tout de suite quand la batterie passe sous 15 % ou que la carte SIM change ; pas deux fois', async () => {
     const s = setup()
     await s.hb.tick(status({ battery: 16 }))

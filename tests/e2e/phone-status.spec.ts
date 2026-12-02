@@ -47,8 +47,9 @@ test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu)
   // Maquette 01 (NAR-227) : une icône par pastille ; aucune en défaut.
   await expect(state.locator('dd svg')).toHaveCount(3)
   await expect(state.locator('.item.low')).toHaveCount(0)
-  // Simple texte : aucun bouton ni lien dans la ligne d'état ; heure du relevé à droite.
-  await expect(state.locator('button, a')).toHaveCount(0)
+  // Rien de cliquable dans la ligne d'état, sauf « Actualiser » (02/12/2026) ; heure du relevé dessous.
+  await expect(state.locator('button, a')).toHaveCount(1)
+  await expect(state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })).toBeVisible()
   await expect(state.locator('.at')).toHaveText('relevé il y a 2 minutes')
 })
 
@@ -181,4 +182,40 @@ test('jamais de relevé du téléphone : pas de « Tout va bien »', async ({ pa
   await expect(page.getByText('Pas encore de nouvelles du téléphone')).toBeVisible()
   await expect(pill(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Fy / })).not.toHaveAccessibleName(/Tout va bien/)
+})
+
+// « Actualiser » (02/12/2026) : le serveur réveille le téléphone, l'état est relu jusqu'au
+// relevé postérieur à la demande, puis le bouton revient.
+test('« Actualiser » : demande au téléphone, relecture jusqu’au nouveau relevé, valeurs à jour', async ({ page }) => {
+  let fresh = false
+  let asked = 0
+  const requestedAt = new Date().toISOString()
+  await home(page, () => ({ body: { devices: [fresh ? device({ batteryPct: 31, network: 'mobile', statusAt: new Date(Date.parse(requestedAt) + 2_000).toISOString() }) : device({ statusAt: minutesAgo(12) })] } }))
+  await page.route(`**/api/children/${FY}/status/refresh`, async (route) => {
+    asked++
+    setTimeout(() => { fresh = true }, 1_000)
+    await route.fulfill({ json: { requestedAt, devices: 1, woken: 1 } })
+  })
+  await page.goto('/espace')
+  const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
+  await expect(state.getByRole('definition')).toHaveText(['57 %', 'Wi-Fi', 'SIM OK'])
+  const btn = state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })
+  await btn.click()
+  await expect(btn).toBeDisabled()
+  await expect(btn).toHaveText('Actualisation…')
+  await expect(state.getByRole('definition')).toHaveText(['31 %', 'Mobile', 'SIM OK'], { timeout: 10_000 })
+  await expect(btn).toBeEnabled()
+  await expect(btn).toHaveText('Actualiser')
+  await expect(page.getByRole('status')).toHaveCount(0)
+  expect(asked).toBe(1)
+})
+
+test('« Actualiser » refusé (trop de demandes) : message, bouton rendu', async ({ page }) => {
+  await home(page, () => ({ body: { devices: [device()] } }))
+  await page.route(`**/api/children/${FY}/status/refresh`, (route) => route.fulfill({ status: 429, json: { error: 'Trop de demandes.', code: 'status_rate_limited' } }))
+  await page.goto('/espace')
+  const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
+  await state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' }).click()
+  await expect(state.getByRole('status')).toHaveText('Trop de demandes : réessayez dans quelques minutes.')
+  await expect(state.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })).toBeEnabled()
 })

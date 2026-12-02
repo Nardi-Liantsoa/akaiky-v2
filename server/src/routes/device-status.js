@@ -21,15 +21,28 @@
 // Parent (session de compte, préfixe /api) :
 //   GET  /children/:id/status  membres : téléphones actifs de l'enfant, relevés et alertes
 //                              ouvertes ; autre famille → 404.
+//   POST /children/:id/status/refresh  tout membre, aucun champ : réveil silencieux `status` de
+//                              chaque téléphone actif (02/12/2026), qui envoie aussitôt son
+//                              signal ; le parent relit ensuite GET …/status. Pas de réveil en
+//                              double tant qu'un précédent a moins de 20 s. STATUS_REFRESH_MAX par
+//                              STATUS_REFRESH_WINDOW_MS, par membre et par enfant. Rend
+//                              { requestedAt, devices, woken } (heure du serveur).
 import { HttpError, audit, isUuid } from '../lib.js'
 import { withTransaction } from '../db.js'
 import { ROLES, requireOwnFamily } from '../families.js'
 import { createLimiter, newToken } from '../security.js'
 import { applyHeartbeat, parseHeartbeat } from '../device-status.js'
+import { notifyDevice } from '../push.js'
 
 // Un signal toutes les 15 minutes, plus un tout de suite à chaque changement (batterie qui
-// passe sous 15 %, carte SIM) : 5 par tranche de 5 minutes, environ un par minute.
-export const HEARTBEAT_MAX = 5
+// passe sous 15 %, carte SIM) et à chaque demande d'un parent (02/12/2026 : écran et natif
+// peuvent répondre tous les deux) : 10 par tranche de 5 minutes.
+export const HEARTBEAT_MAX = 10
+// Demande d'état par un parent : 6 par 10 minutes, par membre et par enfant.
+export const STATUS_REFRESH_MAX = 6
+export const STATUS_REFRESH_WINDOW_MS = 10 * 60_000
+// Un téléphone déjà réveillé depuis moins de 20 s n'est pas réveillé une seconde fois.
+const STATUS_WAKE_DEDUP_S = 20
 export const HEARTBEAT_WINDOW_MS = 5 * 60_000
 // Jeton « signal de vie » : un par démarrage de l'app appairée, ou quand le natif l'a perdu.
 export const HEARTBEAT_TOKEN_MAX = 10
@@ -149,6 +162,32 @@ export async function deviceStatusRoutes(app) {
 export async function childStatusRoutes(app) {
   const { db } = app
   const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
+  const refreshLimit = createLimiter({ max: STATUS_REFRESH_MAX, windowMs: STATUS_REFRESH_WINDOW_MS })
+  app.post('/children/:id/status/refresh', async (req) => {
+    // Aucun corps attendu : un champ envoyé est une erreur, pas un réglage ignoré.
+    if (req.body != null && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) throw new HttpError(400, 'Requête invalide.')
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rowCount: known } = await db.query('SELECT 1 FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!known) throw childNotFound()
+    if (!refreshLimit(`${req.user.id}:${req.params.id}`)) throw new HttpError(429, 'Trop de demandes. Réessayez dans quelques minutes.', 'status_rate_limited')
+    return withTransaction(db, async (conn) => {
+      // Enfant verrouillé : deux demandes simultanées ne réveillent pas deux fois un téléphone.
+      const { rows: [child] } = await conn.query('SELECT id, now() AS at FROM children WHERE id = $1 AND family_id = $2 FOR UPDATE', [req.params.id, own.familyId])
+      if (!child) throw childNotFound()
+      const { rows: devices } = await conn.query(
+        'SELECT id FROM child_devices WHERE child_id = $1 AND family_id = $2 AND revoked_at IS NULL', [child.id, own.familyId])
+      let woken = 0
+      for (const d of devices) {
+        const { rowCount: recent } = await conn.query(
+          `SELECT 1 FROM push_outbox o JOIN push_tokens t ON t.id = o.token_id
+            WHERE t.device_id = $1 AND o.event = 'status' AND o.status <> 'failed'
+              AND o.created_at > now() - make_interval(secs => $2) LIMIT 1`, [d.id, STATUS_WAKE_DEDUP_S])
+        if (!recent) woken += (await notifyDevice(conn, d.id, 'status', child.id)).queued
+      }
+      return { requestedAt: child.at, devices: devices.length, woken }
+    })
+  })
   app.get('/children/:id/status', async (req) => {
     if (!isUuid(req.params.id)) throw childNotFound()
     const own = await requireOwnFamily(db, req, ROLES)

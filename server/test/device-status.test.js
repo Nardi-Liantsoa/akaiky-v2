@@ -314,3 +314,55 @@ test('purge : alertes fermées depuis 90 jours effacées ; les autres gardées',
   const left = (await ctx.db.query('SELECT id FROM device_alerts WHERE id = ANY($1::uuid[])', [[old, recent, open]])).rows.map((r) => r.id)
   assert.deepEqual(left.sort(), [recent, open].sort())
 })
+
+// Statut demandé par un parent (02/12/2026) : réveil silencieux `status`, le téléphone répond par son signal.
+const refresh = (u, childId, body) => call(ctx.app, 'POST', `/api/children/${childId}/status/refresh`, { cookie: u.cookie, ...(body === undefined ? {} : { body }) })
+const devicePushToken = (device) => native(ctx.app, 'PUT', '/api/device/push/token', { token: device.accessToken, body: { token: `fcm-${randomUUID()}`, platform: 'android', lang: 'fr' } })
+
+test('statut demandé : tout membre réveille chaque téléphone actif (silencieux, plafond propre) ; pas de doublon en 20 s', async () => {
+  const { owner, kid, device } = await familyWithChild()
+  const member = await join(owner, 'member')
+  assert.equal((await devicePushToken(device)).statusCode, 200)
+
+  const res = await refresh(member, kid.id)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().devices, res.json().woken], [1, 1])
+  assert.ok(Math.abs(Date.parse(res.json().requestedAt) - Date.now()) < 5_000, 'heure du serveur')
+  const { rows } = await ctx.db.query("SELECT kind, owner_key, ref FROM push_outbox WHERE event = 'status'")
+  assert.deepEqual(rows, [{ kind: 'data', owner_key: `device:${device.device.id}:status`, ref: kid.id }])
+
+  // Deuxième demande aussitôt (autre membre) : le réveil en cours suffit.
+  assert.equal((await refresh(owner, kid.id)).json().woken, 0)
+  // Plus de 20 s après : nouveau réveil.
+  await ctx.db.query("UPDATE push_outbox SET created_at = now() - interval '30 seconds' WHERE event = 'status'")
+  assert.equal((await refresh(owner, kid.id)).json().woken, 1)
+
+  // Le push envoyé ne porte ni prénom ni relevé : type et enfant seulement.
+  await work()
+  const sent = fake.sent.filter((m) => m.message.data?.type === 'status')
+  assert.ok(sent.length >= 1)
+  for (const m of sent) {
+    assert.deepEqual(m.message.data, { type: 'status', id: kid.id })
+    assert.equal(m.message.notification, undefined)
+  }
+})
+
+test('statut demandé : autre famille ou inconnu → 404 ; champ envoyé → 400 ; téléphone révoqué pas réveillé ; plafond par membre', async () => {
+  const { owner, kid, device } = await familyWithChild()
+  const stranger = await familyWithChild()
+  assert.equal((await refresh(stranger.owner, kid.id)).statusCode, 404)
+  assert.equal((await refresh(owner, randomUUID())).statusCode, 404)
+  assert.equal((await refresh(owner, 'pas-un-id')).statusCode, 404)
+  assert.equal((await refresh(owner, kid.id, { deviceId: device.device.id })).statusCode, 400)
+  assert.equal((await ctx.db.query("SELECT count(*)::int AS n FROM push_outbox WHERE event = 'status'")).rows[0].n, 0)
+
+  await devicePushToken(device)
+  assert.equal((await call(ctx.app, 'POST', `/api/devices/${device.device.id}/revoke`, { cookie: owner.cookie })).statusCode, 200)
+  assert.deepEqual([(await refresh(owner, kid.id)).json().devices, (await refresh(owner, kid.id)).json().woken], [0, 0])
+
+  for (let i = 2; i < 6; i++) assert.equal((await refresh(owner, kid.id)).statusCode, 200)
+  const over = await refresh(owner, kid.id)
+  assert.equal(over.statusCode, 429)
+  assert.equal(over.json().code, 'status_rate_limited')
+  assert.equal((await refresh(stranger.owner, stranger.kid.id)).statusCode, 200, 'un autre membre ou enfant n’est pas freiné')
+})
