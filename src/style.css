@@ -129,6 +129,13 @@ body,
   height: 100%;
 }
 
+/* Pas de zone bleue au toucher (Android, iOS) sur les boutons, liens et cartes : chaque
+   élément a déjà son propre retour (état :active, couleur) ; l'anneau de focus clavier
+   (:focus-visible) reste. Hérité par tous les éléments. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   margin: 0;
   background: var(--bg);
