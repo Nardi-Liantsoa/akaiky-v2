@@ -1,5 +1,5 @@
 import { PUSH_EVERY_MS, runPushWorker } from './push.js'
-import { SILENT_EVERY_MS, runSilentWatch } from './device-status.js'
+import { SILENT_EVERY_MS, runBatteryWatch, runSilentWatch } from './device-status.js'
 
 // Tâches planifiées (NAR-153). La purge à échéance tourne au démarrage puis toutes les
 // heures ; la fonction SQL purge_expired() (016_retention.sql) décide si un tour est dû
@@ -50,6 +50,21 @@ export async function runSilent(db, log) {
     return opened
   } catch (e) {
     log.error({ err: e.message }, 'veille des téléphones en échec')
+    return null
+  } finally {
+    await runBattery(db, log)
+  }
+}
+
+// Batterie faible retenue par la pause d'une heure, toujours basse à sa fin (NAR-260) : même
+// tour que la veille « silence », jamais empêchée par son échec.
+export async function runBattery(db, log) {
+  try {
+    const opened = await runBatteryWatch(db)
+    if (opened) log.info({ batteryLow: opened }, 'batteries faibles après la pause')
+    return opened
+  } catch (e) {
+    log.error({ err: e.message }, 'veille de la batterie en échec')
     return null
   }
 }

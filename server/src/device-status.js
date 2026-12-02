@@ -7,7 +7,9 @@
 //                entre 15 et 19 %, rien ne change ; la charge seule ne la ferme pas, elle
 //                empêche seulement d'en ouvrir une). Fermée depuis moins de 60 minutes sur
 //                ce téléphone : aucune nouvelle alerte ni notification (batterie qui oscille
-//                autour du seuil) ;
+//                autour du seuil). À la fin de cette pause, la tâche de jobs.js l'ouvre
+//                d'après le dernier relevé s'il est encore bas (NAR-260 : le téléphone
+//                n'envoie qu'au passage sous 15 %, sinon jusqu'à 15 min de retard) ;
 //   sim_absent   carte SIM absente → ouverte ; prête → fermée (verrouillée ou inconnue :
 //                rien ne change) ;
 //   silent       aucun signal depuis 60 minutes (tâche de jobs.js) → ouverte ; le signal
@@ -24,6 +26,9 @@ export const BATTERY_LOW = 15
 export const BATTERY_OK = 20
 export const SILENT_MINUTES = 60
 export const BATTERY_COOLDOWN_MINUTES = 60
+// Âge maximal du relevé lu par la tâche batterie (NAR-260) : une période du signal natif
+// (15 min) plus une marge ; au-delà, le téléphone a pu être branché sans rien envoyer.
+export const BATTERY_WATCH_FRESH_MINUTES = 20
 export const SILENT_EVERY_MS = 5 * 60_000
 export const NETWORKS = ['wifi', 'mobile', 'none', 'unknown']
 export const SIM_STATES = ['ready', 'absent', 'locked', 'unknown']
@@ -92,6 +97,34 @@ export function applyHeartbeat(db, device, s) {
     } else if (s.simState === 'ready') close.push('sim_absent')
     await closeAlerts(conn, device.id, close)
     return opened
+  })
+}
+
+// Tâche « batterie » (NAR-260, jobs.js, toutes les 5 minutes) : alerte ouverte d'après le
+// dernier relevé, pour un téléphone actif dont la batterie était < 15 % hors charge (charge
+// inconnue comprise, comme au signal) il y a moins de 20 minutes, sans alerte ouverte ni
+// alerte batterie fermée dans les 60 dernières minutes : la pause qui avait retenu le
+// signal est finie. Un relevé plus ancien ne décrit plus le téléphone : rien. Verrou
+// consultatif à part ; renvoie le nombre d'alertes ouvertes, ou null si le tour est passé.
+export function runBatteryWatch(db) {
+  return withTransaction(db, async (conn) => {
+    const { rows: [lock] } = await conn.query("SELECT pg_try_advisory_xact_lock(hashtext('akaiky:battery')) AS ok")
+    if (!lock.ok) return null
+    const { rows } = await conn.query(
+      `INSERT INTO device_alerts(family_id, child_id, device_id, kind)
+       SELECT d.family_id, d.child_id, d.id, 'battery_low' FROM child_devices d
+        WHERE d.revoked_at IS NULL AND d.battery_pct IS NOT NULL AND d.battery_pct < $1
+          AND d.charging IS DISTINCT FROM true
+          AND d.status_at > now() - make_interval(mins => $3)
+          AND NOT EXISTS (SELECT 1 FROM device_alerts a WHERE a.device_id = d.id AND a.kind = 'battery_low'
+                           AND (a.closed_at IS NULL OR a.closed_at > now() - make_interval(mins => $2)))
+        ORDER BY d.id
+        -- Signal en cours d'écriture : passé (il applique lui-même la règle).
+        FOR UPDATE OF d SKIP LOCKED
+       ON CONFLICT (device_id, kind) WHERE closed_at IS NULL DO NOTHING
+       RETURNING family_id, child_id`, [BATTERY_LOW, BATTERY_COOLDOWN_MINUTES, BATTERY_WATCH_FRESH_MINUTES])
+    for (const r of rows) await notifyFamily(conn, r.family_id, 'battery_low', r.child_id)
+    return rows.length
   })
 }
 
