@@ -132,6 +132,15 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   inset: 0;
   content: '';
 }
+/* Lien étiré sur toute la ligne : jamais déplacé à l'appui (un transform ferait de lui le cadre
+   de son ::after, qui ne couvrirait plus la ligne) ; c'est la ligne entière qui s'assombrit. */
+.open:active {
+  transform: none;
+  filter: none;
+}
+.sos:has(.open:active) {
+  filter: brightness(0.94);
+}
 .open:focus-visible {
   outline: none;
 }

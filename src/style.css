@@ -129,9 +129,9 @@ body,
   height: 100%;
 }
 
-/* Pas de zone bleue au toucher (Android, iOS) sur les boutons, liens et cartes : chaque
-   élément a déjà son propre retour (état :active, couleur) ; l'anneau de focus clavier
-   (:focus-visible) reste. Hérité par tous les éléments. */
+/* Pas de zone bleue au toucher (Android, iOS) sur les boutons, liens et cartes : l'état appuyé
+   commun (:active, plus bas) la remplace ; l'anneau de focus clavier (:focus-visible) reste.
+   Hérité par tous les éléments. */
 html {
   -webkit-tap-highlight-color: transparent;
 }
@@ -247,7 +247,7 @@ h2 {
   font: inherit;
   font-weight: 800;
   cursor: pointer;
-  transition: opacity 0.25s var(--ease);
+  transition: opacity 0.25s var(--ease), transform 0.12s var(--ease), filter 0.12s var(--ease), background-color 0.12s var(--ease);
 }
 .btn:hover {
   opacity: 0.9;
@@ -330,10 +330,39 @@ h2 {
   color: var(--text-soft);
 }
 
+/* État appuyé de tout ce qui se touche (la zone bleue du navigateur étant retirée) : léger
+   enfoncement et assombrissement le temps de l'appui. :where → spécificité nulle : un composant
+   qui a son propre état appuyé (tuile de contact de l'enfant…) le garde. Jamais sur un élément
+   désactivé. iOS n'applique :active qu'avec un écouteur touchstart (main.ts). */
+:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select,
+  label:has(> input[type='checkbox']), label:has(> input[type='radio'])) {
+  transition-property: transform, filter, opacity, background-color, color;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease);
+}
+:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select,
+  label:has(> input[type='checkbox']), label:has(> input[type='radio'])):not(:disabled, [aria-disabled='true']):active {
+  transform: scale(0.97);
+  filter: brightness(0.92);
+}
+/* Lien dans le texte (en ligne : un transform n'a pas d'effet) : estompé le temps de l'appui. */
+:where(p, li, span, small, dd) > a[href]:not(.btn):active {
+  opacity: 0.6;
+}
+/* Bouton transparent : l'assombrissement ne se verrait pas, un fond le remplace. */
+.btn-ghost:not(:disabled):active {
+  background: var(--surface-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
     animation: none !important;
+  }
+  /* Sans mouvement : l'assombrissement seul signale l'appui. */
+  :where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select,
+    label:has(> input[type='checkbox']), label:has(> input[type='radio'])):active {
+    transform: none;
   }
 }
 
