@@ -27,4 +27,20 @@ test('bouton et onglet appuyés : enfoncés et assombris, rendus au relâchement
     await page.mouse.up()
     await expect.poll(async () => (await style(target)).filter).toBe('none')
   }
+
+  // Jamais de changement de taille sur ce qui porte data-no-press (bouton SOS de l'enfant), ni sur un bouton désactivé.
+  await page.evaluate(() => {
+    for (const [id, attr] of [['nopress', 'data-no-press'], ['off', 'disabled']]) {
+      const b = document.createElement('button'); b.id = id; b.textContent = id; b.setAttribute(attr, ''); b.style.cssText = 'position:fixed;top:10px;left:10px;width:120px;height:60px;z-index:9999'
+      document.body.append(b)
+    }
+  })
+  for (const id of ['#nopress', '#off']) {
+    await page.evaluate((sel) => { for (const el of document.querySelectorAll<HTMLElement>('#nopress, #off')) el.style.display = el.matches(sel) ? '' : 'none' }, id)
+    await page.mouse.move(70, 40)
+    await page.mouse.down()
+    await page.waitForTimeout(200)
+    expect((await style(page.locator(id))).transform).toBe('none')
+    await page.mouse.up()
+  }
 })

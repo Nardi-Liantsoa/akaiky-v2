@@ -133,13 +133,14 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   content: '';
 }
 /* Lien étiré sur toute la ligne : jamais déplacé à l'appui (un transform ferait de lui le cadre
-   de son ::after, qui ne couvrirait plus la ligne) ; c'est la ligne entière qui s'assombrit. */
+   de son ::after, qui ne couvrirait plus la ligne) ; son voile, qui couvre la ligne, s'assombrit. */
 .open:active {
   transform: none;
   filter: none;
 }
-.sos:has(.open:active) {
-  filter: brightness(0.94);
+.open:active::after {
+  border-radius: inherit;
+  background: rgb(0 0 0 / 6%);
 }
 .open:focus-visible {
   outline: none;

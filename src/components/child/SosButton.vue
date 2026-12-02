@@ -51,6 +51,7 @@ onBeforeUnmount(stop)
         <circle cx="68" cy="68" r="64" pathLength="100" transform="rotate(-90 68 68)" />
       </svg>
       <button
+        data-no-press
         class="sos" type="button" :aria-label="t.child.sosLabel"
         @pointerdown.prevent="start" @pointerup="cancel" @pointerleave="cancel" @pointercancel="cancel"
         @keydown.enter.prevent="start" @keyup.enter="cancel" @keydown.space.prevent="start" @keyup.space="cancel" @contextmenu.prevent

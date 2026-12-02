@@ -101,6 +101,9 @@
   /* Anneau de focus clavier, commun à tous les boutons et liens. */
   --focus-ring: 3px solid var(--accent);
   --focus-offset: 2px;
+  /* État appuyé commun (02/12/2026) : enfoncement et assombrissement le temps de l'appui. */
+  --press-scale: 0.97;
+  --press-dim: 0.92;
   --tab-height: 64px;
   /* Barre latérale de l'app parent à partir de 1024 px (NAR-208, élargie par NAR-223). */
   --rail-width: 248px;
@@ -331,27 +334,38 @@ h2 {
 }
 
 /* État appuyé de tout ce qui se touche (la zone bleue du navigateur étant retirée) : léger
-   enfoncement et assombrissement le temps de l'appui. :where → spécificité nulle : un composant
-   qui a son propre état appuyé (tuile de contact de l'enfant…) le garde. Jamais sur un élément
-   désactivé. iOS n'applique :active qu'avec un écouteur touchstart (main.ts). */
-:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select,
-  label:has(> input[type='checkbox']), label:has(> input[type='radio'])) {
+   enfoncement et assombrissement le temps de l'appui (jetons --press-*). Tout le sélecteur est
+   dans :where → spécificité nulle : un composant qui a son propre état appuyé, ou qui place un
+   bouton par transform (champ de mot de passe…), le garde. Jamais sur un élément désactivé ni sur
+   ce qui porte data-no-press (bouton SOS de l'enfant : sa taille ne doit jamais changer pendant
+   l'appui de 3 s). iOS n'applique :active qu'avec un écouteur touchstart (main.ts). */
+:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select, label) {
   transition-property: transform, filter, opacity, background-color, color;
   transition-duration: 0.12s;
   transition-timing-function: var(--ease);
 }
-:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select,
-  label:has(> input[type='checkbox']), label:has(> input[type='radio'])):not(:disabled, [aria-disabled='true']):active {
-  transform: scale(0.97);
-  filter: brightness(0.92);
+:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select):where(:not(:disabled, [aria-disabled='true'], [data-no-press])):where(:active) {
+  transform: scale(var(--press-scale));
+  filter: brightness(var(--press-dim));
 }
-/* Lien dans le texte (en ligne : un transform n'a pas d'effet) : estompé le temps de l'appui. */
-:where(p, li, span, small, dd) > a[href]:not(.btn):active {
+/* Case ou bouton radio dans son libellé : appuyé seulement si le contrôle est actif. */
+:where(label:has(> input[type='checkbox']:not(:disabled)), label:has(> input[type='radio']:not(:disabled))):where(:active) {
+  transform: scale(var(--press-scale));
+  filter: brightness(var(--press-dim));
+}
+/* Lien dans un paragraphe (en ligne : un transform n'a pas d'effet) : estompé le temps de l'appui. */
+:where(p > a[href]:not([class])):where(:active) {
   opacity: 0.6;
 }
 /* Bouton transparent : l'assombrissement ne se verrait pas, un fond le remplace. */
 .btn-ghost:not(:disabled):active {
   background: var(--surface-muted);
+}
+/* Vieux WebView (avant :where, Chrome 88 ; téléphones Android 8 de l'enfant) : la règle ci-dessus
+   est ignorée ; un assombrissement simple, sans changement de taille, reste. */
+button:not(:disabled, [data-no-press]):active,
+a[href]:active {
+  filter: brightness(var(--press-dim));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -360,9 +374,8 @@ h2 {
     animation: none !important;
   }
   /* Sans mouvement : l'assombrissement seul signale l'appui. */
-  :where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select,
-    label:has(> input[type='checkbox']), label:has(> input[type='radio'])):active {
-    transform: none;
+  :root {
+    --press-scale: 1;
   }
 }
 
