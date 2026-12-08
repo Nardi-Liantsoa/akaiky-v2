@@ -30,7 +30,7 @@
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^8.0.1",
     "@capacitor-firebase/messaging": "8.6.0",
-    "@capacitor/app": "^8.1.0",
+    "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^8.5.3",
     "@capacitor/filesystem": "8.1.5",
     "@capacitor/share": "8.0.3",
