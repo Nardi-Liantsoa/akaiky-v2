@@ -13,6 +13,7 @@ import { takeNotice } from '../store/notice'
 import PasswordInput from '../components/PasswordInput.vue'
 import ConsentCheckbox from '../components/account/ConsentCheckbox.vue'
 import LoginMethodSwitch, { type LoginMethod } from '../components/account/LoginMethodSwitch.vue'
+import { PHONE_AUTH } from '../lib/features'
 import MfaQr from '../components/MfaQr.vue'
 import AppButton from '../components/ui/AppButton.vue'
 import FormField from '../components/ui/FormField.vue'
@@ -52,7 +53,9 @@ const shownNotice = computed(() => notice.value || (accountDeleted.value ? t.val
 
 // Identifiant choisi (NAR-202) : retenu sur l'appareil, seulement s'il n'est pas le défaut.
 const METHOD = 'akaiky-v2.login-method'
+// Numéro masqué au build (lib/features.ts) : toujours l'adresse email.
 function readMethod(): LoginMethod {
+  if (!PHONE_AUTH) return 'email'
   try { return localStorage.getItem(METHOD) === 'phone' ? 'phone' : 'email' } catch { return 'email' }
 }
 const method = ref<LoginMethod>(readMethod())
@@ -329,7 +332,9 @@ onMounted(async () => {
   const pending = readPending()
   // Inscription en attente (lien par email ou code SMS) : reprise sur ?mode=register seulement.
   if (pending && mode.value === 'register') {
-    if ('phone' in pending) { phone.value = pending.phone; method.value = 'phone'; go('phoneCode') } else { email.value = pending.email; go('sent') }
+    if ('phone' in pending) {
+      if (PHONE_AUTH) { phone.value = pending.phone; method.value = 'phone'; go('phoneCode') } else clearPending()
+    } else { email.value = pending.email; go('sent') }
     return
   }
   clearPending()
@@ -357,7 +362,7 @@ onMounted(async () => {
       <p v-if="errorCode === 'phone_unverified'" class="links">
         <AppButton variant="link" :disabled="busy" @click="confirmPhone">{{ t.auth.toPhoneCode }}</AppButton>
       </p>
-      <LoginMethodSwitch :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
+      <LoginMethodSwitch v-if="PHONE_AUTH" :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
       <FormField v-if="method === 'phone'" id="phone" :label="t.auth.phone" :help="t.auth.phoneHelp" v-slot="{ control }">
         <input v-bind="control" v-model="phone" class="input" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" :placeholder="t.auth.phonePlaceholder" required />
       </FormField>
@@ -381,7 +386,7 @@ onMounted(async () => {
       <FormField id="name" :label="t.auth.name" v-slot="{ control }">
         <input v-bind="control" v-model="name" class="input" autocomplete="name" maxlength="80" required />
       </FormField>
-      <LoginMethodSwitch :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
+      <LoginMethodSwitch v-if="PHONE_AUTH" :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
       <FormField v-if="method === 'phone'" id="phone" :label="t.auth.phone" :help="t.auth.phoneHelp" v-slot="{ control }">
         <input v-bind="control" v-model="phone" class="input" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" :placeholder="t.auth.phonePlaceholder" required />
       </FormField>
@@ -407,7 +412,7 @@ onMounted(async () => {
     <form v-else-if="mode === 'forgot'" class="card" @submit.prevent="submitForgot">
       <h1>{{ t.auth.forgotTitle }}</h1>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <LoginMethodSwitch :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
+      <LoginMethodSwitch v-if="PHONE_AUTH" :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
       <FormField v-if="method === 'phone'" id="phone" :label="t.auth.phone" :help="t.auth.phoneHelp" v-slot="{ control }">
         <input v-bind="control" v-model="phone" class="input" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" :placeholder="t.auth.phonePlaceholder" required />
       </FormField>
