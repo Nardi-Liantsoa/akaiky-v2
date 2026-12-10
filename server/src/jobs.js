@@ -1,3 +1,4 @@
+import pg from 'pg'
 import { PUSH_EVERY_MS, runPushWorker } from './push.js'
 import { runConfigWake } from './config-wake.js'
 import { SILENT_EVERY_MS, runBatteryWatch, runSilentWatch } from './device-status.js'
@@ -109,44 +110,64 @@ function every(ms, run) {
 
 // Écoute du canal `akaiky_push` (NAR-218) : une ligne mise en file ou une configuration d'enfant
 // modifiée, dans n'importe quelle instance, lance aussitôt un tour ici (sans attendre les 10 s).
-// Client dédié, gardé hors du pool ; connexion perdue : relancée après `retryMs`, puis un tour
-// tout de suite (rattrape ce qui a pu passer pendant la coupure). Le tour de 10 s reste le filet.
+// Client dédié, hors du pool de l'API (il le garderait pour toujours), keepalive TCP ; connexion
+// perdue (erreur, fin, ou vérification périodique en échec : coupure silencieuse d'un équipement
+// réseau) : relancée après `retryMs`, puis un tour tout de suite (rattrape ce qui a pu passer pendant
+// la coupure). Le tour de 10 s reste le filet.
 export const LISTEN_RETRY_MS = 5_000
-export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS } = {}) {
+export const LISTEN_CHECK_MS = 60_000
+export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS, checkMs = LISTEN_CHECK_MS, connectionString = db.options?.connectionString } = {}) {
   let client = null
+  let connecting = null
   let stopped = false
   let timer = null
   const drop = (err) => {
     const c = client
     client = null
-    if (c) { c.removeAllListeners('notification'); c.removeAllListeners('error'); c.release(err ?? true) }
-    if (!stopped && !timer) { timer = setTimeout(() => { timer = null; void connect() }, retryMs); timer.unref() }
+    if (c) {
+      c.removeAllListeners('notification'); c.removeAllListeners('error'); c.removeAllListeners('end')
+      c.on('error', () => {})
+      c.end().catch(() => {})
+      if (err) log.warn({ err: err.message }, 'écoute des notifications push perdue')
+    }
+    if (!stopped && !timer) { timer = setTimeout(() => { timer = null; connecting = connect() }, retryMs); timer.unref() }
   }
   const connect = async () => {
     if (stopped || client) return
+    const c = new pg.Client({ connectionString, keepAlive: true })
     try {
-      const c = await db.connect()
-      if (stopped) { c.release(); return }
+      c.on('error', (e) => { if (client === c) drop(e) })
+      c.on('end', () => { if (client === c) drop(new Error('connexion fermée')) })
+      await c.connect()
+      await c.query('LISTEN akaiky_push')
+      if (stopped) { await c.end().catch(() => {}); return }
       client = c
       c.on('notification', () => onKick())
-      c.on('error', (e) => { log.warn({ err: e.message }, 'écoute des notifications push perdue'); drop(e) })
-      await c.query('LISTEN akaiky_push')
       onKick()
     } catch (e) {
+      c.end().catch(() => {})
       log.warn({ err: e.message }, 'écoute des notifications push impossible')
-      drop(e)
+      drop()
     }
   }
-  void connect()
+  // Vérification périodique : une connexion morte sans erreur ne répond plus.
+  const check = setInterval(() => {
+    const c = client
+    if (c) c.query('SELECT 1').catch((e) => { if (client === c) drop(e) })
+  }, checkMs)
+  check.unref()
+  connecting = connect()
   return {
     stop: async () => {
       stopped = true
       clearTimeout(timer)
+      clearInterval(check)
+      await connecting
       const c = client
       client = null
-      if (c) { c.removeAllListeners('notification'); c.removeAllListeners('error'); try { await c.query('UNLISTEN *') } catch { /* connexion déjà perdue */ } c.release() }
+      if (c) { c.removeAllListeners(); c.on('error', () => {}); await c.end().catch(() => {}) }
     },
-    // Tests : coupe la connexion comme une panne réseau.
+    // Tests : coupe la connexion comme une panne réseau silencieuse.
     breakConnection: () => { if (client) drop(new Error('coupure simulée')) },
     connected: () => !!client
   }

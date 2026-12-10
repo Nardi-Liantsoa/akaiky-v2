@@ -220,7 +220,8 @@ export default async function childrenRoutes(app) {
       const { rows: devices } = await conn.query(
         'SELECT id FROM child_devices WHERE child_id = $1 AND family_id = $2 AND revoked_at IS NULL', [id, own.familyId])
       // Réveil dans la même transaction : la file ne part que si la demande est écrite.
-      for (const d of devices) await notifyDevice(conn, d.id, 'config', id)
+      // Plafond propre (NAR-218) : des modifications de réglages n'empêchent jamais un reverrouillage.
+      for (const d of devices) await notifyDevice(conn, d.id, 'config', id, { cap: 'relock' })
       return { relockRequestedAt: updated.relock_requested_at }
     })
   })

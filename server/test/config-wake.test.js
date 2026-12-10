@@ -114,6 +114,44 @@ test('le réveil ne porte que { type, id: enfant } : ni prénom, ni réglage', a
   assert.ok(device)
 })
 
+test('plafond atteint : version non notée, réessayée au tour suivant ; le reverrouillage a son propre plafond', async () => {
+  const { owner, kid, device } = await family()
+  const id = device.device.id
+  const { rows: [tok] } = await ctx.db.query('SELECT id FROM push_tokens WHERE device_id = $1', [id])
+  // 30 réveils `config` dans l'heure : plafond atteint.
+  await ctx.db.query(
+    `INSERT INTO push_outbox(token_id, owner_key, kind, event, ref, status)
+     SELECT $1, $2, 'data', 'config', $3, 'sent' FROM generate_series(1, 30)`, [tok.id, `device:${id}:config`, kid.id])
+  await call(ctx.app, 'PUT', `/api/children/${kid.id}/sos-siren`, { cookie: owner.cookie, body: { enabled: true } })
+  await settle()
+  const v = async () => (await ctx.db.query('SELECT config_version, config_notified_version FROM children WHERE id = $1', [kid.id])).rows[0]
+  const before = await v()
+  assert.notEqual(before.config_notified_version, before.config_version, 'pas noté : le tour suivant réessaiera')
+  // Le reverrouillage à distance passe quand même (plafond `relock`).
+  await call(ctx.app, 'POST', `/api/children/${kid.id}/unlock`, { cookie: owner.cookie })
+  await ctx.db.query('UPDATE child_devices SET unlocked_until = now() + interval \'5 minutes\' WHERE id = $1', [id])
+  const relock = await call(ctx.app, 'DELETE', `/api/children/${kid.id}/unlock`, { cookie: owner.cookie })
+  assert.equal(relock.statusCode, 200, relock.body)
+  const { rows } = await ctx.db.query("SELECT owner_key FROM push_outbox WHERE event = 'config' AND status = 'pending'")
+  assert.deepEqual(rows.map((r) => r.owner_key), [`device:${id}:relock`])
+  // Plafond libéré : le tour suivant réveille et note la version.
+  await ctx.db.query("DELETE FROM push_outbox WHERE owner_key = $1", [`device:${id}:config`])
+  await settle()
+  const after = await v()
+  assert.equal(after.config_notified_version, after.config_version)
+})
+
+test('un réveil déjà pris par l’envoi ne couvre pas un changement fait après', async () => {
+  const { owner, kid } = await family()
+  await call(ctx.app, 'PUT', `/api/children/${kid.id}/sos-siren`, { cookie: owner.cookie, body: { enabled: true } })
+  await settle()
+  // Le worker l'a réservé (premier essai compté), pas encore marqué envoyé.
+  await ctx.db.query("UPDATE push_outbox SET attempts = 1, next_attempt_at = now() + interval '5 minutes' WHERE event = 'config'")
+  await call(ctx.app, 'PUT', `/api/children/${kid.id}/sos-siren`, { cookie: owner.cookie, body: { enabled: false } })
+  await settle()
+  assert.equal((await wakes(kid.id)).length, 2, 'nouveau réveil pour le nouveau changement')
+})
+
 test('deux instances : le même réveil n’est mis en file qu’une fois', async () => {
   const { owner, kid } = await family()
   const other = createPool(dbh.url)

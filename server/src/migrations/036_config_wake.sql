@@ -24,10 +24,11 @@ CREATE TRIGGER children_config_notify AFTER UPDATE ON children
   FOR EACH ROW WHEN (OLD.config_version IS DISTINCT FROM NEW.config_version) EXECUTE FUNCTION notify_push();
 
 -- Plafond horaire propre aux réveils `config` ('device:<id>:config'), comme `locate` et `status` :
--- une rafale de réglages n'épuise pas celui des alertes du téléphone.
+-- une rafale de réglages n'épuise pas celui des alertes du téléphone ; et un autre pour le réveil
+-- du reverrouillage à distance ('device:<id>:relock'), que des réglages n'épuisent jamais.
 ALTER TABLE push_outbox DROP CONSTRAINT push_outbox_owner_key_check;
 ALTER TABLE push_outbox ADD CONSTRAINT push_outbox_owner_key_check
-  CHECK (owner_key ~ '^(user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(:sos)?|device:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(:locate|:status|:config)?)$');
+  CHECK (owner_key ~ '^(user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(:sos)?|device:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(:locate|:status|:config|:relock)?)$');
 
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN

@@ -450,10 +450,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   messages rapides, applications, code parent, déverrouillage, sirène, reverrouillage, rôle d'un membre lié, fuseau) met **un**
   réveil `config` (`{ type, id: enfant }`) en file pour chaque téléphone actif de l'enfant : `runConfigWake`
   (`server/src/config-wake.js`), version notifiée gardée dans `children.config_notified_version` (`036_config_wake.sql`,
-  initialisée à la version actuelle : le déploiement ne réveille personne), un réveil `config` encore en attente pour ce
-  téléphone suffit, une instance à la fois (verrou consultatif, `SKIP LOCKED`), plafond propre `device:<id>:config`.
+  initialisée à la version actuelle : le déploiement ne réveille personne), un enfant par transaction courte (ligne
+  verrouillée sans attente : deux instances ne réveillent jamais deux fois), un réveil `config` en file et pas encore pris
+  par l'envoi suffit, version notée seulement si chaque téléphone à jeton a son réveil (plafond atteint : réessayé au tour
+  suivant), plafond propre `device:<id>:config` ; reverrouillage à distance sur son propre plafond `device:<id>:relock`.
   **Envoi sans attendre le tour de 10 s** : déclencheurs `NOTIFY akaiky_push` (ligne mise en file, version avancée), écoutés
-  par chaque instance (`listenPush` de `jobs.js`, client dédié, reconnexion après 5 s puis un tour) : réveils `config` puis
+  par chaque instance (`listenPush` de `jobs.js`, client dédié hors du pool, keepalive, `SELECT 1` toutes les 60 s ;
+  reconnexion après 5 s puis un tour) : réveils `config` puis
   envoi de la file aussitôt (moins de 500 ms mesurés dans les tests, `config` et `message`) ; un NOTIFY pendant un tour en
   relance un juste après, jamais deux en parallèle ; le tour de 10 s reste le filet.
   Textes MG/FR/EN côté serveur (`server/src/push-texts.js`), `data` = `{ type, id }`, canal Android `alertes`.
