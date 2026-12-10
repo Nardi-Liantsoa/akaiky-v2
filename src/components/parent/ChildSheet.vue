@@ -23,7 +23,9 @@ const emit = defineEmits<{ close: [] }>()
 const t = useT()
 const sheet = ref<HTMLElement | null>(null)
 const opener = props.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-const pop = pushSheet(() => emit('close'))
+// closeDisabled : pendant un envoi, ni Échap, ni retour Android, ni le fond ne referment la feuille.
+const requestClose = () => { if (!props.closeDisabled) emit('close') }
+const pop = pushSheet(requestClose)
 // Focus hors de la feuille (lecteur d'écran, clic) : ramené dans la feuille.
 const keepFocus = (e: FocusEvent) => { if (sheet.value && e.target instanceof Node && !sheet.value.contains(e.target)) sheet.value.focus() }
 onMounted(() => {
@@ -47,7 +49,7 @@ function trap(e: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <div class="backdrop" :class="{ centered }" @click.self="emit('close')">
+    <div class="backdrop" :class="{ centered }" @click.self="requestClose">
       <div ref="sheet" class="sheet" :class="{ centered }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="label ?? title" tabindex="-1" @keydown.tab="trap">
         <template v-if="centered">
           <slot name="icon" />

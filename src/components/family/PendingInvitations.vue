@@ -8,6 +8,7 @@ import { formatDay } from '../../lib/format'
 import AppButton from '../ui/AppButton.vue'
 
 const props = defineProps<{ refresh: number }>()
+const emit = defineEmits<{ changed: [] }>()
 const t = useT()
 const items = ref<Invitation[]>([])
 const busy = ref(false)
@@ -33,6 +34,7 @@ async function cancel(id: string) {
   await load()
   // Message posé après le rechargement, qui efface l'erreur précédente.
   if (failure) error.value = familyErrorText(failure, t.value)
+  else emit('changed')
   busy.value = false
 }
 
@@ -43,7 +45,7 @@ watch(() => props.refresh, load)
 <template>
   <!-- Invitations en attente (PDF page 30) : icône courrier, adresse, rôle et échéance, « Annuler » bordé. -->
   <section v-if="items.length || error">
-    <h2 class="kicker">{{ t.family.pendingKicker(items.length) }}</h2>
+    <h2 class="kicker">{{ items.length ? t.family.pendingKicker(items.length) : t.family.pendingTitle }}</h2>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <ul v-if="items.length" class="card list">
       <li v-for="i in items" :key="i.id">

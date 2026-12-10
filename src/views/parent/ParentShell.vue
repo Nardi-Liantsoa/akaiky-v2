@@ -83,6 +83,7 @@ watch(() => auth.user, (user) => {
 }
 /* Formulaire (NAR-268) : sans onglets, le bas de page ne garde que la zone sûre. */
 .shell.form-mode {
-  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+  /* Place de la barre d'actions fixée en bas (FormBar). */
+  padding-bottom: calc(88px + var(--safe-bottom));
 }
 </style>

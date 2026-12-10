@@ -116,6 +116,7 @@ watch(() => [family.status, family.data?.role] as const, ([s]) => {
 // de zéro et désarme la confirmation de retrait.
 let filledFor: string | null = null
 function reset() {
+  leaving = false
   filledFor = null
   initial.value = null
   answerLeave(false)
@@ -170,8 +171,10 @@ async function save(stay = false): Promise<boolean> {
       : await addChild(name.value.trim(), color.value && color.value !== suggested.value ? color.value : undefined, phoneNow)
     upsertChild(saved)
     selectChild(saved.id)
-    leaving = true
-    if (!stay) await router.push({ name: 'espace' })
+    if (!stay) {
+      leaving = true
+      await router.push({ name: 'espace' })
+    }
     return true
   } catch (e) {
     error.value = message(e)
@@ -188,6 +191,13 @@ const leaveLead = computed(() => {
   return initial.value && name.value.trim() !== initial.value.name ? t.value.children.saveFirstName(c.firstName, name.value.trim()) : t.value.children.saveFirstOther(c.firstName)
 })
 async function saveThenLeave() {
+  // Prénom refusé : la boîte se ferme d'abord, l'erreur et le focus vont ensuite sur le champ.
+  if (!valid.value) {
+    answerLeave(false)
+    await nextTick()
+    await save(true)
+    return
+  }
   const ok = await save(true)
   answerLeave(ok)
 }

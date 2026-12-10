@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { createSchedule, deleteSchedule, getSchedules, updateSchedule, type Schedule, type ScheduleInput } from '../../api/schedules'
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
@@ -56,20 +56,31 @@ async function load(childId: string) {
   }
 }
 // Retrait confirmé par la feuille commune (NAR-184) : rien ne part avant « Confirmer ».
+// Bouton qui a ouvert le formulaire (déclaré avant la première fermeture, lancée au montage).
+let formOpener: HTMLElement | null = null
 const confirming = useConfirm<Schedule>()
 // Autre enfant : formulaire et confirmation refermés, liste rechargée.
 watch(() => props.childId, (id) => { close(); confirming.close(); void load(id) }, { immediate: true })
 
 // idea : plage proposée (maquette page 25, « Idées : Nuit 21:00 → 06:30, Devoirs »), formulaire prérempli.
 function open(s?: Schedule, idea?: { label: string, days: number, startMin: number, endMin: number }) {
+  formOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   editing.value = s?.id ?? 'new'
+  void nextTick(() => document.getElementById('schedule-label')?.focus())
   label.value = s?.label ?? idea?.label ?? t.value.schedules.defaultLabel
   days.value = s?.days ?? idea?.days ?? 0b0011111
   start.value = toTimeInput(s?.startMin ?? idea?.startMin ?? 8 * 60)
   end.value = toTimeInput(s?.endMin ?? idea?.endMin ?? 16 * 60)
   formError.value = ''
 }
-function close() { editing.value = null; formError.value = '' }
+// Focus : sur le nom à l'ouverture, rendu au bouton qui a ouvert le formulaire à la fermeture.
+function close() {
+  editing.value = null
+  formError.value = ''
+  const back = formOpener
+  formOpener = null
+  void nextTick(() => { (back?.isConnected ? back : document.querySelector<HTMLElement>('.schedules .add'))?.focus() })
+}
 const toggleDay = (d: number) => { days.value ^= 1 << d }
 // « Du lundi au vendredi · 9 h par jour » (PDF page 26).
 const perDay = computed(() => {
@@ -204,7 +215,8 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
       />
 
       <!-- Plage en formulaire plein écran (PDF page 26) : nom, jours en ronds, début et fin, durée, barre du bas. -->
-      <form v-if="editing" class="form card" @submit.prevent="save">
+      <form v-if="editing" class="form" @submit.prevent="save">
+        <div class="card form-card">
         <h3>{{ editing === 'new' ? t.schedules.add : t.schedules.editTitle }}</h3>
         <p v-if="formError" class="error" role="alert">{{ formError }}</p>
         <FormField id="schedule-label" :label="t.schedules.label" v-slot="{ control }">
@@ -227,6 +239,7 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
         </div>
         <p v-if="perDay" class="per-day">{{ perDay }}</p>
         <p v-if="crossesMidnight" class="note">{{ t.schedules.overnight }}</p>
+        </div>
         <FormBar>
           <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.schedules.cancel }}</AppButton></template>
           <AppButton type="submit" :disabled="busy">{{ t.schedules.save }}</AppButton>
@@ -449,21 +462,23 @@ h3 {
 .idea:focus-visible {
   outline: var(--focus-ring);
 }
-.form.card {
+.form-card {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
 }
+/* Jours sur une ligne, en carrés arrondis (PDF page 26). */
 .form .days {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
 }
 .form .day {
-  width: 40px;
-  height: 40px;
+  width: auto;
+  min-width: 0;
+  height: var(--tap);
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
 }
 .per-day {
   margin: 0;

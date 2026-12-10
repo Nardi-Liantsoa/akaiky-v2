@@ -17,9 +17,6 @@ const busy = ref(false)
 const error = ref('')
 // Retrait (ou départ) confirmé par la feuille commune (NAR-184) : membre à confirmer.
 const confirming = useConfirm<FamilyMember>()
-// Incrémenté après chaque action : la liste est redessinée depuis l'état relu,
-// même si un refus laisse le rôle inchangé (le menu revient alors à la vraie valeur).
-const version = ref(0)
 
 const myRole = computed(() => family.data?.role)
 // Mêmes règles que le serveur, pour n'afficher que les actions possibles :
@@ -42,7 +39,6 @@ async function run(task: () => Promise<unknown>) {
   } finally {
     // Dans tous les cas, l'état affiché est relu : un refus vient souvent d'un changement fait ailleurs.
     await loadFamily(true)
-    version.value++
     // Un rôle retiré ou un départ peut supprimer des invitations en attente.
     emit('changed')
     busy.value = false
@@ -81,7 +77,7 @@ function remove() {
   <div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <!-- Une ligne par membre (PDF page 30) : avatar, nom, rôle en pastille ; elle ouvre la feuille du membre. -->
-    <ul v-if="family.data" :key="version" class="card members">
+    <ul v-if="family.data" class="card members">
       <li v-for="m in family.data.members" :key="m.userId">
         <button v-if="opens(m)" type="button" class="row" aria-haspopup="dialog" :disabled="busy" @click="openSheet(m, $event)">
           <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />

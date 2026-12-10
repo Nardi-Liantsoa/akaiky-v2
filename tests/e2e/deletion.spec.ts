@@ -107,7 +107,7 @@ test('gestionnaire et contact : pas de zone sensible', async ({ page }) => {
     await page.goto('/espace/famille')
     await expect(page.getByRole('heading', { name: 'Famille Rabe' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Supprimer la famille' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Supprimer la famille' })).toHaveCount(0)
+    await expect(page.locator('#delete-family')).toHaveCount(0)
     await page.unrouteAll()
   }
 })

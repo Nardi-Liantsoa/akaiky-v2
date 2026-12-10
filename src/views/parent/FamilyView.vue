@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { deleteFamily, renameFamily } from '../../api/families'
 import DeleteConfirm from '../../components/account/DeleteConfirm.vue'
@@ -29,8 +29,13 @@ const busy = ref(false)
 const error = ref('')
 const sent = ref(0)
 // Invitation envoyée depuis sa page (NAR-268) : annoncée ici une fois.
-const sentNote = ref(flash.value)
+// Rendue vide puis remplie après le montage : la zone d'annonce la lit ; effacée au premier changement
+// de la liste (invitation annulée, membre retiré…).
+const sentNote = ref('')
+const pendingNote = flash.value
 flash.value = ''
+onMounted(() => { if (pendingNote) void nextTick(() => { sentNote.value = pendingNote }) })
+watch(sent, () => { sentNote.value = '' })
 const renameOpener = ref<HTMLElement | null>(null)
 // Nom refusé à l'envoi : erreur sous le champ, focus dessus (NAR-222) ; le bouton n'est jamais grisé.
 const nameError = ref('')
@@ -102,7 +107,7 @@ async function save() {
        invitations en attente, « + Inviter un proche » (page à part), suppression en lien rouge. -->
   <section>
     <h1>{{ t.parent.family.title }}</h1>
-    <p v-if="sentNote" class="done" role="status">{{ sentNote }}</p>
+    <p class="done" role="status">{{ sentNote }}</p>
     <LoadError v-if="family.status === 'error'" />
     <template v-else-if="family.data">
       <div class="card name-card">
@@ -116,7 +121,7 @@ async function save() {
       <h2 class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
       <MembersList @changed="sent++" />
       <template v-if="canManage()">
-        <PendingInvitations :refresh="sent" />
+        <PendingInvitations :refresh="sent" @changed="sent++" />
         <RouterLink class="btn btn-block invite-link" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
       </template>
       <!-- Export de la famille (NAR-178) : absent du PDF, gardé (droit d'accès aux données). -->
