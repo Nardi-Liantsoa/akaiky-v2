@@ -119,7 +119,9 @@ const relockSent = computed(() => {
   const asked = props.child.relockRequestedAt ? Date.parse(props.child.relockRequestedAt) : NaN
   return !!phoneOpen.value && !Number.isNaN(asked) && asked > Date.parse(phoneOpen.value.startedAt)
 })
-const isOpen = computed(() => !!phoneOpen.value || !!unlockedUntil.value)
+// Carte « Téléphone ouvert » (maquette page 45) : minutes restantes et part écoulée des 15 minutes.
+const leftMin = computed(() => (phoneOpen.value ? Math.max(1, Math.ceil((phoneOpen.value.until.getTime() - now.value) / 60_000)) : 0))
+const leftPct = computed(() => (phoneOpen.value ? Math.min(100, Math.max(0, ((phoneOpen.value.until.getTime() - now.value) / (15 * 60_000)) * 100)) : 0))
 // Reverrouillage en attente : le téléphone n'applique l'ordre que quand Akaiky tourne (souvent au
 // retour de l'enfant dans l'app, NAR-220) ; l'état est relu toutes les 5 s pendant 2 minutes
 // (ensuite, le relevé de 30 s suffit) pour basculer dès sa confirmation, et le bouton dit qu'on
@@ -197,96 +199,200 @@ async function relockNow() {
 </script>
 
 <template>
-  <SectionCard id="code-parent" class="parent-code" tabindex="-1" :title="t.parentCode.title" :help="t.parentCode.hint">
+  <!-- Refonte (NAR-267, maquette pages 23 et 45) : sortie en cours en tête (carte orange), puis le code,
+       puis le déverrouillage à distance. -->
+  <SectionCard id="code-parent" class="parent-code" flat tabindex="-1" :title="t.parentCode.title">
     <!-- Nouveau code demandé par l'équipe (NAR-200) : aux gestionnaires, qui seuls peuvent le choisir. -->
     <p v-if="canManage() && child.parentCodeResetRequestedAt" class="reset-requested" role="status">
       {{ t.parentCode.resetRequested(formatDay(child.parentCodeResetRequestedAt, locale)) }}
     </p>
-    <p class="state" :class="{ missing: !child.parentCodeSetAt }">
-      {{ child.parentCodeSetAt ? t.parentCode.setOn(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSet }}
-    </p>
-    <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
-    <template v-if="canManage()">
-      <AppButton v-if="!editing" variant="ghost" @click="open">
-        <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
-      </AppButton>
-      <form v-else ref="form" novalidate @submit.prevent="save">
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
-          <input
-            v-bind="control" class="input code" type="password" inputmode="numeric" autocomplete="off"
-            :value="code" required @input="code = digitsOnly(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = code"
-          />
-        </FormField>
-        <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
-          <input
-            v-bind="control" class="input code" type="password" inputmode="numeric" autocomplete="off"
-            :value="confirmation" required @input="confirmation = digitsOnly(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = confirmation"
-          />
-        </FormField>
-        <div class="actions">
-          <AppButton type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.parentCode.save }}</AppButton>
-          <AppButton variant="ghost" :disabled="busy" @click="close"><AppIcon name="cross" :size="20" />{{ t.parentCode.cancel }}</AppButton>
-        </div>
-      </form>
-    </template>
-    <div v-if="child.parentCodeSetAt" class="remote">
-      <!-- État réel du téléphone d'abord (NAR-216), sinon la demande à distance en attente. -->
-      <p v-if="phoneOpen" class="state open" role="status">
-        <AppIcon name="unlock" :size="20" />{{ phoneOpen.source === 'remote' ? t.parentCode.openRemote(formatClock(phoneOpen.until)) : t.parentCode.openByCode(formatClock(phoneOpen.until)) }}
-      </p>
-      <p v-else-if="unlockedUntil" class="state" role="status">{{ t.parentCode.unlockedUntil(formatClock(unlockedUntil)) }}</p>
-      <p v-if="relockSent && phoneOpen" class="relock-sent" role="status"><AppIcon name="lock" :size="20" />{{ t.parentCode.relockSent(formatClock(phoneOpen.until)) }}</p>
+    <section v-if="phoneOpen" class="card open-card">
+      <div class="open-head">
+        <span class="open-icon" aria-hidden="true"><AppIcon name="unlock" :size="22" /></span>
+        <span class="open-text">
+          <span class="open-kicker" aria-hidden="true">{{ t.parentCode.openKicker(leftMin) }}</span>
+          <strong class="open-until" aria-hidden="true">{{ t.parentCode.openUntil(formatClock(phoneOpen.until)) }}</strong>
+          <!-- Phrase complète lue (NAR-216). -->
+          <span class="visually-hidden" role="status">{{ phoneOpen.source === 'remote' ? t.parentCode.openRemote(formatClock(phoneOpen.until)) : t.parentCode.openByCode(formatClock(phoneOpen.until)) }}</span>
+        </span>
+      </div>
+      <span class="progress" aria-hidden="true"><span :style="{ width: `${leftPct}%` }" /></span>
+      <p v-if="relockSent" class="relock-sent" role="status"><AppIcon name="lock" :size="20" />{{ t.parentCode.relockSent(formatClock(phoneOpen.until)) }}</p>
       <p v-if="unlockError" class="error" role="alert">{{ unlockError }}</p>
       <template v-if="canManage() && !editing">
-        <AppButton v-if="relockSent" disabled><AppIcon name="clock" :size="20" />{{ t.parentCode.relockPending }}</AppButton>
-        <AppButton v-else-if="isOpen" :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
-        <AppButton v-else :disabled="unlockBusy" @click="askUnlock"><AppIcon name="unlock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
-        <p v-if="!relockSent" class="help unlock-help">{{ isOpen ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
+        <AppButton v-if="relockSent" block disabled><AppIcon name="clock" :size="20" />{{ t.parentCode.relockPending }}</AppButton>
+        <AppButton v-else block :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
+        <p v-if="!relockSent" class="open-help">{{ t.parentCode.relockHint }}</p>
       </template>
-      <ConfirmSheet
-        v-if="unlockAsk" id="unlock-sheet" confirm-icon="unlock" tone="primary" :title="t.parentCode.unlockAskTitle(childName)" :lead="t.parentCode.unlockAskLead(childName, unlockEnd)"
-        :confirm="t.parentCode.unlock" :busy="unlockBusy" :opener="unlockOpener" @close="unlockAsk = false" @confirm="unlockNow"
-      />
-      <ConfirmSheet
-        v-if="relockOpen" id="relock-sheet" confirm-icon="lock" tone="primary" :title="t.parentCode.relockTitle(childName)" :items="t.parentCode.relockItems(childName)" :cancel="relockUntil ? t.parentCode.relockKeep(relockUntil) : undefined"
-        :confirm="t.parentCode.relockConfirm" :busy="unlockBusy" :opener="relockOpener" @close="relockOpen = false" @confirm="relockNow"
-      />
-    </div>
+    </section>
+    <section class="card block">
+      <p class="intro">{{ t.parentCode.codeIntro(child.firstName) }}</p>
+      <div class="code-line" :class="{ missing: !child.parentCodeSetAt }">
+        <span class="dots" aria-hidden="true">{{ child.parentCodeSetAt ? '••••••' : '' }}</span>
+        <span class="state">{{ child.parentCodeSetAt ? t.parentCode.setShort(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
+      </div>
+      <p v-if="!child.parentCodeSetAt" class="intro missing-note">{{ t.parentCode.notSet }}</p>
+      <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
+      <template v-if="canManage()">
+        <AppButton v-if="!editing" variant="ghost" block @click="open">
+          <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
+        </AppButton>
+        <form v-else ref="form" novalidate @submit.prevent="save">
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
+            <input
+              v-bind="control" class="input code" type="password" inputmode="numeric" autocomplete="off"
+              :value="code" required @input="code = digitsOnly(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = code"
+            />
+          </FormField>
+          <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
+            <input
+              v-bind="control" class="input code" type="password" inputmode="numeric" autocomplete="off"
+              :value="confirmation" required @input="confirmation = digitsOnly(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = confirmation"
+            />
+          </FormField>
+          <div class="actions">
+            <AppButton type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.parentCode.save }}</AppButton>
+            <AppButton variant="ghost" :disabled="busy" @click="close"><AppIcon name="cross" :size="20" />{{ t.parentCode.cancel }}</AppButton>
+          </div>
+        </form>
+      </template>
+    </section>
+    <section v-if="child.parentCodeSetAt && !phoneOpen" class="card block" :aria-labelledby="`remote-${child.id}`">
+      <h2 :id="`remote-${child.id}`" class="block-title">{{ t.parentCode.remoteTitle }}</h2>
+      <p class="intro">{{ t.parentCode.remoteText(child.firstName) }}</p>
+      <p v-if="unlockedUntil" class="state pending" role="status">{{ t.parentCode.unlockedUntil(formatClock(unlockedUntil)) }}</p>
+      <p v-if="unlockError" class="error" role="alert">{{ unlockError }}</p>
+      <template v-if="canManage() && !editing">
+        <AppButton v-if="unlockedUntil" block :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
+        <AppButton v-else block :disabled="unlockBusy" @click="askUnlock"><AppIcon name="unlock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
+        <p class="help unlock-help">{{ unlockedUntil ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
+      </template>
+    </section>
+    <ConfirmSheet
+      v-if="unlockAsk" id="unlock-sheet" confirm-icon="unlock" tone="primary" :title="t.parentCode.unlockAskTitle(childName)" :lead="t.parentCode.unlockAskLead(childName, unlockEnd)"
+      :confirm="t.parentCode.unlock" :busy="unlockBusy" :opener="unlockOpener" @close="unlockAsk = false" @confirm="unlockNow"
+    />
+    <ConfirmSheet
+      v-if="relockOpen" id="relock-sheet" confirm-icon="lock" tone="primary" :title="t.parentCode.relockTitle(childName)" :items="t.parentCode.relockItems(childName)" :cancel="relockUntil ? t.parentCode.relockKeep(relockUntil) : undefined"
+      :confirm="t.parentCode.relockConfirm" :busy="unlockBusy" :opener="relockOpener" @close="relockOpen = false" @confirm="relockNow"
+    />
   </SectionCard>
 </template>
 
 <style scoped>
-.parent-code {
-  margin-top: 16px;
+/* Maquette pages 23 et 45 (NAR-267). */
+.block,
+.open-card {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
 }
-.remote {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+.block:first-child,
+.open-card:first-child {
+  margin-top: 0;
 }
-.unlock-help {
-  margin-bottom: 0;
+.block-title {
+  margin: 0;
+  font-size: 1.1rem;
 }
-.state {
-  margin: 0 0 12px;
-  font-weight: 700;
+.intro {
+  margin: 0;
+  color: var(--text-soft);
 }
-.state.open {
+.code-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
 }
-.state.open :deep(svg) {
-  flex-shrink: 0;
-  color: var(--accent);
+.dots {
+  font-size: 1.4rem;
+  letter-spacing: 0.3em;
 }
-/* Reverrouillage en attente du téléphone : bien visible (fond beurre), l'icône à gauche. */
+.code-line .state {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  text-align: right;
+}
+.code-line.missing {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-card));
+}
+.code-line.missing .state {
+  color: var(--danger);
+  text-align: left;
+}
+/* Sortie en cours : carte orange, minutes restantes, barre de temps (maquette page 45). */
+.open-card {
+  border: 1px solid color-mix(in srgb, var(--accent-orange-deep) 30%, transparent);
+  background: color-mix(in srgb, var(--tint-peach) 55%, var(--surface-card));
+}
+.open-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.open-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-orange-deep);
+  color: var(--on-color);
+}
+.open-icon :deep(svg) {
+  color: var(--on-color) !important;
+}
+.open-text {
+  display: flex;
+  flex-direction: column;
+}
+.open-kicker {
+  color: var(--accent-orange-deep);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.open-until {
+  font-size: 1.3rem;
+}
+.progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-orange-deep) 15%, var(--surface-card));
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent-orange-deep);
+}
+.open-help {
+  margin: 0;
+  color: var(--accent-orange-deep);
+  font-size: var(--fs-small);
+}
+.unlock-help {
+  margin: 0;
+}
+.state.pending {
+  margin: 0;
+  font-weight: 700;
+}
 .relock-sent {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin: 0 0 var(--space-3);
+  margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--warning-bg);
@@ -297,9 +403,6 @@ async function relockNow() {
   flex: none;
   margin-top: 2px;
 }
-.state.missing {
-  color: var(--danger);
-}
 .reset-requested {
   margin: 0 0 12px;
   padding: var(--space-2) var(--space-3);
@@ -309,7 +412,12 @@ async function relockNow() {
   font-weight: 700;
 }
 .saved {
-  margin: 0 0 12px;
+  margin: 0;
+  font-weight: 700;
+}
+.error {
+  margin: 0;
+  color: var(--danger);
   font-weight: 700;
 }
 /* Champs du code sur toute la largeur de la carte (demande utilisateur, NAR-232). */

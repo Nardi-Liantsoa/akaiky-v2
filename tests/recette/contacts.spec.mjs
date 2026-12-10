@@ -67,10 +67,12 @@ test('une application autorisée par le parent est vue par le téléphone au rel
   await page.getByRole('navigation', { name: 'Sections des réglages' }).getByRole('link', { name: /^Applications/ }).click()
   await expect(page.getByRole('heading', { level: headingLevel(page), name: 'Applications' })).toBeVisible()
   const card = page.locator('#applications')
-  await card.getByRole('button', { name: 'Ajouter', exact: true }).click()
-  await expect(card.getByRole('button', { name: 'Chrome' })).toHaveCount(0)
-  await card.getByRole('button', { name: 'Appareil photo' }).click()
-  await expect(card.getByText('✓ Appareil photo')).toBeVisible()
+  // Refonte (NAR-267) : un emplacement libre ouvre la feuille « Ajouter une application ».
+  await card.getByRole('button', { name: 'Emplacement libre · ajouter' }).first().click()
+  const picker = page.getByRole('dialog', { name: 'Ajouter une application' })
+  await expect(picker.getByRole('button', { name: 'Ajouter Chrome' })).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Ajouter Appareil photo' }).click()
+  await expect(card.getByRole('listitem').filter({ hasText: 'Appareil photo' })).toBeVisible()
 
   // Relevé suivant du téléphone : nouvelle version, avec l'application.
   const after = await device(page, 'GET', '/config', { token: accessToken, headers: { 'if-none-match': etag } })

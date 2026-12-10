@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { getApps, setAllowedApps, type ChildApps } from '../../api/apps'
 import { ApiError } from '../../api/http'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { canManage } from '../../store/family'
-import AppButton from '../ui/AppButton.vue'
+import ChildSheet from '../parent/ChildSheet.vue'
+import { children } from '../../store/children'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 
@@ -50,6 +51,21 @@ const allowed = computed(() => data.value?.allowed ?? [])
 const icons = computed(() => new Map((data.value?.inventory ?? []).map((a) => [a.package, a.icon])))
 const addable = computed(() => (data.value?.inventory ?? []).filter((a) => !a.allowed))
 const full = computed(() => allowed.value.length >= max.value)
+// Refonte (NAR-267, maquette pages 22 et 34) : emplacements libres en pointillés, feuille d'ajout avec recherche.
+const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+const free = computed(() => Math.max(0, max.value - allowed.value.length))
+const query = ref('')
+const opener = ref<HTMLElement | null>(null)
+const matches = computed(() => { const q = query.value.trim().toLocaleLowerCase(); return q ? addable.value.filter((a) => a.label.toLocaleLowerCase().includes(q)) : addable.value })
+function openPicker(e: MouseEvent) { opener.value = e.currentTarget as HTMLElement; query.value = ''; error.value = ''; picking.value = true }
+// Après un ajout, l'emplacement touché peut disparaître : le focus va au premier emplacement libre, sinon au titre.
+const chosenTitle = ref<HTMLElement | null>(null)
+watch(picking, async (open) => {
+  if (open || opener.value?.isConnected) return
+  await nextTick()
+  const next = chosenTitle.value?.closest('section')?.querySelector<HTMLElement>('.slot')
+  ;(next ?? chosenTitle.value)?.focus()
+})
 
 function messageOf(e: unknown) {
   const errs = t.value.allowedApps.errors
@@ -86,154 +102,230 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 </script>
 
 <template>
-  <SectionCard id="applications" class="apps" tabindex="-1" :title="t.allowedApps.title" :help="t.allowedApps.hint(max)">
-    <template v-if="data" #aside>
-      <span class="count-badge">{{ t.allowedApps.count(allowed.length, max) }}</span>
-    </template>
+  <SectionCard id="applications" class="apps" flat tabindex="-1" :title="t.allowedApps.title" :help="childName ? t.allowedApps.intro(childName, max) : t.allowedApps.hint(max)">
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.allowedApps.loadError} ${loadError}`" @retry="load(childId)" />
-    <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-else-if="error && !picking" class="error" role="alert">{{ error }}</p>
     <template v-if="data">
-      <ul v-if="allowed.length" class="chips">
-        <li v-for="a in allowed" :key="a.package" class="chip" :class="{ blocked: a.blocked }">
-          <img v-if="icons.get(a.package)" :src="`data:image/png;base64,${icons.get(a.package)}`" alt="" width="20" height="20">
-          <span v-if="a.blocked">{{ t.allowedApps.blocked(a.label) }}</span>
-          <span v-else>✓ {{ a.label }}</span>
-          <button v-if="canManage()" class="remove" type="button" :aria-label="t.allowedApps.remove(a.label)" :disabled="busy" @click="remove(a.package)"><AppIcon name="cross" :size="18" /></button>
-        </li>
-        <li v-if="canManage() && data.inventory.length && !full" class="chip-add">
-          <button class="chip add" type="button" :aria-expanded="picking" aria-controls="apps-picker" :disabled="busy" @click="picking = !picking"><AppIcon name="plus" :size="20" />{{ t.allowedApps.add }}</button>
-        </li>
-      </ul>
-      <StatusBlock v-else state="empty" :text="data.inventory.length ? t.allowedApps.none : t.allowedApps.noInventory">
-        <template v-if="canManage() && data.inventory.length" #action>
-          <button class="chip add" type="button" :aria-expanded="picking" aria-controls="apps-picker" :disabled="busy" @click="picking = !picking"><AppIcon name="plus" :size="20" />{{ t.allowedApps.add }}</button>
-        </template>
-      </StatusBlock>
-      <p v-if="canManage() && full" class="state">{{ t.allowedApps.full(max) }}</p>
-      <div v-if="picking && canManage() && !full" id="apps-picker" class="picker" role="group" :aria-label="t.allowedApps.pickerTitle">
-        <div class="picker-head">
-          <h3>{{ t.allowedApps.pickerTitle }}</h3>
-          <AppButton variant="ghost" @click="picking = false"><AppIcon name="cross" :size="20" />{{ t.allowedApps.close }}</AppButton>
-        </div>
-        <StatusBlock v-if="!addable.length" state="empty" :text="t.allowedApps.nothingToAdd" />
-        <ul v-else class="choices">
-          <li v-for="a in addable" :key="a.package">
-            <button class="choice" type="button" :disabled="busy" @click="add(a.package)">
-              <img v-if="a.icon" :src="`data:image/png;base64,${a.icon}`" alt="" width="32" height="32">
-              <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
-              <span>{{ a.label }}</span>
-            </button>
-          </li>
+      <!-- Toujours disponibles (maquette page 22). -->
+      <section class="card group" :aria-labelledby="`apps-always-${childId}`">
+        <h2 :id="`apps-always-${childId}`" class="kicker">{{ t.allowedApps.always }}</h2>
+        <ul class="always">
+          <li><AppIcon name="phone" :size="14" />{{ t.allowedApps.alwaysItems.phone }}</li>
+          <li><AppIcon name="chat" :size="14" />{{ t.allowedApps.alwaysItems.messages }}</li>
+          <li><AppIcon name="warning" :size="14" />{{ t.allowedApps.alwaysItems.sos }}</li>
         </ul>
-      </div>
+      </section>
+      <!-- Choisies par vous : une ligne par application, puis les emplacements libres. -->
+      <section class="card group" :aria-labelledby="`apps-chosen-${childId}`">
+        <div class="group-head">
+          <h2 :id="`apps-chosen-${childId}`" ref="chosenTitle" class="kicker" tabindex="-1">{{ t.allowedApps.chosen }}</h2>
+          <span class="count">{{ t.allowedApps.count(allowed.length, max) }}</span>
+        </div>
+        <p v-if="!allowed.length && data.inventory.length" class="state">{{ t.allowedApps.none }}</p>
+        <ul class="chosen">
+          <li v-for="a in allowed" :key="a.package" class="app" :class="{ blocked: a.blocked }">
+            <img v-if="icons.get(a.package)" class="app-icon" :src="`data:image/png;base64,${icons.get(a.package)}`" alt="" width="40" height="40">
+            <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
+            <span class="app-name">{{ a.blocked ? t.allowedApps.blocked(a.label) : a.label }}</span>
+            <button v-if="canManage()" class="remove" type="button" :aria-label="t.allowedApps.remove(a.label)" :disabled="busy" @click="remove(a.package)">{{ t.allowedApps.removeShort }}</button>
+          </li>
+          <template v-if="canManage() && data.inventory.length">
+            <li v-for="n in free" :key="`free-${n}`">
+              <button class="slot" type="button" aria-haspopup="dialog" :disabled="busy" @click="openPicker"><AppIcon name="plus" :size="20" />{{ t.allowedApps.freeSlot }}</button>
+            </li>
+          </template>
+        </ul>
+        <p v-if="!allowed.length && !data.inventory.length" class="state">{{ t.allowedApps.noInventory }}</p>
+        <p v-if="canManage() && full" class="state">{{ t.allowedApps.full(max) }}</p>
+      </section>
+      <ChildSheet v-if="picking && canManage() && !full" :title="t.allowedApps.sheetTitle" :subtitle="t.allowedApps.freeCount(free, max)" :opener="opener" @close="picking = false">
+        <div class="picker">
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <label class="search">
+            <AppIcon name="search" :size="20" />
+            <input v-model="query" type="search" :aria-label="t.allowedApps.search" autocomplete="off" data-selectable>
+          </label>
+          <h3 class="kicker">{{ t.allowedApps.onPhone(childName) }}</h3>
+          <StatusBlock v-if="!addable.length" state="empty" :text="t.allowedApps.nothingToAdd" />
+          <p v-else-if="!matches.length" class="state">{{ t.allowedApps.noMatch }}</p>
+          <ul v-else class="choices">
+            <li v-for="a in matches" :key="a.package" class="choice">
+              <img v-if="a.icon" class="app-icon" :src="`data:image/png;base64,${a.icon}`" alt="" width="40" height="40">
+              <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
+              <span class="app-name">{{ a.label }}</span>
+              <button class="btn btn-tinted btn-small" type="button" :aria-label="t.allowedApps.addOne(a.label)" :disabled="busy" @click="add(a.package)">{{ t.allowedApps.add }}</button>
+            </li>
+          </ul>
+          <p class="note"><AppIcon name="info" :size="18" />{{ t.allowedApps.browsersNote }}</p>
+        </div>
+      </ChildSheet>
     </template>
     <StatusBlock v-else-if="status === 'loading'" state="loading" />
   </SectionCard>
 </template>
 
 <style scoped>
-.apps {
-  margin-top: 16px;
+/* Maquette pages 22 et 34 (NAR-267). */
+.group {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
 }
-h3 {
-  margin: 0;
-  font-size: 1rem;
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.kicker {
+  margin: 0 0 var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.count {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
   font-weight: 800;
 }
-.state {
-  color: var(--text-soft);
-}
-.state {
-  margin: 0 0 8px;
-  font-weight: 700;
-}
-.chips {
+.always {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 8px;
+  gap: var(--space-2);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.chip {
+.always li {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: var(--tap);
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--tint-mint);
-  color: var(--ink);
-  font: inherit;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  font-size: var(--fs-small);
   font-weight: 800;
 }
-.chip.blocked {
-  background: var(--surface-muted);
-}
-.chip.add {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-  cursor: pointer;
-}
-.remove {
-  min-width: var(--tap);
-  min-height: var(--tap);
-  margin-right: -14px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-.picker {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--bg-parent);
-}
-.picker-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
+.chosen,
 .choices {
   display: grid;
-  gap: 6px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.app,
 .choice {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
+  gap: var(--space-3);
   min-height: var(--tap);
-  padding: 6px 12px;
-  border: 0;
+}
+.app.blocked .app-name {
+  color: var(--danger);
+}
+.app-icon,
+.glyph {
+  flex: none;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
 }
 .glyph {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--surface-muted);
+  background: var(--tint-sky);
+  color: var(--accent-deep);
   font-weight: 900;
 }
-button:disabled {
-  cursor: default;
+.app-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.remove {
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.remove:disabled,
+.slot:disabled {
   opacity: 0.6;
+  cursor: default;
+}
+.remove:focus-visible,
+.slot:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.state {
+  margin: var(--space-2) 0 0;
+  color: var(--text-soft);
+}
+.error {
+  margin: var(--space-3) 0 0;
+  color: var(--danger);
+  font-weight: 700;
+}
+.picker {
+  display: grid;
+  gap: var(--space-3);
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-soft);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+.search:focus-within {
+  outline: var(--focus-ring);
+}
+.picker .kicker {
+  margin: 0;
+}
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 </style>
