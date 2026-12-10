@@ -126,10 +126,10 @@ function reset(slot: QuickSlot) {
             <span class="icon" :style="{ background: QUICK_TINT[slot] }"><QuickIcon :kind="slot" :size="24" /></span>
             <div class="field">
               <div class="field-head">
-                <label :for="`template-${slot}`" class="label">{{ t.templates.label(slot) }}</label>
+                <label :id="`template-${slot}-label`" :for="`template-${slot}`" class="label">{{ t.templates.label(slot) }}</label>
                 <template v-if="canManage() && clean(draft[slot])">
                   <span class="custom">{{ t.templates.custom }}</span>
-                  <button type="button" class="restore" :aria-label="t.templates.restoreLabel(slot)" :disabled="busy" @click="reset(slot)">{{ t.templates.restore }}</button>
+                  <button type="button" class="restore" :aria-label="t.templates.restoreLabel" :aria-describedby="`template-${slot}-label`" :disabled="busy" @click="reset(slot)">{{ t.templates.restore }}</button>
                 </template>
               </div>
               <input
@@ -255,6 +255,12 @@ function reset(slot: QuickSlot) {
 }
 .input {
   width: 100%;
+}
+/* Texte par défaut en encre normale (maquette page 28) : « Personnalisé » distingue un texte changé. */
+.input::placeholder {
+  color: var(--text);
+  font-style: normal;
+  opacity: 1;
 }
 .readonly {
   margin: 0;

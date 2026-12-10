@@ -4,14 +4,14 @@ import type { IconName } from '../../components/ui/icons'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
-import { createPairing, listDevices, revokeDevice, type ChildDevice } from '../../api/devices'
+import { createPairing, getChildStatus, listDevices, revokeDevice, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
 import { useConfirm } from '../../composables/useConfirm'
 import { locale, useT } from '../../composables/useT'
 import { remaining } from '../../lib/countdown'
 import { errorText } from '../../lib/errors'
-import { formatDay } from '../../lib/format'
+import { formatClock, formatDay } from '../../lib/format'
 import { children, dropChild, loadChildren } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
@@ -63,6 +63,7 @@ async function refreshDevices(quiet = false) {
     if (quiet && devicesStatus.value === 'ready' && list.some((d) => !devices.value.some((o) => o.id === d.id))) {
       // Le QR vient de servir : il n'est plus valable, on le retire.
       justPaired.value = true
+      pairingMode.value = false
       qr.value = ''
       expiresAt.value = ''
       stopTimers()
@@ -74,6 +75,24 @@ async function refreshDevices(quiet = false) {
     forgetIfGone(e)
   }
 }
+
+// Téléphone relié (refonte NAR-267, maquette page 44) : sa carte (modèle, « En ligne », vu, batterie,
+// réseau, « Retirer ce téléphone »), puis « Nouveau téléphone ? » qui ouvre l'appairage. Sans téléphone,
+// ou après « Relier un autre téléphone », l'écran d'appairage (étapes et QR).
+const pairingMode = ref(false)
+const linkedView = computed(() => devicesStatus.value === 'ready' && devices.value.length > 0 && !pairingMode.value && !qr.value)
+const status = ref<DeviceStatusInfo[]>([])
+async function loadStatus() {
+  const target = childId.value
+  const res = await getChildStatus(target).catch(() => null)
+  if (res && target === childId.value) status.value = res.devices
+}
+const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
+// « En ligne » : signal ou requête de moins de 20 minutes (le signal part toutes les 15 min).
+const online = (d: ChildDevice) => Date.now() - Date.parse(statusOf(d.id)?.statusAt ?? d.lastSeenAt) < 20 * 60_000
+const seenAt = (d: ChildDevice) => formatClock(new Date(statusOf(d.id)?.statusAt ?? d.lastSeenAt))
+const battery = (d: ChildDevice) => { const b = statusOf(d.id)?.batteryPct; return b === null || b === undefined ? t.value.phoneState.unknown : t.value.phoneState.percent(b) }
+const network = (d: ChildDevice) => { const n = statusOf(d.id)?.network; return n && n !== 'unknown' ? t.value.phoneState.networks[n] : t.value.phoneState.unknown }
 
 // Icônes des trois étapes : réinitialiser, toucher l'écran de bienvenue, scanner le QR.
 const STEP_ICONS: readonly IconName[] = ['refresh', 'smartphone', 'qr']
@@ -151,18 +170,51 @@ watch(childId, () => {
   confirming.close()
   devices.value = []
   devicesStatus.value = 'loading'
-  if (childId.value) void refreshDevices()
+  pairingMode.value = false
+  status.value = []
+  if (childId.value) { void refreshDevices(); void loadStatus() }
 }, { immediate: true })
 </script>
 
 <template>
   <section>
     <!-- Retour en tête (NAR-195) : on arrive ici depuis la carte de l'accueil. -->
-    <PageHeader :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? t.pairing.title(child.firstName) : undefined" />
+    <PageHeader :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.title(child.firstName)) : undefined" />
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else-if="family.status !== 'ready' || children.status !== 'ready'" state="loading" fill />
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
+    <template v-else-if="linkedView">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
+      <section v-for="d in devices" :key="d.id" class="card linked">
+        <div class="linked-head">
+          <span class="phone-icon" aria-hidden="true"><AppIcon name="smartphone" :size="24" /></span>
+          <span class="linked-text">
+            <strong>{{ d.model || t.pairing.unknownModel }}</strong>
+            <span class="meta">{{ t.pairing.linkedOn(formatDay(d.createdAt, locale)) }}</span>
+          </span>
+          <span v-if="online(d)" class="online"><span class="dot" aria-hidden="true" />{{ t.pairing.online }}</span>
+        </div>
+        <dl class="tiles">
+          <div><dt>{{ t.pairing.seenShort }}</dt><dd>{{ seenAt(d) }}</dd></div>
+          <div><dt>{{ t.phoneState.battery }}</dt><dd>{{ battery(d) }}</dd></div>
+          <div><dt>{{ t.phoneState.network }}</dt><dd>{{ network(d) }}</dd></div>
+        </dl>
+        <AppButton variant="ghost" block class="danger" :disabled="busy" @click="confirming.ask(d, $event)"><AppIcon name="trash" :size="20" />{{ t.pairing.revokePhone }}</AppButton>
+      </section>
+      <section class="card new-phone" :aria-labelledby="`new-phone-${childId}`">
+        <h2 :id="`new-phone-${childId}`">{{ t.pairing.newTitle }}</h2>
+        <p class="help">{{ t.pairing.newText }}</p>
+        <AppButton variant="ghost" block class="btn-tinted" @click="pairingMode = true"><AppIcon name="qr" :size="20" />{{ t.pairing.linkOther }}</AppButton>
+      </section>
+      <p class="warning lock-note"><AppIcon name="lock" :size="18" />{{ t.pairing.warning }}</p>
+      <ConfirmSheet
+        v-if="confirming.target.value" id="device-revoke" confirm-icon="trash" :title="t.pairing.revokeTitle(confirming.target.value.model || t.pairing.unknownModel)"
+        :items="t.pairing.revokeItems" :confirm="t.pairing.confirmRevoke" :busy="busy" :opener="confirming.opener.value"
+        @close="confirming.close()" @confirm="revoke"
+      />
+    </template>
     <template v-else>
       <!-- Étapes en pastilles numérotées avec icône, QR à côté sur ordinateur (NAR-229, design
            créé sans maquette d'après les cartes de l'accueil). Le QR s'affiche au clic partout :
@@ -344,5 +396,99 @@ h2 {
   margin: 0;
   font-weight: 800;
   color: var(--call);
+}
+.linked,
+.new-phone {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+}
+.linked-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.phone-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--tint-mint);
+  color: var(--call);
+}
+.linked-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.linked-text .meta {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.online {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-mint);
+  color: var(--call);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.online .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.tiles div {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.tiles dt {
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.tiles dd {
+  margin: 0;
+  font-weight: 900;
+}
+.linked .danger {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+}
+.new-phone h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.new-phone .help {
+  margin: 0;
+}
+.lock-note {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tint-peach) 60%, var(--surface-card));
+  color: var(--accent-orange-deep);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.lock-note :deep(svg) {
+  flex: none;
+  margin-top: 2px;
 }
 </style>

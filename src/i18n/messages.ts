@@ -209,6 +209,11 @@ const fr = {
   },
   pairing: {
     title: (name: string) => `Configurer le téléphone de ${name}`,
+    // Téléphone relié (refonte NAR-267, maquette page 44).
+    linkedTitle: (name: string) => `Téléphone de ${name}`, linkedOn: (date: string) => `Relié le ${date}`, online: 'En ligne', seenShort: 'Vu',
+    revokePhone: 'Retirer ce téléphone', newTitle: 'Nouveau téléphone ?',
+    newText: 'Reliez le nouveau téléphone avec un QR code, puis retirez l’ancien ici.',
+    linkOther: 'Relier un autre téléphone',
     steps: [
       'Réinitialisez le téléphone de l’enfant (paramètres d’usine).',
       'Sur l’écran de bienvenue, touchez 6 fois le même endroit de l’écran.',
@@ -419,7 +424,7 @@ const fr = {
   templates: {
     title: 'Messages rapides',
     // Refonte (NAR-267, maquette page 28).
-    preview: (child: string) => `Aperçu sur le téléphone de ${child}`, custom: 'Personnalisé', restore: 'Rétablir', restoreLabel: (n: number) => `Rétablir le texte par défaut du message ${n}`,
+    preview: (child: string) => `Aperçu sur le téléphone de ${child}`, custom: 'Personnalisé', restore: 'Rétablir', restoreLabel: 'Rétablir le texte par défaut',
     saveShort: 'Enregistrer', cancel: 'Annuler',
     hint: 'Les 4 messages que l’enfant envoie d’un geste. Icônes et couleurs ne changent pas.',
     label: (n: number) => `Message ${n}`,
@@ -1227,6 +1232,10 @@ const mg: Messages = {
   },
   pairing: {
     title: (name: string) => `Handrindra ny findain’i ${name}`,
+    linkedTitle: (name: string) => `Findain’i ${name}`, linkedOn: (date: string) => `Nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
+    revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
+    newText: 'Ampifandraiso amin’ny QR code ny finday vaovao, avy eo esory eto ny taloha.',
+    linkOther: 'Ampifandraiso finday hafa',
     steps: [
       'Avereno amin’ny toerana niaviany ny findain’ilay zaza (paramètres d’usine).',
       'Eo amin’ny efijery fandraisana, kitiho in-6 eo amin’ny toerana iray ihany.',
@@ -1414,7 +1423,7 @@ const mg: Messages = {
   },
   templates: {
     title: 'Hafatra haingana',
-    preview: (child: string) => `Topimaso eo amin’ny findain’i ${child}`, custom: 'Novaina', restore: 'Averina', restoreLabel: (n: number) => `Averina ny lahatsoratra voalohany amin’ny hafatra ${n}`,
+    preview: (child: string) => `Topimaso eo amin’ny findain’i ${child}`, custom: 'Novaina', restore: 'Averina', restoreLabel: 'Averina ny lahatsoratra voalohany',
     saveShort: 'Tehirizo', cancel: 'Hanafoana',
     hint: 'Ireo hafatra 4 alefan’ny zaza amin’ny fikitika iray. Tsy miova ny sary sy ny loko.',
     label: (n: number) => `Hafatra ${n}`,
@@ -2178,6 +2187,10 @@ const en: Messages = {
   },
   pairing: {
     title: (name: string) => `Set up ${name}’s phone`,
+    linkedTitle: (name: string) => `${name}’s phone`, linkedOn: (date: string) => `Linked on ${date}`, online: 'Online', seenShort: 'Seen',
+    revokePhone: 'Remove this phone', newTitle: 'New phone?',
+    newText: 'Link the new phone with a QR code, then remove the old one here.',
+    linkOther: 'Link another phone',
     steps: [
       'Reset the child’s phone (factory settings).',
       'On the welcome screen, tap the same spot 6 times.',
@@ -2364,7 +2377,7 @@ const en: Messages = {
   },
   templates: {
     title: 'Quick messages',
-    preview: (child: string) => `Preview on ${child}’s phone`, custom: 'Custom', restore: 'Restore', restoreLabel: (n: number) => `Restore the default text of message ${n}`,
+    preview: (child: string) => `Preview on ${child}’s phone`, custom: 'Custom', restore: 'Restore', restoreLabel: 'Restore the default text',
     saveShort: 'Save', cancel: 'Cancel',
     hint: 'The 4 messages the child sends with one tap. Icons and colours stay the same.',
     label: (n: number) => `Message ${n}`,
