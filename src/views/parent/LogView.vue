@@ -7,6 +7,11 @@ import LoadError from '../../components/family/LoadError.vue'
 import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
 import DayPicker from '../../components/log/DayPicker.vue'
+import AllowNumberSheet from '../../components/log/AllowNumberSheet.vue'
+import AppIcon from '../../components/ui/AppIcon.vue'
+import { formatPhone, isE164 } from '../../lib/phone'
+import { formatClock } from '../../lib/format'
+import { contacts, loadContacts } from '../../store/contacts'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
 import { locale, useT } from '../../composables/useT'
 import { dayKey, formatLongDate } from '../../lib/format'
@@ -157,6 +162,51 @@ async function more() {
   }
 }
 
+// « À traiter » (refonte NAR-266, maquette page 3) : pour un gestionnaire, le dernier appel bloqué de
+// chaque numéro complet qui n'est toujours pas un contact de l'enfant (liste des contacts relue), en
+// tête, avec « Autoriser » ; ces lignes sortent de la chronologie. Les autres appels du même numéro
+// y restent. Filtres « Tout » et « Bloqués » seulement. « Ignorer » attend NAR-264.
+// Numéros autorisés ici : leur carte part tout de suite, sans attendre la relecture des contacts
+// (un second toucher rouvrirait la feuille avec un rang faux, puis un doublon).
+const allowedPhones = ref<string[]>([])
+type Blocked = Extract<JournalItem, { kind: 'call_out' | 'call_in' | 'call_blocked' }>
+watch(() => [current.value?.id, canManage()] as const, ([id, manager]) => { if (id && manager) void loadContacts(id, true) }, { immediate: true })
+const toHandle = computed<Blocked[]>(() => {
+  const child = current.value
+  if (!child || !canManage() || (filter.value !== 'all' && filter.value !== 'blocked')) return []
+  if (contacts.status !== 'ready' || contacts.childId !== child.id) return []
+  const known = new Set([...contacts.items.map((c) => c.phone), ...allowedPhones.value])
+  const seen = new Set<string>()
+  const out: Blocked[] = []
+  for (const i of items.value) {
+    if (i.kind !== 'call_blocked' || i.contactId || !i.phone || !isE164(i.phone) || known.has(i.phone) || seen.has(i.phone)) continue
+    seen.add(i.phone)
+    out.push(i)
+  }
+  return out
+})
+const chronology = computed(() => { const ids = new Set(toHandle.value.map((i) => i.id)); return items.value.filter((i) => !ids.has(i.id)) })
+const allowing = ref<{ item: Blocked, opener: HTMLElement | null } | null>(null)
+const allowedMsg = ref('')
+// Liste des contacts illisible : la chronologie garde l'ancien lien « Autoriser ce numéro » (formulaire).
+const fallbackAllow = computed(() => canManage() && !!current.value && !(contacts.status === 'ready' && contacts.childId === current.value.id))
+// Annonce oubliée à tout changement d'enfant, de filtre ou de jour.
+watch(() => [current.value?.id, filter.value, day.value], () => { allowedMsg.value = ''; allowedPhones.value = [] })
+const chronologyTitle = ref<HTMLElement | null>(null)
+const todoTitle = ref<HTMLElement | null>(null)
+const allowDay = computed(() => (isToday.value ? null : listLabel.value))
+function openAllow(item: Blocked, e: MouseEvent) { allowedMsg.value = ''; allowing.value = { item, opener: e.currentTarget as HTMLElement } }
+async function allowed() {
+  const phone = allowing.value?.item.phone
+  allowing.value = null
+  if (!phone) return
+  allowedPhones.value = [...allowedPhones.value, phone]
+  allowedMsg.value = t.value.parent.log.allowedNow(formatPhone(phone))
+  // Sa carte disparaît avec son bouton : le focus va au titre de section qui reste.
+  await nextTick()
+  ;(todoTitle.value ?? chronologyTitle.value)?.focus()
+}
+
 // Nom du jour pour la liste (lecteurs d'écran) : le même que celui du sélecteur.
 const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value.parent.log, (d) => formatLongDate(d, locale.value)))
 </script>
@@ -171,14 +221,16 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
       <span v-if="listed && current && children.items.length > 1" class="head-switch"><ChildSwitcher /></span>
     </div>
     <template v-if="listed && current">
-      <!-- Jour et filtre côte à côte (02/12/2026) : le jour ouvre le calendrier ; le filtre ouvre une
+      <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
       <div class="filters">
         <DayPicker v-model="shownDay" :today-key="todayKey" />
-        <LogFilter v-model="filter" :today="today" :day-label="listLabel" />
+        <LogFilter v-model="filter" :today="today" :day-label="listLabel" :child-name="current.firstName" />
       </div>
       <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
+      <!-- Numéro autorisé depuis « À traiter » : annoncé, sa carte disparaît. -->
+      <p role="status" class="visually-hidden">{{ allowedMsg }}</p>
     </template>
     <StatusBlock v-if="loading" state="loading" fill />
     <template v-else-if="listed && current">
@@ -188,14 +240,34 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
       <div v-else class="days" :class="{ refreshing }" :aria-busy="refreshing">
-        <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list" :aria-label="listLabel">
-          <LogItem v-for="i in items" :key="i.id" :item="i" :child-id="current.id" :can-allow="canManage()" />
-        </ul>
+        <section v-if="toHandle.length" class="todo" aria-labelledby="todo-title">
+          <h2 id="todo-title" ref="todoTitle" class="kicker todo-title" tabindex="-1">{{ t.parent.log.toHandle(toHandle.length) }}</h2>
+          <article v-for="b in toHandle" :key="b.id" class="todo-card">
+            <div class="todo-head">
+              <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="22" /></span>
+              <p class="todo-text">
+                <strong>{{ t.parent.log.blockedAt(formatClock(new Date(b.at))) }}</strong>
+                <span><span class="number" data-selectable>{{ formatPhone(b.phone ?? '') }}</span> {{ t.parent.log.notInContacts }}</span>
+              </p>
+            </div>
+            <AppButton class="todo-allow" :aria-label="`${t.parent.log.allowShort} ${formatPhone(b.phone ?? '')}`" @click="openAllow(b, $event)">{{ t.parent.log.allowShort }}</AppButton>
+          </article>
+        </section>
+        <template v-if="chronology.length">
+          <h2 ref="chronologyTitle" class="kicker" tabindex="-1">{{ t.parent.log.chronology }}</h2>
+          <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list" :aria-label="listLabel">
+            <LogItem v-for="i in chronology" :key="i.id" :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
+          </ul>
+        </template>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
     </template>
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else state="empty" card :text="t.parent.log.empty" />
+    <AllowNumberSheet
+      v-if="allowing && current" :child-id="current.id" :child-name="current.firstName" :phone="allowing.item.phone ?? ''"
+      :at="allowing.item.at" :day="allowDay" :opener="allowing.opener" @close="allowing = null" @done="allowed"
+    />
   </section>
 </template>
 
@@ -214,13 +286,70 @@ h1 {
 .head-switch :deep(.switch) {
   margin-bottom: 0;
 }
-/* Jour et filtre sur une ligne, à parts égales (02/12/2026) ; un libellé trop long est coupé
-   par une ellipse dans son bouton. */
+/* Jour puis filtre, l'un sous l'autre sur toute la largeur (refonte NAR-266, maquette page 3). */
 .filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0 0 var(--space-4);
+}
+/* Titres de section (« À traiter · 1 », « Chronologie ») en petites capitales. */
+.kicker:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.kicker {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.todo-title {
+  margin-top: 0;
+  color: var(--accent-orange-deep);
+}
+.todo {
+  display: grid;
+  gap: var(--space-2);
+}
+.todo-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent-orange-deep) 30%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tint-peach) 45%, var(--surface-card));
+}
+.todo-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.todo-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--tint-peach);
+  color: var(--accent-orange-deep);
+}
+.todo-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+.todo-text span {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.number {
+  font-weight: 700;
+  white-space: nowrap;
 }
 .list {
   list-style: none;

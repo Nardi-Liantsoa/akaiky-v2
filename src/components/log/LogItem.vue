@@ -65,6 +65,8 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 
 <template>
   <li class="item" :class="view.tone">
+    <!-- Heure à gauche (refonte NAR-266, maquette page 3). -->
+    <time class="at" :datetime="item.at">{{ time }}</time>
     <span class="icon" :class="{ 'icon-chip': item.kind !== 'message' }" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
       <QuickIcon v-if="item.kind === 'message'" :kind="item.slot" :size="24" />
       <AppIcon v-else :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : item.kind === 'sos' ? 'warning' : 'phone'" />
@@ -75,10 +77,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
       <span v-else class="title">{{ view.title }}</span>
       <span v-if="view.detail" class="detail" data-selectable><template v-if="'number' in view && view.number"><span class="number">{{ view.number }}</span>{{ ` · ${view.detail}` }}</template><template v-else>{{ view.detail }}</template></span>
     </span>
-    <span class="side">
-      <time :datetime="item.at">{{ time }}</time>
-      <AppIcon v-if="item.kind === 'sos'" name="chevron-right" :size="20" />
-    </span>
+    <span v-if="item.kind === 'sos'" class="side"><AppIcon name="chevron-right" :size="20" /></span>
     <!-- Appel bloqué : la décision du parent, sur toute la largeur (NAR-175). -->
     <RouterLink v-if="allowPhone" class="btn allow" :to="{ name: 'contact-nouveau', params: { childId }, query: { phone: allowPhone } }">{{ t.parent.log.allowNumber }}</RouterLink>
   </li>
@@ -114,10 +113,6 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 /* SOS (NAR-252) : même langage que l'appel bloqué, à la couleur du SOS ; ligne entière cliquable. */
 .sos {
   position: relative;
-  padding-left: 10px;
-  padding-right: 10px;
-  border-left: 4px solid var(--sos);
-  background: color-mix(in srgb, var(--sos) 6%, transparent);
 }
 .sos .icon {
   background: color-mix(in srgb, var(--sos) 14%, transparent);
@@ -176,23 +171,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   color: var(--text-soft);
   font-weight: 700;
 }
-/* Appel bloqué (NAR-231) : l'heure en haut à droite, à hauteur du titre ; la ligne du numéro
-   prend toute la largeur et ne se coupe jamais, même à 320 px. */
-.blocked {
-  position: relative;
-  padding-left: 10px;
-  padding-right: 10px;
-  border-left: 4px solid var(--danger);
-  background: color-mix(in srgb, var(--danger) 6%, transparent);
-}
-.blocked .side {
-  position: absolute;
-  top: 12px;
-  right: 10px;
-}
-.blocked .title {
-  padding-right: 56px;
-}
+/* Refonte (NAR-266) : lignes simples, la couleur tient à la pastille de l'icône (maquette page 3). */
 .allow {
   flex: 1 0 100%;
   margin-top: 4px;
@@ -205,5 +184,14 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 .allow:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+/* Heure en colonne à gauche (maquette page 3). */
+.at {
+  flex: none;
+  width: 3.1em;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 </style>

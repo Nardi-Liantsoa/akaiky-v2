@@ -385,3 +385,17 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 - **« Ajouter un enfant »** : lien simple centré avec « + », plus de tuile en pointillés.
 - **Menu d'un enfant** : le prénom en titre (annoncé « Actions pour Fy »), l'état en sous-titre ; Où est Fy ?, Journal de
   Fy, Code parent, Téléphone de Fy, Modifier le profil, chacun avec une flèche.
+
+**Tranche 3 (NAR-266) : journal.**
+- **Jour puis filtre**, l'un sous l'autre sur toute la largeur. Le filtre dit « Tout · 5 événements », avec le nombre
+  de SOS et d'appels bloqués du jour en pastille rouge. Pas de flèches de jour (décision du 02/12, voir NAR-264).
+- **« À traiter · N »** (gestionnaires, filtres Tout et Bloqués) : le dernier appel bloqué de chaque numéro complet qui
+  n'est pas un contact, en carte pêche, « Appel bloqué · 15:31 », « +261 … n'est pas dans les contacts. Le téléphone
+  n'a pas sonné. », bouton « Autoriser ». Ces lignes sortent de la chronologie. « Ignorer » attend NAR-264.
+- **« Chronologie »** : heure à gauche, pastille d'icône, titre et détail ; plus de liseré ni de fond teinté pour les
+  appels bloqués et les SOS (la couleur tient à la pastille).
+- **Feuille « Filtrer le journal »** : enfant et jour en sous-titre, nombres en pastilles (SOS en rouge, appels bloqués
+  en orange dès 1), note « Les pastilles en couleur signalent ce qui demande votre attention. ».
+- **Feuille « Autoriser ce numéro ? »** : encadré pêche « +261 … a essayé d'appeler Fy à 15:31. », champ « Nom affiché
+  sur le téléphone de Fy » (obligatoire), rang (« Il deviendra le 4e contact autorisé sur 6, appelé en dernier en cas de
+  SOS. ») ; Annuler / Autoriser. Liste pleine : explication et « Gérer les contacts ».
