@@ -134,7 +134,7 @@ test('une section ouverte par son adresse : le retour mène au résumé, sans qu
   await mockApi(page, base)
   await page.goto('/espace/reglages/applications')
   await expect(page.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible()
-  await expect(page.getByText('✓ Appareil photo')).toBeVisible()
+  await expect(page.locator('#applications').getByRole('listitem').filter({ hasText: 'Appareil photo' })).toBeVisible()
   await page.getByRole('link', { name: 'Retour aux réglages' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
   await expect(summary(page).getByRole('link')).toHaveCount(6)

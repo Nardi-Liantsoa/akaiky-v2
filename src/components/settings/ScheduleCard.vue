@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { createSchedule, deleteSchedule, getSchedules, updateSchedule, type Schedule, type ScheduleInput } from '../../api/schedules'
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
-import { clock, daysSummary, fromTimeInput, toTimeInput } from '../../lib/schedule'
+import { activeWindow, clock, daysSummary, fromTimeInput, toTimeInput } from '../../lib/schedule'
+import { children } from '../../store/children'
 import { canManage } from '../../store/family'
 import { contacts } from '../../store/contacts'
 import AppButton from '../ui/AppButton.vue'
@@ -57,12 +58,13 @@ const confirming = useConfirm<Schedule>()
 // Autre enfant : formulaire et confirmation refermés, liste rechargée.
 watch(() => props.childId, (id) => { close(); confirming.close(); void load(id) }, { immediate: true })
 
-function open(s?: Schedule) {
+// idea : plage proposée (maquette page 25, « Idées : Nuit 21:00 → 06:30, Devoirs »), formulaire prérempli.
+function open(s?: Schedule, idea?: { label: string, days: number, startMin: number, endMin: number }) {
   editing.value = s?.id ?? 'new'
-  label.value = s?.label ?? t.value.schedules.defaultLabel
-  days.value = s?.days ?? 0b0011111
-  start.value = toTimeInput(s?.startMin ?? 8 * 60)
-  end.value = toTimeInput(s?.endMin ?? 16 * 60)
+  label.value = s?.label ?? idea?.label ?? t.value.schedules.defaultLabel
+  days.value = s?.days ?? idea?.days ?? 0b0011111
+  start.value = toTimeInput(s?.startMin ?? idea?.startMin ?? 8 * 60)
+  end.value = toTimeInput(s?.endMin ?? idea?.endMin ?? 16 * 60)
   formError.value = ''
 }
 function close() { editing.value = null; formError.value = '' }
@@ -132,6 +134,21 @@ async function remove() {
 }
 const summary = (s: Schedule) => t.value.schedules.summary(daysSummary(s.days, t.value.schedules.days, t.value.schedules.everyDay), clock(s.startMin), clock(s.endMin))
 const sorted = computed(() => [...items.value].sort((a, b) => a.startMin - b.startMin))
+// Refonte (NAR-267, maquette page 25) : « 07:30 → 16:30 · parents + SOS », « En cours jusqu'à 16:30 ».
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+const now = ref(new Date())
+const tick = setInterval(() => { now.value = new Date() }, 60_000)
+onBeforeUnmount(() => clearInterval(tick))
+const activeUntil = (s: Schedule) => {
+  if (!s.enabled) return null
+  const w = activeWindow(now.value, [s], 'Indian/Antananarivo')
+  return w?.until ? hhmm(Math.round(((w.until.getTime() / 60_000) + 180) % 1440)) : null
+}
+const IDEAS = computed(() => [
+  { label: t.value.schedules.ideaNight, days: 0b1111111, startMin: 21 * 60, endMin: 6 * 60 + 30, withTime: true },
+  { label: t.value.schedules.ideaHomework, days: 0b0011111, startMin: 17 * 60, endMin: 19 * 60, withTime: false }
+])
 // Aucun contact relié à un parent (owner, manager) : pendant une plage, personne ne
 // pourra appeler l'enfant ni être appelé, hors secours (NAR-176). Dit avant que ça arrive.
 const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.childId === props.childId && contacts.status === 'ready'
@@ -139,29 +156,31 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
 </script>
 
 <template>
-  <SectionCard id="plages" class="schedules" tabindex="-1" :title="t.schedules.title" :help="t.schedules.hint">
+  <SectionCard id="plages" class="schedules" flat tabindex="-1" :title="t.schedules.title" :help="childName ? t.schedules.intro(childName) : t.schedules.hint">
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.schedules.loadError} ${error}`" @retry="load(childId)" />
     <template v-else>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="noParent" class="warning" role="status">{{ t.schedules.noParent }}</p>
+      <!-- Une carte par plage (maquette page 25) : nom, « En cours », interrupteur ; heures ; jours ; actions. -->
       <ul v-if="sorted.length" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
-        <li v-for="s in sorted" :key="s.id" class="item" :class="{ off: !s.enabled }">
-          <div class="text">
+        <li v-for="s in sorted" :key="s.id" class="item card" :class="{ off: !s.enabled }">
+          <div class="item-head">
             <p class="name">{{ s.label }}</p>
-            <p class="when">{{ summary(s) }}</p>
-          </div>
-          <template v-if="canManage()">
+            <span v-if="activeUntil(s)" class="active">{{ t.schedules.activeUntil(activeUntil(s) ?? '') }}</span>
             <ToggleSwitch
-              :model-value="s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy"
+              v-if="canManage()" class="toggle" :model-value="s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy"
               @update:model-value="toggle(s)"
             />
-            <div class="row-actions">
-              <!-- Mêmes boutons que la liste des membres (NAR-207). -->
-              <AppButton variant="ghost" small :disabled="busy" @click="open(s)"><AppIcon name="edit" :size="18" />{{ t.schedules.edit }}</AppButton>
-              <AppButton variant="ghost" small :disabled="busy" @click="confirming.ask(s, $event)"><AppIcon name="trash" :size="18" />{{ t.schedules.remove }}</AppButton>
-            </div>
-          </template>
-          <p v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</p>
+            <span v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</span>
+          </div>
+          <p class="when">{{ t.schedules.line(hhmm(s.startMin), hhmm(s.endMin)) }}<span class="visually-hidden"> · {{ summary(s) }}</span></p>
+          <ul class="day-dots" aria-hidden="true">
+            <li v-for="(letter, d) in t.schedules.dayLetters" :key="d" :class="{ on: !!(s.days & (1 << d)) }">{{ letter }}</li>
+          </ul>
+          <div v-if="canManage()" class="row-actions">
+            <AppButton variant="ghost" small :disabled="busy" @click="open(s)"><AppIcon name="edit" :size="18" />{{ t.schedules.edit }}</AppButton>
+            <AppButton variant="ghost" small class="danger" :disabled="busy" @click="confirming.ask(s, $event)"><AppIcon name="trash" :size="18" />{{ t.schedules.remove }}</AppButton>
+          </div>
         </li>
       </ul>
       <StatusBlock v-else-if="status === 'ready'" state="empty" :text="t.schedules.empty" />
@@ -198,7 +217,13 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
           <AppButton variant="ghost" :disabled="busy" @click="close"><AppIcon name="cross" :size="20" />{{ t.schedules.cancel }}</AppButton>
         </div>
       </form>
-      <AppButton v-else-if="canManage() && status === 'ready'" variant="ghost" class="btn-tinted" @click="open()"><AppIcon name="plus" :size="20" />{{ t.schedules.add }}</AppButton>
+      <template v-else-if="canManage() && status === 'ready'">
+        <AppButton variant="ghost" block class="btn-tinted add" @click="open()"><AppIcon name="plus" :size="20" />{{ t.schedules.add }}</AppButton>
+        <p class="ideas">
+          <span>{{ t.schedules.ideas }}</span>
+          <button v-for="i in IDEAS" :key="i.label" type="button" class="idea" @click="open(undefined, i)">{{ i.withTime ? t.schedules.idea(i.label, hhmm(i.startMin), hhmm(i.endMin)) : i.label }}</button>
+        </p>
+      </template>
     </template>
   </SectionCard>
 </template>
@@ -314,5 +339,99 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+/* Maquette page 25 (NAR-267). */
+.list {
+  display: grid;
+  gap: var(--space-3);
+}
+.item.card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-bottom: 0;
+}
+.item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.item-head .name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.item-head .toggle,
+.item-head .state {
+  margin-left: auto;
+}
+.active {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-mint);
+  color: var(--call);
+  font-size: var(--fs-small);
+  font-weight: 800;
+}
+.when {
+  margin: 0;
+  color: var(--text-soft);
+}
+.day-dots {
+  display: flex;
+  gap: 6px;
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+.day-dots li {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+.day-dots li.on {
+  background: var(--accent);
+  color: var(--on-color);
+}
+.item.card .row-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.row-actions .danger {
+  color: var(--danger);
+}
+.add {
+  margin-top: var(--space-3);
+}
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.idea {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.idea:focus-visible {
+  outline: var(--focus-ring);
 }
 </style>

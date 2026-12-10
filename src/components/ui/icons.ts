@@ -48,6 +48,8 @@ export const ICONS = {
   // Retour vers l'écran parent (sections de Réglages, NAR-185).
   'chevron-left': { shapes: [path('M15 6l-6 6 6 6')] },
   // Information (indication du journal, NAR-235).
+  // Loupe (recherche d'une application, maquette page 34).
+  search: { shapes: [circle(11, 11, 7), path('M20 20l-4-4')] },
   info: { shapes: [circle(12, 12, 9), path('M12 11v5M12 8h.01')] },
   // Pastilles et barre de l'accueil enfant (maquette allégée, NAR-238) : alerte, école, réglages.
   'alert-circle': { shapes: [circle(12, 12, 9), path('M12 7.5v5.5M12 16.5h.01')] },

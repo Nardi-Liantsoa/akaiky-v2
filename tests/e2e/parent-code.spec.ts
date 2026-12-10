@@ -35,7 +35,7 @@ test('le gestionnaire définit le code parent : refus immédiats, puis « défin
 
   await confirm.fill('482915')
   await page.getByRole('button', { name: 'Enregistrer le code' }).click()
-  await expect(page.getByText('Défini le 18 novembre.')).toBeVisible()
+  await expect(page.getByText('défini le 18 novembre')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Code enregistré' })).toBeVisible()
   await expect(page.getByLabel('Nouveau code (6 chiffres)')).toHaveCount(0)
   expect(calls.find((r) => r.method() === 'PUT')!.postDataJSON()).toEqual({ code: '482915' })
@@ -64,7 +64,7 @@ test('refus du serveur traduit ; un contact voit l’état sans pouvoir changer 
     'GET /api/children': () => ({ body: [{ ...FY, parentCodeSetAt: '2026-11-17T09:00:00Z', remoteUnlockUntil: null, phoneLastSeenAt: null }] })
   })
   await page.reload()
-  await expect(page.getByText('Défini le 17 novembre.')).toBeVisible()
+  await expect(page.getByText('défini le 17 novembre')).toBeVisible()
   await expect(page.getByRole('button', { name: /le code/ })).toHaveCount(0)
 })
 
@@ -116,7 +116,7 @@ test('nouveau code demandé par l’équipe : bandeau pour le gestionnaire, effa
   await page.getByLabel('Nouveau code (6 chiffres)').fill('305718')
   await page.getByLabel('Confirmer le code').fill('305718')
   await page.getByRole('button', { name: 'Enregistrer le code' }).click()
-  await expect(page.getByText('Défini le 21 novembre.')).toBeVisible()
+  await expect(page.getByText('défini le 21 novembre')).toBeVisible()
   await expect(banner).toHaveCount(0)
 
   const asMember = { ...FAMILY, role: 'member', members: [{ userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
@@ -127,7 +127,7 @@ test('nouveau code demandé par l’équipe : bandeau pour le gestionnaire, effa
     'GET /api/children': () => ({ body: [requested] })
   })
   await page.reload()
-  await expect(page.getByText('Défini le 17 novembre.')).toBeVisible()
+  await expect(page.getByText('défini le 17 novembre')).toBeVisible()
   await expect(page.getByText(/L’équipe Akaiky vous demande/)).toHaveCount(0)
 })
 

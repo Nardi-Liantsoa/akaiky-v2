@@ -426,3 +426,17 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 - Confirmations : « Déverrouiller le téléphone de Fy pendant 15 min ? » (nouvelle, avant l'envoi), « Reverrouiller le
   téléphone de Fy maintenant ? » avec « Laisser ouvert jusqu'à 16:52 », « Retirer Papa des contacts de Fy ? » avec le
   suivant qui monte, « Retirer Papa » / « Garder ».
+
+**Tranche 4 (NAR-267), sections : Applications, Code parent, Plages (pages 22, 23, 25, 34, 45).**
+- **Applications** : intro hors carte ; carte « Toujours disponibles » (Téléphone, Messages, SOS en puces) ; carte « Choisies
+  par vous » (« 1 sur 4 », lignes icône · nom · « Retirer » en rouge, puis un « + Emplacement libre · ajouter » en pointillés
+  par place libre) ; feuille « Ajouter une application » (places libres en sous-titre, recherche, « Sur le téléphone de Fy »,
+  « Ajouter » par ligne, note « Les navigateurs ne peuvent pas être ajoutés. »). Écarts : pas de date d'ajout ni de
+  description des applications (le serveur ne les a pas) ; la note ne cite pas les réseaux sociaux (non bloqués).
+- **Code parent** : carte du code (intro, « •••••• défini le 20 novembre », « Changer le code » sur toute la largeur), carte
+  « Déverrouiller à distance » ; pendant une sortie, carte orange en tête (« Téléphone ouvert · encore 12 min », « Jusqu'à
+  16:52 », barre de temps, « Reverrouiller maintenant »). Écarts (NAR-264) : pas de 30 min / 1 h, ni « Prolonger de 15 min »,
+  ni « Dernière sortie ».
+- **Plages** : une carte par plage (nom, « En cours jusqu'à 16:30 », interrupteur ; « 07:30 → 16:30 · parents + SOS » ; jours en
+  ronds L M M J V S D ; Modifier / Retirer), « + Ajouter une plage » sur toute la largeur, idées « Nuit 21:00 → 06:30 » et
+  « Devoirs » qui préremplissent le formulaire.
