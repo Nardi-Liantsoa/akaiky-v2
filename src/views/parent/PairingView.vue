@@ -11,7 +11,7 @@ import { useConfirm } from '../../composables/useConfirm'
 import { locale, useT } from '../../composables/useT'
 import { remaining } from '../../lib/countdown'
 import { errorText } from '../../lib/errors'
-import { formatClock, formatDay } from '../../lib/format'
+import { dayKey, formatClock, formatDay } from '../../lib/format'
 import { children, dropChild, loadChildren } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
@@ -64,6 +64,7 @@ async function refreshDevices(quiet = false) {
       // Le QR vient de servir : il n'est plus valable, on le retire.
       justPaired.value = true
       pairingMode.value = false
+      void loadStatus()
       qr.value = ''
       expiresAt.value = ''
       stopTimers()
@@ -88,9 +89,16 @@ async function loadStatus() {
   if (res && target === childId.value) status.value = res.devices
 }
 const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
-// « En ligne » : signal ou requête de moins de 20 minutes (le signal part toutes les 15 min).
-const online = (d: ChildDevice) => Date.now() - Date.parse(statusOf(d.id)?.statusAt ?? d.lastSeenAt) < 20 * 60_000
-const seenAt = (d: ChildDevice) => formatClock(new Date(statusOf(d.id)?.statusAt ?? d.lastSeenAt))
+// Dernier signe du téléphone : le plus récent du signal et de la requête. « En ligne » sous 20 minutes (le signal
+// part toutes les 15 min) ; « Vu » : l'heure aujourd'hui, sinon la date et l'heure. Relus chaque minute.
+const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
+onBeforeUnmount(() => clearInterval(statusTimer))
+const lastSign = (d: ChildDevice) => Math.max(Date.parse(statusOf(d.id)?.statusAt ?? '') || 0, Date.parse(d.lastSeenAt) || 0)
+const online = (d: ChildDevice) => now.value - lastSign(d) < 20 * 60_000
+const seenAt = (d: ChildDevice) => {
+  const at = new Date(lastSign(d))
+  return dayKey(at) === dayKey(new Date(now.value)) ? formatClock(at) : `${formatDay(at.toISOString(), locale.value)} ${formatClock(at)}`
+}
 const battery = (d: ChildDevice) => { const b = statusOf(d.id)?.batteryPct; return b === null || b === undefined ? t.value.phoneState.unknown : t.value.phoneState.percent(b) }
 const network = (d: ChildDevice) => { const n = statusOf(d.id)?.network; return n && n !== 'unknown' ? t.value.phoneState.networks[n] : t.value.phoneState.unknown }
 
@@ -240,6 +248,8 @@ watch(childId, () => {
           <p class="help">{{ t.pairing.openApp }}</p>
         </template>
         <p v-else-if="expired" class="help" role="status">{{ t.pairing.expired }}</p>
+        <!-- Venu de « Relier un autre téléphone » : retour à la carte du téléphone relié. -->
+        <AppButton v-if="pairingMode && devices.length" variant="ghost" :disabled="busy" @click="pairingMode = false; stopTimers(); qr = ''; expiresAt = ''">{{ t.pairing.backToPhone }}</AppButton>
         <AppButton v-if="!qr" :disabled="busy" @click="show">
           <AppIcon :name="expiresAt || justPaired ? 'refresh' : 'qr'" :size="20" />{{ expiresAt || justPaired ? t.pairing.renew : t.pairing.show }}
         </AppButton>

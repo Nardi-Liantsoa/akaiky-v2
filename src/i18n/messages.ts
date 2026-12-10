@@ -213,7 +213,7 @@ const fr = {
     linkedTitle: (name: string) => `Téléphone de ${name}`, linkedOn: (date: string) => `Relié le ${date}`, online: 'En ligne', seenShort: 'Vu',
     revokePhone: 'Retirer ce téléphone', newTitle: 'Nouveau téléphone ?',
     newText: 'Reliez le nouveau téléphone avec un QR code, puis retirez l’ancien ici.',
-    linkOther: 'Relier un autre téléphone',
+    linkOther: 'Relier un autre téléphone', backToPhone: 'Annuler',
     steps: [
       'Réinitialisez le téléphone de l’enfant (paramètres d’usine).',
       'Sur l’écran de bienvenue, touchez 6 fois le même endroit de l’écran.',
@@ -426,9 +426,7 @@ const fr = {
     // Refonte (NAR-267, maquette page 28).
     preview: (child: string) => `Aperçu sur le téléphone de ${child}`, custom: 'Personnalisé', restore: 'Rétablir', restoreLabel: 'Rétablir le texte par défaut',
     saveShort: 'Enregistrer', cancel: 'Annuler',
-    hint: 'Les 4 messages que l’enfant envoie d’un geste. Icônes et couleurs ne changent pas.',
     label: (n: number) => `Message ${n}`,
-    save: 'Enregistrer les messages',
     reset: 'Texte par défaut',
     saved: 'Enregistré. Le téléphone l’affichera à sa prochaine connexion.',
     invalid: 'Entre 1 et 40 caractères.',
@@ -596,7 +594,7 @@ const fr = {
     sirenText: (child: string) => `Le téléphone de ${child} sonne très fort, même en silencieux, jusqu’à ce que quelqu’un réponde ou que ${child} annule. 2 minutes au plus.`,
     order: 'Qui est appelé, et dans quel ordre', noContacts: 'Aucun contact pour l’instant',
     offline: 'Sans Internet', smsParents: (n: number) => `SMS envoyés aux ${n > 1 ? `${n} parents` : 'parent'}`, smsAll: (n: number) => `SMS envoyés ${n > 1 ? `aux ${n} contacts` : 'au contact'}`,
-    position: 'Position', positionText: 'Partagée en direct pendant le SOS'
+    position: 'Position', positionText: 'En direct si le téléphone a Internet, sinon dans le SMS'
   },
   child: {
     apps: {
@@ -1235,7 +1233,7 @@ const mg: Messages = {
     linkedTitle: (name: string) => `Findain’i ${name}`, linkedOn: (date: string) => `Nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
     revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
     newText: 'Ampifandraiso amin’ny QR code ny finday vaovao, avy eo esory eto ny taloha.',
-    linkOther: 'Ampifandraiso finday hafa',
+    linkOther: 'Ampifandraiso finday hafa', backToPhone: 'Hanafoana',
     steps: [
       'Avereno amin’ny toerana niaviany ny findain’ilay zaza (paramètres d’usine).',
       'Eo amin’ny efijery fandraisana, kitiho in-6 eo amin’ny toerana iray ihany.',
@@ -1425,9 +1423,7 @@ const mg: Messages = {
     title: 'Hafatra haingana',
     preview: (child: string) => `Topimaso eo amin’ny findain’i ${child}`, custom: 'Novaina', restore: 'Averina', restoreLabel: 'Averina ny lahatsoratra voalohany',
     saveShort: 'Tehirizo', cancel: 'Hanafoana',
-    hint: 'Ireo hafatra 4 alefan’ny zaza amin’ny fikitika iray. Tsy miova ny sary sy ny loko.',
     label: (n: number) => `Hafatra ${n}`,
-    save: 'Hitahiry ny hafatra',
     reset: 'Lahatsoratra voalohany',
     saved: 'Voatahiry. Hiseho amin’ny finday rehefa mifandray indray.',
     invalid: 'Litera 1 ka hatramin’ny 40.',
@@ -1587,7 +1583,7 @@ const mg: Messages = {
     sirenText: (child: string) => `Maneno mafy ny findain’i ${child}, na dia mangina aza, mandra-pamaly ny olona na manafoana i ${child}. 2 minitra farafahabetsany.`,
     order: 'Iza no antsoina, ary araka ny filaharana inona', noContacts: 'Mbola tsy misy olona',
     offline: 'Tsy misy Internet', smsParents: (n: number) => `SMS alefa amin’ny ray aman-dreny ${n}`, smsAll: (n: number) => `SMS alefa amin’ny olona ${n}`,
-    position: 'Toerana', positionText: 'Zaraina mivantana mandritra ny SOS'
+    position: 'Toerana', positionText: 'Mivantana raha misy Internet ny finday, raha tsy izany ao amin’ny SMS'
   },
   child: {
     apps: {
@@ -2190,7 +2186,7 @@ const en: Messages = {
     linkedTitle: (name: string) => `${name}’s phone`, linkedOn: (date: string) => `Linked on ${date}`, online: 'Online', seenShort: 'Seen',
     revokePhone: 'Remove this phone', newTitle: 'New phone?',
     newText: 'Link the new phone with a QR code, then remove the old one here.',
-    linkOther: 'Link another phone',
+    linkOther: 'Link another phone', backToPhone: 'Cancel',
     steps: [
       'Reset the child’s phone (factory settings).',
       'On the welcome screen, tap the same spot 6 times.',
@@ -2379,9 +2375,7 @@ const en: Messages = {
     title: 'Quick messages',
     preview: (child: string) => `Preview on ${child}’s phone`, custom: 'Custom', restore: 'Restore', restoreLabel: 'Restore the default text',
     saveShort: 'Save', cancel: 'Cancel',
-    hint: 'The 4 messages the child sends with one tap. Icons and colours stay the same.',
     label: (n: number) => `Message ${n}`,
-    save: 'Save messages',
     reset: 'Default text',
     saved: 'Saved. The phone will show it the next time it connects.',
     invalid: 'Between 1 and 40 characters.',
@@ -2541,7 +2535,7 @@ const en: Messages = {
     sirenText: (child: string) => `${child}’s phone rings very loudly, even on silent, until someone answers or ${child} cancels. 2 minutes at most.`,
     order: 'Who is called, and in what order', noContacts: 'No contacts yet',
     offline: 'Without Internet', smsParents: (n: number) => `SMS sent to ${n > 1 ? `${n} parents` : 'the parent'}`, smsAll: (n: number) => `SMS sent to ${n > 1 ? `${n} contacts` : 'the contact'}`,
-    position: 'Location', positionText: 'Shared live during the SOS'
+    position: 'Location', positionText: 'Live if the phone has Internet, otherwise in the SMS'
   },
   child: {
     apps: {

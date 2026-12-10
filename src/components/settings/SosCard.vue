@@ -22,10 +22,18 @@ const error = ref('')
 // Refonte (NAR-267, maquette page 27) : ce que fait un SOS, d'après la liste des contacts (ordre
 // d'appel ; SMS aux contacts reliés à un parent, sinon à tous, comme le téléphone, NAR-151).
 const list = computed(() => (contacts.childId === props.child.id && contacts.status === 'ready' ? contacts.items : null))
-const orderText = computed(() => (list.value ? (list.value.length ? list.value.map((c) => c.name).join(' → ') : t.value.sosSettings.noContacts) : ''))
+// Ordre de la cascade (sosCascade.ts / SosCascade.kt) : les contacts reliés à un parent d'abord, puis les autres,
+// chacun dans l'ordre de la liste.
+const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+const orderText = computed(() => {
+  if (!list.value) return contacts.status === 'error' ? t.value.parent.settings.unavailable : t.value.status.loading
+  if (!list.value.length) return t.value.sosSettings.noContacts
+  return [...list.value.filter(isParent), ...list.value.filter((c) => !isParent(c))].map((c) => c.name).join(' → ')
+})
 const smsText = computed(() => {
-  if (!list.value?.length) return ''
-  const parents = list.value.filter((c) => c.memberRole === 'owner' || c.memberRole === 'manager').length
+  if (!list.value) return contacts.status === 'error' ? t.value.parent.settings.unavailable : t.value.status.loading
+  if (!list.value.length) return t.value.sosSettings.noContacts
+  const parents = list.value.filter(isParent).length
   return parents ? t.value.sosSettings.smsParents(parents) : t.value.sosSettings.smsAll(list.value.length)
 })
 // Autre enfant choisi : erreur effacée, interrupteur libre.

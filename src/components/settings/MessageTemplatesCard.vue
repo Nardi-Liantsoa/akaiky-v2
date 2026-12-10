@@ -146,7 +146,7 @@ function reset(slot: QuickSlot) {
         <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
         <div v-if="canManage()" class="bar">
           <AppButton variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton>
-          <AppButton type="submit" :disabled="busy" :aria-label="t.templates.save">{{ t.templates.saveShort }}</AppButton>
+          <AppButton type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
         </div>
       </form>
     </template>

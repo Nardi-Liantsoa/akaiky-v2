@@ -75,7 +75,7 @@ test('un enregistrement dans la section met à jour son résumé dans la liste, 
   await page.goto('/espace/reglages/messages')
   await expect(row(page, 'Messages rapides')).toContainText('Textes par défaut')
   await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
-  await page.getByRole('button', { name: 'Enregistrer les messages' }).click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect(row(page, 'Messages rapides')).toContainText('1 sur 4 personnalisé')
 })
 

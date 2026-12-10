@@ -33,7 +33,7 @@ test('le gestionnaire modifie un texte, puis le remet par défaut ; seul ce qui 
   await mockApi(page, api.handlers)
   await openSection(page, 'Messages rapides')
   await expect(page.getByRole('heading', { name: 'Messages rapides' })).toBeVisible()
-  const save = page.getByRole('button', { name: 'Enregistrer les messages' })
+  const save = page.getByRole('button', { name: 'Enregistrer', exact: true })
   // Bouton jamais grisé (NAR-222) : sans changement, il le dit et n'envoie rien.
   await expect(save).toBeEnabled()
   await save.click()
@@ -74,7 +74,7 @@ test('un contact de famille voit les textes sans pouvoir les modifier', async ({
   await expect(page.locator('.slots').getByText('Arrivé à la maison')).toBeVisible()
   await expect(page.locator('.slots').getByText('Tout va bien')).toBeVisible()
   await expect(page.getByRole('textbox', { name: /^Message / })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Enregistrer les messages' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enregistrer', exact: true })).toHaveCount(0)
 })
 
 // Page seule depuis NAR-185 (plus de carte « Code parent » au-dessus) : la carte, la plus
@@ -126,7 +126,7 @@ for (const { name, text, fail } of failures) {
     const before = reads()
 
     await field.fill('Viens me chercher à l’école')
-    await page.getByRole('button', { name: 'Enregistrer les messages' }).click()
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     // La carte a relu les textes, puis l'erreur est toujours là, seule.
     await expect.poll(reads).toBeGreaterThan(before)
     await expect(card.locator('form')).toHaveAttribute('aria-busy', 'false')
@@ -138,7 +138,7 @@ for (const { name, text, fail } of failures) {
     // Enregistrement suivant réussi : l'erreur disparaît.
     state.failing = false
     await field.fill('Viens me chercher à l’école')
-    await page.getByRole('button', { name: 'Enregistrer les messages' }).click()
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await expect(page.getByText('Enregistré. Le téléphone l’affichera')).toBeVisible()
     await expect(card.getByRole('alert')).toHaveCount(0)
     expect(api.puts).toEqual([{ slot: 2, text: 'Viens me chercher à l’école' }])
@@ -150,7 +150,7 @@ test('enregistrement en échec puis autre enfant : l’erreur est effacée', asy
   await openSection(page, 'Messages rapides')
   const card = page.locator('#messages-rapides')
   await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
-  await page.getByRole('button', { name: 'Enregistrer les messages' }).click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect(card.getByRole('alert')).toHaveText(failures[0].text)
 
   await page.getByRole('button', { name: /Enfant affiché : Fy/ }).click()
@@ -171,7 +171,7 @@ test('enregistrement en échec puis relecture en échec : une seule erreur à la
   const before = reads()
   readFails = true
   await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
-  await page.getByRole('button', { name: 'Enregistrer les messages' }).click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect.poll(reads).toBeGreaterThan(before)
   // Relecture en échec : le seul bloc de chargement (avec « Réessayer »), pas l'erreur d'enregistrement en plus.
   const loadAlert = card.getByRole('alert').filter({ hasText: 'Impossible de charger les messages rapides.' })
