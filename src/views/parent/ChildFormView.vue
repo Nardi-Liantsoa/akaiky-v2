@@ -12,6 +12,7 @@ import { leastUsedColor, type AvatarColor } from '../../lib/avatar'
 import { errorText } from '../../lib/errors'
 import { focusFirstInvalid, length } from '../../lib/formErrors'
 import { formatPhone, samePhone } from '../../lib/phone'
+import { backTo } from '../../lib/navigation'
 import { children, dropChild, loadChildren, selectChild, upsertChild } from '../../store/children'
 import { contacts } from '../../store/contacts'
 import { canManage, family, loadFamily } from '../../store/family'
@@ -19,6 +20,10 @@ import AppButton from '../../components/ui/AppButton.vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import ConfirmSheet from '../../components/ui/ConfirmSheet.vue'
 import FormField from '../../components/ui/FormField.vue'
+import FormBar from '../../components/ui/FormBar.vue'
+import PhoneField from '../../components/ui/PhoneField.vue'
+import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 const t = useT()
@@ -201,26 +206,36 @@ async function remove() {
     <!-- Un seul bloc pour la famille puis la liste des enfants : annoncé une fois. -->
     <StatusBlock v-else-if="!allowed || (id && children.status !== 'ready')" state="loading" fill />
     <p v-else-if="id && !existing" class="error" role="alert">{{ t.children.notFound }}</p>
-    <form v-else ref="form" class="card" novalidate @submit.prevent="save">
+    <template v-else>
+    <!-- Aperçu de l'avatar à l'ajout (PDF page 15). -->
+    <div v-if="!id" class="preview" aria-hidden="true">
+      <ChildAvatar :name="name.trim() || '?'" :color="color ?? 'blue'" :size="72" />
+      <span>{{ t.children.avatarPreview }}</span>
+    </div>
+    <form id="child-form" ref="form" class="card" novalidate @submit.prevent="save">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <FormField id="child-name" :label="t.children.firstName" :error="nameError" v-slot="{ control }">
         <input v-bind="control" v-model="name" class="input" autocomplete="off" required data-selectable />
       </FormField>
       <!-- Même saisie que le numéro d'un contact ; formulaire réservé aux gestionnaires (allowed). -->
       <FormField id="child-phone" :label="t.children.phoneNumber" :help="t.children.phoneNumberHelp" v-slot="{ control }">
-        <input v-bind="control" v-model="phone" class="input" type="tel" inputmode="tel" autocomplete="off" :placeholder="t.contacts.phonePlaceholder[contacts.country]" data-selectable />
+        <PhoneField v-bind="control" v-model="phone" :country="contacts.country" />
       </FormField>
       <ColorPicker v-model="color" name="child-color" :legend="t.children.color" :avatar="name" />
       <ConsentCheckbox v-if="!id" id="child-consent" v-model="consent" :label="t.consent.child" v-model:error="consentError" />
-      <div class="actions">
-        <AppButton type="submit" :disabled="busy">{{ t.children.save }}</AppButton>
-      </div>
     </form>
 
-    <div v-if="existing && allowed" class="danger-zone">
-      <p class="help">{{ t.children.removeHint }}</p>
-      <AppButton variant="ghost" :disabled="busy" @click="confirming.ask(existing.id, $event)">{{ t.children.remove }}</AppButton>
-    </div>
+    <!-- Retrait (PDF page 16) : carte bordée de rouge, titre, conséquences, bouton. -->
+    <section v-if="existing && allowed" class="card danger-card">
+      <h2>{{ t.children.removeTitleCard(existing.firstName) }}</h2>
+      <p class="help">{{ t.children.removeText }}</p>
+      <AppButton variant="ghost" block class="danger" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="20" />{{ t.children.removeButton(existing.firstName) }}</AppButton>
+    </section>
+    <FormBar>
+      <template v-if="id" #cancel><AppButton variant="ghost" :disabled="busy" @click="backTo(router, { name: 'espace' })">{{ t.children.cancel }}</AppButton></template>
+      <AppButton type="submit" form="child-form" :disabled="busy"><AppIcon v-if="!id" name="plus" :size="20" />{{ id ? t.children.save : t.children.addChildButton }}</AppButton>
+    </FormBar>
+    </template>
     <ConfirmSheet
       v-if="existing && confirming.target.value === existing.id" id="child-remove" :title="t.children.removeTitle(existing.firstName)"
       :items="t.children.removeItems" :confirm="t.children.confirmRemove" :busy="busy" :opener="confirming.opener.value"
@@ -239,7 +254,31 @@ async function remove() {
   flex-wrap: wrap;
   gap: 8px;
 }
-.danger-zone {
-  margin-top: 28px;
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.danger-card {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+}
+.danger-card h2 {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-body, 1rem);
+}
+.danger-card .help {
+  margin: 0;
+}
+.danger-card .danger {
+  color: var(--danger);
 }
 </style>

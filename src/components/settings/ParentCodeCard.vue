@@ -13,6 +13,8 @@ import { canManage } from '../../store/family'
 import AppButton from '../ui/AppButton.vue'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
 import FormField from '../ui/FormField.vue'
+import FormBar from '../ui/FormBar.vue'
+import CodeBoxes from '../ui/CodeBoxes.vue'
 import SectionCard from '../ui/SectionCard.vue'
 
 // Code parent de l'enfant (NAR-139). Le code ne revient jamais du serveur : la carte
@@ -49,7 +51,6 @@ function close() {
   confirmError.value = ''
 }
 
-const digitsOnly = (v: string) => v.replace(/[^0-9]/g, '').slice(0, 6)
 
 function problemText(problem: string | null | undefined): string | null {
   if (problem === 'invalid_parent_code') return t.value.parentCode.invalid
@@ -206,6 +207,7 @@ async function relockNow() {
     <p v-if="canManage() && child.parentCodeResetRequestedAt" class="reset-requested" role="status">
       {{ t.parentCode.resetRequested(formatDay(child.parentCodeResetRequestedAt, locale)) }}
     </p>
+    <!-- Sortie en cours : toujours visible, même pendant le changement de code. -->
     <section v-if="phoneOpen" class="card open-card">
       <div class="open-head">
         <span class="open-icon" aria-hidden="true"><AppIcon name="unlock" :size="22" /></span>
@@ -225,6 +227,23 @@ async function relockNow() {
         <p v-if="!relockSent" class="open-help">{{ t.parentCode.relockHint }}</p>
       </template>
     </section>
+    <!-- Nouveau code (PDF page 24) : deux rangées de 6 cases, conseil, barre Annuler / Enregistrer le code. -->
+    <form v-if="editing" id="parent-code-form" ref="form" class="new-code" novalidate @submit.prevent="save">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
+        <CodeBoxes v-bind="control" v-model="code" required />
+      </FormField>
+      <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
+        <CodeBoxes v-bind="control" v-model="confirmation" required />
+      </FormField>
+      <p class="tip"><AppIcon name="info" :size="18" />{{ t.parentCode.avoidTip }}</p>
+      <p class="intro">{{ t.parentCode.appliesSoon }}</p>
+      <FormBar>
+        <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.parentCode.cancel }}</AppButton></template>
+        <AppButton type="submit" :disabled="busy">{{ t.parentCode.save }}</AppButton>
+      </FormBar>
+    </form>
+    <template v-else>
     <section class="card block">
       <p class="intro">{{ t.parentCode.codeIntro(child.firstName) }}</p>
       <div class="code-line" :class="{ missing: !child.parentCodeSetAt }">
@@ -234,28 +253,9 @@ async function relockNow() {
       <p v-if="!child.parentCodeSetAt" class="intro missing-note">{{ t.parentCode.notSet }}</p>
       <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
       <template v-if="canManage()">
-        <AppButton v-if="!editing" variant="ghost" block @click="open">
+        <AppButton variant="ghost" block @click="open">
           <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
         </AppButton>
-        <form v-else ref="form" novalidate @submit.prevent="save">
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
-            <input
-              v-bind="control" class="input code" type="password" inputmode="numeric" autocomplete="off"
-              :value="code" required @input="code = digitsOnly(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = code"
-            />
-          </FormField>
-          <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
-            <input
-              v-bind="control" class="input code" type="password" inputmode="numeric" autocomplete="off"
-              :value="confirmation" required @input="confirmation = digitsOnly(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = confirmation"
-            />
-          </FormField>
-          <div class="actions">
-            <AppButton type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.parentCode.save }}</AppButton>
-            <AppButton variant="ghost" :disabled="busy" @click="close"><AppIcon name="cross" :size="20" />{{ t.parentCode.cancel }}</AppButton>
-          </div>
-        </form>
       </template>
     </section>
     <section v-if="child.parentCodeSetAt && !phoneOpen" class="card block" :aria-labelledby="`remote-${child.id}`">
@@ -269,6 +269,7 @@ async function relockNow() {
         <p class="help unlock-help">{{ unlockedUntil ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
       </template>
     </section>
+    </template>
     <ConfirmSheet
       v-if="unlockAsk" id="unlock-sheet" confirm-icon="unlock" tone="primary" :title="t.parentCode.unlockAskTitle(childName)" :lead="t.parentCode.unlockAskLead(childName, unlockEnd)"
       :confirm="t.parentCode.unlock" :busy="unlockBusy" :opener="unlockOpener" @close="unlockAsk = false" @confirm="unlockNow"
@@ -430,5 +431,24 @@ async function relockNow() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.new-code {
+  display: grid;
+  gap: var(--space-3);
+}
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.tip :deep(svg) {
+  flex: none;
+  margin-top: 2px;
 }
 </style>

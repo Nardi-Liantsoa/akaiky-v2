@@ -79,15 +79,17 @@ test('un contact de famille voit les textes sans pouvoir les modifier', async ({
 
 // Page seule depuis NAR-185 (plus de carte « Code parent » au-dessus) : la carte, la plus
 // longue des sections, finit au-dessus de la barre d'onglets, sur un téléphone de 360 px.
-test('Réglages › Messages rapides : la fin de la carte n’est pas cachée par la barre d’onglets', async ({ page }) => {
+test('Réglages › Messages rapides : la fin de la carte n’est pas cachée par la barre d’actions', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await mockApi(page, templatesApi().handlers)
   await openSection(page, 'Messages rapides')
   await expect(page.getByLabel('Message 4')).toBeVisible()
+  // Barre « Annuler / Enregistrer » collée en bas, onglets retirés (NAR-268, PDF page 28).
+  await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  const card = await page.locator('#messages-rapides').boundingBox()
-  const tabs = await page.getByRole('navigation', { name: 'Navigation principale' }).boundingBox()
-  expect(card!.y + card!.height).toBeLessThanOrEqual(tabs!.y)
+  const last = await page.getByLabel('Message 4').boundingBox()
+  const bar = await page.locator('.form-bar').boundingBox()
+  expect(last!.y + last!.height).toBeLessThanOrEqual(bar!.y)
 })
 
 // Enregistrement en échec (NAR-188) : l'erreur d'action survit à la relecture qui suit,
