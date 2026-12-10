@@ -46,8 +46,8 @@ export async function runPush(db, provider, config, log) {
 // Réveils `config` des enfants dont la configuration a changé (NAR-218), avant l'envoi de la file.
 export async function runConfig(db, log) {
   try {
-    const r = await runConfigWake(db)
-    if (r?.woken) log.info({ configWake: r }, 'réveils de configuration')
+    const r = await runConfigWake(db, { log })
+    if (r?.woken || r?.failed) log.info({ configWake: r }, 'réveils de configuration')
     return r
   } catch (e) {
     log.error({ err: e.message }, 'réveils de configuration en échec')
@@ -188,12 +188,19 @@ export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, 
   const stops = [every(everyMs, () => runRetention(db, log))]
   if (watch) stops.push(every(silentEveryMs, () => runSilent(db, log)))
   if (push) {
-    const pushJob = every(pushEveryMs, async () => { await runConfig(db, log); await runPush(db, push.provider, push.config, log) })
+    // La file d'abord (SOS, alertes et messages n'attendent jamais les réveils), puis les réveils
+    // `config`, envoyés aussitôt s'il y en a.
+    const pushJob = every(pushEveryMs, async () => {
+      await runPush(db, push.provider, push.config, log)
+      const wake = await runConfig(db, log)
+      if (wake?.woken) await runPush(db, push.provider, push.config, log)
+    })
     stops.push(pushJob)
-    if (listen) {
-      const listener = listenPush(db, log, pushJob.kick, { connectionString: databaseUrl ?? db.options?.connectionString })
+    const connectionString = databaseUrl ?? db.options?.connectionString
+    if (listen && connectionString) {
+      const listener = listenPush(db, log, pushJob.kick, { connectionString })
       stops.unshift(listener.stop)
-    }
+    } else if (listen) log.error('écoute des notifications push impossible : adresse de la base inconnue (tour de 10 s seulement)')
   }
   return async () => { await Promise.all(stops.map((stop) => stop())) }
 }

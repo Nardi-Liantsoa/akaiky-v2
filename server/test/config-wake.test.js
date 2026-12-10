@@ -147,6 +147,26 @@ test('un réveil déjà pris par l’envoi ne couvre pas un changement fait apr�
   assert.equal((await wakes(kid.id)).length, 2, 'nouveau réveil pour le nouveau changement')
 })
 
+test('un enfant en échec n’empêche pas les suivants', async () => {
+  const a = await family('Fy')
+  const b = await family('Tiana')
+  for (const k of [a, b]) await call(ctx.app, 'PUT', `/api/children/${k.kid.id}/sos-siren`, { cookie: k.owner.cookie, body: { enabled: true } })
+  // Le premier enfant traité échoue (insertion refusée par un déclencheur de test).
+  const [first] = [a, b].sort((x, y) => x.kid.id.localeCompare(y.kid.id))
+  await ctx.db.query(`CREATE OR REPLACE FUNCTION fail_wake() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF NEW.ref = '${first.kid.id}' THEN RAISE EXCEPTION 'échec simulé'; END IF; RETURN NEW; END $$`)
+  await ctx.db.query('CREATE TRIGGER fail_wake BEFORE INSERT ON push_outbox FOR EACH ROW EXECUTE FUNCTION fail_wake()')
+  try {
+    const r = await runConfigWake(ctx.db)
+    assert.equal(r.failed, 1)
+    const other = first === a ? b : a
+    assert.equal((await wakes(other.kid.id)).length, 1, 'l’autre enfant est réveillé')
+  } finally {
+    await ctx.db.query('DROP TRIGGER fail_wake ON push_outbox')
+    await ctx.db.query('DROP FUNCTION fail_wake()')
+  }
+})
+
 test('deux instances : le même réveil n’est mis en file qu’une fois', async () => {
   const { owner, kid } = await family()
   const other = createPool(dbh.url)

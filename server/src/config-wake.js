@@ -8,17 +8,19 @@
 // de ses téléphones actifs, puis la version notée. Plusieurs changements coup sur coup : un seul
 // réveil. Un réveil `config` en file, pas encore pris par l'envoi (aucun essai) et dû sous 30 s
 // suffit : il partira après le changement. Version toujours notée : un téléphone au plafond horaire
-// (30 réveils `config` par heure) manque ce réveil, l'app le rattrape par son relevé de 30 s
-// (jamais de boucle de réessais). Index partiel `children_config_dirty`. Lancé à chaque NOTIFY
-// `akaiky_push` et toutes les 10 s (jobs.js).
+// (30 réveils `config` par heure) manque ce réveil, rattrapé au prochain changement ou à la reprise
+// de l'app (relevé de 30 s au premier plan) ; jamais de boucle de réessais. Un enfant en échec est
+// journalisé et n'empêche jamais les suivants. Index partiel `children_config_dirty`. Lancé à chaque
+// NOTIFY `akaiky_push` et toutes les 10 s (jobs.js).
 import { withTransaction } from './db.js'
 import { notifyDevice } from './push.js'
 
-export async function runConfigWake(db, { batch = 1000 } = {}) {
+export async function runConfigWake(db, { batch = 1000, log = null } = {}) {
   const { rows: candidates } = await db.query(
     `SELECT id FROM children WHERE config_version IS DISTINCT FROM config_notified_version ORDER BY id LIMIT $1`, [batch])
   let children = 0
   let woken = 0
+  let failed = 0
   for (const { id } of candidates) {
     const r = await withTransaction(db, async (conn) => {
       const { rows: [kid] } = await conn.query(
@@ -36,10 +38,10 @@ export async function runConfigWake(db, { batch = 1000 } = {}) {
       for (const d of devices) if (!d.queued) sent += (await notifyDevice(conn, d.id, 'config', kid.id)).queued
       await conn.query('UPDATE children SET config_notified_version = $2 WHERE id = $1', [kid.id, kid.config_version])
       return sent
-    })
+    }).catch((e) => { failed++; log?.error({ err: e.message }, 'réveil de configuration en échec pour un enfant'); return null })
     if (r === null) continue
     children++
     woken += r
   }
-  return { children, woken }
+  return { children, woken, failed }
 }

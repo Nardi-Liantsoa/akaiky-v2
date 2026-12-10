@@ -453,8 +453,10 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   initialisée à la version actuelle : le déploiement ne réveille personne), un enfant par transaction courte (ligne
   verrouillée sans attente : deux instances ne réveillent jamais deux fois), un réveil `config` en file, pas encore pris
   par l'envoi et dû sous 30 s suffit, version toujours notée (téléphone au plafond `device:<id>:config`, 30 par heure : ce
-  réveil manqué, rattrapé par le relevé de 30 s de l'app, jamais de boucle) ; reverrouillage à distance sur son propre
-  plafond `device:<id>:relock`.
+  réveil manqué, rattrapé au prochain changement ou à la reprise de l'app, jamais de boucle), un enfant en échec n'arrête
+  jamais les suivants ; reverrouillage à distance sur son propre plafond `device:<id>:relock`. Ordre d'un tour : file
+  envoyée d'abord (un SOS n'attend jamais les réveils), puis réveils `config`, envoyés aussitôt. Un enfant verrouillé par
+  une autre requête au moment du tour attend le tour de 10 s.
   **Envoi sans attendre le tour de 10 s** : déclencheurs `NOTIFY akaiky_push` (ligne mise en file, version avancée), écoutés
   par chaque instance (`listenPush` de `jobs.js`, client dédié hors du pool, keepalive, `SELECT 1` toutes les 60 s ;
   reconnexion après 5 s puis un tour) : réveils `config` puis
