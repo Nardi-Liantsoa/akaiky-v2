@@ -229,8 +229,9 @@ async function relockNow() {
       <p class="intro">{{ t.parentCode.codeIntro(child.firstName) }}</p>
       <div class="code-line" :class="{ missing: !child.parentCodeSetAt }">
         <span class="dots" aria-hidden="true">{{ child.parentCodeSetAt ? '••••••' : '' }}</span>
-        <span class="state">{{ child.parentCodeSetAt ? t.parentCode.setShort(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSet }}</span>
+        <span class="state">{{ child.parentCodeSetAt ? t.parentCode.setShort(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
       </div>
+      <p v-if="!child.parentCodeSetAt" class="intro missing-note">{{ t.parentCode.notSet }}</p>
       <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
       <template v-if="canManage()">
         <AppButton v-if="!editing" variant="ghost" block @click="open">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { getApps, setAllowedApps, type ChildApps } from '../../api/apps'
 import { ApiError } from '../../api/http'
 import { useT } from '../../composables/useT'
@@ -57,7 +57,15 @@ const free = computed(() => Math.max(0, max.value - allowed.value.length))
 const query = ref('')
 const opener = ref<HTMLElement | null>(null)
 const matches = computed(() => { const q = query.value.trim().toLocaleLowerCase(); return q ? addable.value.filter((a) => a.label.toLocaleLowerCase().includes(q)) : addable.value })
-function openPicker(e: MouseEvent) { opener.value = e.currentTarget as HTMLElement; query.value = ''; picking.value = true }
+function openPicker(e: MouseEvent) { opener.value = e.currentTarget as HTMLElement; query.value = ''; error.value = ''; picking.value = true }
+// Après un ajout, l'emplacement touché peut disparaître : le focus va au premier emplacement libre, sinon au titre.
+const chosenTitle = ref<HTMLElement | null>(null)
+watch(picking, async (open) => {
+  if (open || opener.value?.isConnected) return
+  await nextTick()
+  const next = chosenTitle.value?.closest('section')?.querySelector<HTMLElement>('.slot')
+  ;(next ?? chosenTitle.value)?.focus()
+})
 
 function messageOf(e: unknown) {
   const errs = t.value.allowedApps.errors
@@ -110,7 +118,7 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
       <!-- Choisies par vous : une ligne par application, puis les emplacements libres. -->
       <section class="card group" :aria-labelledby="`apps-chosen-${childId}`">
         <div class="group-head">
-          <h2 :id="`apps-chosen-${childId}`" class="kicker">{{ t.allowedApps.chosen }}</h2>
+          <h2 :id="`apps-chosen-${childId}`" ref="chosenTitle" class="kicker" tabindex="-1">{{ t.allowedApps.chosen }}</h2>
           <span class="count">{{ t.allowedApps.count(allowed.length, max) }}</span>
         </div>
         <p v-if="!allowed.length && data.inventory.length" class="state">{{ t.allowedApps.none }}</p>
@@ -260,6 +268,11 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
   font: inherit;
   font-weight: 800;
   cursor: pointer;
+}
+.remove:disabled,
+.slot:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .remove:focus-visible,
 .slot:focus-visible {

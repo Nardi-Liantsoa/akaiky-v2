@@ -135,15 +135,20 @@ async function remove() {
 const summary = (s: Schedule) => t.value.schedules.summary(daysSummary(s.days, t.value.schedules.days, t.value.schedules.everyDay), clock(s.startMin), clock(s.endMin))
 const sorted = computed(() => [...items.value].sort((a, b) => a.startMin - b.startMin))
 // Refonte (NAR-267, maquette page 25) : « 07:30 → 16:30 · parents + SOS », « En cours jusqu'à 16:30 ».
-const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+const hhmm = toTimeInput
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
 const now = ref(new Date())
 const tick = setInterval(() => { now.value = new Date() }, 60_000)
 onBeforeUnmount(() => clearInterval(tick))
-const activeUntil = (s: Schedule) => {
+// Fuseau de la famille : Madagascar (families.timezone n'est ni rendu ni modifiable par l'API, CLAUDE.md) ;
+// l'heure de fin est écrite dans ce fuseau par Intl. Plage qui couvre toute la semaine : « En cours » sans heure.
+const TZ = 'Indian/Antananarivo'
+const endFormat = new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const activeUntil = (s: Schedule): string | null => {
   if (!s.enabled) return null
-  const w = activeWindow(now.value, [s], 'Indian/Antananarivo')
-  return w?.until ? hhmm(Math.round(((w.until.getTime() / 60_000) + 180) % 1440)) : null
+  const w = activeWindow(now.value, [s], TZ)
+  if (!w) return null
+  return w.until ? t.value.schedules.activeUntil(endFormat.format(w.until)) : t.value.schedules.activeAlways
 }
 const IDEAS = computed(() => [
   { label: t.value.schedules.ideaNight, days: 0b1111111, startMin: 21 * 60, endMin: 6 * 60 + 30, withTime: true },
@@ -166,7 +171,7 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
         <li v-for="s in sorted" :key="s.id" class="item card" :class="{ off: !s.enabled }">
           <div class="item-head">
             <p class="name">{{ s.label }}</p>
-            <span v-if="activeUntil(s)" class="active">{{ t.schedules.activeUntil(activeUntil(s) ?? '') }}</span>
+            <span v-if="activeUntil(s)" class="active">{{ activeUntil(s) }}</span>
             <ToggleSwitch
               v-if="canManage()" class="toggle" :model-value="s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy"
               @update:model-value="toggle(s)"

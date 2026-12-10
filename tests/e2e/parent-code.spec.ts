@@ -15,7 +15,7 @@ test('le gestionnaire définit le code parent : refus immédiats, puis « défin
     [PUT]: () => ({ body: { parentCodeSetAt: '2026-11-18T09:00:00Z', remoteUnlockUntil: null, phoneLastSeenAt: null } })
   })
   await openSection(page, 'Code parent')
-  await expect(page.getByText('Pas encore défini')).toBeVisible()
+  await expect(page.getByText('pas encore défini', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Définir le code' }).click()
   const code = page.getByLabel('Nouveau code (6 chiffres)'), confirm = page.getByLabel('Confirmer le code')
   // Seuls les chiffres passent, six au plus.
@@ -94,7 +94,7 @@ test('sans code parent : pas de bouton de déverrouillage', async ({ page }) => 
     'GET /api/children': () => ({ body: [FY] })
   })
   await openSection(page, 'Code parent')
-  await expect(page.getByText('Pas encore défini')).toBeVisible()
+  await expect(page.getByText('pas encore défini', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Déverrouiller 15 min' })).toHaveCount(0)
 })
 
