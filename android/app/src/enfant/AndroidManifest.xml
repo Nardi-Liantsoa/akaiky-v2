@@ -190,6 +190,10 @@
             </intent-filter>
         </activity>
         <!-- Réveil natif `locate` (NAR-258) : relevé unique, 30 s au plus, notification brève. -->
+        <service
+            android:name="mg.nosytech.akaiky.LocateService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <!-- Garde du verrou (NAR-261) : activée une fois par le parent (Réglages → Accessibilité). -->
         <service
             android:name="mg.nosytech.akaiky.AkaikyGuardService"
@@ -203,10 +207,6 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/guard_accessibility" />
         </service>
-        <service
-            android:name="mg.nosytech.akaiky.LocateService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
         <!-- Réception FCM (NAR-257) : le service du greffon est remplacé par sa sous-classe, qui
              traite en plus le réveil `config` en natif (WebView endormie, écran éteint). -->
         <service android:name="io.capawesome.capacitorjs.plugins.firebase.messaging.MessagingService" tools:node="remove" />

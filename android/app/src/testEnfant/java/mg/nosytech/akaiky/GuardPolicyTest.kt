@@ -31,6 +31,14 @@ class GuardPolicyTest {
         assertFalse("l'app elle-même", close(own, "mg.nosytech.akaiky.SettingsLikeActivity"))
     }
 
+    @Test fun revueExemptionsEtIndicesPrecis() {
+        assertTrue("écran des Réglages au nom « urgence » : fermé quand même", close("com.android.settings", "com.android.settings.Settings\$EmergencyDashboardActivity"))
+        assertTrue("« ecm » dans un nom de réglages ne l'exempte pas", close("com.android.phone", "com.android.phone.settings.SecMobileNetworkSettings"))
+        assertTrue("réglages d'appel de Samsung", close("com.samsung.android.app.telephonyui", "com.samsung.android.app.telephonyui.callsettings.ui.CallForwardingActivity"))
+        assertFalse("lecture de la messagerie ouverte", close("com.google.android.dialer", "com.android.dialer.voicemail.VoicemailArchiveActivity"))
+        assertFalse("choix de la carte SIM ouvert", close("com.android.server.telecom", "com.android.server.telecom.PhoneAccountSelectionActivity"))
+    }
+
     @Test fun autresPaquetsNonConcernes() {
         assertFalse("réglages d'une app autorisée : son propre paquet", close("com.example.jeu", "com.example.jeu.SettingsActivity"))
         assertFalse(close(null, "com.android.phone.CallFeaturesSetting"))
