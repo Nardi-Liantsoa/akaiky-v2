@@ -10,7 +10,7 @@ test('ajouter un enfant : bouton actif, erreurs sous le prénom et la case, focu
   const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/children': () => ({ body: [] }) })
   await page.goto('/espace/enfant/nouveau')
   await expect(page.getByRole('heading', { level: 1, name: 'Ajouter un enfant' })).toBeVisible()
-  const save = page.locator('.form-bar').getByRole('button').last()
+  const save = page.getByRole('button', { name: 'Ajouter l’enfant' })
   await expect(save).toBeEnabled()
   // Couleur choisie d'office (la moins portée : orange pour un premier enfant), nommée.
   await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked()

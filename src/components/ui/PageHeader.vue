@@ -62,7 +62,7 @@ const goBack = () => { props.before?.(); return backTo(router, props.back) }
 }
 .title {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: var(--fs-page-title);
   line-height: 1.2;
   overflow-wrap: anywhere;
 }

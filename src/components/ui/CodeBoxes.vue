@@ -17,8 +17,8 @@ function input(e: Event) {
 </script>
 
 <template>
-  <div class="code-boxes" :class="{ focused }">
-    <span v-for="i in 6" :key="i" class="box" :class="{ filled: props.modelValue.length >= i, current: focused && props.modelValue.length === i - 1 }" aria-hidden="true">
+  <div class="code-boxes" :class="{ focused, full: props.modelValue.length >= 6 }">
+    <span v-for="i in 6" :key="i" class="box" :class="{ filled: props.modelValue.length >= i, current: props.modelValue.length === i - 1 }" aria-hidden="true">
       {{ props.modelValue.length >= i ? '•' : '' }}
     </span>
     <input
@@ -45,7 +45,12 @@ function input(e: Event) {
   font-size: 1.5rem;
   font-weight: 900;
 }
-.box.current {
+.focused .box.current,
+.focused.full .box:last-child {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.box.current-unused {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
 }

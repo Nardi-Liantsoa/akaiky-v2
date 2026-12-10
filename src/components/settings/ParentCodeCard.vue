@@ -207,23 +207,7 @@ async function relockNow() {
     <p v-if="canManage() && child.parentCodeResetRequestedAt" class="reset-requested" role="status">
       {{ t.parentCode.resetRequested(formatDay(child.parentCodeResetRequestedAt, locale)) }}
     </p>
-    <!-- Nouveau code (PDF page 24) : deux rangées de 6 cases, conseil, barre Annuler / Enregistrer le code. -->
-    <form v-if="editing" id="parent-code-form" ref="form" class="new-code" novalidate @submit.prevent="save">
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
-        <CodeBoxes v-bind="control" v-model="code" required />
-      </FormField>
-      <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
-        <CodeBoxes v-bind="control" v-model="confirmation" required />
-      </FormField>
-      <p class="tip"><AppIcon name="info" :size="18" />{{ t.parentCode.avoidTip }}</p>
-      <p class="intro">{{ t.parentCode.appliesSoon }}</p>
-      <FormBar>
-        <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.parentCode.cancel }}</AppButton></template>
-        <AppButton type="submit" :disabled="busy">{{ t.parentCode.save }}</AppButton>
-      </FormBar>
-    </form>
-    <template v-else>
+    <!-- Sortie en cours : toujours visible, même pendant le changement de code. -->
     <section v-if="phoneOpen" class="card open-card">
       <div class="open-head">
         <span class="open-icon" aria-hidden="true"><AppIcon name="unlock" :size="22" /></span>
@@ -243,6 +227,23 @@ async function relockNow() {
         <p v-if="!relockSent" class="open-help">{{ t.parentCode.relockHint }}</p>
       </template>
     </section>
+    <!-- Nouveau code (PDF page 24) : deux rangées de 6 cases, conseil, barre Annuler / Enregistrer le code. -->
+    <form v-if="editing" id="parent-code-form" ref="form" class="new-code" novalidate @submit.prevent="save">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
+        <CodeBoxes v-bind="control" v-model="code" required />
+      </FormField>
+      <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
+        <CodeBoxes v-bind="control" v-model="confirmation" required />
+      </FormField>
+      <p class="tip"><AppIcon name="info" :size="18" />{{ t.parentCode.avoidTip }}</p>
+      <p class="intro">{{ t.parentCode.appliesSoon }}</p>
+      <FormBar>
+        <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.parentCode.cancel }}</AppButton></template>
+        <AppButton type="submit" :disabled="busy">{{ t.parentCode.save }}</AppButton>
+      </FormBar>
+    </form>
+    <template v-else>
     <section class="card block">
       <p class="intro">{{ t.parentCode.codeIntro(child.firstName) }}</p>
       <div class="code-line" :class="{ missing: !child.parentCodeSetAt }">

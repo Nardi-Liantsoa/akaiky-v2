@@ -12,6 +12,7 @@ import { leastUsedColor, type AvatarColor } from '../../lib/avatar'
 import { errorText } from '../../lib/errors'
 import { focusFirstInvalid, length } from '../../lib/formErrors'
 import { formatPhone, samePhone } from '../../lib/phone'
+import { backTo } from '../../lib/navigation'
 import { children, dropChild, loadChildren, selectChild, upsertChild } from '../../store/children'
 import { contacts } from '../../store/contacts'
 import { canManage, family, loadFamily } from '../../store/family'
@@ -231,7 +232,7 @@ async function remove() {
       <AppButton variant="ghost" block class="danger" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="20" />{{ t.children.removeButton(existing.firstName) }}</AppButton>
     </section>
     <FormBar>
-      <template v-if="id" #cancel><AppButton variant="ghost" :disabled="busy" @click="router.push({ name: 'espace' })">{{ t.children.cancel }}</AppButton></template>
+      <template v-if="id" #cancel><AppButton variant="ghost" :disabled="busy" @click="backTo(router, { name: 'espace' })">{{ t.children.cancel }}</AppButton></template>
       <AppButton type="submit" form="child-form" :disabled="busy"><AppIcon v-if="!id" name="plus" :size="20" />{{ id ? t.children.save : t.children.addChildButton }}</AppButton>
     </FormBar>
     </template>
@@ -253,9 +254,6 @@ async function remove() {
   flex-wrap: wrap;
   gap: 8px;
 }
-.danger-zone {
-  margin-top: 28px;
-}
 .preview {
   display: flex;
   flex-direction: column;
@@ -275,7 +273,7 @@ async function remove() {
 .danger-card h2 {
   margin: 0;
   color: var(--danger);
-  font-size: 1rem;
+  font-size: var(--fs-body, 1rem);
 }
 .danger-card .help {
   margin: 0;

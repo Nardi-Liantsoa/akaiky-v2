@@ -12,7 +12,7 @@ import { leastUsedColor, type AvatarColor } from '../../lib/avatar'
 import { contactErrorText } from '../../lib/contactErrors'
 import { focusFirstInvalid, length } from '../../lib/formErrors'
 import { backTo } from '../../lib/navigation'
-import { formatPhone, isE164, samePhone } from '../../lib/phone'
+import { DIAL, formatPhone, isE164, samePhone, typedDigits } from '../../lib/phone'
 import { children, loadChildren, selectChild } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
 import { canManage, family, loadFamily } from '../../store/family'
@@ -49,7 +49,8 @@ const confirming = useConfirm<string>()
 const allowed = computed(() => family.status === 'ready' && canManage())
 const ready = computed(() => children.status === 'ready' && contacts.status === 'ready' && contacts.childId === childId.value)
 const nameValid = computed(() => { const n = length(name.value); return n >= 1 && n <= 40 })
-const phoneValid = computed(() => phone.value.trim().length >= 6)
+// Chiffres tapés, sans l'indicatif que le champ ajoute (NAR-268).
+const phoneValid = computed(() => typedDigits(phone.value, DIAL[contacts.country]) >= 6)
 // Erreurs des champs, montrées à l'envoi (NAR-222) ; chacune s'efface dès que son champ redevient valable.
 const nameError = ref('')
 const phoneError = ref('')
@@ -169,7 +170,7 @@ async function remove() {
     <PageHeader
       :back="{ name: 'reglages-contacts' }" :back-label="t.contacts.backLabel" :before="pickChild"
       :title="!id ? t.contacts.addTitle : existing ? t.contacts.editTitle(existing.name) : t.contacts.title"
-      :subtitle="child ? (id ? t.contacts.editSubtitle(child.firstName) : t.contacts.addSubtitle(contacts.items.length + 1, child.firstName, contacts.max)) : undefined"
+      :subtitle="child ? (id ? t.contacts.editSubtitle(child.firstName) : ready && contacts.items.length < contacts.max ? t.contacts.addSubtitle(contacts.items.length + 1, child.firstName, contacts.max) : undefined) : undefined"
     />
     <LoadError v-if="family.status === 'error'" />
     <p v-else-if="allowed && childGone" class="error" role="alert">{{ t.children.notFound }}</p>
@@ -229,9 +230,6 @@ async function remove() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.danger-zone {
-  margin-top: 28px;
 }
 .order {
   display: flex;
