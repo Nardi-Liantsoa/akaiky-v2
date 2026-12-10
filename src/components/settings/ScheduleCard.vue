@@ -8,6 +8,7 @@ import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { activeWindow, clock, daysSummary, fromTimeInput, toTimeInput } from '../../lib/schedule'
 import { children } from '../../store/children'
+import { formatClock, TZ } from '../../lib/format'
 import { canManage } from '../../store/family'
 import { contacts } from '../../store/contacts'
 import AppButton from '../ui/AppButton.vue'
@@ -142,13 +143,12 @@ const tick = setInterval(() => { now.value = new Date() }, 60_000)
 onBeforeUnmount(() => clearInterval(tick))
 // Fuseau de la famille : Madagascar (families.timezone n'est ni rendu ni modifiable par l'API, CLAUDE.md) ;
 // l'heure de fin est écrite dans ce fuseau par Intl. Plage qui couvre toute la semaine : « En cours » sans heure.
-const TZ = 'Indian/Antananarivo'
-const endFormat = new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 const activeUntil = (s: Schedule): string | null => {
   if (!s.enabled) return null
   const w = activeWindow(now.value, [s], TZ)
   if (!w) return null
-  return w.until ? t.value.schedules.activeUntil(endFormat.format(w.until)) : t.value.schedules.activeAlways
+  return w.until ? t.value.schedules.activeUntil(formatClock(w.until)) : t.value.schedules.activeAlways
 }
 const IDEAS = computed(() => [
   { label: t.value.schedules.ideaNight, days: 0b1111111, startMin: 21 * 60, endMin: 6 * 60 + 30, withTime: true },
