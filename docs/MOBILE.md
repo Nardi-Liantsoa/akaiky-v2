@@ -360,7 +360,26 @@ Vérifié le 10/12/2026 sur émulateur, verrou posé par l'app (Device Owner par
 | Écran verrouillé : caméra, widgets (et raccourcis sur 14) | ✅ (`disabledKeyguardFeatures=515`) | ✅ (`3`) |
 | SMS, appels sortants non restreints | ✅ | ✅ |
 
-Restent à fermer ou à consigner : composeur (réglages, codes `*#`), assistant, liens et « Infos sur l'appli » depuis une app autorisée, recherche du clavier système, menu d'arrêt (NAR-261). Vrai téléphone : NAR-214.
+### Tranche 2 (NAR-261)
+
+**Le lock task n'est pas étanche** : il refuse un écran d'un paquet non autorisé ouvert dans une **nouvelle** tâche, mais laisse une app autorisée ouvrir l'écran d'un autre paquet **dans sa propre tâche**. Depuis le composeur (autorisé pour les appels), Réglages → Appels ouvre ainsi `com.android.phone` (transfert d'appel, comptes d'appel, numéros autorisés, accessibilité d'appel) et les numéros bloqués de Telecom, qu'aucune restriction Android ne ferme. Retirer ces paquets de la liste du lock task n'y change rien (essayé).
+
+**Garde du verrou** (`AkaikyGuardService`, service d'accessibilité ; règle pure `GuardPolicy`, tests `GuardPolicyTest.kt`) : pendant le verrou, tout écran des Réglages, et les écrans de réglages de `com.android.phone`, de Telecom et du composeur (reconnus à leur nom de classe), sont refermés, puis l'app revient au premier plan. Ne sont jamais refermés : l'écran d'appel, le composeur d'urgence et le rappel d'urgence, l'app elle-même. Pendant la sortie du parent et une fois le téléphone libéré : rien. Elle ne lit que le paquet et la classe de la fenêtre qui s'ouvre, jamais son contenu. Le Device Owner ne peut pas l'activer seul : le parent l'active une fois (Accessibilité → « Akaiky : protection des réglages »), depuis l'écran de l'enfant (bouton « Activer la protection des réglages », téléphone ouvert) ; sinon, pastille « Réglages pas encore protégés ». Seul service d'accessibilité permis en plus de ceux du système (`setPermittedAccessibilityServices`).
+
+Vérifié le 10/12/2026 sur émulateur Android 14 (Google Dialer), verrou posé, garde activée par `adb` :
+
+| Porte | Sans garde | Avec garde |
+|---|---|---|
+| Composeur → Réglages (réglages du composeur, numéros bloqués, Appels → transfert d'appel) | ouverte | ✅ refermée, app ramenée |
+| Écrans de téléphonie ouverts en nouvelle tâche (`SHOW_CALL_SETTINGS`, `CHANGE_PHONE_ACCOUNTS`, `MANAGE_BLOCKED_NUMBERS`) | ouverte | ✅ refermée |
+| `*#*#4636#*#*` (ouvre les Réglages) | ✅ refusé (lock task) | ✅ |
+| « Infos sur l'appli », lien web, feuille de partage, Réglages système, réglages du clavier | ✅ refusés (lock task, nouvelle tâche) | ✅ |
+| Assistant (touche ASSIST, appui long sur l'accueil) | ✅ rien ne s'ouvre | ✅ |
+| Appel entrant (sonnerie et notification d'appel) | ✅ | ✅ |
+| 112 composé depuis le composeur : écran d'appel, appel actif | ✅ | ✅ |
+| Sortie du parent : réglages d'appel ouverts | — | ✅ pas refermés |
+
+Limites qui restent (`HANDOFF.md`) : bloquer un numéro depuis l'historique du composeur (dialogue du composeur, pas un écran de réglages) ; recherche web et GIF du clavier du système (Gboard), sans navigateur pour les ouvrir ; menu d'arrêt d'Android 11+ (commandes d'appareils, portefeuille) non essayé ; Android 8.1 non essayé pour la garde ; activation de la garde sur un téléphone provisionné par QR (paramètres restreints d'Android 13+ pour une app installée hors store) : NAR-214.
 
 Essai sur émulateur : `force-stop` ne tue pas l'app propriétaire en verrou ; pour qu'elle relise des préférences changées par `adb`, tuer le processus (`run-as mg.nosytech.akaiky.enfant kill <pid>`).
 

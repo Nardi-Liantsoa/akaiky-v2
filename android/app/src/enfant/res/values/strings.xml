@@ -3,4 +3,7 @@
     <string name="app_name">Akaiky Enfant</string>
     <string name="title_activity_main">Akaiky Enfant</string>
     <string name="device_admin_description">Akaiky gère ce téléphone pour la famille : appels, contacts autorisés et SOS.</string>
+    <!-- Garde du verrou (NAR-261), lue par le parent dans Réglages → Accessibilité. -->
+    <string name="guard_label">Akaiky : protection des réglages</string>
+    <string name="guard_description">Pendant le verrou, Akaiky referme les réglages d\'appel (transfert d\'appel, numéros bloqués) ouverts depuis le composeur. Aucun contenu de l\'écran n\'est lu.</string>
 </resources>

@@ -146,9 +146,10 @@ object Kiosk {
         // dans son état, et le SOS comme « Où est … ? » en ont besoin.
         if (Build.VERSION.SDK_INT >= 30) safely("position") { dpm.setLocationEnabled(admin, true) }
         // Claviers et services d'accessibilité : ceux du système seulement (liste vide = système),
-        // un clavier ou un service installé ne mène ni au web ni aux réglages (NAR-215).
+        // un clavier ou un service installé ne mène ni au web ni aux réglages (NAR-215), plus la
+        // garde du verrou de l'app elle-même (NAR-261).
         safely("claviers") { dpm.setPermittedInputMethods(admin, emptyList()) }
-        safely("accessibilité") { dpm.setPermittedAccessibilityServices(admin, emptyList()) }
+        safely("accessibilité") { dpm.setPermittedAccessibilityServices(admin, listOf(context.packageName)) }
         // Lanceur par défaut : le bouton d'accueil et le redémarrage ramènent ici (C06).
         safely("lanceur") {
             val homeFilter = IntentFilter(Intent.ACTION_MAIN).apply {

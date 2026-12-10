@@ -190,6 +190,19 @@
             </intent-filter>
         </activity>
         <!-- Réveil natif `locate` (NAR-258) : relevé unique, 30 s au plus, notification brève. -->
+        <!-- Garde du verrou (NAR-261) : activée une fois par le parent (Réglages → Accessibilité). -->
+        <service
+            android:name="mg.nosytech.akaiky.AkaikyGuardService"
+            android:label="@string/guard_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/guard_accessibility" />
+        </service>
         <service
             android:name="mg.nosytech.akaiky.LocateService"
             android:exported="false"

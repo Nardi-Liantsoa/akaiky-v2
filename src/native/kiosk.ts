@@ -17,6 +17,8 @@ export interface KioskStatus {
   // Heure (ms) de la dernière fermeture d'une sortie (NAR-257 : refermée par le natif écran
   // éteint) ; coque antérieure : absente.
   closedAt?: number
+  // Garde du verrou activée dans les réglages d'accessibilité (NAR-261) ; coque antérieure : absente.
+  guardEnabled?: boolean
 }
 
 // Application lançable du téléphone (NAR-143) : icône PNG 48 px en base64, absente si trop lourde.
@@ -33,6 +35,8 @@ export interface AkaikyKioskPlugin {
   unlockFor(options: { minutes: number }): Promise<KioskStatus>
   lockNow(): Promise<KioskStatus>
   openSettings(): Promise<void>
+  // Réglages d'accessibilité, pour activer la garde du verrou (NAR-261) ; refusé verrou posé.
+  openGuardSettings(): Promise<void>
   // Applications autorisées (NAR-143) : liste pour le parent, application de la liste reçue
   // (les autres sont cachées si le téléphone est armé), ouverture d'une application autorisée.
   listLaunchableApps(): Promise<{ apps: LaunchableApp[] }>
