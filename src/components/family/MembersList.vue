@@ -63,10 +63,12 @@ async function saveRole() {
   sheetFor.value = null
   if (picked.value !== m.role) await changeRole(m, picked.value)
 }
-function askRemove(e: MouseEvent) {
+// Le focus revient à la ligne du membre (la feuille, refermée, n'est plus là).
+function askRemove() {
   const m = sheetFor.value
+  const row = sheetOpener.value
   sheetFor.value = null
-  if (m) confirming.ask(m, e)
+  if (m) confirming.ask(m, row ? ({ currentTarget: row } as unknown as Event) : undefined)
 }
 const opens = (m: FamilyMember) => canEdit(m) || canLeave(m)
 function remove() {

@@ -20,7 +20,7 @@ test('le parent principal supprime sa famille : le téléphone est déconnecté 
   expect((await device(page, 'GET', '/me', { token: accessToken })).status()).toBe(200)
 
   await page.goto('/espace/famille')
-  await expect(page.getByRole('heading', { name: 'Zone sensible' })).toBeVisible()
+  // Plus de titre « Zone sensible » (PDF page 30).
   await page.getByRole('button', { name: 'Supprimer la famille' }).click()
   await page.getByLabel('Votre mot de passe').fill(PASSWORD)
   await page.getByRole('button', { name: 'Supprimer définitivement la famille' }).click()

@@ -466,3 +466,16 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   de la famille ». La palette garde ses noms de couleur (accessibilité).
 - **Nouveau code** : deux rangées de 6 cases (`CodeBoxes`, un seul vrai champ), conseil, « Enregistrer le code ». Écart : le
   titre reste « Code parent » (section), « Nouveau code parent » dans le PDF.
+
+**Tranche 5 (NAR-268), seconde partie : famille, invitation, plage, sortie (pages 26, 30, 31, 40, 41, 50).**
+- **Famille** : carte du nom (« Nom de la famille », crayon → boîte centrée « Renommer la famille »), « MEMBRES · 3 » (avatar,
+  nom, rôle en pastille, flèche → feuille du membre : rôle en choix, « Enregistrer le rôle », « Retirer … de la famille »),
+  « INVITATION EN ATTENTE » (courrier, adresse, rôle et échéance, « Annuler »), « + Inviter un proche ». Écarts : l'export des
+  données et « Mon compte » restent sur la page (absents du PDF) ; « Supprimer la famille » garde sa carte (mot de passe
+  redemandé), séparée de « Mon compte ». « membre depuis le … » absent (donnée non rendue).
+- **Inviter un proche** (page `famille/inviter`) : adresse et aide, « QUEL RÔLE ? » en cartes à choix, note du parent
+  principal, « Envoyer l'invitation » en bas ; retour à Famille qui annonce l'envoi.
+- **Plage** : formulaire en carte (nom, jours en ronds, début et fin, « Lun–Ven · 9 h par jour »), barre Annuler / Enregistrer.
+  Écart : « Pendant la plage, Fy peut joindre » demande une règle serveur nouvelle (NAR-264).
+- **Sortie avec changements** (fiche enfant) : « Enregistrer avant de quitter ? », « Enregistrer et quitter », « Quitter sans
+  enregistrer », « Continuer la modification ».

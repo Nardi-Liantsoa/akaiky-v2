@@ -4,7 +4,8 @@ import { RouterLink, useRouter } from 'vue-router'
 import { deleteFamily, renameFamily } from '../../api/families'
 import DeleteConfirm from '../../components/account/DeleteConfirm.vue'
 import { ApiError } from '../../api/http'
-import InviteForm from '../../components/family/InviteForm.vue'
+import ChildSheet from '../../components/parent/ChildSheet.vue'
+import { flash } from '../../store/flash'
 import LoadError from '../../components/family/LoadError.vue'
 import MembersList from '../../components/family/MembersList.vue'
 import PendingInvitations from '../../components/family/PendingInvitations.vue'
@@ -27,6 +28,10 @@ const name = ref('')
 const busy = ref(false)
 const error = ref('')
 const sent = ref(0)
+// Invitation envoyée depuis sa page (NAR-268) : annoncée ici une fois.
+const sentNote = ref(flash.value)
+flash.value = ''
+const renameOpener = ref<HTMLElement | null>(null)
 // Nom refusé à l'envoi : erreur sous le champ, focus dessus (NAR-222) ; le bouton n'est jamais grisé.
 const nameError = ref('')
 const renameForm = ref<HTMLFormElement | null>(null)
@@ -34,7 +39,8 @@ watch(name, (v) => { if (nameError.value && familyNameValid(v)) nameError.value 
 
 onMounted(() => { void loadFamily() })
 
-function edit() {
+function edit(e?: MouseEvent) {
+  renameOpener.value = (e?.currentTarget as HTMLElement | undefined) ?? null
   name.value = family.data?.name ?? ''
   error.value = ''
   nameError.value = ''
@@ -92,46 +98,32 @@ async function save() {
 </script>
 
 <template>
+  <!-- Famille (refonte NAR-268, PDF pages 30 et 40) : nom en carte (crayon → boîte « Renommer »), membres,
+       invitations en attente, « + Inviter un proche » (page à part), suppression en lien rouge. -->
   <section>
     <h1>{{ t.parent.family.title }}</h1>
+    <p v-if="sentNote" class="done" role="status">{{ sentNote }}</p>
     <LoadError v-if="family.status === 'error'" />
     <template v-else-if="family.data">
-      <div class="card head">
-        <form v-if="editing" ref="renameForm" class="rename" novalidate @submit.prevent="save">
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <FormField id="family-rename" :label="t.family.nameLabel" :error="nameError" v-slot="{ control }">
-            <input v-bind="control" v-model="name" class="input" autocomplete="off" data-selectable />
-          </FormField>
-          <div class="actions">
-            <AppButton type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.family.save }}</AppButton>
-            <AppButton variant="ghost" @click="editing = false"><AppIcon name="cross" :size="20" />{{ t.family.cancel }}</AppButton>
-          </div>
-        </form>
-        <template v-else>
-          <h2>{{ family.data.name }}</h2>
-          <AppButton v-if="canManage()" variant="ghost" @click="edit"><AppIcon name="edit" :size="20" />{{ t.family.rename }}</AppButton>
-        </template>
+      <div class="card name-card">
+        <span class="name-text">
+          <span class="name-kicker">{{ t.family.nameKicker }}</span>
+          <h2 class="name">{{ family.data.name }}</h2>
+        </span>
+        <button v-if="canManage()" type="button" class="icon-button" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="20" /></button>
       </div>
-
       <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
-      <!-- Page découpée (NAR-228, design créé d'après Réglages) : chaque partie dans une carte
-           repliable, ouverte en un geste ; les membres dépliés d'office. -->
-      <DisclosureCard class="part" :title="t.family.membersSection" icon="users" :summary="t.family.membersSummary(family.data.members.length)" open>
-        <MembersList @changed="sent++" />
-        <template v-if="canManage()">
-          <PendingInvitations :refresh="sent" />
-          <div class="invite">
-            <InviteForm @sent="sent++" />
-          </div>
-        </template>
-      </DisclosureCard>
-      <!-- Export de la famille (NAR-178), rangé ici depuis la sécurité du compte (NAR-209). -->
+      <h2 class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
+      <MembersList @changed="sent++" />
+      <template v-if="canManage()">
+        <PendingInvitations :refresh="sent" />
+        <RouterLink class="btn btn-block invite-link" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
+      </template>
+      <!-- Export de la famille (NAR-178) : absent du PDF, gardé (droit d'accès aux données). -->
       <DisclosureCard v-if="canManage()" class="part" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
         <FamilyExport />
       </DisclosureCard>
     </template>
-    <!-- Le compte de la session a sa page (NAR-209) : un seul lien ici, famille lisible ou non ;
-         la zone sensible reste la dernière. -->
     <RouterLink class="card account-link" :to="{ name: 'securite' }">
       <span class="account-icon icon-chip" aria-hidden="true"><AppIcon name="user" /></span>
       <span class="account-text">
@@ -141,15 +133,82 @@ async function save() {
       <AppIcon name="chevron-right" :size="20" />
     </RouterLink>
     <template v-if="family.status !== 'error' && family.data?.role === 'owner'">
-      <h2 class="section">{{ t.deletion.zone }}</h2>
-      <DeleteConfirm id="delete-family" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+      <DeleteConfirm id="delete-family" class="delete" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
         :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
         :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
     </template>
+    <!-- Renommer (PDF page 40) : boîte centrée, champ, aide, Enregistrer / Annuler. -->
+    <ChildSheet v-if="editing && family.data" centered :title="t.family.renameTitle" :opener="renameOpener" :close-disabled="busy" @close="editing = false">
+      <form ref="renameForm" class="rename" novalidate @submit.prevent="save">
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <FormField id="family-rename" :label="t.family.nameLabel" :help="t.family.renameHelp" :error="nameError" v-slot="{ control }">
+          <input v-bind="control" v-model="name" class="input" autocomplete="off" data-selectable />
+        </FormField>
+        <AppButton type="submit" block :disabled="busy"><AppIcon name="check" :size="20" />{{ t.family.save }}</AppButton>
+        <AppButton variant="ghost" block :disabled="busy" @click="editing = false">{{ t.family.cancel }}</AppButton>
+      </form>
+    </ChildSheet>
   </section>
 </template>
 
 <style scoped>
+.name-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.name-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.name-kicker {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.name {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-button:focus-visible {
+  outline: var(--focus-ring);
+}
+.kicker {
+  margin: var(--space-4) 0 var(--space-2) var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.invite-link {
+  margin-top: var(--space-3);
+  text-decoration: none;
+}
+.rename {
+  display: grid;
+  gap: var(--space-3);
+}
+.done {
+  font-weight: 700;
+}
+
 h1 {
   margin: 8px 0 20px;
 }
@@ -180,6 +239,10 @@ h1 {
 }
 .invite {
   margin-top: 28px;
+}
+.delete {
+  /* Séparée de « Mon compte » (retour utilisateur du 10/12/2026). */
+  margin-top: var(--space-5);
 }
 .account-link {
   display: flex;

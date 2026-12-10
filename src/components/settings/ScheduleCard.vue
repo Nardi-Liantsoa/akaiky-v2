@@ -17,6 +17,7 @@ import FormField from '../ui/FormField.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 import ToggleSwitch from '../ui/ToggleSwitch.vue'
+import FormBar from '../ui/FormBar.vue'
 
 // Plages horaires « école » d'un enfant (NAR-148, maquette écran 8). Un gestionnaire les
 // crée, modifie, active ou supprime ; un contact les voit. Le téléphone les applique seul.
@@ -70,6 +71,13 @@ function open(s?: Schedule, idea?: { label: string, days: number, startMin: numb
 }
 function close() { editing.value = null; formError.value = '' }
 const toggleDay = (d: number) => { days.value ^= 1 << d }
+// « Du lundi au vendredi · 9 h par jour » (PDF page 26).
+const perDay = computed(() => {
+  const a = fromTimeInput(start.value), b = fromTimeInput(end.value)
+  if (a === null || b === null || a === b || !days.value) return ''
+  const mins = (b - a + 1440) % 1440
+  return t.value.schedules.perDay(daysSummary(days.value, t.value.schedules.days, t.value.schedules.everyDay), Math.floor(mins / 60), mins % 60)
+})
 const crossesMidnight = computed(() => {
   const a = fromTimeInput(start.value), b = fromTimeInput(end.value)
   return a !== null && b !== null && b < a
@@ -167,7 +175,7 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="noParent" class="warning" role="status">{{ t.schedules.noParent }}</p>
       <!-- Une carte par plage (maquette page 25) : nom, « En cours », interrupteur ; heures ; jours ; actions. -->
-      <ul v-if="sorted.length" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
+      <ul v-if="sorted.length && !editing" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
         <li v-for="s in sorted" :key="s.id" class="item card" :class="{ off: !s.enabled }">
           <div class="item-head">
             <p class="name">{{ s.label }}</p>
@@ -188,14 +196,15 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
           </div>
         </li>
       </ul>
-      <StatusBlock v-else-if="status === 'ready'" state="empty" :text="t.schedules.empty" />
+      <StatusBlock v-else-if="status === 'ready' && !editing" state="empty" :text="t.schedules.empty" />
       <ConfirmSheet
         v-if="confirming.target.value" id="schedule-remove" confirm-icon="trash" :title="t.schedules.removeTitle(confirming.target.value.label)"
         :items="t.schedules.removeItems" :confirm="t.schedules.confirmRemove" :busy="busy" :opener="confirming.opener.value"
         @close="confirming.close()" @confirm="remove"
       />
 
-      <form v-if="editing" class="form" @submit.prevent="save">
+      <!-- Plage en formulaire plein écran (PDF page 26) : nom, jours en ronds, début et fin, durée, barre du bas. -->
+      <form v-if="editing" class="form card" @submit.prevent="save">
         <h3>{{ editing === 'new' ? t.schedules.add : t.schedules.editTitle }}</h3>
         <p v-if="formError" class="error" role="alert">{{ formError }}</p>
         <FormField id="schedule-label" :label="t.schedules.label" v-slot="{ control }">
@@ -204,9 +213,9 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
         <fieldset class="days">
           <legend>{{ t.schedules.daysLabel }}</legend>
           <button
-            v-for="(name, d) in t.schedules.days" :key="d" type="button" class="day"
+            v-for="(letter, d) in t.schedules.dayLetters" :key="d" type="button" class="day"
             :aria-pressed="!!(days & (1 << d))" :aria-label="t.schedules.dayNames[d]" @click="toggleDay(d)"
-          >{{ name }}</button>
+          >{{ letter }}</button>
         </fieldset>
         <div class="times">
           <FormField id="schedule-start" :label="t.schedules.start" v-slot="{ control }">
@@ -216,11 +225,12 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
             <input v-bind="control" v-model="end" class="input" type="time" required />
           </FormField>
         </div>
+        <p v-if="perDay" class="per-day">{{ perDay }}</p>
         <p v-if="crossesMidnight" class="note">{{ t.schedules.overnight }}</p>
-        <div class="form-actions">
-          <AppButton type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.schedules.save }}</AppButton>
-          <AppButton variant="ghost" :disabled="busy" @click="close"><AppIcon name="cross" :size="20" />{{ t.schedules.cancel }}</AppButton>
-        </div>
+        <FormBar>
+          <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.schedules.cancel }}</AppButton></template>
+          <AppButton type="submit" :disabled="busy">{{ t.schedules.save }}</AppButton>
+        </FormBar>
       </form>
       <template v-else-if="canManage() && status === 'ready'">
         <AppButton variant="ghost" block class="btn-tinted add" @click="open()"><AppIcon name="plus" :size="20" />{{ t.schedules.add }}</AppButton>
@@ -438,5 +448,26 @@ h3 {
 }
 .idea:focus-visible {
   outline: var(--focus-ring);
+}
+.form.card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.form .days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.form .day {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.per-day {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 </style>

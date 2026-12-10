@@ -19,27 +19,35 @@ test('gestionnaire : inviter, voir l’invitation en attente, l’annuler', asyn
     'DELETE /api/families/me/invitations/6f1c2b1e-0000-4000-8000-0000000000a1': () => { invitations = []; return { body: { ok: true } } }
   })
   await page.goto('/espace/famille')
+  // Refonte (NAR-268, PDF pages 30 et 31) : « + Inviter un proche » ouvre sa page ; rôle en choix.
+  await page.getByRole('link', { name: 'Inviter un proche' }).click()
+  await expect(page).toHaveURL(/\/espace\/famille\/inviter$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Inviter un proche' })).toBeVisible()
   await page.getByLabel('Adresse e-mail').fill('rivo@exemple.fr')
-  await page.getByLabel('Rôle', { exact: true }).selectOption('manager')
+  await page.getByRole('radio', { name: /^Gestionnaire/ }).check()
   await page.getByRole('button', { name: 'Envoyer l’invitation' }).click()
-  await expect(page.getByRole('status')).toHaveText('Invitation envoyée à rivo@exemple.fr.')
+  await expect(page).toHaveURL(/\/espace\/famille$/)
+  await expect(page.getByRole('status').filter({ hasText: 'Invitation envoyée à rivo@exemple.fr.' })).toBeVisible()
   const post = calls.find((r) => r.method() === 'POST' && r.url().endsWith('/invitations'))!
   expect(post.postDataJSON()).toEqual({ email: 'rivo@exemple.fr', role: 'manager' })
-  await expect(page.getByRole('heading', { name: 'Invitations en attente' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Invitation en attente' })).toBeVisible()
   await expect(page.getByText('Gestionnaire · valable jusqu’au 24 novembre')).toBeVisible()
-  await page.getByRole('button', { name: 'Annuler', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Invitations en attente' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Annuler rivo@exemple.fr' }).click()
+  await expect(page.getByRole('heading', { name: 'Invitation en attente' })).toHaveCount(0)
 })
 
 test('contact : ni invitation ni gestion des autres, seulement « Quitter »', async ({ page }) => {
   const asMember = { ...FAMILY, role: 'member', members: [{ ...FAMILY.members[0], isMe: false, name: 'Hanta' }, { userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
   await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: asMember }) })
   await page.goto('/espace/famille')
-  await expect(page.getByRole('heading', { name: 'Membres' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Inviter un proche' })).toHaveCount(0)
-  await expect(page.getByLabel(/^Rôle de /)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Retirer' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Quitter la famille' })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Membres · 2' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Inviter un proche' })).toHaveCount(0)
+  // Seule sa propre ligne s'ouvre : « Quitter la famille », sans choix de rôle.
+  await expect(page.locator('.members button.row')).toHaveCount(1)
+  await page.locator('.members button.row').click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('radio')).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: 'Quitter la famille' })).toHaveCount(1)
 })
 
 test('owner : changer un rôle, retirer en deux temps ; devenu seul owner, « Quitter » laisse place à l’explication', async ({ page }) => {
@@ -53,9 +61,14 @@ test('owner : changer un rôle, retirer en deux temps ; devenu seul owner, « Qu
     [`DELETE /api/families/me/members/${USER.id}`]: () => ({ status: 409, body: { error: '…', code: 'last_owner' } })
   })
   await page.goto('/espace/famille')
-  await page.getByLabel('Rôle de Rivo').selectOption('manager')
-  await expect(page.getByLabel('Rôle de Rivo')).toHaveValue('manager')
-  await page.getByRole('button', { name: 'Retirer' }).click()
+  // Feuille du membre (PDF page 41) : rôle en choix, « Enregistrer le rôle ».
+  const rivo = page.locator('.members button.row', { hasText: 'Rivo' })
+  await rivo.click()
+  await page.getByRole('dialog').getByRole('radio', { name: /^Gestionnaire/ }).check()
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer le rôle' }).click()
+  await expect(rivo).toContainText('Gestionnaire')
+  await rivo.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirer Rivo de la famille' }).click()
   await page.getByRole('button', { name: 'Confirmer le retrait' }).click()
   await expect(page.getByText('Rivo')).toHaveCount(0)
   // NAR-209 : le serveur refuserait ce départ (last_owner), il n'est plus proposé.
@@ -70,7 +83,8 @@ test('owner qui n’est pas le seul : « Quitter » proposé, sans l’explicati
     'GET /api/families/me/invitations': () => ({ body: [] })
   })
   await page.goto('/espace/famille')
-  await expect(page.getByRole('button', { name: 'Quitter la famille' })).toHaveCount(1)
+  await page.locator('.members button.row', { hasText: USER.name }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Quitter la famille' })).toHaveCount(1)
   await expect(page.getByText(/seul parent principal/)).toHaveCount(0)
 })
 
@@ -132,13 +146,14 @@ test('quitter la famille : retour à l’accueil, qui propose d’en créer une'
     [`DELETE /api/families/me/members/${USER.id}`]: () => { left = true; return { body: { ok: true } } }
   })
   await page.goto('/espace/famille')
-  await page.getByRole('button', { name: 'Quitter la famille' }).click()
+  await page.locator('.members button.row').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitter la famille' }).click()
   await page.getByRole('button', { name: 'Confirmer : quitter la famille' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toBeVisible()
 })
 
-test('changement de rôle refusé : le menu revient au rôle réel', async ({ page }) => {
+test('changement de rôle refusé : erreur, la ligne garde le rôle réel', async ({ page }) => {
   await mockApi(page, {
     ...me,
     'GET /api/families/me': () => ({ body: { ...FAMILY, members: [FAMILY.members[0], RIVO] } }),
@@ -146,7 +161,10 @@ test('changement de rôle refusé : le menu revient au rôle réel', async ({ pa
     [`PATCH /api/families/me/members/${RIVO.userId}`]: () => ({ status: 503, body: { error: 'Indisponible.' } })
   })
   await page.goto('/espace/famille')
-  await page.getByLabel('Rôle de Rivo').selectOption('owner')
+  const rivo = page.locator('.members button.row', { hasText: 'Rivo' })
+  await rivo.click()
+  await page.getByRole('dialog').getByRole('radio', { name: /^Parent principal/ }).check()
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer le rôle' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByLabel('Rôle de Rivo')).toHaveValue('member')
+  await expect(rivo).toContainText('Contact')
 })

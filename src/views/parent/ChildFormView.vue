@@ -23,6 +23,7 @@ import FormField from '../../components/ui/FormField.vue'
 import FormBar from '../../components/ui/FormBar.vue'
 import PhoneField from '../../components/ui/PhoneField.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import ChildSheet from '../../components/parent/ChildSheet.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
@@ -150,11 +151,13 @@ watch(() => [existing.value?.id, allowed.value] as const, async ([childId, ok]) 
   document.getElementById('child-phone')?.focus()
 }, { immediate: true })
 
-async function save() {
-  if (busy.value) return
+// Enregistre la fiche ; true si c'est fait. stay : rester sur place (« Enregistrer et quitter » poursuit
+// la sortie demandée au lieu d'aller à l'accueil).
+async function save(stay = false): Promise<boolean> {
+  if (busy.value) return false
   nameError.value = valid.value ? '' : length(name.value) ? t.value.forms.tooLong(40) : t.value.forms.firstName
   consentError.value = !id.value && !consent.value ? t.value.consent.required : ''
-  if (nameError.value || consentError.value) { await focusFirstInvalid(form.value); return }
+  if (nameError.value || consentError.value) { await focusFirstInvalid(form.value); return false }
   busy.value = true
   error.value = ''
   try {
@@ -168,13 +171,25 @@ async function save() {
     upsertChild(saved)
     selectChild(saved.id)
     leaving = true
-    await router.push({ name: 'espace' })
+    if (!stay) await router.push({ name: 'espace' })
+    return true
   } catch (e) {
     error.value = message(e)
     forgetIfGone(e, id.value)
+    return false
   } finally {
     busy.value = false
   }
+}
+// « Enregistrer avant de quitter ? » (PDF page 50) : enregistrer puis poursuivre, quitter sans, ou rester.
+const leaveLead = computed(() => {
+  const c = existing.value
+  if (!c) return ''
+  return initial.value && name.value.trim() !== initial.value.name ? t.value.children.saveFirstName(c.firstName, name.value.trim()) : t.value.children.saveFirstOther(c.firstName)
+})
+async function saveThenLeave() {
+  const ok = await save(true)
+  answerLeave(ok)
 }
 
 async function remove() {
@@ -212,7 +227,7 @@ async function remove() {
       <ChildAvatar :name="name.trim() || '?'" :color="color ?? 'blue'" :size="72" />
       <span>{{ t.children.avatarPreview }}</span>
     </div>
-    <form id="child-form" ref="form" class="card" novalidate @submit.prevent="save">
+    <form id="child-form" ref="form" class="card" novalidate @submit.prevent="save()">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <FormField id="child-name" :label="t.children.firstName" :error="nameError" v-slot="{ control }">
         <input v-bind="control" v-model="name" class="input" autocomplete="off" required data-selectable />
@@ -241,10 +256,15 @@ async function remove() {
       :items="t.children.removeItems" :confirm="t.children.confirmRemove" :busy="busy" :opener="confirming.opener.value"
       @close="confirming.close()" @confirm="remove"
     />
-    <ConfirmSheet
-      v-if="asking" id="child-leave" :title="t.children.unsavedTitle" :items="t.children.unsavedItems"
-      :confirm="t.children.unsavedConfirm" @close="answerLeave(false)" @confirm="answerLeave(true)"
-    />
+    <ChildSheet v-if="asking" centered alert :title="t.children.saveFirstTitle" :close-disabled="busy" @close="answerLeave(false)">
+      <template #icon><span class="leave-badge" aria-hidden="true"><AppIcon name="edit" :size="24" /></span></template>
+      <p class="leave-lead">{{ leaveLead }}</p>
+      <div class="leave-actions">
+        <AppButton block :disabled="busy" @click="saveThenLeave"><AppIcon name="check" :size="20" />{{ t.children.saveAndLeave }}</AppButton>
+        <AppButton variant="ghost" block class="danger" :disabled="busy" @click="answerLeave(true)">{{ t.children.unsavedConfirm }}</AppButton>
+        <button type="button" class="keep" :disabled="busy" @click="answerLeave(false)">{{ t.children.keepEditing }}</button>
+      </div>
+    </ChildSheet>
   </section>
 </template>
 
@@ -280,5 +300,40 @@ async function remove() {
 }
 .danger-card .danger {
   color: var(--danger);
+}
+.leave-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--tint-peach);
+  color: var(--accent-orange-deep);
+}
+.leave-badge :deep(svg) {
+  color: inherit !important;
+}
+.leave-lead {
+  margin: 0 0 var(--space-4);
+  color: var(--text-soft);
+}
+.leave-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+.leave-actions .danger {
+  color: var(--danger);
+}
+.keep {
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.keep:focus-visible {
+  outline: var(--focus-ring);
 }
 </style>

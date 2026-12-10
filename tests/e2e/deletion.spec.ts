@@ -24,7 +24,7 @@ test('owner : la zone sensible demande le mot de passe, envoie DELETE puis montr
     }
   })
   await page.goto('/espace/famille')
-  await expect(page.getByRole('heading', { name: 'Zone sensible' })).toBeVisible()
+  // Plus de titre « Zone sensible » (PDF page 30) : la suppression est un lien rouge en bas.
   await page.getByRole('button', { name: 'Supprimer la famille' }).click()
   const sheet = confirmSheet(page, 'Supprimer la famille')
   await expect(sheet.getByText('les téléphones des enfants, aussitôt déconnectés ;')).toBeVisible()
@@ -106,7 +106,7 @@ test('gestionnaire et contact : pas de zone sensible', async ({ page }) => {
     await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: asOther }) })
     await page.goto('/espace/famille')
     await expect(page.getByRole('heading', { name: 'Famille Rabe' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Zone sensible' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Supprimer la famille' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Supprimer la famille' })).toHaveCount(0)
     await page.unrouteAll()
   }
