@@ -79,6 +79,12 @@ const heldShift = computed(() => {
   if (!own || slot < 0 || !rows[slot]) return 0
   return dragDy.value - (rows[slot].mid - own.mid)
 })
+// Glisser interrompu (appel entrant, geste du système) : rien n'est enregistré, l'ordre revient.
+function dragCancel() {
+  dragging.value = null
+  dragDy.value = 0
+  dragOrder.value = null
+}
 async function dragEnd() {
   const order = dragOrder.value
   dragging.value = null
@@ -140,7 +146,7 @@ async function save(ids: string[]): Promise<boolean> {
         <!-- Poignée ⠿ (doigt, souris) : cachée aux lecteurs d'écran, qui ont Monter / Descendre. -->
         <span
           v-if="canManage() && shown.length > 1" class="grip" aria-hidden="true"
-          @pointerdown="dragStart($event, c.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragEnd"
+          @pointerdown="dragStart($event, c.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
         ><AppIcon name="grip" :size="20" /></span>
         <span class="rank" aria-hidden="true">{{ i + 1 }}</span>
         <!-- Téléphone, gestionnaire : la ligne du contact ouvre sa fiche (« Modifier Maman ») ; nom,
@@ -348,14 +354,14 @@ async function save(ids: string[]): Promise<boolean> {
   border-radius: inherit;
   background: var(--accent);
 }
-/* Poignée ⠿ : cible de 48 px, le doigt tient la ligne sans faire défiler la page. */
+/* Poignée ⠿ : 40 × 48 px, le doigt tient la ligne sans faire défiler la page. */
 .grip {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 32px;
+  width: 40px;
   height: var(--tap);
-  margin-right: -8px;
+  margin: 0 -8px 0 -8px;
   color: var(--text-soft);
   cursor: grab;
   touch-action: none;

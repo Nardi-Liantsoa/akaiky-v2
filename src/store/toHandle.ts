@@ -1,4 +1,5 @@
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
+import { auth } from './auth'
 import { listContacts } from '../api/contacts'
 import { getJournal, type JournalItem } from '../api/journal'
 import { isE164 } from '../lib/phone'
@@ -14,13 +15,16 @@ export type Pending = Extract<JournalItem, { kind: 'call_out' | 'call_in' | 'cal
 export const toHandle = reactive<{ items: Pending[] }>({ items: [] })
 
 let generation = 0
+// Changement de compte (déconnexion, autre connexion) : la liste du précédent disparaît aussitôt,
+// et une lecture en cours pour lui n'écrit plus rien.
+watch(() => auth.user?.id, () => { generation++; toHandle.items = [] }, { flush: 'sync' })
 export async function loadToHandle(): Promise<void> {
   const mine = ++generation
   if (!canManage()) { toHandle.items = []; return }
   const kids = children.items.filter((c) => c.phoneLastSeenAt)
   try {
     const lists = await Promise.all(kids.map(async (c) => {
-      const [page, contacts] = await Promise.all([getJournal(c.id, { kind: 'blocked', day: 'today' }), listContacts(c.id)])
+      const [page, contacts] = await Promise.all([getJournal(c.id, { kind: 'blocked', day: 'today', limit: 50 }), listContacts(c.id)])
       const known = new Set(contacts.contacts.map((x) => x.phone))
       const seen = new Set<string>()
       const out: Pending[] = []

@@ -149,7 +149,6 @@ function askUnlock(e: MouseEvent) {
   unlockAsk.value = true
 }
 async function unlockNow() {
-  unlockAsk.value = false
   if (unlockBusy.value) return
   const child = props.child
   unlockBusy.value = true
@@ -163,6 +162,8 @@ async function unlockNow() {
     unlockError.value = e instanceof ApiError && e.code === 'no_parent_code' ? t.value.parentCode.unlockNoCode : errorText(e, t.value)
   } finally {
     if (child.id === props.child.id) unlockBusy.value = false
+    // Boîte fermée une fois la réponse reçue (occupée pendant la demande, comme « Reverrouiller »).
+    unlockAsk.value = false
   }
 }
 

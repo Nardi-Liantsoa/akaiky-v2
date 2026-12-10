@@ -58,7 +58,7 @@ const view = computed(() => {
       const length = i.ongoing && i.until ? log.unlockOngoing(formatClock(new Date(i.until))) : i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : ''
       return { tone: 'unlock', title: r.unlock, detail: [how, length].filter(Boolean).join(' · ') }
     }
-    default: return { tone: 'message', title: `« ${quickText(i.slot, t.value.child.quick.texts, i.text)} »`, detail: [r.quick, i.readBy.length ? r.seenBy(i.readBy.map((x) => x.name).join(', ')) : ''].filter(Boolean).join(' · ') }
+    default: return { tone: 'message', title: r.quoted(quickText(i.slot, t.value.child.quick.texts, i.text)), detail: [r.quick, i.readBy.length ? r.seenBy(i.readBy.map((x) => x.name).join(', ')) : ''].filter(Boolean).join(' · ') }
   }
 })
 // Seul un numéro E.164 complet peut devenir un contact (même règle que le formulaire) ;

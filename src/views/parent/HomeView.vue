@@ -78,7 +78,8 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
     />
     <template v-else-if="family.status === 'ready' && children.status === 'ready'">
       <!-- « N À TRAITER » (maquette page 1) : le dernier appel bloqué à autoriser ; ouvre le journal de l'enfant. -->
-      <RouterLink v-if="todo" class="todo" :to="{ name: 'journal' }" @click="selectChild(todo.childId)">
+      <!-- Ouvre le journal d'aujourd'hui de l'enfant, filtré sur les appels bloqués. -->
+      <RouterLink v-if="todo" class="todo" :to="{ name: 'journal', query: { kind: 'blocked' } }" @click="selectChild(todo.childId)">
         <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="20" /></span>
         <span class="todo-text">
           <span class="todo-kicker">{{ t.parent.log.homeTodo.kicker(toHandle.items.length) }}</span>

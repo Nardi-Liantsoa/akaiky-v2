@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
+import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
 import ColorPicker from '../../components/parent/ColorPicker.vue'
@@ -117,6 +118,8 @@ async function save() {
   try {
     if (id.value) { if (Object.keys(input).length) await updateContact(id.value, input) }
     else await addContact(childId.value, input as ContactInput)
+    // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
+    void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
     await back()
   } catch (e) {
