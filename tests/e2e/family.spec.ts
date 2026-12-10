@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cancelEveryWay, confirmSheet } from './confirm'
+import { closeSheet, confirmSheet } from './confirm'
 import { FAMILY, mockApi, USER } from './mock'
 
 const me = { 'GET /api/auth/me': () => ({ body: { user: USER } }) }
@@ -127,11 +127,20 @@ test('owner : retirer un membre passe par la feuille ; Annuler, Échap et fond n
   })
   const isDelete = (r: import('@playwright/test').Request) => r.method() === 'DELETE'
   await page.goto('/espace/famille')
-  const remove = page.getByRole('button', { name: 'Retirer', exact: true })
-  await cancelEveryWay(page, remove, calls, isDelete)
+  // Feuille du membre (NAR-268, PDF page 41), puis la confirmation ; refermée, le focus revient à la ligne.
+  const row = page.locator('.members button.row', { hasText: 'Rivo' })
+  for (const how of ['cancel', 'escape', 'backdrop'] as const) {
+    await row.click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Retirer Rivo de la famille' }).click()
+    await expect(confirmSheet(page)).toBeVisible()
+    await closeSheet(page, how)
+    await expect(row).toBeFocused()
+    expect(calls.filter(isDelete)).toHaveLength(0)
+  }
   await expect(page.getByRole('listitem').filter({ hasText: 'Rivo' })).toHaveCount(1)
 
-  await remove.click()
+  await row.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirer Rivo de la famille' }).click()
   const sheet = confirmSheet(page, 'Retirer Rivo de la famille ?')
   await expect(sheet.getByRole('listitem')).toHaveText([/coupé tout de suite/, 'son compte est conservé.'])
   expect(calls.filter(isDelete)).toHaveLength(0)
@@ -145,12 +154,14 @@ test('quitter la famille : titre et conséquences propres au départ', async ({ 
   const asMember = { ...FAMILY, role: 'member', members: [{ ...FAMILY.members[0], isMe: false, name: 'Hanta' }, { userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
   const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: asMember }) })
   await page.goto('/espace/famille')
-  await page.getByRole('button', { name: 'Quitter la famille' }).click()
+  const own = page.locator('.members button.row')
+  await own.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitter la famille' }).click()
   const sheet = confirmSheet(page, 'Quitter la famille ?')
   await expect(sheet.getByRole('listitem').first()).toHaveText('vous n’aurez plus accès aux enfants de la famille ;')
   await expect(sheet.getByRole('button', { name: 'Confirmer : quitter la famille' })).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(confirmSheet(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Quitter la famille' })).toBeFocused()
+  await expect(own).toBeFocused()
   expect(calls.some((r) => r.method() === 'DELETE')).toBe(false)
 })

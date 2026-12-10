@@ -8,6 +8,7 @@ import { formatDay } from '../../lib/format'
 import AppButton from '../ui/AppButton.vue'
 
 const props = defineProps<{ refresh: number }>()
+const emit = defineEmits<{ changed: [] }>()
 const t = useT()
 const items = ref<Invitation[]>([])
 const busy = ref(false)
@@ -33,6 +34,7 @@ async function cancel(id: string) {
   await load()
   // Message posé après le rechargement, qui efface l'erreur précédente.
   if (failure) error.value = familyErrorText(failure, t.value)
+  else emit('changed')
   busy.value = false
 }
 
@@ -41,44 +43,59 @@ watch(() => props.refresh, load)
 </script>
 
 <template>
+  <!-- Invitations en attente (PDF page 30) : icône courrier, adresse, rôle et échéance, « Annuler » bordé. -->
   <section v-if="items.length || error">
-    <h2 class="section">{{ t.family.pendingTitle }}</h2>
+    <h2 class="kicker">{{ items.length ? t.family.pendingKicker(items.length) : t.family.pendingTitle }}</h2>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <ul v-if="items.length" class="card list">
       <li v-for="i in items" :key="i.id">
+        <span class="mail" aria-hidden="true"><AppIcon name="mail" :size="20" /></span>
         <span class="who">
           <span class="email" data-selectable>{{ i.email }}</span>
           <span class="meta">{{ t.family.roles[i.role] }} · {{ t.family.expires(formatDay(i.expiresAt, locale)) }}</span>
         </span>
-        <AppButton variant="ghost" small :disabled="busy" @click="cancel(i.id)"><AppIcon name="cross" :size="18" />{{ t.family.cancelInvite }}</AppButton>
+        <AppButton variant="ghost" small :disabled="busy" :aria-label="`${t.family.cancelInvite} ${i.email}`" @click="cancel(i.id)">{{ t.family.cancelInvite }}</AppButton>
       </li>
     </ul>
   </section>
 </template>
 
 <style scoped>
-.section {
-  margin: 28px 0 12px;
+.kicker {
+  margin: var(--space-4) 0 var(--space-2) var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 .list {
   list-style: none;
   margin: 0;
-  padding: 8px 24px;
+  padding: var(--space-1) var(--space-4);
 }
 .list li {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-3);
+  min-height: 64px;
 }
-.list li:last-child {
-  border-bottom: none;
+.list li + li {
+  border-top: 1px solid var(--border);
+}
+.mail {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text-soft);
 }
 .who {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -88,6 +105,10 @@ watch(() => props.refresh, load)
 }
 .meta {
   color: var(--text-soft);
-  font-size: 0.9rem;
+  font-size: var(--fs-small);
+}
+.error {
+  color: var(--danger);
+  font-weight: 700;
 }
 </style>

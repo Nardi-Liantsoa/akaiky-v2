@@ -8,6 +8,8 @@ import { familyErrorText } from '../../lib/familyErrors'
 import { family, loadFamily } from '../../store/family'
 import AppButton from '../ui/AppButton.vue'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
+import ChildAvatar from '../parent/ChildAvatar.vue'
+import ChildSheet from '../parent/ChildSheet.vue'
 
 const emit = defineEmits<{ changed: [] }>()
 const t = useT()
@@ -15,9 +17,6 @@ const busy = ref(false)
 const error = ref('')
 // Retrait (ou départ) confirmé par la feuille commune (NAR-184) : membre à confirmer.
 const confirming = useConfirm<FamilyMember>()
-// Incrémenté après chaque action : la liste est redessinée depuis l'état relu,
-// même si un refus laisse le rôle inchangé (le menu revient alors à la vraie valeur).
-const version = ref(0)
 
 const myRole = computed(() => family.data?.role)
 // Mêmes règles que le serveur, pour n'afficher que les actions possibles :
@@ -40,7 +39,6 @@ async function run(task: () => Promise<unknown>) {
   } finally {
     // Dans tous les cas, l'état affiché est relu : un refus vient souvent d'un changement fait ailleurs.
     await loadFamily(true)
-    version.value++
     // Un rôle retiré ou un départ peut supprimer des invitations en attente.
     emit('changed')
     busy.value = false
@@ -50,6 +48,25 @@ async function run(task: () => Promise<unknown>) {
 }
 
 const changeRole = (m: FamilyMember, role: FamilyRole) => run(() => setMemberRole(m.userId, role))
+// Feuille d'un membre (PDF page 41) : rôle en choix, « Enregistrer le rôle », retrait en lien rouge.
+const sheetFor = ref<FamilyMember | null>(null)
+const sheetOpener = ref<HTMLElement | null>(null)
+const picked = ref<FamilyRole>('member')
+function openSheet(m: FamilyMember, e: MouseEvent) { sheetOpener.value = e.currentTarget as HTMLElement; picked.value = m.role; sheetFor.value = m }
+async function saveRole() {
+  const m = sheetFor.value
+  if (!m) return
+  sheetFor.value = null
+  if (picked.value !== m.role) await changeRole(m, picked.value)
+}
+// Le focus revient à la ligne du membre (la feuille, refermée, n'est plus là).
+function askRemove() {
+  const m = sheetFor.value
+  const row = sheetOpener.value
+  sheetFor.value = null
+  if (m) confirming.ask(m, row ? ({ currentTarget: row } as unknown as Event) : undefined)
+}
+const opens = (m: FamilyMember) => canEdit(m) || canLeave(m)
 function remove() {
   const m = confirming.target.value
   if (m) void run(() => removeMember(m.userId))
@@ -59,25 +76,35 @@ function remove() {
 <template>
   <div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <ul v-if="family.data" :key="version" class="card members">
+    <!-- Une ligne par membre (PDF page 30) : avatar, nom, rôle en pastille ; elle ouvre la feuille du membre. -->
+    <ul v-if="family.data" class="card members">
       <li v-for="m in family.data.members" :key="m.userId">
-        <span class="who">
-          <span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span>
-        </span>
-        <span class="actions">
-          <select v-if="canEdit(m)" class="input role-select" :aria-label="t.family.roleOf(m.name)" :value="m.role" :disabled="busy"
-                  @change="changeRole(m, ($event.target as HTMLSelectElement).value as FamilyRole)">
-            <option v-for="r in roleChoices" :key="r" :value="r">{{ t.family.roles[r] }}</option>
-          </select>
-          <span v-else class="role">{{ t.family.roles[m.role] }}</span>
-          <template v-if="canEdit(m) || canLeave(m)">
-            <AppButton variant="ghost" small :disabled="busy" @click="confirming.ask(m, $event)">
-              <AppIcon name="cross" :size="18" />{{ m.isMe ? t.family.leave : t.family.remove }}
-            </AppButton>
-          </template>
+        <button v-if="opens(m)" type="button" class="row" aria-haspopup="dialog" :disabled="busy" @click="openSheet(m, $event)">
+          <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
+          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span></span>
+          <span class="role">{{ t.family.roles[m.role] }}</span>
+          <AppIcon class="chevron" name="chevron-right" :size="20" />
+        </button>
+        <span v-else class="row">
+          <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
+          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span></span>
+          <span class="role">{{ t.family.roles[m.role] }}</span>
         </span>
       </li>
     </ul>
+    <ChildSheet v-if="sheetFor" :title="sheetFor.name" :subtitle="t.family.roles[sheetFor.role]" :opener="sheetOpener" @close="sheetFor = null">
+      <form class="member-sheet" @submit.prevent="saveRole">
+        <fieldset v-if="canEdit(sheetFor)" class="roles">
+          <legend class="visually-hidden">{{ t.family.memberOptions(sheetFor.name) }}</legend>
+          <label v-for="r in roleChoices" :key="r" class="choice" :class="{ on: picked === r }">
+            <input v-model="picked" type="radio" name="member-role" :value="r">
+            <span><strong>{{ t.family.roles[r] }}</strong><span>{{ t.family.roleHints[r] }}</span></span>
+          </label>
+        </fieldset>
+        <AppButton v-if="canEdit(sheetFor)" type="submit" block :disabled="busy"><AppIcon name="check" :size="20" />{{ t.family.saveRole }}</AppButton>
+        <button type="button" class="remove-link" :disabled="busy" @click="askRemove"><AppIcon name="trash" :size="18" />{{ sheetFor.isMe ? t.family.leave : t.family.removeFrom(sheetFor.name) }}</button>
+      </form>
+    </ChildSheet>
     <p v-if="family.data && lastOwner" class="help last-owner">{{ t.family.lastOwnerLeave }}</p>
     <ConfirmSheet
       v-if="confirming.target.value" id="member-remove"
@@ -90,42 +117,114 @@ function remove() {
 </template>
 
 <style scoped>
+/* PDF pages 30 et 41 (NAR-268). */
 .members {
   list-style: none;
   margin: 0;
-  padding: 8px 24px;
+  padding: var(--space-1) var(--space-4);
 }
-.members li {
+.members li + li {
+  border-top: 1px solid var(--border);
+}
+.row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
 }
-.members li:last-child {
-  border-bottom: none;
+button.row {
+  cursor: pointer;
 }
-.last-owner {
-  margin: var(--space-3) 0 0;
+button.row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.who {
+  flex: 1;
+  min-width: 0;
 }
 .name {
   font-weight: 800;
 }
-.me,
-.role {
+.me {
   color: var(--text-soft);
   font-weight: 600;
 }
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.role {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  white-space: nowrap;
 }
-.role-select {
-  width: auto;
-  padding: 8px 10px;
+.chevron {
+  flex: none;
+  color: var(--text-soft);
+}
+.last-owner {
+  margin: var(--space-3) 0 0;
+}
+.member-sheet {
+  display: grid;
+  gap: var(--space-3);
+}
+.roles {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.choice.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.choice input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.choice span {
+  display: flex;
+  flex-direction: column;
+}
+.choice span span {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.remove-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.error {
+  color: var(--danger);
+  font-weight: 700;
 }
 </style>

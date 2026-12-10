@@ -33,6 +33,20 @@ onBeforeUnmount(() => { formBars.value-- })
 .form-bar.single {
   grid-template-columns: 1fr;
 }
+/* Téléphone et tablette (PDF) : toujours au bas de l'écran, même sur une page courte ; la page garde la
+   place en dessous (ParentShell, .form-mode). */
+@media (max-width: 1023px) {
+  .form-bar {
+    position: fixed;
+    left: 50%;
+    width: min(100%, 720px);
+    margin: 0;
+    padding-right: calc(var(--gutter) + var(--safe-right));
+    padding-left: calc(var(--gutter) + var(--safe-left));
+    transform: translateX(-50%);
+    box-shadow: 0 -1px 0 var(--border);
+  }
+}
 @media (min-width: 1024px) {
   .form-bar {
     bottom: var(--space-3);

@@ -45,6 +45,7 @@ const routes: RouteRecordRaw[] = [
         ]
       },
       { path: 'famille', name: 'famille', component: () => import('./views/parent/FamilyView.vue'), meta: { requiresFamily: true } },
+      { path: 'famille/inviter', name: 'famille-inviter', component: () => import('./views/parent/InviteView.vue'), meta: { requiresFamily: true } },
       // « Mon compte » (NAR-156, NAR-209 : langue, déconnexion, sécurité, suppression), ouvert depuis
       // l’onglet Famille : la page garde la barre d’onglets,
       // Famille y reste signalé. Sans requiresFamily : ouverte aussi avant la création.

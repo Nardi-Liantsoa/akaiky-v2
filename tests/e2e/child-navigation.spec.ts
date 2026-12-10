@@ -110,10 +110,11 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
 
   // « ‹ Accueil », puis « Annuler » : on reste, la saisie est gardée.
   await back.click()
-  const sheet = confirmSheet(page, 'Quitter sans enregistrer ?')
+  // Trois choix (NAR-268, PDF page 50) : « Continuer la modification » reste.
+  const sheet = confirmSheet(page, 'Enregistrer avant de quitter ?')
   await expect(sheet).toBeVisible()
-  await expect(sheet.getByRole('listitem')).toHaveText(['vos modifications seront perdues.'])
-  await sheet.getByRole('button', { name: 'Annuler', exact: true }).click()
+  await expect(sheet).toContainText('Vous avez modifié le prénom de Fy (« Fyfy »). Sans enregistrement, ce changement sera perdu.')
+  await sheet.getByRole('button', { name: 'Continuer la modification' }).click()
   await expect(confirmSheet(page)).toHaveCount(0)
   await expect(page).toHaveURL(url)
   await expect(page.getByLabel('Prénom')).toHaveValue('Fyfy')
@@ -121,14 +122,14 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
   // « Annuler » de la barre du bas (les onglets sont retirés pendant le formulaire, NAR-268), puis Échap : on reste.
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
   await page.locator('.form-bar').getByRole('button', { name: 'Annuler' }).click()
-  await expect(confirmSheet(page, 'Quitter sans enregistrer ?')).toBeVisible()
+  await expect(confirmSheet(page, 'Enregistrer avant de quitter ?')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(confirmSheet(page)).toHaveCount(0)
   await expect(page).toHaveURL(url)
 
   // Retour de l'historique (celui du bouton retour d'Android, main.ts), puis le fond : on reste.
   await page.evaluate(() => history.back())
-  await expect(confirmSheet(page, 'Quitter sans enregistrer ?')).toBeVisible()
+  await expect(confirmSheet(page, 'Enregistrer avant de quitter ?')).toBeVisible()
   await page.mouse.click(4, 4)
   await expect(confirmSheet(page)).toHaveCount(0)
   await expect(page).toHaveURL(url)
@@ -142,11 +143,26 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
   expect(calls.filter(isPatch)).toHaveLength(0)
 })
 
+test('Modifier : « Enregistrer et quitter » enregistre puis poursuit la sortie demandée', async ({ page }) => {
+  const calls = await setup(page)
+  await page.goto('/espace')
+  await more(page, 'Fy').click()
+  await menu(page, 'Fy').getByRole('link', { name: 'Modifier' }).click()
+  await page.getByLabel('Prénom').fill('Fyfy')
+  await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
+  await confirmSheet(page, 'Enregistrer avant de quitter ?').getByRole('button', { name: 'Enregistrer et quitter' }).click()
+  await expect(page).toHaveURL(/\/espace$/)
+  const patch = calls.filter((r) => r.method() === 'PATCH')
+  expect(patch).toHaveLength(1)
+  expect(patch[0].postDataJSON()).toMatchObject({ firstName: 'Fyfy' })
+  await expect(page.getByRole('button', { name: /^Fyfy / })).toBeVisible()
+})
+
 test('Modifier : après un enregistrement réussi, aucune question', async ({ page }) => {
   const calls = await setup(page)
   await page.goto(`/espace/enfant/${FY.id}`)
   await page.getByLabel('Prénom').fill('Fyfy')
-  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  await page.locator('.form-bar').getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(confirmSheet(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Fyfy / })).toBeVisible()
