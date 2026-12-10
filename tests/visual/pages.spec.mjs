@@ -35,7 +35,7 @@ const PARENT = {
       { id: '6f1c2b1e-0000-4000-8000-000000000203', childId: '6f1c2b1e-0000-4000-8000-000000000101', name: 'Mamie', phone: '+261321234567', position: 3, avatarColor: 'violet', memberUserId: null, memberRole: null }
     ]
   },
-  // Applications autorisées (NAR-143) : une autorisée, une proposée.
+  // Applications (NAR-143) : une autorisée, une proposée.
   'GET /api/children/6f1c2b1e-0000-4000-8000-000000000101/apps': {
     max: 4,
     inventory: [{ package: 'com.android.camera2', label: 'Appareil photo', icon: null, allowed: true }, { package: 'com.android.calculator2', label: 'Calculatrice', icon: null, allowed: false }],

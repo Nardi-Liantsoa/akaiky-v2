@@ -64,8 +64,8 @@ test('une application autorisée par le parent est vue par le téléphone au rel
   // Le parent autorise l'appareil photo par l'interface ; le navigateur n'est pas proposé.
   // Réglages en résumé (NAR-185) : la section s'ouvre par sa ligne.
   await page.goto('/espace/reglages')
-  await page.getByRole('navigation', { name: 'Sections des réglages' }).getByRole('link', { name: /^Applications autorisées/ }).click()
-  await expect(page.getByRole('heading', { level: headingLevel(page), name: 'Applications autorisées' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Sections des réglages' }).getByRole('link', { name: /^Applications/ }).click()
+  await expect(page.getByRole('heading', { level: headingLevel(page), name: 'Applications' })).toBeVisible()
   const card = page.locator('#applications')
   await card.getByRole('button', { name: 'Ajouter', exact: true }).click()
   await expect(card.getByRole('button', { name: 'Chrome' })).toHaveCount(0)

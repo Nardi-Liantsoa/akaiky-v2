@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { FAMILY, mockApi, USER } from './mock'
 
 // Filtre par la feuille de choix (02/12/2026), qui porte aussi les nombres du jour ; plus de tuiles.
-const option = (page: import('@playwright/test').Page, label: RegExp) => page.getByRole('dialog', { name: 'Filtrer le journal' }).locator('.option').filter({ hasText: label })
+const option = (page: import('@playwright/test').Page, label: RegExp) => page.getByRole('dialog', { name: 'Filtrer le journal' }).locator('.option').filter({ has: page.locator('.name', { hasText: label }) })
 async function counts(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: /^Afficher : .*Changer le filtre/ }).click()
   const texts = await page.getByRole('dialog', { name: 'Filtrer le journal' }).locator('.option').allInnerTexts()
@@ -12,7 +12,7 @@ async function counts(page: import('@playwright/test').Page) {
 }
 async function filterTo(page: import('@playwright/test').Page, label: string) {
   await page.getByRole('button', { name: /^Afficher : .*Changer le filtre/ }).click()
-  await page.getByRole('dialog', { name: 'Filtrer le journal' }).getByRole('button', { name: new RegExp(`^${label}\\b`) }).click()
+  await page.getByRole('dialog', { name: 'Filtrer le journal' }).getByRole('button', { name: new RegExp(`^${label}( \\d+)?$`) }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
 const me = { 'GET /api/auth/me': () => ({ body: { user: USER } }), 'GET /api/auth/mfa/status': () => ({ body: { challenge: null } }) }
@@ -91,32 +91,32 @@ test('journal : un jour, compteur « Bloqués », filtres, « À traiter » et �
   await expect(pick).toHaveAttribute('aria-haspopup', 'dialog')
   await pick.click()
   const sheet = page.getByRole('dialog', { name: 'Filtrer le journal' })
-  await expect(sheet.locator('.option')).toHaveText([/^Tout\s*2$/, /^SOS\s*0$/, /^Appels\s*0$/, /^Bloqués\s*2$/, /^Messages\s*0$/, /^Sorties du verrou\s*0$/])
+  await expect(sheet.locator('.option')).toHaveText([/^Tout\s*2$/, /^SOS\s*0$/, /^Appels\s*0$/, /^Appels bloqués\s*2$/, /^Messages\s*0$/, /^Sorties du verrou\s*0$/])
   await expect(sheet.getByRole('button', { name: /^Tout/ })).toHaveAttribute('aria-pressed', 'true')
   // Enfant et jour en sous-titre (NAR-266) ; bloqués signalés dès 1 ; leur nombre en pastille sur le
   // bouton (« Tout · 2 événements »), dit aussi dans son nom.
-  await expect(sheet.locator('.subtitle')).toHaveText('Fy · Aujourd’hui')
+  await expect(sheet.locator('.subtitle')).toHaveText('Fy · aujourd’hui, 18 novembre')
   await expect(sheet.locator('.option.blocked .count')).toHaveClass(/\balert\b/)
   await expect(sheet.locator('.option.calls .count')).not.toHaveClass(/\balert\b/)
   await expect(pick).toContainText('Tout · 2 événements')
   await expect(pick.locator('.badge')).toHaveText('2')
   await expect(pick).toHaveAccessibleName(/\(appels bloqués ou SOS ce jour-là\)$/)
-  await sheet.getByRole('button', { name: /^Bloqués/ }).click()
+  await sheet.getByRole('button', { name: /^Appels bloqués/ }).click()
   await expect(sheet).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Afficher : Bloqués\. Changer le filtre/ })).toBeFocused()
+  await expect(page.getByRole('button', { name: /^Afficher : Appels bloqués\. Changer le filtre/ })).toBeFocused()
   await expect(page.getByText('Appel de Maman')).toHaveCount(0)
   expect(api.queries).toContain('blocked')
   // Nombres gardés après le filtre (pas redemandés) ; filtre annoncé.
-  expect(await counts(page)).toContain('Bloqués 2')
-  await expect(page.getByRole('status').filter({ hasText: 'Filtre : Bloqués' })).toHaveClass(/visually-hidden/)
+  expect(await counts(page)).toContain('Appels bloqués 2')
+  await expect(page.getByRole('status').filter({ hasText: 'Filtre : Appels bloqués' })).toHaveClass(/visually-hidden/)
   // Retour à « Tout » par la feuille ; Échap la ferme sans rien changer.
-  await page.getByRole('button', { name: /^Afficher : Bloqués/ }).click()
+  await page.getByRole('button', { name: /^Afficher : Appels bloqués/ }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('Appel de Maman')).toHaveCount(0)
   await filterTo(page, 'Tout')
   await expect(page.getByText('Appel de Maman')).toBeVisible()
-  await filterTo(page, 'Bloqués')
+  await filterTo(page, 'Appels bloqués')
   await expect(page.getByText('Appel de Maman')).toHaveCount(0)
 
   // « À traiter » (NAR-266) : le numéro complet bloqué, hors de la chronologie ; le numéro masqué
@@ -164,8 +164,8 @@ test('filtre : bouton et feuille de choix sans rien de coupé sur un petit écra
   const pick = await page.getByRole('button', { name: /^Afficher : / }).boundingBox()
   expect(pick!.height).toBeGreaterThanOrEqual(48)
   await page.getByRole('button', { name: /^Afficher : / }).click()
-  for (const label of ['Appels', 'Bloqués', 'Messages', 'Sorties du verrou']) {
-    const one = option(page, new RegExp(`^${label}`))
+  for (const label of ['Appels', 'Appels bloqués', 'Messages', 'Sorties du verrou']) {
+    const one = option(page, new RegExp(`^${label}$`))
     await expect(one).toBeVisible()
     const box = await one.boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
@@ -229,7 +229,7 @@ test('appel laissé passer par la fenêtre des secours (NAR-196) : marqué, num�
   })
   await page.goto('/espace/journal')
   await expect(page.getByText('Appel de numéro masqué')).toBeVisible()
-  await expect(page.getByText('laissé passer : appel aux secours dans les 30 min · 1 min 35 s')).toBeVisible()
+  await expect(page.getByText('laissé passer : appel aux secours dans les 30 min · Décroché · 1 min 35 s')).toBeVisible()
   await expect(page.getByText('laissé passer : appel aux secours dans les 30 min', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Autoriser ce numéro' })).toHaveCount(0)
 })
@@ -379,8 +379,8 @@ test('sortie du verrou en cours : « en cours, jusqu’à 12:10 », comptée dan
     [`GET /api/children/${FY.id}/journal`]: () => ({ body: { items: [open, ...ITEMS], next: null, today: { calls: 1, blocked: 2, messages: 0, unlocks: 1 } } })
   })
   await page.goto('/espace/journal')
-  const row = page.getByRole('listitem').filter({ hasText: 'Téléphone déverrouillé à distance' })
-  await expect(row).toContainText('en cours, jusqu’à 12:10')
+  const row = page.getByRole('listitem').filter({ hasText: 'Sortie du verrou' })
+  await expect(row).toContainText('À distance · en cours, jusqu’à 12:10')
   await expect(row.locator('time')).toHaveText('11:55')
   expect(await counts(page)).toContain('Sorties du verrou 1')
 })
@@ -413,9 +413,9 @@ test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre,
   // Heure à gauche (NAR-266) : les lignes SOS repérées par leur classe.
   const rows = page.locator('li.item.sos')
   await expect(rows).toHaveCount(3)
-  await expect(rows.nth(0)).toContainText('pris en charge par Maman à 11:59')
-  await expect(rows.nth(1)).toContainText('annulé par Fy')
-  await expect(rows.nth(2)).toContainText('sans prise en charge')
+  await expect(rows.nth(0)).toContainText('Maman a pris en charge à 11:59')
+  await expect(rows.nth(1)).toContainText('Annulé par Fy')
+  await expect(rows.nth(2)).toContainText('Personne ne l’a pris en charge')
   // « SOS » en tête des choix (après « Tout »), avec le nombre du jour ; il filtre.
   expect((await counts(page)).slice(1, 2)).toEqual(['SOS 2'])
   await filterTo(page, 'SOS')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { reorderContacts } from '../../api/contacts'
@@ -21,6 +21,9 @@ const t = useT()
 // ouvre la fiche (NAR-207), la place va au nom et au numéro.
 const wide = useMediaQuery('(min-width: 560px)')
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+// Page de section sur téléphone : liste en carte, ajout sur toute la largeur (maquette page 20).
+const inHeader = inject<Ref<boolean> | null>('sectionTitleInHeader', null)
+const flatList = computed(() => !!inHeader?.value)
 const busy = ref(false)
 const error = ref('')
 
@@ -122,7 +125,7 @@ async function save(ids: string[]): Promise<boolean> {
 </script>
 
 <template>
-  <SectionCard class="contacts" :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="childName ? t.contacts.intro(childName) : t.contacts.orderHint">
+  <SectionCard class="contacts" flat :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="childName ? t.contacts.intro(childName) : t.contacts.orderHint">
     <!-- Remplissage (maquette page 20) : « 3 contacts » et « 6 maximum » au-dessus d'une barre. -->
     <div class="fill">
       <span class="fill-count">{{ t.contacts.fillCount(shown.length) }}</span>
@@ -132,7 +135,7 @@ async function save(ids: string[]): Promise<boolean> {
       </span>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging }">
+    <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging, card: flatList }">
       <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" :class="{ held: dragging === c.id }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
         <!-- Poignée ⠿ (doigt, souris) : cachée aux lecteurs d'écran, qui ont Monter / Descendre. -->
         <span
@@ -175,7 +178,7 @@ async function save(ids: string[]): Promise<boolean> {
     </ol>
     <StatusBlock v-else state="empty" :text="t.contacts.empty" />
     <p v-if="canManage() && shown.length > 1" class="drag-hint">{{ t.contacts.dragHint }}</p>
-    <RouterLink v-if="canManage() && shown.length < contacts.max" class="btn btn-tinted add" :to="{ name: 'contact-nouveau', params: { childId } }">
+    <RouterLink v-if="canManage() && shown.length < contacts.max" class="btn btn-tinted add" :class="{ 'btn-block': flatList }" :to="{ name: 'contact-nouveau', params: { childId } }">
       <AppIcon name="plus" :size="20" />{{ t.contacts.add }}
     </RouterLink>
   </SectionCard>
@@ -312,6 +315,13 @@ async function save(ids: string[]): Promise<boolean> {
 .add {
   gap: 8px;
   margin-top: var(--space-4);
+}
+/* Liste en carte sur téléphone (maquette page 20). */
+.list.card {
+  padding: 4px 16px;
+}
+.list.card li:last-child {
+  border-bottom: 0;
 }
 /* Remplissage (maquette page 20). */
 .fill {

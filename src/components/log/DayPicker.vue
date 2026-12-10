@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { locale, useT } from '../../composables/useT'
-import { formatLongDate } from '../../lib/format'
-import { clampDay, dayBounds, dayName } from '../../lib/journalDay'
+import { formatDay, formatLongDate } from '../../lib/format'
+import { clampDay, dayBounds, dayLabel, dayName } from '../../lib/journalDay'
 import AppIcon from '../ui/AppIcon.vue'
 
 // Sélecteur de jour du journal (NAR-233, design créé d'après le sélecteur d'enfant) : un bouton
@@ -16,6 +16,8 @@ const emit = defineEmits<{ 'update:modelValue': [string] }>()
 const t = useT()
 const bounds = computed(() => dayBounds(props.todayKey))
 const label = computed(() => dayName(props.modelValue, props.todayKey, t.value.parent.log, (d) => formatLongDate(d, locale.value)))
+// Affiché avec sa date (maquette page 3) ; le nom du bouton garde le jour seul.
+const shown = computed(() => dayLabel(props.modelValue, props.todayKey, t.value.parent.log, (d) => formatLongDate(d, locale.value), (d) => formatDay(d.toISOString(), locale.value)))
 const canShowPicker = typeof HTMLInputElement !== 'undefined' && 'showPicker' in HTMLInputElement.prototype
 const field = ref<HTMLInputElement | null>(null)
 function pick(e: Event) {
@@ -36,7 +38,7 @@ function open() {
   <div class="day-picker" role="group" :aria-label="t.parent.log.dayPicker.label">
     <button type="button" class="current" :aria-label="t.parent.log.dayPicker.pick(label)" @click="open">
       <AppIcon name="calendar" :size="20" />
-      <span>{{ label }}</span>
+      <span>{{ shown }}</span>
       <AppIcon name="chevron-down" :size="18" class="chevron" />
     </button>
     <input
@@ -50,7 +52,7 @@ function open() {
 .day-picker {
   position: relative;
   display: flex;
-  /* Toute sa colonne (moitié de la ligne, à côté du filtre). */
+  /* Toute la largeur, au-dessus du filtre (NAR-266). */
   min-width: 0;
 }
 .current {
@@ -62,8 +64,8 @@ function open() {
   gap: 8px;
   min-height: var(--tap);
   padding: 0 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;

@@ -40,6 +40,8 @@ export const ICONS = {
   blocked: { shapes: [circle(12, 12, 9), path('M6 6l12 12')] },
   unlock: { shapes: [rect({ x: 5, y: 11, width: 14, height: 10, rx: 2 }), path('M8 11V7a4 4 0 0 1 7.5-2')] },
   // Accueil enfant.
+  // Bulle de message (Messages rapides, maquette page 19).
+  chat: { shapes: [path('M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z')] },
   mail: { shapes: [rect({ x: 3, y: 5, width: 18, height: 14, rx: 2 }), path('M3 7l9 6 9-6')] },
   // Lien vers un écran (« Mon compte »).
   'chevron-right': { shapes: [path('M9 6l6 6-6 6')] },

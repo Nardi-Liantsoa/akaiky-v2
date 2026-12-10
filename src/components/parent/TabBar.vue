@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useT } from '../../composables/useT'
 import { auth } from '../../store/auth'
 import { family } from '../../store/family'
+import { toHandle } from '../../store/toHandle'
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 import ChildAvatar from './ChildAvatar.vue'
@@ -48,8 +49,13 @@ const active = computed(() =>
     </RouterLink>
     <RouterLink v-for="tab in TABS" :key="tab.name" v-slot="{ href, navigate }" :to="{ name: tab.name }" custom>
       <a :href="href" class="tab" :aria-current="active === tab.name ? 'page' : undefined" @click="navigate">
-        <AppIcon :name="tab.icon" />
+        <span class="tab-icon">
+          <AppIcon :name="tab.icon" />
+          <!-- Pastille du Journal (maquette page 1) : nombre d'appels bloqués à traiter aujourd'hui. -->
+          <span v-if="tab.key === 'log' && toHandle.items.length" class="tab-badge" aria-hidden="true">{{ toHandle.items.length }}</span>
+        </span>
         <span>{{ t.parent[tab.key].title }}</span>
+        <span v-if="tab.key === 'log' && toHandle.items.length" class="visually-hidden">{{ `, ${t.parent.log.homeTodo.badge(toHandle.items.length)}` }}</span>
       </a>
     </RouterLink>
     <RouterLink v-if="auth.user" v-slot="{ href, navigate }" :to="{ name: 'securite' }" custom>
@@ -214,5 +220,25 @@ const active = computed(() =>
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+.tab-icon {
+  position: relative;
+  display: inline-flex;
+}
+.tab-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-orange-deep);
+  color: var(--on-color);
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
 }
 </style>

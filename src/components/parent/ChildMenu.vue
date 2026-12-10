@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { listDevices } from '../../api/devices'
 import type { Child } from '../../api/children'
 import { useT } from '../../composables/useT'
 import { selectChild } from '../../store/children'
@@ -15,6 +17,14 @@ const props = defineProps<{ child: Child, opener?: HTMLElement | null, subtitle?
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
 const router = useRouter()
+// Modèle du téléphone vu en dernier (maquette page 32 : « Samsung Galaxy A10 · relié ») ; illisible : l'aide générale.
+const model = ref<string | null>(null)
+if (props.child.phoneLastSeenAt) {
+  void listDevices(props.child.id).then((list) => {
+    const last = [...list].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0]
+    model.value = last?.model ?? null
+  }).catch(() => {})
+}
 // Journal de CET enfant (NAR-265) : sélectionné avant d'ouvrir l'onglet.
 function openJournal() {
   selectChild(props.child.id)
@@ -39,7 +49,7 @@ async function openParentCode() {
         <button class="item" type="button" @click="openParentCode"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="lock" :size="20" /></span><span class="text"><span class="label">{{ t.children.parentCode }}</span><span class="hint">{{ t.children.menu.parentCodeHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></button>
         <!-- Sans téléphone relié (même test que la carte, phoneLastSeenAt), la carte offre déjà
              « Relier le téléphone » : pas de doublon ici (NAR-195). -->
-        <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.phone(child.firstName) }}</span><span class="hint">{{ t.children.menu.phoneHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></RouterLink>
+        <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.phone(child.firstName) }}</span><span class="hint">{{ model ? t.children.menu.phoneLinked(model) : t.children.menu.phoneHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></RouterLink>
         <RouterLink class="item" :to="{ name: 'enfant', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="edit" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.edit }}</span><span class="hint">{{ t.children.menu.editHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></RouterLink>
       </template>
     </nav>

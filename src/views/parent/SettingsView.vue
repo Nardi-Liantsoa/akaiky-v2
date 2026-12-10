@@ -23,11 +23,11 @@ const t = useT()
 const { state, retry, refresh } = useSettingsSummary(() => props.child.id)
 watch(summaryVersion, refresh)
 
-type Line = { status: 'loading' | 'ready' | 'error', text: string, warn?: boolean }
+type Line = { status: 'loading' | 'ready' | 'error', text: string, warn?: boolean, badge?: string }
 const contactsLine = computed<Line>(() => {
   if (contacts.childId !== props.child.id) return { status: 'loading', text: '' }
   // Relecture en échec, liste connue : son nombre reste juste à cette lecture près.
-  if (contacts.status === 'ready') return { status: 'ready', text: t.value.contacts.count(contacts.items.length, contacts.max) }
+  if (contacts.status === 'ready') return { status: 'ready', text: t.value.parent.settings.summary.contactsOrder(t.value.contacts.count(contacts.items.length, contacts.max)) }
   return { status: contacts.status === 'error' ? 'error' : 'loading', text: '' }
 })
 const fromState = <T,>(s: { status: string, data: T | null }, text: (d: T) => string): Line =>
@@ -39,7 +39,8 @@ const lines = computed<Record<SettingsSection, Line>>(() => ({
   parentCode: props.child.parentCodeSetAt
     ? { status: 'ready', text: t.value.parent.settings.summary.codeSet(formatDay(props.child.parentCodeSetAt, locale.value)) }
     : { status: 'ready', text: t.value.parent.settings.summary.codeNotSet, warn: true },
-  schedules: fromState(state.schedules, (d) => schedulesSummary(d, t.value)),
+  // Pastille « Active » (maquette page 19) dès qu'une plage est activée.
+  schedules: { ...fromState(state.schedules, (d) => schedulesSummary(d, t.value)), ...(state.schedules.status === 'ready' && state.schedules.data?.some((x) => x.enabled) ? { badge: t.value.parent.settings.summary.scheduleOn } : {}) },
   sos: { status: 'ready', text: sosSummary(props.child.sosSiren, t.value) },
   templates: fromState(state.templates, (d) => templatesSummary(d, t.value))
 }))
@@ -121,6 +122,7 @@ function retryAll() {
               <span v-else-if="r.line.status === 'error'" class="summary warn">{{ t.parent.settings.unavailable }}</span>
               <span v-else class="summary pending">{{ t.status.loading }}</span>
             </span>
+            <span v-if="r.line.status === 'ready' && r.line.badge" class="badge">{{ r.line.badge }}</span>
             <AppIcon class="chevron" name="chevron-right" :size="20" />
           </RouterLink>
         </li>
@@ -231,6 +233,15 @@ function retryAll() {
   font-weight: 900;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+.badge {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-mint);
+  color: var(--call);
+  font-size: var(--fs-small);
+  font-weight: 800;
 }
 .chevron {
   flex: none;

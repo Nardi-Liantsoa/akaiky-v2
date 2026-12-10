@@ -105,6 +105,9 @@ const future = (iso: string | null | undefined) => {
 }
 // Demande à distance pas encore appliquée par le téléphone.
 const unlockedUntil = computed(() => future(props.child.remoteUnlockUntil))
+// Boîte « Reverrouiller » (maquette page 46) : prénom de l'enfant, et « Laisser ouvert jusqu'à 16:52 ».
+const childName = computed(() => props.child.firstName)
+const relockUntil = computed(() => (phoneOpen.value ? formatClock(phoneOpen.value.until) : null))
 // Sortie en cours rapportée par le téléphone (code ou à distance), tant que son échéance n'est pas passée.
 const phoneOpen = computed(() => {
   const p = props.child.phoneUnlock
@@ -136,7 +139,17 @@ watch(relockSent, (on) => {
   }, FAST_MS)
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(pendingPoll))
+// Déverrouillage à distance : confirmé d'abord (maquette page 36), heure de fin dite d'avance.
+const unlockAsk = ref(false)
+const unlockOpener = ref<HTMLElement | null>(null)
+const unlockEnd = ref('')
+function askUnlock(e: MouseEvent) {
+  unlockOpener.value = e.currentTarget as HTMLElement
+  unlockEnd.value = formatClock(new Date(Date.now() + 15 * 60_000))
+  unlockAsk.value = true
+}
 async function unlockNow() {
+  unlockAsk.value = false
   if (unlockBusy.value) return
   const child = props.child
   unlockBusy.value = true
@@ -227,11 +240,15 @@ async function relockNow() {
       <template v-if="canManage() && !editing">
         <AppButton v-if="relockSent" disabled><AppIcon name="clock" :size="20" />{{ t.parentCode.relockPending }}</AppButton>
         <AppButton v-else-if="isOpen" :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
-        <AppButton v-else :disabled="unlockBusy" @click="unlockNow"><AppIcon name="unlock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
+        <AppButton v-else :disabled="unlockBusy" @click="askUnlock"><AppIcon name="unlock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
         <p v-if="!relockSent" class="help unlock-help">{{ isOpen ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
       </template>
       <ConfirmSheet
-        v-if="relockOpen" id="relock-sheet" confirm-icon="lock" tone="primary" :title="t.parentCode.relockTitle" :items="t.parentCode.relockItems"
+        v-if="unlockAsk" id="unlock-sheet" confirm-icon="unlock" tone="primary" :title="t.parentCode.unlockAskTitle(childName)" :lead="t.parentCode.unlockAskLead(childName, unlockEnd)"
+        :confirm="t.parentCode.unlock" :busy="unlockBusy" :opener="unlockOpener" @close="unlockAsk = false" @confirm="unlockNow"
+      />
+      <ConfirmSheet
+        v-if="relockOpen" id="relock-sheet" confirm-icon="lock" tone="primary" :title="t.parentCode.relockTitle(childName)" :items="t.parentCode.relockItems(childName)" :cancel="relockUntil ? t.parentCode.relockKeep(relockUntil) : undefined"
         :confirm="t.parentCode.relockConfirm" :busy="unlockBusy" :opener="relockOpener" @close="relockOpen = false" @confirm="relockNow"
       />
     </div>

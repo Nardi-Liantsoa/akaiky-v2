@@ -195,7 +195,6 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
         </li>
       </ul>
     </div>
-    <slot name="actions" />
     <div v-if="status === 'loading'" class="device" aria-hidden="true">
       <p class="line placeholder">&nbsp;</p>
     </div>
@@ -242,6 +241,8 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
       </div>
       <p v-if="refreshText" class="refresh-note" role="status">{{ refreshText }}</p>
     </section>
+    <!-- Actions sous la ligne d'état (maquette page 1, NAR-262). -->
+    <slot name="actions" />
   </div>
   <!-- Pas encore de relevé : la carte garde ses actions (Appeler, Message). -->
   <slot v-else name="actions" />

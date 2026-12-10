@@ -102,8 +102,11 @@ test('320 px (police agrandie, petit écran) : le numéro, jamais coupé, ne pas
   await mockApi(page, api)
   await page.goto('/espace/reglages/contacts')
   const item = page.getByRole('listitem').filter({ hasText: 'Dadabe Rakotomalala' })
-  const phone = (await item.getByText('+261 33 12 345 67').boundingBox())!
+  // Monter / Descendre visibles avec le focus seulement (NAR-267) : mesurés avec le focus ; ils peuvent
+  // alors passer sous le contact, jamais sur le numéro.
   for (const button of await item.getByRole('button').all()) {
+    await button.focus()
+    const phone = (await item.getByText('+261 33 12 345 67').boundingBox())!
     const b = (await button.boundingBox())!
     const apart = phone.x + phone.width <= b.x || b.y >= phone.y + phone.height || b.y + b.height <= phone.y
     expect(apart, 'numéro et bouton séparés').toBe(true)

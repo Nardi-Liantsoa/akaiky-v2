@@ -28,6 +28,13 @@ export function dayName(key: string, todayKey: string, names: { today: string, y
   return long(dayDate(key))
 }
 
+// Nom affiché avec la date (maquette page 3) : « Aujourd'hui, 10 décembre », « Hier, 9 décembre » ;
+// un autre jour garde sa date longue.
+export function dayLabel(key: string, todayKey: string, names: { today: string, yesterday: string }, long: (d: Date) => string, short: (d: Date) => string): string {
+  const name = dayName(key, todayKey, names, long)
+  return key === todayKey || key === shiftDay(todayKey, -1) ? `${name}, ${short(dayDate(key))}` : name
+}
+
 // Clé lue d'un champ date : valide et dans les bornes, sinon null (entrée non fiable).
 export function clampDay(raw: string, now: Date | string = new Date()): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || noon(raw).toISOString().slice(0, 10) !== raw) return null
