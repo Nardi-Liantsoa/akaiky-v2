@@ -25,7 +25,7 @@ test('« Où est Fy ? » : la position arrive sur la carte en moins de 30 s, fon
   const t0 = Date.now()
   await page.goto('/espace')
   await page.getByRole('button', { name: /Actions pour Fy/ }).click()
-  await page.getByRole('link', { name: 'Où est Fy ?' }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Où est Fy ?' }).click()
   await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()
 
   // Le téléphone voit la demande (son relevé de 15 s), puis envoie un relevé pris après elle.
