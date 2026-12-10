@@ -418,6 +418,9 @@ const fr = {
   },
   templates: {
     title: 'Messages rapides',
+    // Refonte (NAR-267, maquette page 28).
+    preview: (child: string) => `Aperçu sur le téléphone de ${child}`, custom: 'Personnalisé', restore: 'Rétablir', restoreLabel: (n: number) => `Rétablir le texte par défaut du message ${n}`,
+    saveShort: 'Enregistrer', cancel: 'Annuler',
     hint: 'Les 4 messages que l’enfant envoie d’un geste. Icônes et couleurs ne changent pas.',
     label: (n: number) => `Message ${n}`,
     save: 'Enregistrer les messages',
@@ -583,7 +586,12 @@ const fr = {
     siren: 'Sirène pendant un SOS',
     sirenHint: 'Le téléphone de l’enfant sonne très fort pendant 2 minutes au plus, même en mode silencieux. La sirène s’arrête dès que quelqu’un répond ou si l’enfant annule.',
     on: 'Activée',
-    off: 'Désactivée'
+    off: 'Désactivée',
+    // Refonte (NAR-267, maquette page 27).
+    sirenText: (child: string) => `Le téléphone de ${child} sonne très fort, même en silencieux, jusqu’à ce que quelqu’un réponde ou que ${child} annule. 2 minutes au plus.`,
+    order: 'Qui est appelé, et dans quel ordre', noContacts: 'Aucun contact pour l’instant',
+    offline: 'Sans Internet', smsParents: (n: number) => `SMS envoyés aux ${n > 1 ? `${n} parents` : 'parent'}`, smsAll: (n: number) => `SMS envoyés ${n > 1 ? `aux ${n} contacts` : 'au contact'}`,
+    position: 'Position', positionText: 'Partagée en direct pendant le SOS'
   },
   child: {
     apps: {
@@ -1406,6 +1414,8 @@ const mg: Messages = {
   },
   templates: {
     title: 'Hafatra haingana',
+    preview: (child: string) => `Topimaso eo amin’ny findain’i ${child}`, custom: 'Novaina', restore: 'Averina', restoreLabel: (n: number) => `Averina ny lahatsoratra voalohany amin’ny hafatra ${n}`,
+    saveShort: 'Tehirizo', cancel: 'Hanafoana',
     hint: 'Ireo hafatra 4 alefan’ny zaza amin’ny fikitika iray. Tsy miova ny sary sy ny loko.',
     label: (n: number) => `Hafatra ${n}`,
     save: 'Hitahiry ny hafatra',
@@ -1564,7 +1574,11 @@ const mg: Messages = {
     siren: 'Feo fampitandremana mandritra ny SOS',
     sirenHint: 'Maneno mafy dia mafy mandritra ny 2 minitra farafahabetsany ny findain’ny zaza, na dia mangina aza. Mijanona izy raha misy mamaly na raha manafoana ny zaza.',
     on: 'Mandeha',
-    off: 'Tsy mandeha'
+    off: 'Tsy mandeha',
+    sirenText: (child: string) => `Maneno mafy ny findain’i ${child}, na dia mangina aza, mandra-pamaly ny olona na manafoana i ${child}. 2 minitra farafahabetsany.`,
+    order: 'Iza no antsoina, ary araka ny filaharana inona', noContacts: 'Mbola tsy misy olona',
+    offline: 'Tsy misy Internet', smsParents: (n: number) => `SMS alefa amin’ny ray aman-dreny ${n}`, smsAll: (n: number) => `SMS alefa amin’ny olona ${n}`,
+    position: 'Toerana', positionText: 'Zaraina mivantana mandritra ny SOS'
   },
   child: {
     apps: {
@@ -2350,6 +2364,8 @@ const en: Messages = {
   },
   templates: {
     title: 'Quick messages',
+    preview: (child: string) => `Preview on ${child}’s phone`, custom: 'Custom', restore: 'Restore', restoreLabel: (n: number) => `Restore the default text of message ${n}`,
+    saveShort: 'Save', cancel: 'Cancel',
     hint: 'The 4 messages the child sends with one tap. Icons and colours stay the same.',
     label: (n: number) => `Message ${n}`,
     save: 'Save messages',
@@ -2508,7 +2524,11 @@ const en: Messages = {
     siren: 'Siren during an SOS',
     sirenHint: 'The child’s phone rings very loudly for up to 2 minutes, even when on silent. It stops as soon as someone answers or the child cancels.',
     on: 'On',
-    off: 'Off'
+    off: 'Off',
+    sirenText: (child: string) => `${child}’s phone rings very loudly, even on silent, until someone answers or ${child} cancels. 2 minutes at most.`,
+    order: 'Who is called, and in what order', noContacts: 'No contacts yet',
+    offline: 'Without Internet', smsParents: (n: number) => `SMS sent to ${n > 1 ? `${n} parents` : 'the parent'}`, smsAll: (n: number) => `SMS sent to ${n > 1 ? `${n} contacts` : 'the contact'}`,
+    position: 'Location', positionText: 'Shared live during the SOS'
   },
   child: {
     apps: {

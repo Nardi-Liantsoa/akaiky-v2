@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, ref, watch } from 'vue'
 import { getTemplates, putTemplate, type MessageTemplate } from '../../api/messages'
@@ -8,9 +7,9 @@ import { errorText } from '../../lib/errors'
 import { focusFirstInvalid } from '../../lib/formErrors'
 import { QUICK_SLOTS, QUICK_TEXT_MAX, QUICK_TINT, textLength, type QuickSlot } from '../../lib/quickMessages'
 import { canManage } from '../../store/family'
+import { children } from '../../store/children'
 import QuickIcon from '../messages/QuickIcon.vue'
 import AppButton from '../ui/AppButton.vue'
-import FormField from '../ui/FormField.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 
@@ -91,6 +90,15 @@ async function save() {
     savingFor.value = null
   }
 }
+// Refonte (NAR-267, maquette page 28) : aperçu des 4 tuiles telles que l'enfant les voit, « Personnalisé » /
+// « Rétablir » par message, barre « Annuler / Enregistrer » collée en bas.
+const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+const shown = (slot: QuickSlot) => clean(draft.value[slot]) || defaultText(slot)
+function cancel() {
+  for (const slot of QUICK_SLOTS) draft.value[slot] = saved.value[slot] ?? ''
+  done.value = false
+  nothing.value = false
+}
 function reset(slot: QuickSlot) {
   draft.value[slot] = ''
   done.value = false
@@ -98,56 +106,102 @@ function reset(slot: QuickSlot) {
 </script>
 
 <template>
-  <SectionCard id="messages-rapides" class="templates" tabindex="-1" :title="t.templates.title" :help="t.templates.hint">
+  <SectionCard id="messages-rapides" class="templates" flat tabindex="-1" :title="t.templates.title">
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.templates.loadError} ${loadError}`" @retry="load(childId)" />
-    <form v-else ref="form" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <ul class="slots">
-        <li v-for="slot in QUICK_SLOTS" :key="slot" class="slot">
-          <span class="icon" :style="{ background: QUICK_TINT[slot] }"><QuickIcon :kind="slot" :size="32" /></span>
-          <FormField
-            :id="`template-${slot}`" :label="t.templates.label(slot)" :error="canManage() && tooLong(slot) ? t.templates.invalid : ''"
-            v-slot="{ control }"
-          >
-            <input
-              v-if="canManage()" v-bind="control" v-model="draft[slot]" class="input" type="text"
-              :placeholder="defaultText(slot)" autocomplete="off" :disabled="busy || status === 'loading'"
-            />
-            <p v-else :id="control.id" class="readonly">{{ saved[slot] ?? defaultText(slot) }}</p>
-          </FormField>
-          <AppButton
-            v-if="canManage() && clean(draft[slot])" variant="link" class="reset" :disabled="busy"
-            @click="reset(slot)"
-          ><AppIcon name="refresh" :size="18" />{{ t.templates.reset }}</AppButton>
-        </li>
-      </ul>
-      <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
-      <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
-      <AppButton v-if="canManage()" type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.templates.save }}</AppButton>
-    </form>
+    <template v-else>
+      <!-- Aperçu (maquette page 28) : les 4 tuiles du téléphone, texte en cours de saisie compris. -->
+      <section class="card preview" :aria-labelledby="`preview-${childId}`">
+        <h2 :id="`preview-${childId}`" class="kicker">{{ t.templates.preview(childName) }}</h2>
+        <ul class="tiles" aria-hidden="true">
+          <li v-for="slot in QUICK_SLOTS" :key="slot" class="tile" :style="{ background: QUICK_TINT[slot] }">
+            <QuickIcon :kind="slot" :size="18" />
+            <span>{{ shown(slot) }}</span>
+          </li>
+        </ul>
+      </section>
+      <form ref="form" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <ul class="card slots">
+          <li v-for="slot in QUICK_SLOTS" :key="slot" class="slot">
+            <span class="icon" :style="{ background: QUICK_TINT[slot] }"><QuickIcon :kind="slot" :size="24" /></span>
+            <div class="field">
+              <div class="field-head">
+                <label :for="`template-${slot}`" class="label">{{ t.templates.label(slot) }}</label>
+                <template v-if="canManage() && clean(draft[slot])">
+                  <span class="custom">{{ t.templates.custom }}</span>
+                  <button type="button" class="restore" :aria-label="t.templates.restoreLabel(slot)" :disabled="busy" @click="reset(slot)">{{ t.templates.restore }}</button>
+                </template>
+              </div>
+              <input
+                v-if="canManage()" :id="`template-${slot}`" v-model="draft[slot]" class="input" type="text"
+                :placeholder="defaultText(slot)" autocomplete="off" :disabled="busy || status === 'loading'"
+                :aria-invalid="tooLong(slot) ? 'true' : undefined" :aria-describedby="tooLong(slot) ? `template-${slot}-error` : undefined"
+              />
+              <p v-else :id="`template-${slot}`" class="readonly">{{ saved[slot] ?? defaultText(slot) }}</p>
+              <p v-if="canManage() && tooLong(slot)" :id="`template-${slot}-error`" class="field-error">{{ t.templates.invalid }}</p>
+            </div>
+          </li>
+        </ul>
+        <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
+        <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
+        <div v-if="canManage()" class="bar">
+          <AppButton variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton>
+          <AppButton type="submit" :disabled="busy" :aria-label="t.templates.save">{{ t.templates.saveShort }}</AppButton>
+        </div>
+      </form>
+    </template>
   </SectionCard>
 </template>
 
 <style scoped>
-/* Même écart entre cartes que « Code parent ». */
-.templates {
-  margin-top: 16px;
+/* Maquette page 28 (NAR-267). */
+.preview {
+  padding: var(--space-4);
 }
-.refreshing {
-  opacity: 0.55;
-  pointer-events: none;
+.kicker {
+  margin: 0 0 var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 72px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow: hidden;
+}
+.tile span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .slots {
-  margin: 0 0 12px;
-  padding: 0;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-4);
   list-style: none;
 }
 .slot {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-end;
-  gap: 8px 12px;
-  padding: 10px 0;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
 }
 .slot + .slot {
   border-top: 1px solid var(--border);
@@ -156,28 +210,90 @@ function reset(slot: QuickSlot) {
   display: grid;
   flex: none;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 12px;
 }
 .field {
-  flex: 1 1 180px;
+  display: grid;
+  flex: 1;
+  gap: 6px;
   min-width: 0;
-  margin: 0;
+}
+.field-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.label {
+  flex: 1;
+  font-size: var(--fs-small);
+  font-weight: 800;
+}
+.custom {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-sky);
+  color: var(--navy);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.restore {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 800;
+  cursor: pointer;
+}
+.restore:focus-visible {
+  outline: var(--focus-ring);
+}
+.input {
+  width: 100%;
 }
 .readonly {
-  margin: 4px 0 0;
+  margin: 0;
   font-weight: 700;
 }
-.reset {
-  /* Ligne à lui, aligné sous le champ : icône (48) + écart (12). La base retire cette
-     marge, sinon le bouton dépasse la carte de 60 px (débordement à 360 px, NAR-207). */
-  flex: 1 0 calc(100% - 60px);
-  justify-content: flex-start;
-  margin-left: 60px;
-  padding: 0;
-}
-.saved {
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-small);
   font-weight: 700;
+}
+.error {
+  color: var(--danger);
+  font-weight: 700;
+}
+.saved,
+.help {
+  margin: var(--space-3) 0 0;
+  font-weight: 700;
+}
+/* Barre collée en bas, au-dessus des onglets (maquette page 28). */
+.bar {
+  position: sticky;
+  bottom: calc(var(--tab-height) + var(--safe-bottom) + var(--space-2));
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}
+@media (min-width: 1024px) {
+  .bar {
+    bottom: var(--space-3);
+  }
+}
+.refreshing {
+  opacity: 0.45;
+  pointer-events: none;
 }
 </style>
