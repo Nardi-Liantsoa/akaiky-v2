@@ -83,29 +83,30 @@ export async function runBattery(db, log) {
   }
 }
 
-// Un tour au démarrage puis toutes les `ms`. `kick()` en lance un tout de suite ; pendant un tour,
-// il en demande un autre juste après (jamais deux tours en parallèle, jamais un réveil perdu).
+// Un tour au démarrage puis toutes les `ms` (sauté si le précédent tourne encore). `kick()` en lance
+// un tout de suite ; pendant un tour, il en demande un autre juste après (jamais deux tours en
+// parallèle, jamais un réveil perdu).
 function every(ms, run) {
   let running = null
   let again = false
   let stopped = false
-  const tick = () => {
+  const tick = (kicked = false) => {
     if (stopped) return
-    if (running) { again = true; return }
+    if (running) { if (kicked) again = true; return }
     running = run().finally(() => {
       running = null
-      if (again) { again = false; tick() }
+      if (again) { again = false; tick(true) }
     })
   }
   tick()
-  const timer = setInterval(tick, ms)
+  const timer = setInterval(() => tick(), ms)
   timer.unref()
   const stop = async () => {
     stopped = true
     clearInterval(timer)
     while (running) await running
   }
-  return Object.assign(stop, { kick: tick })
+  return Object.assign(stop, { kick: () => tick(true) })
 }
 
 // Écoute du canal `akaiky_push` (NAR-218) : une ligne mise en file ou une configuration d'enfant
@@ -182,15 +183,15 @@ export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS, checkMs
 // cours. Les minuteurs ne retiennent pas le processus. `push` : { provider, config } ; absent,
 // la file n'est pas traitée. `watch` : veille des téléphones silencieux (NAR-147).
 // `push` : la file est traitée toutes les `pushEveryMs` et à chaque NOTIFY (réveils `config` d'abord,
-// puis envoi), `listen: false` coupe l'écoute.
-export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, pushEveryMs = PUSH_EVERY_MS, silentEveryMs = SILENT_EVERY_MS, watch = true, listen = true } = {}) {
+// puis envoi), `listen: false` coupe l'écoute ; `databaseUrl` : base écoutée (par défaut, celle du pool).
+export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, pushEveryMs = PUSH_EVERY_MS, silentEveryMs = SILENT_EVERY_MS, watch = true, listen = true, databaseUrl } = {}) {
   const stops = [every(everyMs, () => runRetention(db, log))]
   if (watch) stops.push(every(silentEveryMs, () => runSilent(db, log)))
   if (push) {
     const pushJob = every(pushEveryMs, async () => { await runConfig(db, log); await runPush(db, push.provider, push.config, log) })
     stops.push(pushJob)
     if (listen) {
-      const listener = listenPush(db, log, pushJob.kick)
+      const listener = listenPush(db, log, pushJob.kick, { connectionString: databaseUrl ?? db.options?.connectionString })
       stops.unshift(listener.stop)
     }
   }

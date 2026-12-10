@@ -98,7 +98,10 @@ test('PostgreSQL : parcours restreint, élévation et DDL refusés', async () =>
     // Réveil `config` (NAR-218) : le tour note la version notifiée sous le rôle restreint, jamais la version elle-même.
     await assert.rejects(pool.query('UPDATE children SET config_version = 0'), /permission denied/)
     const { runConfigWake } = await import('../src/config-wake.js')
-    assert.ok(await runConfigWake(pool))
+    await pool.query("UPDATE children SET sos_siren = NOT sos_siren WHERE id = $1", [child.json().id])
+    await runConfigWake(pool)
+    const { rows: [noted] } = await pool.query('SELECT config_version, config_notified_version FROM children WHERE id = $1', [child.json().id])
+    assert.equal(noted.config_notified_version, noted.config_version, 'version notée sous le rôle restreint')
     assert.equal((await call(app, 'DELETE', `/api/children/${child.json().id}`, { cookie: user.cookie })).statusCode, 200)
     await assert.rejects(pool.query('UPDATE children SET family_id = family_id'), /permission denied/)
     // Contacts autorisés sous le rôle restreint (GRANT de 006_allowed_contacts.sql).

@@ -451,18 +451,20 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   réveil `config` (`{ type, id: enfant }`) en file pour chaque téléphone actif de l'enfant : `runConfigWake`
   (`server/src/config-wake.js`), version notifiée gardée dans `children.config_notified_version` (`036_config_wake.sql`,
   initialisée à la version actuelle : le déploiement ne réveille personne), un enfant par transaction courte (ligne
-  verrouillée sans attente : deux instances ne réveillent jamais deux fois), un réveil `config` en file et pas encore pris
-  par l'envoi suffit, version notée seulement si chaque téléphone à jeton a son réveil (plafond atteint : réessayé au tour
-  suivant), plafond propre `device:<id>:config` ; reverrouillage à distance sur son propre plafond `device:<id>:relock`.
+  verrouillée sans attente : deux instances ne réveillent jamais deux fois), un réveil `config` en file, pas encore pris
+  par l'envoi et dû sous 30 s suffit, version toujours notée (téléphone au plafond `device:<id>:config`, 30 par heure : ce
+  réveil manqué, rattrapé par le relevé de 30 s de l'app, jamais de boucle) ; reverrouillage à distance sur son propre
+  plafond `device:<id>:relock`.
   **Envoi sans attendre le tour de 10 s** : déclencheurs `NOTIFY akaiky_push` (ligne mise en file, version avancée), écoutés
   par chaque instance (`listenPush` de `jobs.js`, client dédié hors du pool, keepalive, `SELECT 1` toutes les 60 s ;
   reconnexion après 5 s puis un tour) : réveils `config` puis
-  envoi de la file aussitôt (moins de 500 ms mesurés dans les tests, `config` et `message`) ; un NOTIFY pendant un tour en
+  envoi de la file aussitôt (moins de 500 ms mesurés en local, `config` et `message` ; 1,5 s toléré en CI) ; un NOTIFY pendant un tour en
   relance un juste après, jamais deux en parallèle ; le tour de 10 s reste le filet.
   Textes MG/FR/EN côté serveur (`server/src/push-texts.js`), `data` = `{ type, id }`, canal Android `alertes`.
   File `push_outbox` (worker de `jobs.js` toutes les 10 s, tentatives en base, 30 s × 2^n, abandon à 5),
   30 par heure et par compte (tous ses jetons confondus, sous verrou consultatif par compte), 30 par heure
-  et par téléphone d'enfant (et 30 de plus pour ses réveils `locate`, NAR-203). Jeton supprimé seulement sur `UNREGISTERED` ou `INVALID_ARGUMENT` qui nomme
+  et par téléphone d'enfant, et 30 de plus pour chacun de ses réveils `locate` (NAR-203), `status`, `config` et `relock`
+  (NAR-218). Jeton supprimé seulement sur `UNREGISTERED` ou `INVALID_ARGUMENT` qui nomme
   le jeton ; `SENDER_ID_MISMATCH`, 404 sans `UNREGISTERED`, 401/403 = configuration (nouvelle tentative,
   alarme dans les journaux). `last_seen_at` du jeton rafraîchi par l'activité de sa session (au plus une
   fois par heure).

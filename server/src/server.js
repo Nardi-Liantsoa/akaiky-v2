@@ -44,7 +44,7 @@ let stopJobs = async () => {}
 let stopping = false
 waitForDb(app.log).then(() => {
   if (stopping) return
-  app.dbReady = true; app.log.info('base prête'); stopJobs = startJobs(db, app.log, { push: { provider: createPushProvider(config.push), config } })
+  app.dbReady = true; app.log.info('base prête'); stopJobs = startJobs(db, app.log, { push: { provider: createPushProvider(config.push), config }, databaseUrl: config.databaseUrl })
 })
   .catch((e) => { app.log.fatal({ err: e.message }, 'base injoignable'); process.exit(1) })
 
