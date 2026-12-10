@@ -166,13 +166,16 @@ async function more() {
 // chaque numéro complet qui n'est toujours pas un contact de l'enfant (liste des contacts relue), en
 // tête, avec « Autoriser » ; ces lignes sortent de la chronologie. Les autres appels du même numéro
 // y restent. Filtres « Tout » et « Bloqués » seulement. « Ignorer » attend NAR-264.
+// Numéros autorisés ici : leur carte part tout de suite, sans attendre la relecture des contacts
+// (un second toucher rouvrirait la feuille avec un rang faux, puis un doublon).
+const allowedPhones = ref<string[]>([])
 type Blocked = Extract<JournalItem, { kind: 'call_out' | 'call_in' | 'call_blocked' }>
 watch(() => [current.value?.id, canManage()] as const, ([id, manager]) => { if (id && manager) void loadContacts(id, true) }, { immediate: true })
 const toHandle = computed<Blocked[]>(() => {
   const child = current.value
   if (!child || !canManage() || (filter.value !== 'all' && filter.value !== 'blocked')) return []
   if (contacts.status !== 'ready' || contacts.childId !== child.id) return []
-  const known = new Set(contacts.items.map((c) => c.phone))
+  const known = new Set([...contacts.items.map((c) => c.phone), ...allowedPhones.value])
   const seen = new Set<string>()
   const out: Blocked[] = []
   for (const i of items.value) {
@@ -185,11 +188,23 @@ const toHandle = computed<Blocked[]>(() => {
 const chronology = computed(() => { const ids = new Set(toHandle.value.map((i) => i.id)); return items.value.filter((i) => !ids.has(i.id)) })
 const allowing = ref<{ item: Blocked, opener: HTMLElement | null } | null>(null)
 const allowedMsg = ref('')
+// Liste des contacts illisible : la chronologie garde l'ancien lien « Autoriser ce numéro » (formulaire).
+const fallbackAllow = computed(() => canManage() && !!current.value && !(contacts.status === 'ready' && contacts.childId === current.value.id))
+// Annonce oubliée à tout changement d'enfant, de filtre ou de jour.
+watch(() => [current.value?.id, filter.value, day.value], () => { allowedMsg.value = ''; allowedPhones.value = [] })
+const chronologyTitle = ref<HTMLElement | null>(null)
+const todoTitle = ref<HTMLElement | null>(null)
+const allowDay = computed(() => (isToday.value ? null : listLabel.value))
 function openAllow(item: Blocked, e: MouseEvent) { allowedMsg.value = ''; allowing.value = { item, opener: e.currentTarget as HTMLElement } }
-function allowed() {
+async function allowed() {
   const phone = allowing.value?.item.phone
   allowing.value = null
-  if (phone) allowedMsg.value = t.value.parent.log.allowedNow(formatPhone(phone))
+  if (!phone) return
+  allowedPhones.value = [...allowedPhones.value, phone]
+  allowedMsg.value = t.value.parent.log.allowedNow(formatPhone(phone))
+  // Sa carte disparaît avec son bouton : le focus va au titre de section qui reste.
+  await nextTick()
+  ;(todoTitle.value ?? chronologyTitle.value)?.focus()
 }
 
 // Nom du jour pour la liste (lecteurs d'écran) : le même que celui du sélecteur.
@@ -206,7 +221,7 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
       <span v-if="listed && current && children.items.length > 1" class="head-switch"><ChildSwitcher /></span>
     </div>
     <template v-if="listed && current">
-      <!-- Jour et filtre côte à côte (02/12/2026) : le jour ouvre le calendrier ; le filtre ouvre une
+      <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
       <div class="filters">
         <DayPicker v-model="shownDay" :today-key="todayKey" />
@@ -226,7 +241,7 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
            repart en haut. -->
       <div v-else class="days" :class="{ refreshing }" :aria-busy="refreshing">
         <section v-if="toHandle.length" class="todo" aria-labelledby="todo-title">
-          <h2 id="todo-title" class="kicker todo-title">{{ t.parent.log.toHandle(toHandle.length) }}</h2>
+          <h2 id="todo-title" ref="todoTitle" class="kicker todo-title" tabindex="-1">{{ t.parent.log.toHandle(toHandle.length) }}</h2>
           <article v-for="b in toHandle" :key="b.id" class="todo-card">
             <div class="todo-head">
               <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="22" /></span>
@@ -239,9 +254,9 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
           </article>
         </section>
         <template v-if="chronology.length">
-          <h2 class="kicker">{{ t.parent.log.chronology }}</h2>
+          <h2 ref="chronologyTitle" class="kicker" tabindex="-1">{{ t.parent.log.chronology }}</h2>
           <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list" :aria-label="listLabel">
-            <LogItem v-for="i in chronology" :key="i.id" :item="i" :child-id="current.id" :can-allow="false" />
+            <LogItem v-for="i in chronology" :key="i.id" :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
           </ul>
         </template>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
@@ -251,7 +266,7 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
     <StatusBlock v-else state="empty" card :text="t.parent.log.empty" />
     <AllowNumberSheet
       v-if="allowing && current" :child-id="current.id" :child-name="current.firstName" :phone="allowing.item.phone ?? ''"
-      :at="allowing.item.at" :opener="allowing.opener" @close="allowing = null" @done="allowed"
+      :at="allowing.item.at" :day="allowDay" :opener="allowing.opener" @close="allowing = null" @done="allowed"
     />
   </section>
 </template>
@@ -278,6 +293,10 @@ h1 {
   margin: 0 0 var(--space-4);
 }
 /* Titres de section (« À traiter · 1 », « Chronologie ») en petites capitales. */
+.kicker:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
 .kicker {
   margin: var(--space-4) 0 var(--space-2);
   color: var(--text-soft);

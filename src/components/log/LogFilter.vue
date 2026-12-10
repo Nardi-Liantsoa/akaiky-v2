@@ -73,7 +73,7 @@ function pick(key: JournalFilter) {
 .pick {
   white-space: nowrap;
   display: inline-flex;
-  /* Toute sa colonne (moitié de la ligne, à côté du jour). */
+  /* Toute la largeur, sous le jour (NAR-266). */
   width: 100%;
   min-width: 0;
   justify-content: flex-start;

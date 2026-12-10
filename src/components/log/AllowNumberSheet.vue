@@ -18,7 +18,8 @@ import FormField from '../ui/FormField.vue'
 // l'enfant verra. Rang annoncé d'après la liste relue (« le 4e contact sur 6, appelé en dernier en
 // cas de SOS ») ; liste pleine : rien à envoyer, renvoi vers Réglages. Le serveur reste juge
 // (rôle, numéro, doublon, plafond).
-const props = defineProps<{ childId: string, childName: string, phone: string, at: string, opener?: HTMLElement | null }>()
+// day : date du jour affiché quand ce n'est pas aujourd'hui (l'heure seule tromperait).
+const props = defineProps<{ childId: string, childName: string, phone: string, at: string, day?: string | null, opener?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [], done: [] }>()
 const t = useT()
 const name = ref('')
@@ -29,7 +30,9 @@ const nameValid = computed(() => { const n = length(name.value); return n >= 1 &
 watch(name, () => { if (nameError.value && nameValid.value) nameError.value = '' })
 void loadContacts(props.childId, true)
 const ready = computed(() => contacts.status === 'ready' && contacts.childId === props.childId)
+const failed = computed(() => contacts.status === 'error' && contacts.childId === props.childId)
 const rank = computed(() => contacts.items.length + 1)
+const tried = computed(() => { const time = formatClock(new Date(props.at)); return props.day ? t.value.parent.log.allow.triedOn(props.childName, props.day, time) : t.value.parent.log.allow.tried(props.childName, time) })
 const full = computed(() => ready.value && contacts.items.length >= contacts.max)
 
 async function allow() {
@@ -53,7 +56,9 @@ async function allow() {
 <template>
   <ChildSheet :title="t.parent.log.allow.title" :opener="opener" :close-disabled="busy" @close="emit('close')">
     <form class="allow" novalidate @submit.prevent="allow">
-      <p class="tried"><AppIcon name="blocked" :size="20" /><span><strong class="number">{{ formatPhone(phone) }}</strong> {{ t.parent.log.allow.tried(childName, formatClock(new Date(at))) }}</span></p>
+      <p class="tried"><AppIcon name="blocked" :size="20" /><span><strong class="number">{{ formatPhone(phone) }}</strong> {{ tried }}</span></p>
+      <!-- Liste illisible : dit, avec un nouvel essai (sans elle, ni rang ni plafond connus). -->
+      <p v-if="failed" class="error" role="alert">{{ t.parent.log.allow.loadError }} <button type="button" class="retry" @click="loadContacts(childId, true)">{{ t.errors.retry }}</button></p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="full" class="error" role="alert">{{ t.parent.log.allow.full(contacts.max) }}</p>
       <template v-else>
@@ -108,6 +113,15 @@ async function allow() {
   display: grid;
   grid-template-columns: 1fr 2fr;
   gap: var(--space-2);
+}
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .actions .btn {
   text-decoration: none;

@@ -139,8 +139,9 @@ test('journal : un jour, compteur « Bloqués », filtres, « À traiter » et �
   await allow.getByRole('button', { name: 'Autoriser' }).click()
   await expect(allow).toHaveCount(0)
   expect(api.added).toEqual([{ name: 'Tonton', phone: '+261329876543' }])
-  // Devenu un contact : sa carte disparaît, c'est annoncé ; le focus revient sur la page.
+  // Devenu un contact : sa carte disparaît, c'est annoncé ; le focus passe au titre « Chronologie ».
   await expect(todo).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Chronologie' })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: '+261 32 98 765 43 est autorisé.' })).toHaveCount(1)
 })
 
