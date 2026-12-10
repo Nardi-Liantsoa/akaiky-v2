@@ -293,13 +293,16 @@ export function notifyFamily(conn, familyId, event, ref = null, { exceptUserId =
 
 // Téléphone de l'enfant (non révoqué). Réveils silencieux : `config`, `locate` (demande de
 // position, NAR-203), `status` (état du téléphone demandé par un parent, 02/12/2026).
-export function notifyDevice(conn, deviceId, event, ref = null) {
+// `cap` : plafond horaire à part ; par défaut celui de l'événement pour `locate`, `status` et `config`.
+export function notifyDevice(conn, deviceId, event, ref = null, { cap = null } = {}) {
+  // `locate`, `status`, `config` (NAR-218) et le reverrouillage (`relock`) ont chacun leur plafond
+  // horaire : des demandes ou des réglages répétés n'épuisent ni celui des alertes du téléphone, ni
+  // celui d'un ordre de reverrouillage.
+  const suffix = cap ?? (['locate', 'status', 'config'].includes(event) ? event : null)
   return enqueue(conn,
-    // `locate` et `status` ont chacun leur plafond horaire : des demandes répétées n'épuisent pas
-    // celui des autres réveils du téléphone.
-    `SELECT t.id, 'device:' || t.device_id || CASE WHEN $2::text IN ('locate', 'status') THEN ':' || $2::text ELSE '' END AS owner FROM push_tokens t
+    `SELECT t.id, 'device:' || t.device_id || COALESCE(':' || $2::text, '') AS owner FROM push_tokens t
        JOIN child_devices d ON d.id = t.device_id AND d.family_id = t.family_id
-      WHERE t.device_id = $1 AND d.revoked_at IS NULL`, [deviceId, event], event, ref)
+      WHERE t.device_id = $1 AND d.revoked_at IS NULL`, [deviceId, suffix], event, ref)
 }
 
 // La seule session donnée (notification de test).
