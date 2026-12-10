@@ -29,7 +29,7 @@ afterEach(async () => {
 describe('ChildSheet', () => {
   // Refonte (NAR-263) : toute feuille a la poignée et le × ; plus de grand « Fermer ».
   it('feuille du bas : poignée, titre et × nommé « Fermer » dans l’en-tête, sans grand bouton', async () => {
-    for (const props of [{ title: 'Actions pour Fy', closeIcon: true }, { title: 'Actions pour Fy' }]) {
+    for (const props of [{ title: 'Actions pour Fy' }]) {
       const html = await render(props)
       const [close, ...rest] = buttons(html)
       expect(rest).toEqual([])

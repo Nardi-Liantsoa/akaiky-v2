@@ -6,18 +6,17 @@ import AppIcon from '../ui/AppIcon.vue'
 
 // Feuille du bas (NAR-174) : menu d'un enfant, liste des enfants. Rendue dans <body>
 // (jamais sous l'en-tête), inscrite dans la pile des feuilles (Échap, retour Android,
-// défilement bloqué), fermée aussi par le fond ou « Fermer ». Le focus y reste (Tab
+// défilement bloqué), fermée aussi par le fond ou le ×. Le focus y reste (Tab
 // boucle dans la feuille) et revient au bouton qui l'a ouverte à la fermeture.
 // opener : bouton qui a ouvert la feuille (le focus y revient ; sur iOS, un bouton
 // touché ne prend pas le focus, d'où le passage explicite).
-// alert : feuille de confirmation (NAR-184, ConfirmSheet), annoncée comme alertdialog ;
-// son emplacement « actions » remplace le bouton « Fermer ».
+// alert : feuille de confirmation (NAR-184, ConfirmSheet), annoncée comme alertdialog ; ses
+// boutons dans l'emplacement « actions ». closeDisabled : × grisé (envoi en cours).
 // Refonte (NAR-263, maquette du 10/12/2026) : toute feuille du bas a une poignée et un × dans
 // l'en-tête (plus de grand « Fermer »), un sous-titre facultatif. `centered` (confirmation sans
 // mot de passe, ConfirmSheet) : boîte centrée, sans poignée ni ×, l'icône (emplacement `icon`)
 // au-dessus du titre ; Échap, retour Android et fond la ferment comme une feuille.
-// closeIcon : gardé pour les appels existants (NAR-195), le × est désormais toujours là.
-const props = defineProps<{ title: string, subtitle?: string, opener?: HTMLElement | null, alert?: boolean, closeIcon?: boolean, centered?: boolean }>()
+const props = defineProps<{ title: string, subtitle?: string, opener?: HTMLElement | null, alert?: boolean, centered?: boolean, closeDisabled?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
 const sheet = ref<HTMLElement | null>(null)
@@ -59,7 +58,7 @@ function trap(e: KeyboardEvent) {
               <h2>{{ title }}</h2>
               <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
             </div>
-            <button type="button" class="close-icon" :aria-label="t.children.close" @click="emit('close')">
+            <button type="button" class="close-icon" :aria-label="t.children.close" :disabled="closeDisabled" @click="emit('close')">
               <AppIcon name="cross" :size="22" />
             </button>
           </div>
@@ -102,11 +101,13 @@ function trap(e: KeyboardEvent) {
 /* Boîte centrée (maquette, pages 36 à 50) : carte au milieu, marges autour, coins arrondis. */
 .backdrop.centered {
   align-items: center;
-  padding: var(--space-4) calc(var(--gutter) + var(--safe-right)) var(--space-4) calc(var(--gutter) + var(--safe-left));
+  /* Zones sûres comprises : la carte ne passe jamais sous la barre d'état ni l'indicateur d'accueil. */
+  padding: calc(var(--space-4) + var(--safe-top)) calc(var(--gutter) + var(--safe-right)) calc(var(--space-4) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
 }
 .sheet.centered {
   width: min(100%, 440px);
-  max-height: calc(100vh - 2 * var(--space-4));
+  /* Bornée à la place visible du fond (et non à 100vh, plus haut que l'écran sur iOS) : elle défile. */
+  max-height: 100%;
   padding: var(--space-5);
   border-radius: 24px;
   box-shadow: var(--shadow-float);
@@ -153,6 +154,10 @@ h2 {
   background: none;
   color: var(--text);
   cursor: pointer;
+}
+.close-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .close-icon:focus-visible {
   outline: var(--focus-ring);

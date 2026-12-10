@@ -106,7 +106,7 @@ const active = computed(() =>
 @media (max-width: 1023px) {
   .tab :deep(svg) {
     box-sizing: content-box;
-    padding: 4px 18px;
+    padding: 2px 18px;
     border-radius: var(--radius-pill);
   }
   .tab[aria-current='page'] :deep(svg) {

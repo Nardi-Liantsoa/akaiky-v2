@@ -49,7 +49,7 @@ function pick(key: JournalFilter) {
     <span v-if="hasAlerts" class="dot" aria-hidden="true" />
     <AppIcon name="chevron-down" :size="18" class="chevron" />
   </button>
-  <ChildSheet v-if="open" :title="t.parent.log.filterTitle" :opener="opener" close-icon @close="open = false">
+  <ChildSheet v-if="open" :title="t.parent.log.filterTitle" :opener="opener" @close="open = false">
     <p class="counts-day">{{ t.parent.log.filterCounts(dayLabel) }}</p>
     <ul class="options">
       <li v-for="key in OPTIONS" :key="key">

@@ -54,7 +54,7 @@ watch(() => props.busy, (now, before) => {
 <template>
   <!-- Boîte centrée (maquette, pages 36 à 50) ; avec mot de passe, feuille du bas (le clavier
        pousse le contenu vers le haut, page 39). -->
-  <ChildSheet :title="title" :opener="opener" alert :centered="!requirePassword" @close="close">
+  <ChildSheet :title="title" :opener="opener" alert :centered="!requirePassword" :close-disabled="busy" @close="close">
     <template v-if="!requirePassword" #icon>
       <span class="badge" :class="tone" aria-hidden="true"><AppIcon :name="confirmIcon ?? 'warning'" :size="24" /></span>
     </template>
@@ -98,6 +98,10 @@ watch(() => props.busy, (now, before) => {
 .badge.primary {
   background: var(--accent-soft);
   color: var(--accent);
+}
+/* L'icône prend la couleur du ton, jamais celle propre à son nom (style.css : cadenas orange…). */
+.badge :deep(svg) {
+  color: inherit;
 }
 .lead {
   margin: 0 0 12px;
