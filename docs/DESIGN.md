@@ -399,3 +399,15 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 - **Feuille « Autoriser ce numéro ? »** : encadré pêche « +261 … a essayé d'appeler Fy à 15:31. », champ « Nom affiché
   sur le téléphone de Fy » (obligatoire), rang (« Il deviendra le 4e contact autorisé sur 6, appelé en dernier en cas de
   SOS. ») ; Annuler / Autoriser. Liste pleine : explication et « Gérer les contacts ».
+
+**Tranche 4 (NAR-267), première partie : résumé des réglages et choix de l'enfant.**
+- **Carte du téléphone en tête** : pastille téléphone, modèle (« Samsung Galaxy A10 », sinon « Téléphone de Fy »),
+  « Relié · vu à 16:20 · verrouillé » (ou « déverrouillé jusqu'à … », ou « Téléphone pas encore relié ») ; elle ouvre
+  « Téléphone de Fy » pour un gestionnaire.
+- **Trois groupes**, titre en petites capitales et carte chacun : Qui peut joindre Fy (Contacts, Messages rapides),
+  Ce que Fy peut utiliser (Applications, Plages horaires), Sécurité (Code parent, SOS). Plus de ligne de description
+  sous le titre de section : le résumé seul. Les six lignes ne tiennent plus sans défiler à 360 × 640 (écart assumé à
+  NAR-185, la maquette prime).
+- **Feuille « Afficher les réglages de »** (« le journal de » dans le Journal) : chaque enfant en carte bordée
+  (« Téléphone relié » / « Téléphone pas encore relié »), l'enfant affiché bordé d'accent et coché, « + Ajouter un
+  enfant », note « Les réglages s'appliquent au téléphone de l'enfant choisi. ».

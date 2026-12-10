@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { locale, useT } from '../../composables/useT'
-import { phoneStatus } from '../../lib/childStatus'
+import { useT } from '../../composables/useT'
+import AppIcon from '../ui/AppIcon.vue'
 import { children, selectChild, selectedChild } from '../../store/children'
 import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
@@ -10,6 +10,10 @@ import ChildSheet from './ChildSheet.vue'
 
 // Sélecteur compact (Journal, Réglages ; NAR-174) : « (F) Fy ▾ » ouvre la liste des
 // enfants avec l'état de leur téléphone. Même sélection que l'accueil.
+// Refonte (NAR-267, maquette page 44) : « Afficher les réglages de » (ou « le journal de »), chaque
+// enfant en carte (téléphone relié ou non), l'enfant affiché bordé et coché, « + Ajouter un enfant »,
+// et pour Réglages une note : les réglages s'appliquent au téléphone de l'enfant choisi.
+const props = withDefaults(defineProps<{ context?: 'settings' | 'log' }>(), { context: 'settings' })
 const t = useT()
 const open = ref(false)
 const opener = ref<HTMLElement | null>(null)
@@ -28,21 +32,23 @@ function pick(id: string) {
   <button v-if="current" type="button" class="switch" :aria-label="t.children.switchLabel(current.firstName)" aria-haspopup="dialog" @click="show">
     <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
     <span class="name">{{ current.firstName }}</span>
-    <span aria-hidden="true">▾</span>
+    <AppIcon name="chevron-down" :size="18" />
   </button>
-  <ChildSheet v-if="open" :title="t.children.pickerLabel" :opener="opener" @close="open = false">
+  <ChildSheet v-if="open" :title="t.children.switcher[props.context]" :opener="opener" @close="open = false">
     <ul class="list">
       <li v-for="c in children.items" :key="c.id">
         <button type="button" class="row" :aria-pressed="c.id === children.selectedId" @click="pick(c.id)">
           <ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="40" />
           <span class="who">
             <span class="name">{{ c.firstName }}</span>
-            <span class="status">{{ phoneStatus(c.phoneLastSeenAt, t, locale) }}</span>
+            <span class="status">{{ c.phoneLastSeenAt ? t.children.switcher.linked : t.children.card.notLinked }}</span>
           </span>
+          <AppIcon v-if="c.id === children.selectedId" class="check" name="check" :size="22" />
         </button>
       </li>
     </ul>
-    <RouterLink v-if="canManage()" class="add" :to="{ name: 'enfant-nouveau' }" @click="open = false">+ {{ t.children.add }}</RouterLink>
+    <RouterLink v-if="canManage()" class="add" :to="{ name: 'enfant-nouveau' }" @click="open = false"><AppIcon name="plus" :size="20" />{{ t.children.add }}</RouterLink>
+    <p v-if="props.context === 'settings'" class="note">{{ t.children.switcher.settingsNote }}</p>
   </ChildSheet>
 </template>
 
@@ -66,31 +72,46 @@ function pick(id: string) {
   font-weight: 900;
 }
 .list {
+  display: grid;
+  gap: var(--space-2);
   list-style: none;
   margin: 0;
   padding: 0;
 }
+/* Chaque enfant en carte bordée (maquette page 44) ; l'enfant affiché : bord et fond d'accent, coché. */
 .row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
   min-height: 64px;
-  padding: 8px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.row[aria-pressed='true'] .name::after {
-  content: ' ✓';
+.row[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .who {
   display: flex;
+  flex: 1;
   flex-direction: column;
+}
+.check {
+  flex: none;
+  color: var(--accent-deep);
+}
+.note {
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  text-align: center;
 }
 .status {
   color: var(--text-soft);
@@ -98,9 +119,13 @@ function pick(id: string) {
   font-weight: 700;
 }
 .add {
-  display: block;
-  margin-top: 12px;
-  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  margin-top: var(--space-2);
+  color: var(--accent-deep);
   font-weight: 800;
   text-decoration: none;
 }

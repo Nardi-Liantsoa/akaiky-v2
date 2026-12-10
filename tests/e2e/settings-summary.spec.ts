@@ -28,18 +28,20 @@ const base = {
 }
 const tabs = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Navigation principale' })
 
-test('le résumé montre l’état réel de chaque section, six lignes visibles sans défiler à 360 px', async ({ page }) => {
+test('le résumé montre l’état réel de chaque section, en trois groupes, lignes d’au moins 48 px à 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await mockApi(page, base)
   await page.goto('/espace/reglages')
   await expect(page.getByRole('heading', { level: 1, name: 'Réglages' })).toBeVisible()
+  // Refonte (NAR-267, maquette page 19) : trois groupes, dans cet ordre.
+  await expect(summary(page).getByRole('heading', { level: 2 })).toHaveText(['Qui peut joindre Fy', 'Ce que Fy peut utiliser', 'Sécurité'])
   const expected = [
     ['Contacts autorisés', '3 sur 6'],
+    ['Messages rapides', '1 sur 4 personnalisé'],
     ['Applications autorisées', '2 sur 4 · Appareil photo, Calculatrice'],
-    ['Code parent', 'Défini le 12 novembre'],
     ['Plages horaires', 'École · Lun–Ven 8:00–16:00'],
-    ['SOS', 'Sirène désactivée'],
-    ['Messages rapides', '1 sur 4 personnalisé']
+    ['Code parent', 'Défini le 12 novembre'],
+    ['SOS', 'Sirène désactivée']
   ]
   const links = summary(page).getByRole('link')
   await expect(links).toHaveCount(6)
@@ -47,13 +49,13 @@ test('le résumé montre l’état réel de chaque section, six lignes visibles 
     await expect(links.nth(i)).toContainText(title)
     await expect(links.nth(i)).toContainText(text)
   }
-  // Six lignes d'au moins 48 px, toutes au-dessus de la barre d'onglets, sans défilement.
-  const bar = (await tabs(page).boundingBox())!
+  // Six lignes d'au moins 48 px ; la page défile sous la barre d'onglets (groupes de la maquette),
+  // sans défilement horizontal.
+  await expect(tabs(page)).toBeVisible()
   for (const box of await links.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
     expect(box.height).toBeGreaterThanOrEqual(48)
-    expect(box.bottom).toBeLessThanOrEqual(bar.y)
   }
-  // La carte du téléphone (NAR-232) vient sous les six lignes : elle seule peut demander de défiler.
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= document.scrollingElement!.clientWidth)).toBe(true)
 })
 
 test('résumés en cours de chargement puis en échec : « Chargement… », « Indisponible », un seul « Réessayer »', async ({ page }) => {
@@ -68,7 +70,7 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
   })
   await page.goto('/espace/reglages')
   await expect(row(page, 'Applications autorisées')).toContainText('Chargement…')
-  await expect(summary(page).getByRole('list')).toHaveAttribute('aria-busy', 'true')
+  await expect(summary(page)).toHaveAttribute('aria-busy', 'true')
   await expect(row(page, 'Plages horaires')).toContainText('Indisponible')
   await expect(row(page, 'Messages rapides')).toContainText('Indisponible')
   const alert = page.getByRole('alert')
@@ -76,7 +78,7 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
   await expect(alert).toContainText('Résumé indisponible : Plages horaires, Messages rapides.')
   release()
   await expect(row(page, 'Applications autorisées')).toContainText('2 sur 4')
-  await expect(summary(page).getByRole('list')).toHaveAttribute('aria-busy', 'false')
+  await expect(summary(page)).toHaveAttribute('aria-busy', 'false')
 
   fail = false
   await alert.getByRole('button', { name: 'Réessayer' }).click()
@@ -146,21 +148,36 @@ test('page de section sans enfant : un seul h1, au nom de la section', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Plages horaires' })).toBeVisible()
 })
 
-// NAR-232 : carte « Téléphone de Fy » sous les sections ; « Gérer le téléphone » pour un gestionnaire seulement.
-test('carte du téléphone sous les sections : état, et accès à la configuration pour un gestionnaire', async ({ page }) => {
+// NAR-232, refonte NAR-267 : carte du téléphone en tête ; elle ouvre « Téléphone de Fy » pour un gestionnaire.
+test('carte du téléphone en tête : état, et accès à la configuration pour un gestionnaire', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages')
-  const card = page.getByRole('region', { name: 'Téléphone de Fy' })
-  await expect(card).toContainText('Aucun téléphone relié')
-  await card.getByRole('link', { name: 'Gérer le téléphone' }).click()
+  const card = page.getByRole('link', { name: 'Téléphone de Fy' })
+  await expect(card).toContainText('Téléphone pas encore relié')
+  const box = (await card.boundingBox())!
+  expect(box.y).toBeLessThan((await row(page, 'Contacts autorisés').boundingBox())!.y)
+  await card.click()
   await expect(page).toHaveURL(new RegExp(`/espace/enfant/${FY.id}/telephone$`))
+})
+test('carte du téléphone relié : modèle, « Relié · vu à … · verrouillé »', async ({ page }) => {
+  const seen = new Date(Date.now() - 60_000).toISOString()
+  await mockApi(page, {
+    ...base,
+    'GET /api/children': () => ({ body: [{ ...FY, phoneLastSeenAt: seen }] }),
+    [`GET /api/children/${FY.id}/devices`]: () => ({ body: [{ id: 'd1', model: 'Samsung Galaxy A10', osVersion: '11', appVersion: '1', createdAt: '2026-11-20T09:00:00Z', lastSeenAt: seen }] }),
+    [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [] } })
+  })
+  await page.goto('/espace/reglages')
+  const card = page.getByRole('link', { name: 'Téléphone de Fy' })
+  await expect(card).toContainText('Samsung Galaxy A10')
+  await expect(card).toContainText(/Relié · vu à \d\d:\d\d · verrouillé/)
 })
 test('carte du téléphone : un contact (member) voit l’état sans le lien', async ({ page }) => {
   await mockApi(page, { ...base, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }) })
   await page.goto('/espace/reglages')
   const card = page.getByRole('region', { name: 'Téléphone de Fy' })
-  await expect(card).toContainText('Aucun téléphone relié')
-  await expect(card.getByRole('link')).toHaveCount(0)
+  await expect(card).toContainText('Téléphone pas encore relié')
+  await expect(page.getByRole('link', { name: 'Téléphone de Fy' })).toHaveCount(0)
 })
 
 // Revue NAR-232 : un seul enfant, son prénom reste affiché à la place du sélecteur.
