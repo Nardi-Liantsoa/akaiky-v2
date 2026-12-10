@@ -93,8 +93,12 @@ test('PostgreSQL : parcours restreint, élévation et DDL refusés', async () =>
       `SELECT column_name FROM information_schema.column_privileges
         WHERE grantee = 'app_runtime' AND table_name = 'children' AND privilege_type = 'UPDATE' ORDER BY column_name`)
     assert.deepEqual(childGrants.map((r) => r.column_name),
-      ['avatar_color', 'first_name_enc', 'parent_code_hash', 'parent_code_reset_requested_at', 'parent_code_set_at', 'phone_enc', 'relock_requested_at', 'remote_unlock_until', 'sos_siren'])
+      ['avatar_color', 'config_notified_version', 'first_name_enc', 'parent_code_hash', 'parent_code_reset_requested_at', 'parent_code_set_at', 'phone_enc', 'relock_requested_at', 'remote_unlock_until', 'sos_siren'])
     await assert.rejects(pool.query('UPDATE children SET consent_by = consent_by'), /permission denied/)
+    // Réveil `config` (NAR-218) : le tour note la version notifiée sous le rôle restreint, jamais la version elle-même.
+    await assert.rejects(pool.query('UPDATE children SET config_version = 0'), /permission denied/)
+    const { runConfigWake } = await import('../src/config-wake.js')
+    assert.ok(await runConfigWake(pool))
     assert.equal((await call(app, 'DELETE', `/api/children/${child.json().id}`, { cookie: user.cookie })).statusCode, 200)
     await assert.rejects(pool.query('UPDATE children SET family_id = family_id'), /permission denied/)
     // Contacts autorisés sous le rôle restreint (GRANT de 006_allowed_contacts.sql).

@@ -1,4 +1,5 @@
 import { PUSH_EVERY_MS, runPushWorker } from './push.js'
+import { runConfigWake } from './config-wake.js'
 import { SILENT_EVERY_MS, runBatteryWatch, runSilentWatch } from './device-status.js'
 
 // Tâches planifiées (NAR-153). La purge à échéance tourne au démarrage puis toutes les
@@ -41,6 +42,18 @@ export async function runPush(db, provider, config, log) {
   }
 }
 
+// Réveils `config` des enfants dont la configuration a changé (NAR-218), avant l'envoi de la file.
+export async function runConfig(db, log) {
+  try {
+    const r = await runConfigWake(db)
+    if (r?.children) log.info({ configWake: r }, 'réveils de configuration')
+    return r
+  } catch (e) {
+    log.error({ err: e.message }, 'réveils de configuration en échec')
+    return null
+  }
+}
+
 // Téléphones silencieux (NAR-147) : toutes les 5 minutes, une alerte par téléphone sans
 // signal depuis 60 minutes (une instance à la fois, verrou consultatif dans runSilentWatch).
 export async function runSilent(db, log) {
@@ -69,27 +82,91 @@ export async function runBattery(db, log) {
   }
 }
 
+// Un tour au démarrage puis toutes les `ms`. `kick()` en lance un tout de suite ; pendant un tour,
+// il en demande un autre juste après (jamais deux tours en parallèle, jamais un réveil perdu).
 function every(ms, run) {
   let running = null
+  let again = false
+  let stopped = false
   const tick = () => {
-    if (running) return
-    running = run().finally(() => { running = null })
+    if (stopped) return
+    if (running) { again = true; return }
+    running = run().finally(() => {
+      running = null
+      if (again) { again = false; tick() }
+    })
   }
   tick()
   const timer = setInterval(tick, ms)
   timer.unref()
-  return async () => {
+  const stop = async () => {
+    stopped = true
     clearInterval(timer)
-    await running
+    while (running) await running
+  }
+  return Object.assign(stop, { kick: tick })
+}
+
+// Écoute du canal `akaiky_push` (NAR-218) : une ligne mise en file ou une configuration d'enfant
+// modifiée, dans n'importe quelle instance, lance aussitôt un tour ici (sans attendre les 10 s).
+// Client dédié, gardé hors du pool ; connexion perdue : relancée après `retryMs`, puis un tour
+// tout de suite (rattrape ce qui a pu passer pendant la coupure). Le tour de 10 s reste le filet.
+export const LISTEN_RETRY_MS = 5_000
+export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS } = {}) {
+  let client = null
+  let stopped = false
+  let timer = null
+  const drop = (err) => {
+    const c = client
+    client = null
+    if (c) { c.removeAllListeners('notification'); c.removeAllListeners('error'); c.release(err ?? true) }
+    if (!stopped && !timer) { timer = setTimeout(() => { timer = null; void connect() }, retryMs); timer.unref() }
+  }
+  const connect = async () => {
+    if (stopped || client) return
+    try {
+      const c = await db.connect()
+      if (stopped) { c.release(); return }
+      client = c
+      c.on('notification', () => onKick())
+      c.on('error', (e) => { log.warn({ err: e.message }, 'écoute des notifications push perdue'); drop(e) })
+      await c.query('LISTEN akaiky_push')
+      onKick()
+    } catch (e) {
+      log.warn({ err: e.message }, 'écoute des notifications push impossible')
+      drop(e)
+    }
+  }
+  void connect()
+  return {
+    stop: async () => {
+      stopped = true
+      clearTimeout(timer)
+      const c = client
+      client = null
+      if (c) { c.removeAllListeners('notification'); c.removeAllListeners('error'); try { await c.query('UNLISTEN *') } catch { /* connexion déjà perdue */ } c.release() }
+    },
+    // Tests : coupe la connexion comme une panne réseau.
+    breakConnection: () => { if (client) drop(new Error('coupure simulée')) },
+    connected: () => !!client
   }
 }
 
 // Démarre les tâches ; renvoie la fonction d'arrêt (SIGTERM), qui attend la fin des tours en
 // cours. Les minuteurs ne retiennent pas le processus. `push` : { provider, config } ; absent,
 // la file n'est pas traitée. `watch` : veille des téléphones silencieux (NAR-147).
-export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, pushEveryMs = PUSH_EVERY_MS, silentEveryMs = SILENT_EVERY_MS, watch = true } = {}) {
+// `push` : la file est traitée toutes les `pushEveryMs` et à chaque NOTIFY (réveils `config` d'abord,
+// puis envoi), `listen: false` coupe l'écoute.
+export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, pushEveryMs = PUSH_EVERY_MS, silentEveryMs = SILENT_EVERY_MS, watch = true, listen = true } = {}) {
   const stops = [every(everyMs, () => runRetention(db, log))]
   if (watch) stops.push(every(silentEveryMs, () => runSilent(db, log)))
-  if (push) stops.push(every(pushEveryMs, () => runPush(db, push.provider, push.config, log)))
+  if (push) {
+    const pushJob = every(pushEveryMs, async () => { await runConfig(db, log); await runPush(db, push.provider, push.config, log) })
+    stops.push(pushJob)
+    if (listen) {
+      const listener = listenPush(db, log, pushJob.kick)
+      stops.unshift(listener.stop)
+    }
+  }
   return async () => { await Promise.all(stops.map((stop) => stop())) }
 }

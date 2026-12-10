@@ -295,9 +295,9 @@ export function notifyFamily(conn, familyId, event, ref = null, { exceptUserId =
 // position, NAR-203), `status` (état du téléphone demandé par un parent, 02/12/2026).
 export function notifyDevice(conn, deviceId, event, ref = null) {
   return enqueue(conn,
-    // `locate` et `status` ont chacun leur plafond horaire : des demandes répétées n'épuisent pas
-    // celui des autres réveils du téléphone.
-    `SELECT t.id, 'device:' || t.device_id || CASE WHEN $2::text IN ('locate', 'status') THEN ':' || $2::text ELSE '' END AS owner FROM push_tokens t
+    // `locate`, `status` et `config` (NAR-218) ont chacun leur plafond horaire : des demandes ou des
+    // réglages répétés n'épuisent pas celui des alertes du téléphone.
+    `SELECT t.id, 'device:' || t.device_id || CASE WHEN $2::text IN ('locate', 'status', 'config') THEN ':' || $2::text ELSE '' END AS owner FROM push_tokens t
        JOIN child_devices d ON d.id = t.device_id AND d.family_id = t.family_id
       WHERE t.device_id = $1 AND d.revoked_at IS NULL`, [deviceId, event], event, ref)
 }
