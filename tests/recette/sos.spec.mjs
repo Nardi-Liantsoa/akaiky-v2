@@ -33,8 +33,8 @@ test('un SOS du téléphone arrive en moins de 10 s, avec sa position, chez chaq
   try {
     await page.goto('/espace')
     await papa.page.goto('/espace')
-    await expect(page.getByRole('heading', { level: 1, name: 'Vos enfants' })).toBeVisible()
-    await expect(papa.page.getByRole('heading', { level: 1, name: 'Vos enfants' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^Bonjour/ })).toBeVisible()
+    await expect(papa.page.getByRole('heading', { level: 1, name: /^Bonjour/ })).toBeVisible()
 
     // Appui de 3 s sur le téléphone : alerte ouverte, puis la première position.
     const t0 = Date.now()

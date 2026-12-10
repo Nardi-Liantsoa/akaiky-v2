@@ -28,8 +28,21 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 </script>
 
 <template>
-  <RouterLink class="today-line" :to="{ name: 'journal' }" @click="selectChild(childId)">
-    <span>{{ today ? t.parent.log.todayLine(today.calls, today.blocked, today.sos) : t.parent.log.todayTitle }}</span>
+  <!-- Refonte (NAR-265, maquette page 1) : « Aujourd'hui » puis des puces colorées (SOS en rouge,
+       appels en bleu, bloqués en orange) ; la phrase complète reste le nom du lien. -->
+  <RouterLink
+    class="today-line" :to="{ name: 'journal' }"
+    :aria-label="today ? t.parent.log.todayLine(today.calls, today.blocked, today.sos) : t.parent.log.todayTitle" @click="selectChild(childId)"
+  >
+    <span class="label">{{ t.parent.log.todayTitle }}</span>
+    <span class="chips" aria-hidden="true">
+      <template v-if="today">
+        <span v-if="today.sos" class="chip sos">{{ t.children.card.sosChip(today.sos) }}</span>
+        <span v-if="today.calls" class="chip calls">{{ t.children.card.callsChip(today.calls) }}</span>
+        <span v-if="today.blocked" class="chip blocked">{{ t.children.card.blockedChip(today.blocked) }}</span>
+        <span v-if="!today.sos && !today.calls && !today.blocked" class="none">{{ t.children.card.nothing }}</span>
+      </template>
+    </span>
     <AppIcon name="chevron-right" :size="20" />
   </RouterLink>
 </template>
@@ -53,5 +66,40 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .today-line:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+/* Puces du jour (maquette page 1). */
+.label {
+  flex: none;
+}
+.chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+  margin-left: var(--space-2);
+}
+.chip {
+  padding: 1px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.chip.sos {
+  background: color-mix(in srgb, var(--sos) 14%, var(--surface-card));
+  color: var(--sos-deep);
+}
+.chip.calls {
+  background: var(--tint-sky);
+  color: var(--navy);
+}
+.chip.blocked {
+  background: var(--tint-peach);
+  color: var(--accent-orange-deep);
+}
+.none {
+  color: var(--text-soft);
+  font-weight: 700;
 }
 </style>

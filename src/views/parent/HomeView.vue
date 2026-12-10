@@ -49,8 +49,9 @@ watch(() => family.status, (s) => { if (s === 'ready') void loadChildren(true) }
          compte à droite, vers Mon compte), la date sur ordinateur ; puis « Vos enfants ». -->
     <header class="head">
       <div>
-        <p class="over">{{ desktop ? today : t.parent.home.hello(firstName) }}</p>
-        <h1>{{ t.parent.home.heading }}</h1>
+        <!-- Refonte (NAR-265, maquettes pages 1 et 5) : la date, puis « Bonjour Hanta ». -->
+        <p class="over">{{ today }}</p>
+        <h1>{{ t.parent.home.hello(firstName) }}</h1>
       </div>
       <RouterLink v-if="desktop && family.status === 'ready' && canManage() && children.items.length" class="btn btn-ghost" :to="{ name: 'enfant-nouveau' }">
         <AppIcon name="plus" :size="20" />{{ t.children.add }}

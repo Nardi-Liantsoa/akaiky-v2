@@ -7,6 +7,7 @@ import { locale, useT } from '../../composables/useT'
 import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, LEVEL_ICON, statusLevel } from '../../lib/childStatus'
 import { children, loadChildren, selectChild } from '../../store/children'
+import { activeSosFor } from '../../store/sosAlerts'
 import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
 import ChildMenu from './ChildMenu.vue'
@@ -31,6 +32,11 @@ const router = useRouter()
 // relevé : niveau inconnu, pastille réservée.
 const alertsFor = reactive<Record<string, AlertKind[] | null>>({})
 const level = (c: Child) => statusLevel(c.phoneLastSeenAt, alertsFor[c.id] ?? null)
+// SOS en cours non pris en charge (refonte NAR-265, maquette page 13) : pastille et anneau rouges,
+// « Appeler Fy » et « Où est Fy ? » à la place des actions habituelles.
+const sosOf = (c: Child) => activeSosFor(c.id)
+// Anneau autour de l'avatar (maquette) : vert en sécurité, jaune à vérifier, rouge (ne répond plus, SOS).
+const ring = (c: Child) => (sosOf(c) ? 'alert' : level(c) ?? 'none')
 // Ordre affiché : repart de celui déjà montré (gardé dans le store), un état inconnu garde
 // sa place ; aux mêmes états, une relecture ne déplace rien.
 // Focus clavier dans la liste : l'ordre affiché est gardé (une carte déplacée perdrait le
@@ -55,6 +61,14 @@ function openMenu(c: Child, e: MouseEvent) {
   menuOpener.value = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
   menuFor.value = c
 }
+// Sous-titre du menu (maquette page 32) : l'état de l'enfant, puis son dernier passage.
+const menuSubtitle = computed(() => {
+  const c = menuFor.value
+  if (!c) return ''
+  if (!c.phoneLastSeenAt) return t.value.children.card.notLinked
+  const state = sosOf(c) ? t.value.children.card.sos : level(c) ? t.value.children.levels[level(c) ?? 'none'] : ''
+  return [state, lastSeen(c.phoneLastSeenAt, t.value, locale.value, now.value)].filter(Boolean).join(' · ')
+})
 // Enfant retiré entre-temps (relecture) : son menu se ferme, jamais d'action sur un autre.
 watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) => c.id === menuFor.value?.id)) menuFor.value = null })
 // Heure courante, relue chaque minute : « vu à … aujourd'hui » change de jour à minuit.
@@ -81,17 +95,20 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             type="button" class="select" :aria-current="c.id === children.selectedId ? 'true' : undefined"
             @click="selectChild(c.id)"
           >
-            <ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="52" />
+            <span class="avatar" :class="`ring-${ring(c)}`"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="52" /></span>
             <span class="who">
               <span class="name">{{ c.firstName }}</span>
-              <!-- Ligne d'état (NAR-192) : pastille (couleur, icône, texte), puis « vu à … ». -->
-              <span class="status">
-                <span v-if="level(c)" class="pill" :class="level(c)">
-                  <AppIcon :name="LEVEL_ICON[level(c) ?? 'none']" :size="16" />{{ t.children.levels[level(c) ?? 'none'] }}
+              <!-- Ligne d'état (NAR-192, refonte NAR-265) : pastille (point, texte), puis « vu à … ».
+                   Sans téléphone : « Téléphone pas encore relié » en texte simple (maquette page 1). -->
+              <span v-if="!c.phoneLastSeenAt" class="status">{{ t.children.card.notLinked }}</span>
+              <span v-else class="status">
+                <span v-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ t.children.card.sos }}</span>
+                <span v-else-if="level(c)" class="pill" :class="level(c)">
+                  <AppIcon v-if="level(c) !== 'ok'" :name="LEVEL_ICON[level(c) ?? 'none']" :size="16" /><span v-else class="dot" aria-hidden="true" />{{ t.children.levels[level(c) ?? 'none'] }}
                 </span>
-                <!-- Niveau pas encore lu : place de « Tout va bien » gardée, rien n'est annoncé. -->
-                <span v-else class="pill ok pending" aria-hidden="true"><AppIcon name="check" :size="16" />{{ t.children.levels.ok }}</span>
-                <span v-if="c.phoneLastSeenAt" class="seen">{{ lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
+                <!-- Niveau pas encore lu : place de « En sécurité » gardée, rien n'est annoncé. -->
+                <span v-else class="pill ok pending" aria-hidden="true"><span class="dot" />{{ t.children.levels.ok }}</span>
+                <span class="seen">{{ sosOf(c) ? t.children.card.liveSos : lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
               </span>
             </span>
           </button>
@@ -108,7 +125,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           <!-- Sans numéro, « Appeler » mène à sa saisie (gestionnaires) : jamais un bouton sans effet. -->
           <div class="actions">
             <a v-if="c.phone" class="btn call" :href="`tel:${c.phone}`" :aria-label="t.children.callChild(c.firstName)">
-              <AppIcon name="call" :size="20" />{{ t.children.call }}
+              <AppIcon name="call" :size="20" />{{ sosOf(c) ? t.children.card.callChild(c.firstName) : t.children.call }}
             </a>
             <RouterLink
               v-else-if="canManage()" class="btn call" :to="{ name: 'enfant', params: { id: c.id }, query: { focus: 'phone' } }"
@@ -116,21 +133,37 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             >
               <AppIcon name="call" :size="20" />{{ t.children.call }}
             </RouterLink>
+            <!-- SOS en cours : « Où est Fy ? » remplace « Message » (maquette page 13). -->
+            <RouterLink v-if="sosOf(c)" class="btn btn-soft" :to="{ name: 'position', params: { id: c.id } }">
+              <AppIcon name="pin" :size="20" />{{ t.locate.menu(c.firstName) }}
+            </RouterLink>
             <RouterLink
-              class="btn btn-soft" :to="{ name: 'journal', query: { kind: 'messages' } }"
+              v-else class="btn btn-soft" :to="{ name: 'journal', query: { kind: 'messages' } }"
               :aria-label="t.children.messageChild(c.firstName)" @click="selectChild(c.id)"
             >
               <AppIcon name="mail" :size="20" />{{ t.children.message }}
             </RouterLink>
           </div>
+          <!-- Raccourcis (maquette page 1) : Où est Fy ?, Code parent, Réglages ; pas pendant un SOS. -->
+          <nav v-if="!sosOf(c)" class="shortcuts" :aria-label="t.children.card.shortcuts(c.firstName)">
+            <RouterLink class="shortcut" :to="{ name: 'position', params: { id: c.id } }">
+              <AppIcon name="pin" :size="22" /><span>{{ t.locate.menu(c.firstName) }}</span>
+            </RouterLink>
+            <RouterLink v-if="canManage()" class="shortcut" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
+              <AppIcon name="lock" :size="22" /><span>{{ t.children.parentCode }}</span>
+            </RouterLink>
+            <RouterLink class="shortcut" :to="{ name: 'reglages' }" @click="selectChild(c.id)">
+              <AppIcon name="sliders" :size="22" /><span>{{ t.children.card.settings }}</span>
+            </RouterLink>
+          </nav>
         </template>
       </PhoneStatus>
-      <TodaySummary v-if="c.phoneLastSeenAt" :child-id="c.id" />
+      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c)" :child-id="c.id" />
       <!-- Aucun téléphone (NAR-193, maquette 01) : texte pour tous, « Relier le téléphone » pour les gestionnaires. -->
       <div v-if="!c.phoneLastSeenAt" class="no-phone">
         <p>{{ t.children.noPhoneYet(c.firstName) }}</p>
         <AppButton v-if="canManage()" block @click="router.push({ name: 'telephone', params: { id: c.id } })">
-          <AppIcon name="qr" :size="22" />{{ t.children.pairPhone }}
+          <AppIcon name="qr" :size="22" />{{ t.children.card.pairOf(c.firstName) }}
         </AppButton>
         <!-- Numéro connu sans téléphone relié (cas absent de la maquette) : l'appel reste possible, en secondaire. -->
         <a v-if="c.phone" class="btn btn-block btn-ghost call" :href="`tel:${c.phone}`" :aria-label="t.children.callChild(c.firstName)">
@@ -139,10 +172,10 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       </div>
     </li>
     <li v-if="canManage() && !addInHeader">
-      <RouterLink class="add" :to="{ name: 'enfant-nouveau' }">+ {{ t.children.add }}</RouterLink>
+      <RouterLink class="add" :to="{ name: 'enfant-nouveau' }"><AppIcon name="plus" :size="20" />{{ t.children.add }}</RouterLink>
     </li>
   </ul>
-  <ChildMenu v-if="menuFor" :child="menuFor" :opener="menuOpener" @close="menuFor = null" />
+  <ChildMenu v-if="menuFor" :child="menuFor" :opener="menuOpener" :subtitle="menuSubtitle" @close="menuFor = null" />
 </template>
 
 <style scoped>
@@ -182,6 +215,57 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .child.level-alert {
   box-shadow: 0 0 0 2px var(--sos);
+}
+/* Anneau autour de l'avatar (refonte NAR-265) : la couleur de l'état, détachée par un liseré blanc. */
+.avatar {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 3px solid transparent;
+  border-radius: 50%;
+}
+.avatar.ring-ok {
+  border-color: var(--call);
+}
+.avatar.ring-warn {
+  border-color: var(--accent-yellow);
+}
+.avatar.ring-alert {
+  border-color: var(--sos);
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 2px 0 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* Raccourcis (maquette page 1) : trois tuiles égales, icône de couleur au-dessus du libellé. */
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+}
+.shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+.shortcut:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .more:hover {
   background: var(--surface-muted);
@@ -301,13 +385,14 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   outline-offset: 2px;
 }
 .add {
+  /* Lien simple centré (maquette page 1), plus de tuile en pointillés. */
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 64px;
-  border: 2px dashed var(--border-strong);
-  border-radius: 20px;
-  color: var(--accent);
+  gap: var(--space-2);
+  min-height: var(--tap);
+  border-radius: var(--radius-sm);
+  color: var(--accent-deep);
   font-weight: 800;
   text-decoration: none;
 }

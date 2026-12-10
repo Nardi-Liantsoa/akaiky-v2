@@ -7,13 +7,13 @@ test('parent connecté : quatre onglets, sans rechargement, onglet actif signal�
   await mockApi(page, connected)
   await page.goto('/espace')
   const tabs = page.getByRole('navigation', { name: 'Navigation principale' })
-  await expect(page.getByRole('heading', { name: 'Vos enfants' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
   await expect(tabs.getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page')
 
   // Un marqueur posé sur window survit seulement si la page n'est pas rechargée.
   await page.evaluate(() => { (window as unknown as { marker: number }).marker = 1 })
-  // Titre de page : celui de l'onglet, sauf l'accueil, « Vos enfants » (maquettes 01 et 02, NAR-227).
-  for (const [name, path, heading] of [['Journal', '/espace/journal', 'Journal'], ['Réglages', '/espace/reglages', 'Réglages'], ['Famille', '/espace/famille', 'Famille'], ['Accueil', '/espace', 'Vos enfants']]) {
+  // Titre de page : celui de l'onglet, sauf l'accueil, « Bonjour Alice » (refonte NAR-265).
+  for (const [name, path, heading] of [['Journal', '/espace/journal', 'Journal'], ['Réglages', '/espace/reglages', 'Réglages'], ['Famille', '/espace/famille', 'Famille'], ['Accueil', '/espace', 'Bonjour Alice']]) {
     await tabs.getByRole('link', { name }).click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()

@@ -9,6 +9,7 @@ import { shortDuration } from '../../lib/sosTime'
 import { auth } from '../../store/auth'
 import { children, loadChildren } from '../../store/children'
 import { family } from '../../store/family'
+import { sosAlerts } from '../../store/sosAlerts'
 import AppIcon from '../ui/AppIcon.vue'
 
 // Alertes SOS en cours de la famille (NAR-249), en haut de chaque onglet de l'app parent :
@@ -45,6 +46,7 @@ async function read() {
   try {
     const { alerts: list } = await activeSos()
     alerts.value = list
+    sosAlerts.items = list
     const kept = prune(dismissed.value, list)
     if (kept.length !== dismissed.value.length) dismissed.value = kept
     void sweepSosNotifications(list)
@@ -56,7 +58,7 @@ async function read() {
   now.value = Date.now()
 }
 // Famille rechargée en échec (hors ligne) : les alertes connues restent ; plus de famille : vidées.
-watch(() => family.status, (s) => { if (s === 'ready') void read(); else if (s === 'none') alerts.value = [] })
+watch(() => family.status, (s) => { if (s === 'ready') void read(); else if (s === 'none') { alerts.value = []; sosAlerts.items = [] } })
 // Retour au premier plan : relues tout de suite (cible : moins de 3 s entre les apps).
 const onVisible = () => { if (document.visibilityState === 'visible') void read() }
 onMounted(() => { void read(); timer = setInterval(() => { void read() }, POLL_MS); document.addEventListener('visibilitychange', onVisible) })
@@ -65,14 +67,14 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 
 <template>
   <section v-if="shown.length" class="sos-banners" :class="{ edge }" :aria-label="t.sosAlert.bannerLabel">
+    <!-- Refonte (NAR-265, maquette page 13) : grande carte rouge, ligne « SOS en cours · il y a … »,
+         titre, qui s'en occupe, puis « Ouvrir l'alerte » en bouton blanc ; × en haut à droite. -->
     <div v-for="a in shown" :key="a.id" class="sos-banner" :class="a.status" role="alert">
-      <RouterLink class="link" :to="{ name: 'sos', params: { id: a.id } }">
-        <AppIcon name="warning" :size="24" />
-        <span class="text">
-          <strong>{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
-          <span>{{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.ago(shortDuration(now - Date.parse(a.startedAt), t)) }}</span>
-        </span>
-        <span class="open">{{ t.sosAlert.open }}<AppIcon name="chevron-right" :size="20" /></span>
+      <RouterLink class="link" :to="{ name: 'sos', params: { id: a.id } }" :aria-label="`${t.sosAlert.title(nameOf(a.childId))}. ${t.sosAlert.open}`">
+        <span class="kicker"><AppIcon name="warning" :size="18" />{{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.kicker(shortDuration(now - Date.parse(a.startedAt), t)) }}</span>
+        <strong class="title">{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
+        <span v-if="a.status !== 'handled'" class="sub">{{ t.sosAlert.nobodyYet }}</span>
+        <span class="open">{{ t.sosAlert.openAlert }}<AppIcon name="chevron-right" :size="20" /></span>
       </RouterLink>
       <button type="button" class="close" :aria-label="t.sosAlert.dismiss(nameOf(a.childId))" @click="hide(a)">
         <AppIcon name="cross" :size="20" />
@@ -93,31 +95,50 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   background: var(--bg);
 }
 .sos-banner {
+  position: relative;
   display: flex;
-  align-items: center;
   min-height: var(--tap);
-  border-radius: var(--radius-sm);
+  border-radius: 20px;
   background: var(--sos);
   color: var(--on-color);
 }
 .link {
   display: flex;
   flex: 1;
-  align-items: center;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
-  min-height: var(--tap);
-  padding: var(--space-3) 0 var(--space-3) var(--space-4);
+  padding: var(--space-4);
   color: inherit;
   text-decoration: none;
 }
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: var(--tap);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.title {
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+.sub {
+  font-size: var(--fs-small);
+  opacity: 0.95;
+}
 .close {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
   display: grid;
   flex-shrink: 0;
   place-items: center;
   width: var(--tap);
   height: var(--tap);
-  margin-right: var(--space-1);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -132,21 +153,16 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .sos-banner.handled {
   background: var(--sos-deep);
 }
-.text {
-  flex: 1;
-  min-width: 0;
-}
-.text strong,
-.text span {
-  display: block;
-}
-.text span {
-  font-size: var(--fs-small);
-}
 .open {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
+  justify-content: center;
+  gap: 4px;
+  min-height: var(--tap);
+  margin-top: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--sos-deep);
   font-weight: 800;
 }
 </style>

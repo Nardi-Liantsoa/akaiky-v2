@@ -42,12 +42,12 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(cardButton(page, 'Fy')).toBeVisible()
-  await expect(cardButton(page, 'Fy')).toContainText('Téléphone non relié')
+  await expect(cardButton(page, 'Fy')).toContainText('Téléphone pas encore relié')
   // Couleur proposée d'office (NAR-222) mais pas envoyée tant qu'on ne la change pas : la
   // rotation reste celle du serveur, sous son verrou.
   expect(calls.find((r) => r.method() === 'POST' && r.url().endsWith('/api/children'))!.postDataJSON()).toEqual({ firstName: 'Fy', parentalConsent: true })
 
-  await page.getByRole('link', { name: '+ Ajouter un enfant' }).click()
+  await page.getByRole('link', { name: 'Ajouter un enfant', exact: true }).click()
   await page.getByLabel('Prénom').fill('Tiana')
   await page.getByLabel('Violet').check()
   await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
@@ -113,7 +113,7 @@ test('contact : voit les enfants, ni ajout ni menu', async ({ page }) => {
   await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }), ...api.handlers })
   await page.goto('/espace')
   await expect(cardButton(page, 'Fy')).toBeVisible()
-  await expect(page.getByRole('link', { name: '+ Ajouter un enfant' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ajouter un enfant', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Actions pour Fy' })).toHaveCount(0)
   // Adresse du formulaire tapée à la main : retour à l'accueil.
   await page.goto('/espace/enfant/nouveau')

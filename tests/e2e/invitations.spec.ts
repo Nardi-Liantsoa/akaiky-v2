@@ -97,7 +97,7 @@ test('lien d’invitation sans session : jeton retiré de l’adresse, connexion
   await expect(page.getByText('Hanta vous invite dans « Famille Rabe » comme Contact.')).toBeVisible()
   await page.getByRole('button', { name: 'Rejoindre la famille' }).click()
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(page.getByRole('heading', { name: 'Vos enfants' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
   const accept = calls.find((r) => r.url().endsWith('/api/invitations/accept'))!
   expect(accept.postDataJSON()).toEqual({ token: TOKEN })
   // Le jeton n'a jamais voyagé dans une URL de requête.

@@ -52,7 +52,7 @@ test('« Où est Fy ? » : un contact la demande depuis le menu, la carte la mon
   await page.getByRole('button', { name: /Actions pour Fy/ }).click()
   // Un contact ne voit que « Où est Fy ? » (pas Modifier ni le code parent).
   await expect(page.getByRole('link', { name: 'Modifier' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Où est Fy ?' }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Où est Fy ?' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Où est Fy ?' })).toBeVisible()
   await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()
   await expect(page.getByRole('status')).toContainText(/Relevée il y a \d+ s · ±15 m/)

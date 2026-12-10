@@ -366,3 +366,21 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   plus de grand bouton « Fermer ». Échap, retour Android et fond la ferment toujours.
 - **Barre d'onglets** (téléphone) : l'icône de l'onglet actif sur une pastille `--accent-soft` ; la barre latérale de
   l'ordinateur garde sa ligne teintée.
+
+**Tranche 2 (NAR-265) : accueil.**
+- **En-tête** : la date (« Jeudi 10 décembre »), puis « Bonjour Hanta » en titre ; l'initiale du compte à droite.
+- **Carte d'enfant** : avatar dans un anneau de la couleur de l'état (vert en sécurité, jaune à vérifier, rouge si le
+  téléphone ne répond plus ou pendant un SOS), pastille « En sécurité » à point (les autres états gardent leur icône),
+  « vu à … ». Appeler et Message, puis trois raccourcis en tuiles (Où est Fy ?, Code parent, Réglages ; les deux derniers
+  pour les gestionnaires), la ligne d'état du téléphone (batterie, réseau, carte SIM, « Actualiser » : gardée, écart à la
+  maquette), puis « Aujourd'hui » et des puces colorées (SOS rouge, appels bleu, bloqués orange), la phrase complète
+  restant le nom du lien.
+- **SOS en cours** (non pris en charge) : pastille « SOS en cours », anneau rouge, « Position en direct », « Appeler Fy »
+  et « Où est Fy ? » ; ni raccourcis ni puces. Le bandeau devient une grande carte rouge : « SOS en cours · il y a 1 min »,
+  « Fy a besoin d'aide », « Personne n'a encore pris en charge », bouton blanc « Ouvrir l'alerte », × en haut à droite.
+  Il reste en tête de chaque onglet (écart : la maquette le place sous l'en-tête de l'accueil).
+- **Enfant sans téléphone** : « Téléphone pas encore relié » en texte, « Reliez son téléphone … (3 étapes, 5 min). » et
+  « Relier le téléphone de Tiana ».
+- **« Ajouter un enfant »** : lien simple centré avec « + », plus de tuile en pointillés.
+- **Menu d'un enfant** : le prénom en titre (annoncé « Actions pour Fy »), l'état en sous-titre ; Où est Fy ?, Journal de
+  Fy, Code parent, Téléphone de Fy, Modifier le profil, chacun avec une flèche.
