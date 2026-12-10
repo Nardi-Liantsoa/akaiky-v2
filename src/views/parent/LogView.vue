@@ -12,10 +12,11 @@ import AppIcon from '../../components/ui/AppIcon.vue'
 import { formatPhone, isE164 } from '../../lib/phone'
 import { formatClock } from '../../lib/format'
 import { contacts, loadContacts } from '../../store/contacts'
+import { forgetPending } from '../../store/toHandle'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
 import { locale, useT } from '../../composables/useT'
-import { dayKey, formatLongDate } from '../../lib/format'
-import { dayName, shiftDay } from '../../lib/journalDay'
+import { dayKey, formatDay, formatLongDate } from '../../lib/format'
+import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
@@ -201,6 +202,7 @@ async function allowed() {
   allowing.value = null
   if (!phone) return
   allowedPhones.value = [...allowedPhones.value, phone]
+  if (current.value) forgetPending(current.value.id, phone)
   allowedMsg.value = t.value.parent.log.allowedNow(formatPhone(phone))
   // Sa carte disparaît avec son bouton : le focus va au titre de section qui reste.
   await nextTick()
@@ -209,6 +211,8 @@ async function allowed() {
 
 // Nom du jour pour la liste (lecteurs d'écran) : le même que celui du sélecteur.
 const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value.parent.log, (d) => formatLongDate(d, locale.value)))
+// Sous-titre de la feuille du filtre (maquette page 43) : « aujourd'hui, 10 décembre ».
+const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.value, t.value.parent.log, (d) => formatLongDate(d, locale.value), (d) => formatDay(d.toISOString(), locale.value)); return l.charAt(0).toLocaleLowerCase() + l.slice(1) })
 </script>
 
 <template>
@@ -225,7 +229,7 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
       <div class="filters">
         <DayPicker v-model="shownDay" :today-key="todayKey" />
-        <LogFilter v-model="filter" :today="today" :day-label="listLabel" :child-name="current.firstName" />
+        <LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" />
       </div>
       <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>

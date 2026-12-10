@@ -18,20 +18,20 @@ const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolea
 const t = useT()
 
 const time = computed(() => formatClock(new Date(props.item.at)))
-const duration = (s: number | null) => {
-  if (s === null) return ''
-  if (s === 0) return t.value.parent.log.unanswered
-  return t.value.parent.log.duration(Math.floor(s / 60), s % 60)
-}
+// Titres et détails selon la maquette (NAR-262, page 3) : « SOS résolu · Hanta a pris en charge à 16:02 »,
+// « « Je suis arrivé » · Message rapide · vu par Maman », « Appel de Maman · Décroché · 2 min 14 s »,
+// « Sortie du verrou · Code parent · 10 min ».
 const view = computed(() => {
   const i = props.item
   const log = t.value.parent.log
+  const r = log.row
+  const call = (s: number | null, outgoing: boolean) => (s === null ? '' : s === 0 ? (outgoing ? r.noAnswer : r.missed) : r.answered(log.duration(Math.floor(s / 60), s % 60)))
   switch (i.kind) {
-    case 'call_out': return { tone: 'call', title: log.callOut(i.name ?? (i.phone ? formatPhone(i.phone) : log.unknownContact)), detail: duration(i.durationS) }
+    case 'call_out': return { tone: 'call', title: log.callOut(i.name ?? (i.phone ? formatPhone(i.phone) : log.unknownContact)), detail: call(i.durationS, true) }
     // Laissé sonner par la fenêtre des secours (NAR-196) : inconnu ou masqué, marqué comme tel.
     case 'call_in': return i.emergencyWindow
-      ? { tone: 'call', title: log.callIn(i.name ?? (i.phone ? formatPhone(i.phone) : log.hiddenNumber)), detail: [log.emergencyWindow, duration(i.durationS)].filter(Boolean).join(' · ') }
-      : { tone: 'call', title: log.callIn(i.name ?? (i.phone ? formatPhone(i.phone) : log.unknownContact)), detail: duration(i.durationS) }
+      ? { tone: 'call', title: log.callIn(i.name ?? (i.phone ? formatPhone(i.phone) : log.hiddenNumber)), detail: [log.emergencyWindow, call(i.durationS, false)].filter(Boolean).join(' · ') }
+      : { tone: 'call', title: log.callIn(i.name ?? (i.phone ? formatPhone(i.phone) : log.unknownContact)), detail: call(i.durationS, false) }
     // Contact connu (nom) : bloqué pendant une plage « école » (NAR-176).
     case 'call_blocked': return i.name
       ? { tone: 'blocked', title: log.blockedContact(i.name), detail: `${log.duringSchedule} · ${log.notRung}` }
@@ -44,16 +44,21 @@ const view = computed(() => {
         const detail = i.outcome === 'answered' ? (i.answeredBy ? log.sosAnsweredBy(i.answeredBy) : log.sosAnswered)
           : i.outcome === 'emergency' ? log.sosEmergency : i.outcome === 'cancelled' ? log.sosCancelled(child)
             : i.outcome === 'handled' ? log.sosRunHandled : log.sosInterrupted
-        return { tone: 'sos', title: log.sosOffline, detail, open: log.sosRunOpen(child, formatClock(new Date(i.at))) }
+        return { tone: 'sos', title: log.sosOffline, detail: r.bySms(detail), open: log.sosRunOpen(child, formatClock(new Date(i.at))) }
       }
       const at = i.handledAt ? formatClock(new Date(i.handledAt)) : ''
-      const detail = i.status === 'handled' ? (i.handledBy ? log.sosHandled(i.handledBy, at) : log.sosHandledAnon(at))
-        : i.status === 'cancelled' ? log.sosCancelled(child) : i.status === 'ended' ? log.sosEnded : log.sosActive
-      return { tone: 'sos', title: log.sos, detail, open: log.sosOpen(child, formatClock(new Date(i.at))) }
+      const title = i.status === 'handled' ? r.sosResolved : i.status === 'cancelled' ? r.sosCancelledTitle : i.status === 'ended' ? r.sosEndedTitle : r.sosActiveTitle
+      const detail = i.status === 'handled' ? (i.handledBy ? r.handledAt(i.handledBy, at) : r.handledAnonAt(at))
+        : i.status === 'cancelled' ? r.cancelledBy(child) : i.status === 'ended' ? r.ended : r.active
+      return { tone: 'sos', title, detail, open: log.sosOpen(child, formatClock(new Date(i.at))) }
     }
     // Sortie encore ouverte (NAR-253) : « en cours, jusqu'à 14:35 ».
-    case 'unlock': return { tone: 'unlock', title: i.source === 'remote' ? log.unlockRemote : log.unlockCode, detail: i.ongoing && i.until ? log.unlockOngoing(formatClock(new Date(i.until))) : i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : '' }
-    default: return { tone: 'message', title: quickText(i.slot, t.value.child.quick.texts, i.text), detail: i.readBy.length ? t.value.parent.home.seenBy(i.readBy.map((r) => r.name).join(', ')) : '' }
+    case 'unlock': {
+      const how = i.source === 'remote' ? r.remote : r.byCode
+      const length = i.ongoing && i.until ? log.unlockOngoing(formatClock(new Date(i.until))) : i.durationS ? log.unlockFor(Math.max(1, Math.round(i.durationS / 60))) : ''
+      return { tone: 'unlock', title: r.unlock, detail: [how, length].filter(Boolean).join(' · ') }
+    }
+    default: return { tone: 'message', title: r.quoted(quickText(i.slot, t.value.child.quick.texts, i.text)), detail: [r.quick, i.readBy.length ? r.seenBy(i.readBy.map((x) => x.name).join(', ')) : ''].filter(Boolean).join(' · ') }
   }
 })
 // Seul un numéro E.164 complet peut devenir un contact (même règle que le formulaire) ;
@@ -67,9 +72,9 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   <li class="item" :class="view.tone">
     <!-- Heure à gauche (refonte NAR-266, maquette page 3). -->
     <time class="at" :datetime="item.at">{{ time }}</time>
-    <span class="icon" :class="{ 'icon-chip': item.kind !== 'message' }" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
-      <QuickIcon v-if="item.kind === 'message'" :kind="item.slot" :size="24" />
-      <AppIcon v-else :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : item.kind === 'sos' ? 'warning' : 'phone'" />
+    <span class="icon" :class="{ 'icon-chip soft': item.kind !== 'message' }" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
+      <QuickIcon v-if="item.kind === 'message'" :kind="item.slot" :size="20" />
+      <AppIcon v-else :size="20" :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : item.kind === 'sos' ? 'warning' : 'phone'" />
     </span>
     <span class="body">
       <!-- SOS : le lien couvre toute la ligne (::after), nommé pour les lecteurs d'écran. -->
@@ -89,7 +94,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 12px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
 .icon {
@@ -97,9 +102,10 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
+  /* Pastille compacte (maquette page 3). */
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--tint-sky);
   color: var(--text);
 }
@@ -119,7 +125,8 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   color: var(--sos);
 }
 .open {
-  color: var(--sos-deep);
+  /* Titre en encre normale (maquette page 3) : la pastille rouge suffit. */
+  color: var(--text);
   text-decoration: none;
 }
 .open::after {

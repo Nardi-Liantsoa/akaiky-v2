@@ -379,20 +379,48 @@ h2 {
    elle garde son ancienne teinte et son icône colorée. !important : passe devant les teintes propres à
    chaque composant (lignes du journal, tuiles…), qui datent d'avant. Icône sans couleur propre
    (chevron…) : pastille inchangée. App de l'enfant : inchangée. */
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='phone'], > svg[data-icon='call']) { background: var(--icon-call) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='mail']) { background: var(--icon-mail) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked']) { background: var(--icon-alert) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap']) { background: var(--icon-lock) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe']) { background: var(--icon-place) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='user'], > svg[data-icon='users']) { background: var(--icon-people) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='calendar'], > svg[data-icon='clock']) { background: var(--icon-time) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid']) { background: var(--icon-device) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list']) { background: var(--icon-edit) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus']) { background: var(--icon-ok) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='trash'], > svg[data-icon='logout']) { background: var(--icon-danger) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='info']) { background: var(--icon-info) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='gear'], > svg[data-icon='sliders']) { background: var(--icon-settings) !important; }
-:root:not([data-child-app]) .icon-chip:has(> svg[data-icon='phone'], > svg[data-icon='call'], > svg[data-icon='mail'], > svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked'], > svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap'], > svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe'], > svg[data-icon='user'], > svg[data-icon='users'], > svg[data-icon='calendar'], > svg[data-icon='clock'], > svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid'], > svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list'], > svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus'], > svg[data-icon='trash'], > svg[data-icon='logout'], > svg[data-icon='info'], > svg[data-icon='gear'], > svg[data-icon='sliders']) > svg { color: var(--on-color) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='phone'], > svg[data-icon='call']) { background: var(--icon-call) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='mail'], > svg[data-icon='chat']) { background: var(--icon-mail) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked']) { background: var(--icon-alert) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap']) { background: var(--icon-lock) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe']) { background: var(--icon-place) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='user'], > svg[data-icon='users']) { background: var(--icon-people) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='calendar'], > svg[data-icon='clock']) { background: var(--icon-time) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid']) { background: var(--icon-device) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list']) { background: var(--icon-edit) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus']) { background: var(--icon-ok) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='trash'], > svg[data-icon='logout']) { background: var(--icon-danger) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='info']) { background: var(--icon-info) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='gear'], > svg[data-icon='sliders']) { background: var(--icon-settings) !important; }
+:root:not([data-child-app]) .icon-chip:not(.soft):has(> svg[data-icon='phone'], > svg[data-icon='call'], > svg[data-icon='mail'], > svg[data-icon='chat'], > svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked'], > svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap'], > svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe'], > svg[data-icon='user'], > svg[data-icon='users'], > svg[data-icon='calendar'], > svg[data-icon='clock'], > svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid'], > svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list'], > svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus'], > svg[data-icon='trash'], > svg[data-icon='logout'], > svg[data-icon='info'], > svg[data-icon='gear'], > svg[data-icon='sliders']) > svg { color: var(--on-color) !important; }
+/* Variante douce (.icon-chip.soft, refonte NAR-262, maquette pages 3 et 43 : journal et son filtre) : fond clair
+   teinté de la couleur de l'icône, icône de cette couleur. */
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='phone'], > svg[data-icon='call']) { background: color-mix(in srgb, var(--icon-call) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='phone'], > svg[data-icon='call']) > svg { color: var(--icon-call) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='mail'], > svg[data-icon='chat']) { background: color-mix(in srgb, var(--icon-mail) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='mail'], > svg[data-icon='chat']) > svg { color: var(--icon-mail) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked']) { background: color-mix(in srgb, var(--icon-alert) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='warning'], > svg[data-icon='siren'], > svg[data-icon='alert-circle'], > svg[data-icon='blocked']) > svg { color: var(--icon-alert) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap']) { background: color-mix(in srgb, var(--icon-lock) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='lock'], > svg[data-icon='unlock'], > svg[data-icon='bell'], > svg[data-icon='cap']) > svg { color: var(--icon-lock) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe']) { background: color-mix(in srgb, var(--icon-place) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='pin'], > svg[data-icon='navigate'], > svg[data-icon='globe']) > svg { color: var(--icon-place) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='user'], > svg[data-icon='users']) { background: color-mix(in srgb, var(--icon-people) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='user'], > svg[data-icon='users']) > svg { color: var(--icon-people) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='calendar'], > svg[data-icon='clock']) { background: color-mix(in srgb, var(--icon-time) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='calendar'], > svg[data-icon='clock']) > svg { color: var(--icon-time) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid']) { background: color-mix(in srgb, var(--icon-device) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='smartphone'], > svg[data-icon='qr'], > svg[data-icon='monitor'], > svg[data-icon='grid']) > svg { color: var(--icon-device) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list']) { background: color-mix(in srgb, var(--icon-edit) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='edit'], > svg[data-icon='refresh'], > svg[data-icon='download'], > svg[data-icon='list']) > svg { color: var(--icon-edit) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus']) { background: color-mix(in srgb, var(--icon-ok) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='check'], > svg[data-icon='shield'], > svg[data-icon='plus']) > svg { color: var(--icon-ok) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='trash'], > svg[data-icon='logout']) { background: color-mix(in srgb, var(--icon-danger) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='trash'], > svg[data-icon='logout']) > svg { color: var(--icon-danger) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='info']) { background: color-mix(in srgb, var(--icon-info) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='info']) > svg { color: var(--icon-info) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='gear'], > svg[data-icon='sliders']) { background: color-mix(in srgb, var(--icon-settings) 14%, var(--surface-card)) !important; }
+:root:not([data-child-app]) .icon-chip.soft:has(> svg[data-icon='gear'], > svg[data-icon='sliders']) > svg { color: var(--icon-settings) !important; }
 
 /* État appuyé de tout ce qui se touche (la zone bleue du navigateur étant retirée) : léger
    enfoncement et assombrissement le temps de l'appui (jetons --press-*). Tout le sélecteur est

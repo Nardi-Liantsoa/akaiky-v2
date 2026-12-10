@@ -6,7 +6,8 @@ export const confirmSheet = (page: Page, title?: string | RegExp) => page.getByR
 // Les trois façons de refermer sans rien supprimer : « Annuler », Échap, toucher le fond.
 export type CloseWay = 'cancel' | 'escape' | 'backdrop'
 export async function closeSheet(page: Page, how: CloseWay) {
-  if (how === 'cancel') await confirmSheet(page).getByRole('button', { name: 'Annuler', exact: true }).click()
+  // Bouton d'abandon : « Annuler », ou nommé par la boîte (« Garder », « Laisser ouvert jusqu'à … », NAR-262).
+  if (how === 'cancel') await confirmSheet(page).getByRole('button', { name: /^(Annuler|Garder|Laisser ouvert)/ }).click()
   else if (how === 'escape') await page.keyboard.press('Escape')
   // Le fond couvre tout l'écran au-dessus de la feuille (posée en bas) : coin haut gauche.
   else await page.mouse.click(4, 4)

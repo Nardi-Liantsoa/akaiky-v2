@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, provide, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import LoadError from '../../components/family/LoadError.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
@@ -34,6 +34,10 @@ const section = computed(() => route.meta.settingsSection)
 // erreur, aucun enfant), le cadre le pose lui-même : un h1 par page, toujours.
 const showsCard = computed(() => family.status === 'ready' && children.status === 'ready' && !!current.value)
 const heading = computed(() => (section.value ? sectionTitle(section.value, t.value) : t.value.parent.settings.title))
+// Téléphone (refonte NAR-267, maquette page 20) : « ‹ Contacts autorisés » en tête de page, le titre
+// de la section devient le h1 du cadre ; la carte de section ne le répète pas (SectionCard).
+const titleInHeader = computed(() => !desktop.value && !!section.value)
+provide('sectionTitleInHeader', titleInHeader)
 
 onMounted(() => { void loadFamily() })
 watch(() => family.status, (s) => { if (s === 'ready') void loadChildren(true) }, { immediate: true })
@@ -54,14 +58,16 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
          même ligne, comme sur ordinateur et dans le journal (NAR-231). -->
     <template v-else>
       <div v-if="section" class="head back-row">
-        <BackLink :to="{ name: 'reglages' }" :label="t.parent.settings.back" :aria-label="t.parent.settings.backLabel" />
+        <span class="back-title">
+          <BackLink :to="{ name: 'reglages' }" label="" :aria-label="t.parent.settings.backLabel" />
+          <h1>{{ heading }}</h1>
+        </span>
         <span v-if="showsCard && current" class="head-switch"><ChildSwitcher v-if="children.items.length > 1" /><span v-else class="only-child"><ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />{{ current.firstName }}</span></span>
       </div>
       <div v-if="!section" class="head">
         <h1>{{ heading }}</h1>
         <span v-if="showsCard && current" class="head-switch"><ChildSwitcher v-if="children.items.length > 1" /><span v-else class="only-child"><ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />{{ current.firstName }}</span></span>
       </div>
-      <h1 v-else-if="!showsCard">{{ heading }}</h1>
     </template>
     <StatusBlock v-if="family.status === 'ready' && children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <template v-else-if="family.status === 'ready' && children.status === 'ready'">
@@ -93,6 +99,25 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
 }
 .head h1 {
   margin: 0;
+}
+/* « ‹ Titre » (maquette page 20) : retour en icône seule, titre de la section à côté. */
+.back-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.back-title :deep(.back) {
+  justify-content: center;
+  min-width: 40px;
+  margin: 0 0 0 calc(-1 * var(--space-2));
+  padding: 0;
+  color: var(--text);
+}
+.back-title h1 {
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
 }
 /* Un seul enfant : son nom à la place du sélecteur (Réglages dit toujours de qui il s'agit). */
 .only-child {

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
-import { formatLongDate } from '../../lib/format'
+import { formatClock, formatLongDate } from '../../lib/format'
 import { auth } from '../../store/auth'
 import { RouterLink } from 'vue-router'
 import CreateFamily from '../../components/family/CreateFamily.vue'
@@ -13,7 +13,11 @@ import TodayLog from '../../components/parent/TodayLog.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
-import { children, loadChildren, selectedChild } from '../../store/children'
+import { children, loadChildren, selectChild, selectedChild } from '../../store/children'
+import { loadToHandle, toHandle } from '../../store/toHandle'
+import { sosAlerts } from '../../store/sosAlerts'
+import { formatPhone } from '../../lib/phone'
+
 import { canManage, family, loadFamily } from '../../store/family'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
@@ -32,6 +36,15 @@ onMounted(() => { void loadFamily() })
 // Liste relue à chaque arrivée sur l'accueil (un autre parent a pu ajouter ou
 // retirer un enfant) ; la liste connue reste affichée pendant l'appel.
 watch(() => family.status, (s) => { if (s === 'ready') void loadChildren(true) }, { immediate: true })
+// « À traiter » (maquette page 1) : relu quand la liste des enfants arrive, au retour au premier plan
+// et toutes les 2 minutes.
+watch(() => children.status, (s) => { if (s === 'ready') void loadToHandle() }, { immediate: true })
+const todoTimer = setInterval(() => { if (document.visibilityState === 'visible' && children.status === 'ready') void loadToHandle() }, 120_000)
+const onVisible = () => { if (document.visibilityState === 'visible' && children.status === 'ready') void loadToHandle() }
+document.addEventListener('visibilitychange', onVisible)
+onBeforeUnmount(() => { clearInterval(todoTimer); document.removeEventListener('visibilitychange', onVisible) })
+// Pendant un SOS, l'alerte seule (maquette page 13).
+const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') ? null : toHandle.items[0] ?? null))
 </script>
 
 <template>
@@ -64,6 +77,17 @@ watch(() => family.status, (s) => { if (s === 'ready') void loadChildren(true) }
       :text="`${t.children.loadError} ${errorText(children.error, t)}`" @retry="loadChildren(true)"
     />
     <template v-else-if="family.status === 'ready' && children.status === 'ready'">
+      <!-- « N À TRAITER » (maquette page 1) : le dernier appel bloqué à autoriser ; ouvre le journal de l'enfant. -->
+      <!-- Ouvre le journal d'aujourd'hui de l'enfant, filtré sur les appels bloqués. -->
+      <RouterLink v-if="todo" class="todo" :to="{ name: 'journal', query: { kind: 'blocked' } }" @click="selectChild(todo.childId)">
+        <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="20" /></span>
+        <span class="todo-text">
+          <span class="todo-kicker">{{ t.parent.log.homeTodo.kicker(toHandle.items.length) }}</span>
+          <strong>{{ t.parent.log.homeTodo.title(todo.childName, formatClock(new Date(todo.at))) }}</strong>
+          <span class="todo-sub">{{ t.parent.log.homeTodo.sub(formatPhone(todo.phone ?? '')) }}</span>
+        </span>
+        <AppIcon name="chevron-right" :size="20" />
+      </RouterLink>
       <div v-if="children.items.length" class="grid" :class="{ split: aside?.phoneLastSeenAt }">
         <ChildCards :add-in-header="desktop" />
         <aside v-if="aside?.phoneLastSeenAt" class="aside">
@@ -126,5 +150,51 @@ h1 {
 }
 .account {
   margin-top: 28px;
+}
+.todo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent-orange-deep) 30%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tint-peach) 45%, var(--surface-card));
+  color: var(--text);
+  text-decoration: none;
+}
+.todo:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.todo-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-orange-deep);
+  color: var(--on-color);
+}
+.todo-icon :deep(svg) {
+  color: var(--on-color) !important;
+}
+.todo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.todo-kicker {
+  color: var(--accent-orange-deep);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.todo-sub {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 </style>

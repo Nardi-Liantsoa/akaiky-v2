@@ -40,6 +40,8 @@ export const ICONS = {
   blocked: { shapes: [circle(12, 12, 9), path('M6 6l12 12')] },
   unlock: { shapes: [rect({ x: 5, y: 11, width: 14, height: 10, rx: 2 }), path('M8 11V7a4 4 0 0 1 7.5-2')] },
   // Accueil enfant.
+  // Bulle de message (Messages rapides, maquette page 19).
+  chat: { shapes: [path('M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z')] },
   mail: { shapes: [rect({ x: 3, y: 5, width: 18, height: 14, rx: 2 }), path('M3 7l9 6 9-6')] },
   // Lien vers un écran (« Mon compte »).
   'chevron-right': { shapes: [path('M9 6l6 6-6 6')] },
@@ -96,6 +98,8 @@ export const ICONS = {
   'sim-off': { shapes: [path('M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'), path('M3 3l18 18')] },
   // Batterie en charge : éclair, posé à côté de la batterie.
   bolt: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [path('M13 2 4 14h7l-1 8 9-12h-7z')] },
+  // Poignée de glisser (contacts, refonte NAR-267) : six points pleins.
+  grip: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [circle(9, 6, 1.6), circle(15, 6, 1.6), circle(9, 12, 1.6), circle(15, 12, 1.6), circle(9, 18, 1.6), circle(15, 18, 1.6)] },
   // Menu « ⋯ » de la carte d'un enfant : trois points pleins.
   more: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [circle(5, 12, 2), circle(12, 12, 2), circle(19, 12, 2)] },
   // Batterie : contour et borne ; le niveau, variable, est passé dans l'emplacement.

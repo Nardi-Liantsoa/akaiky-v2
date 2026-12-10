@@ -9,7 +9,7 @@ const slot = (label: string, days: number, startMin: number, endMin: number, ena
 describe('résumés de Réglages', () => {
   it('six sections, dans l’ordre de l’ancienne page, chacune titrée comme sa carte', () => {
     expect(SETTINGS_SECTIONS.map((s) => sectionTitle(s.key, fr)))
-      .toEqual(['Contacts autorisés', 'Applications autorisées', 'Code parent', 'Plages horaires', 'SOS', 'Messages rapides'])
+      .toEqual(['Contacts autorisés', 'Applications', 'Code parent', 'Plages horaires', 'SOS', 'Messages rapides'])
     expect(new Set(SETTINGS_SECTIONS.map((s) => s.route)).size).toBe(6)
   })
 

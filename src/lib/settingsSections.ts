@@ -10,10 +10,10 @@ import { clock, daysSummary } from './schedule'
 export const SETTINGS_SECTIONS = [
   { key: 'contacts', route: 'reglages-contacts', path: 'contacts', icon: 'users' },
   { key: 'apps', route: 'reglages-applications', path: 'applications', icon: 'grid' },
-  { key: 'parentCode', route: 'reglages-code-parent', path: 'code-parent', icon: 'unlock' },
+  { key: 'parentCode', route: 'reglages-code-parent', path: 'code-parent', icon: 'lock' },
   { key: 'schedules', route: 'reglages-plages', path: 'plages', icon: 'clock' },
   { key: 'sos', route: 'reglages-sos', path: 'sos', icon: 'siren' },
-  { key: 'templates', route: 'reglages-messages', path: 'messages', icon: 'mail' }
+  { key: 'templates', route: 'reglages-messages', path: 'messages', icon: 'chat' }
 ] as const satisfies readonly { key: string, route: string, path: string, icon: IconName }[]
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['key']

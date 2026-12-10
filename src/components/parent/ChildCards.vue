@@ -98,19 +98,21 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           >
             <span class="avatar" :class="`ring-${ring(c)}`"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="52" /></span>
             <span class="who">
-              <span class="name">{{ c.firstName }}</span>
-              <!-- Ligne d'état (NAR-192, refonte NAR-265) : pastille (point, texte), puis « vu à … ».
-                   Sans téléphone : « Téléphone pas encore relié » en texte simple (maquette page 1). -->
-              <span v-if="!c.phoneLastSeenAt" class="status">{{ t.children.card.notLinked }}</span>
-              <span v-else class="status">
-                <span v-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ t.children.card.sos }}</span>
-                <span v-else-if="level(c)" class="pill" :class="level(c)">
-                  <AppIcon v-if="level(c) !== 'ok'" :name="LEVEL_ICON[level(c) ?? 'none']" :size="16" /><span v-else class="dot" aria-hidden="true" />{{ t.children.levels[level(c) ?? 'none'] }}
-                </span>
-                <!-- Niveau pas encore lu : place de « En sécurité » gardée, rien n'est annoncé. -->
-                <span v-else class="pill ok pending" aria-hidden="true"><span class="dot" />{{ t.children.levels.ok }}</span>
-                <span class="seen">{{ sosOf(c) ? t.children.card.liveSos : lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
+              <!-- Prénom et pastille sur une ligne, puis « vu à … » (maquette page 1, NAR-262).
+                   Sans téléphone : « Téléphone pas encore relié » en texte simple. -->
+              <span class="name-line">
+                <span class="name">{{ c.firstName }}</span>
+                <template v-if="c.phoneLastSeenAt">
+                  <span v-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ t.children.card.sos }}</span>
+                  <span v-else-if="level(c)" class="pill" :class="level(c)">
+                    <AppIcon v-if="level(c) !== 'ok'" :name="LEVEL_ICON[level(c) ?? 'none']" :size="16" /><span v-else class="dot" aria-hidden="true" />{{ t.children.levels[level(c) ?? 'none'] }}
+                  </span>
+                  <!-- Niveau pas encore lu : place de « En sécurité » gardée, rien n'est annoncé. -->
+                  <span v-else class="pill ok pending" aria-hidden="true"><span class="dot" />{{ t.children.levels.ok }}</span>
+                </template>
               </span>
+              <span v-if="!c.phoneLastSeenAt" class="status">{{ t.children.card.notLinked }}</span>
+              <span v-else class="status"><span class="seen">{{ sosOf(c) ? t.children.card.liveSos : lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span></span>
             </span>
           </button>
         </h2>
@@ -207,10 +209,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   padding: 12px 12px 12px 16px;
   transition: box-shadow 0.15s;
 }
-/* Carte sélectionnée : bord discret (NAR-192) ; elle se distingue aussi par « Aujourd'hui ». */
-.child.open {
-  box-shadow: 0 0 0 1px var(--border-strong);
-}
+/* Carte sélectionnée (NAR-192) : sans bord (maquette page 1, NAR-262) ; elle se distingue par « Aujourd'hui ». */
 /* Bord de la couleur de l'alerte (maquette 01, NAR-227) : à vérifier en jaune, ne répond plus en rouge. */
 .child.level-warn {
   box-shadow: 0 0 0 2px var(--accent-yellow);
@@ -308,6 +307,12 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   font-size: 1.35rem;
   font-weight: 900;
   overflow-wrap: anywhere;
+}
+.name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
 }
 .status {
   display: flex;

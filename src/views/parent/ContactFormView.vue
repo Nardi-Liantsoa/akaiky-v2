@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
+import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
 import ColorPicker from '../../components/parent/ColorPicker.vue'
@@ -29,6 +30,8 @@ const childId = computed(() => String(route.params.childId))
 const id = computed(() => (typeof route.params.id === 'string' ? route.params.id : null))
 const child = computed(() => children.items.find((c) => c.id === childId.value) ?? null)
 const existing = computed(() => (id.value && contacts.childId === childId.value ? contacts.items.find((c) => c.id === id.value) ?? null : null))
+// Contact qui prendra sa place s'il est retiré (maquette page 37 : « Mamie passera en 2e position »).
+const nextAfter = computed(() => (existing.value ? contacts.items.find((c) => c.position === existing.value!.position + 1) ?? null : null))
 const name = ref('')
 const phone = ref('')
 const color = ref<AvatarColor | null>(null)
@@ -115,6 +118,8 @@ async function save() {
   try {
     if (id.value) { if (Object.keys(input).length) await updateContact(id.value, input) }
     else await addContact(childId.value, input as ContactInput)
+    // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
+    void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
     await back()
   } catch (e) {
@@ -188,8 +193,8 @@ async function remove() {
         <AppButton variant="ghost" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="20" />{{ t.contacts.remove }}</AppButton>
       </div>
       <ConfirmSheet
-        v-if="existing && confirming.target.value === existing.id" id="contact-remove" confirm-icon="trash" :title="t.contacts.removeTitle(existing.name)"
-        :items="t.contacts.removeItems" :confirm="t.contacts.confirmRemove" :busy="busy" :opener="confirming.opener.value"
+        v-if="existing && confirming.target.value === existing.id" id="contact-remove" confirm-icon="trash" :title="t.contacts.removeTitle(existing.name, child?.firstName ?? '')"
+        :items="t.contacts.removeItems(child?.firstName ?? '', nextAfter?.name ?? null, existing.position)" :confirm="t.contacts.confirmRemove(existing.name)" :cancel="t.contacts.keep" :busy="busy" :opener="confirming.opener.value"
         @close="confirming.close()" @confirm="remove"
       />
     </template>

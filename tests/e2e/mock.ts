@@ -25,7 +25,7 @@ export async function mockApi(page: Page, handlers: Record<string, Handler>) {
       : get && url.pathname.endsWith('/schedules') ? { body: [] }
         // État du téléphone (NAR-147), sur l'accueil : aucun relevé par défaut.
         : get && /^\/api\/children\/[^/]+\/status$/.test(url.pathname) ? { body: { devices: [] } }
-          // Applications autorisées (NAR-143), sur Réglages : inventaire vide par défaut.
+          // Applications (NAR-143), sur Réglages : inventaire vide par défaut.
           : get && /^\/api\/children\/[^/]+\/apps$/.test(url.pathname) ? { body: { max: 4, inventory: [], allowed: [] } }
           // Alertes SOS en cours (NAR-249), relues par chaque onglet : aucune par défaut.
           : get && url.pathname === '/api/families/me/sos' ? { body: { alerts: [] } }

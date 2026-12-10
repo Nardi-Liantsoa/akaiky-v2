@@ -34,7 +34,7 @@ test('un contact ajouté par le parent est vu par le téléphone au relevé suiv
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
   // Compteur de la carte (sur ordinateur, la ligne du sommaire le répète à gauche).
-  await expect(page.getByRole('region', { name: 'Contacts autorisés' }).getByText('1 sur 6')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Contacts autorisés' }).getByRole('meter', { name: '1 sur 6' })).toBeVisible()
 
   // Relevé suivant du téléphone (toutes les 30 s) : la nouvelle version, avec le contact.
   const after = await device(page, 'GET', '/config', { token: accessToken, headers: { 'if-none-match': etag } })
@@ -64,8 +64,8 @@ test('une application autorisée par le parent est vue par le téléphone au rel
   // Le parent autorise l'appareil photo par l'interface ; le navigateur n'est pas proposé.
   // Réglages en résumé (NAR-185) : la section s'ouvre par sa ligne.
   await page.goto('/espace/reglages')
-  await page.getByRole('navigation', { name: 'Sections des réglages' }).getByRole('link', { name: /^Applications autorisées/ }).click()
-  await expect(page.getByRole('heading', { level: headingLevel(page), name: 'Applications autorisées' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Sections des réglages' }).getByRole('link', { name: /^Applications/ }).click()
+  await expect(page.getByRole('heading', { level: headingLevel(page), name: 'Applications' })).toBeVisible()
   const card = page.locator('#applications')
   await card.getByRole('button', { name: 'Ajouter', exact: true }).click()
   await expect(card.getByRole('button', { name: 'Chrome' })).toHaveCount(0)

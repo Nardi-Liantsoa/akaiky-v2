@@ -79,6 +79,10 @@ test('déverrouiller 15 min à distance : demandé, état affiché ; refusé san
   })
   await openSection(page, 'Code parent')
   await page.getByRole('button', { name: 'Déverrouiller 15 min' }).click()
+  // Confirmation d'abord (maquette page 36).
+  const ask = page.getByRole('alertdialog', { name: 'Déverrouiller le téléphone de Fy pendant 15 min ?' })
+  await expect(ask).toContainText(/Fy aura accès à tout son téléphone\. Il se reverrouillera seul à \d\d:\d\d\./)
+  await ask.getByRole('button', { name: 'Déverrouiller 15 min' }).click()
   await expect(page.getByText(/Déverrouillage demandé jusqu’à \d\d:\d\d\./)).toBeVisible()
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/unlock'))).toHaveLength(1)
 })
@@ -153,9 +157,9 @@ test('sortie ouverte avec le code sur le téléphone : montrée en moins d’un 
 
   // Confirmation d'abord ; « Annuler » n'envoie rien.
   await page.getByRole('button', { name: 'Reverrouiller maintenant' }).click()
-  const sheet = page.getByRole('alertdialog', { name: 'Reverrouiller le téléphone maintenant ?' })
-  await expect(sheet).toContainText('L’enfant revient à l’écran Akaiky')
-  await sheet.getByRole('button', { name: 'Annuler' }).click()
+  const sheet = page.getByRole('alertdialog', { name: 'Reverrouiller le téléphone de Fy maintenant ?' })
+  await expect(sheet).toContainText('Fy revient à l’écran Akaiky')
+  await sheet.getByRole('button', { name: /^Laisser ouvert jusqu’à \d\d:\d\d$/ }).click()
   expect(calls.filter((r) => r.method() === 'DELETE')).toHaveLength(0)
   await page.getByRole('button', { name: 'Reverrouiller maintenant' }).click()
   await sheet.getByRole('button', { name: 'Reverrouiller', exact: true }).click()

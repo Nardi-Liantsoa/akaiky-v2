@@ -38,7 +38,7 @@ test('le résumé montre l’état réel de chaque section, en trois groupes, li
   const expected = [
     ['Contacts autorisés', '3 sur 6'],
     ['Messages rapides', '1 sur 4 personnalisé'],
-    ['Applications autorisées', '2 sur 4 · Appareil photo, Calculatrice'],
+    ['Applications', '2 sur 4 · Appareil photo, Calculatrice'],
     ['Plages horaires', 'École · Lun–Ven 8:00–16:00'],
     ['Code parent', 'Défini le 12 novembre'],
     ['SOS', 'Sirène désactivée']
@@ -69,7 +69,7 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
     [`GET /api/children/${FY.id}/message-templates`]: () => (fail ? { status: 503, body: { error: 'Occupé.' } } : base[`GET /api/children/${FY.id}/message-templates`]())
   })
   await page.goto('/espace/reglages')
-  await expect(row(page, 'Applications autorisées')).toContainText('Chargement…')
+  await expect(row(page, 'Applications')).toContainText('Chargement…')
   await expect(summary(page)).toHaveAttribute('aria-busy', 'true')
   await expect(row(page, 'Plages horaires')).toContainText('Indisponible')
   await expect(row(page, 'Messages rapides')).toContainText('Indisponible')
@@ -77,7 +77,7 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
   await expect(alert).toHaveCount(1)
   await expect(alert).toContainText('Résumé indisponible : Plages horaires, Messages rapides.')
   release()
-  await expect(row(page, 'Applications autorisées')).toContainText('2 sur 4')
+  await expect(row(page, 'Applications')).toContainText('2 sur 4')
   await expect(summary(page)).toHaveAttribute('aria-busy', 'false')
 
   fail = false
@@ -133,7 +133,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
 test('une section ouverte par son adresse : le retour mène au résumé, sans quitter Réglages', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages/applications')
-  await expect(page.getByRole('heading', { level: 1, name: 'Applications autorisées' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible()
   await expect(page.getByText('✓ Appareil photo')).toBeVisible()
   await page.getByRole('link', { name: 'Retour aux réglages' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages$/)

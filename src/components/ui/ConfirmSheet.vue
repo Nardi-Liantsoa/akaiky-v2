@@ -16,6 +16,8 @@ import AppButton from './AppButton.vue'
 const props = withDefaults(defineProps<{
   title: string
   confirm: string
+  // Libellé du bouton d'abandon (maquette : « Garder », « Laisser ouvert jusqu'à 16:52 ») ; sinon « Annuler ».
+  cancel?: string
   items?: string[]
   lead?: string
   busy?: boolean
@@ -78,7 +80,7 @@ watch(() => props.busy, (now, before) => {
         <AppButton :variant="tone === 'primary' ? 'primary' : 'danger'" type="submit" :form="`${id}-form`" block :disabled="busy || (requirePassword && !password)">
           <AppIcon v-if="confirmIcon && !busy" :name="confirmIcon" :size="20" />{{ busy ? t.confirmSheet.busy : confirm }}
         </AppButton>
-        <AppButton variant="ghost" block :disabled="busy" @click="close">{{ t.confirmSheet.cancel }}</AppButton>
+        <AppButton variant="ghost" block :disabled="busy" @click="close">{{ cancel ?? t.confirmSheet.cancel }}</AppButton>
       </div>
     </template>
   </ChildSheet>

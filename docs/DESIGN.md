@@ -412,3 +412,17 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 - **Feuille « Afficher les réglages de »** (« le journal de » dans le Journal) : chaque enfant en carte bordée
   (« Téléphone relié » / « Téléphone pas encore relié »), l'enfant affiché bordé d'accent et coché, « + Ajouter un
   enfant », note « Les réglages s'appliquent au téléphone de l'enfant choisi. ».
+
+**Conformité au PDF (10/12/2026), écarts restants assumés.**
+- Accueil : « N À TRAITER » (dernier appel bloqué à autoriser, ouvre le journal filtré) et pastille orange du nombre sur
+  l'onglet Journal ; caché pendant un SOS. La ligne d'état du téléphone (batterie, réseau, SIM, « Actualiser ») reste une
+  ligne à part, avant Appeler / Message (le PDF la résume en « Vu il y a 2 min · Wi-Fi · batterie 64 % »).
+- Journal : pastilles d'icône claires (`.icon-chip.soft`), titres « SOS résolu », « « Je suis arrivé » », « Sortie du
+  verrou » et détails « Décroché · 2 min 14 s », « Code parent · 10 min » ; « Aujourd'hui, 10 décembre ». « Ignorer » et
+  les flèches du jour : NAR-264.
+- Réglages : sur téléphone, « ‹ Titre » en tête de chaque section (le titre n'est plus dans la carte) ; « Applications » ;
+  icônes cadenas (code parent) et bulle (messages) ; « 3 sur 6 · ordre d'appel SOS » ; pastille « Active » des plages.
+  SOS garde la sirène (cloche dans le PDF).
+- Confirmations : « Déverrouiller le téléphone de Fy pendant 15 min ? » (nouvelle, avant l'envoi), « Reverrouiller le
+  téléphone de Fy maintenant ? » avec « Laisser ouvert jusqu'à 16:52 », « Retirer Papa des contacts de Fy ? » avec le
+  suivant qui monte, « Retirer Papa » / « Garder ».
