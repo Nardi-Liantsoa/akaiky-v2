@@ -16,7 +16,9 @@ import AppIcon from '../ui/AppIcon.vue'
 // l'en-tête (plus de grand « Fermer »), un sous-titre facultatif. `centered` (confirmation sans
 // mot de passe, ConfirmSheet) : boîte centrée, sans poignée ni ×, l'icône (emplacement `icon`)
 // au-dessus du titre ; Échap, retour Android et fond la ferment comme une feuille.
-const props = defineProps<{ title: string, subtitle?: string, opener?: HTMLElement | null, alert?: boolean, centered?: boolean, closeDisabled?: boolean }>()
+// label : nom annoncé de la feuille s'il diffère du titre affiché (menu d'un enfant : « Fy » affiché,
+// « Actions pour Fy » annoncé).
+const props = defineProps<{ title: string, subtitle?: string, label?: string, opener?: HTMLElement | null, alert?: boolean, centered?: boolean, closeDisabled?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
 const sheet = ref<HTMLElement | null>(null)
@@ -46,7 +48,7 @@ function trap(e: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <div class="backdrop" :class="{ centered }" @click.self="emit('close')">
-      <div ref="sheet" class="sheet" :class="{ centered }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="title" tabindex="-1" @keydown.tab="trap">
+      <div ref="sheet" class="sheet" :class="{ centered }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="label ?? title" tabindex="-1" @keydown.tab="trap">
         <template v-if="centered">
           <slot name="icon" />
           <h2 class="dialog-title">{{ title }}</h2>

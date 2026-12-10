@@ -23,14 +23,14 @@ test('la batterie de l’enfant passe sous 15 % : le parent voit l’alerte et r
   // Jeton push de la session du parent (son app l'enregistre après la permission, NAR-179).
   expect((await api(page, 'PUT', '/push/token', { token: `fcm-recette-${fy.id}`, platform: 'android', lang: 'fr' })).ok()).toBe(true)
 
-  // Tout va bien d'abord : tuiles, aucune alerte.
+  // En sécurité d'abord : tuiles, aucune alerte.
   expect((await device(page, 'POST', '/heartbeat', { token: accessToken, data: { batteryPct: 60, charging: false, network: 'mobile', simState: 'ready' } })).ok()).toBe(true)
   await page.goto('/espace')
   const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
   await expect(state.getByRole('definition')).toHaveText(['60 %', 'Mobile', 'SIM OK'])
-  // Ligne d'état de la carte (NAR-192) : pastille « Tout va bien » et dernier passage.
+  // Ligne d'état de la carte (NAR-192) : pastille « En sécurité » et dernier passage.
   const card = page.getByRole('button', { name: /^Fy / })
-  await expect(card).toContainText(/Tout va bien\s*vu à \d\d:\d\d$/)
+  await expect(card).toContainText(/En sécurité\s*vu à \d\d:\d\d$/)
   await expect(page.getByRole('alert')).toHaveCount(0)
 
   // 12 % hors charge : alerte sur l'accueil.

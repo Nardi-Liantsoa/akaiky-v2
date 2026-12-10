@@ -8,7 +8,8 @@ import { test, expect, newClient, api } from './support.mjs'
 import { MESSAGES } from '../../src/i18n/messages.ts'
 
 const PAGES = [
-  ['/espace', (t) => t.parent.home.heading],
+  // Accueil (refonte NAR-265) : « Bonjour » et le prénom du compte de la recette.
+  ['/espace', (t, name) => t.parent.home.hello(name)],
   ['/espace/journal', (t) => t.parent.log.title],
   ['/espace/reglages', (t) => t.parent.settings.title],
   ['/espace/famille', (t) => t.parent.family.title],
@@ -31,7 +32,7 @@ for (const lang of ['mg', 'fr', 'en']) {
       for (const key of ['home', 'log', 'settings', 'family']) {
         await expect(tabs.getByRole('link', { name: t.parent[key].title })).toBeVisible()
       }
-      await expect(page.getByRole('heading', { level: 1, name: heading(t), exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: heading(t, 'Client'), exact: true })).toBeVisible()
       // Contenu chargé (listes, cartes) avant de mesurer : plus aucun bloc « Chargement… ».
       await expect(page.getByText(t.status.loading)).toHaveCount(0)
       // Aucun défilement horizontal : les textes malgaches, plus longs, passent à la ligne.

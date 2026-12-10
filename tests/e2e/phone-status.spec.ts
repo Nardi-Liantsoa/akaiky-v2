@@ -28,19 +28,20 @@ const pill = (page: import('@playwright/test').Page) => page.locator('.child .pi
 async function expectPill(page: import('@playwright/test').Page, text: string, level: string) {
   await expect(pill(page)).toHaveText(text)
   await expect(pill(page)).toHaveClass(new RegExp(`\\b${level}\\b`))
-  await expect(pill(page).locator('svg')).toHaveCount(1)
+  // Refonte (NAR-265) : « En sécurité » a un point, les autres états une icône.
+  await expect(pill(page).locator(level === 'ok' ? '.dot' : 'svg')).toHaveCount(1)
 }
 
-test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu) ; « Tout va bien » et « vu à »', async ({ page }) => {
+test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu) ; « En sécurité » et « vu à »', async ({ page }) => {
   await home(page, () => ({ body: { devices: [device()] } }))
   await page.goto('/espace')
   const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
   await expect(state.getByRole('definition').nth(0)).toHaveText('57 %')
   await expect(state.getByRole('term')).toHaveText(['Batterie', 'Réseau', 'Carte SIM'])
   await expect(state.getByRole('definition')).toHaveText(['57 %', 'Wi-Fi', 'SIM OK'])
-  await expectPill(page, 'Tout va bien', 'ok')
+  await expectPill(page, 'En sécurité', 'ok')
   const card = page.getByRole('button', { name: /^Fy / })
-  await expect(card).toContainText(/Tout va bien\s*vu à \d\d:\d\d$/)
+  await expect(card).toContainText(/En sécurité\s*vu à \d\d:\d\d$/)
   // Une seule ligne « vu » par carte : plus de « Vu il y a » sous les tuiles.
   await expect(page.getByText(/^Vu /)).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -118,10 +119,11 @@ for (const c of CASES) {
   })
 }
 
-test('sans téléphone : pastille grise « Téléphone non relié » avec icône, sans heure ni tuiles', async ({ page }) => {
+test('sans téléphone : « Téléphone pas encore relié » en texte, sans pastille, heure ni tuiles', async ({ page }) => {
   await home(page, () => ({ body: { devices: [] } }), { ...kid, phoneLastSeenAt: null })
   await page.goto('/espace')
-  await expectPill(page, 'Téléphone non relié', 'none')
+  await expect(page.getByRole('button', { name: /^Fy / })).toContainText('Téléphone pas encore relié')
+  await expect(page.locator('.child .pill')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Fy / })).not.toContainText('vu à')
   await expect(page.getByRole('region', { name: 'État du téléphone de Fy' })).toHaveCount(0)
 })
@@ -138,7 +140,7 @@ test('la carte ne bouge pas quand l’état du téléphone arrive', async ({ pag
   await expect(pill(page)).toHaveCount(0)
   const before = (await card.boundingBox())?.height
   release()
-  await expectPill(page, 'Tout va bien', 'ok')
+  await expectPill(page, 'En sécurité', 'ok')
   await expect(page.getByRole('region', { name: 'État du téléphone de Fy' }).getByRole('definition')).toHaveText(['57 %', 'Wi-Fi', 'SIM OK'])
   const after = (await card.boundingBox())?.height
   expect(before).toBeGreaterThan(0)
@@ -158,12 +160,12 @@ test('relecture en échec : les derniers relevés restent ; jamais de signal : m
   await expect(page.getByText('État du téléphone indisponible pour le moment.')).toHaveCount(0)
 })
 
-// Revue NAR-192 : jamais un « Tout va bien » périmé ni deviné.
-test('relecture en échec après « Tout va bien » : la pastille n’affirme plus rien', async ({ page }) => {
+// Revue NAR-192 : jamais un « En sécurité » périmé ni deviné.
+test('relecture en échec après « En sécurité » : la pastille n’affirme plus rien', async ({ page }) => {
   let down = false
   const calls = await home(page, () => down ? { status: 503, body: { error: 'Indisponible.' } } : { body: { devices: [device()] } })
   await page.goto('/espace')
-  await expectPill(page, 'Tout va bien', 'ok')
+  await expectPill(page, 'En sécurité', 'ok')
   down = true
   const before = calls.filter((r) => r.url().endsWith('/status')).length
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -173,15 +175,15 @@ test('relecture en échec après « Tout va bien » : la pastille n’affirme pl
   await expect(page.getByRole('region', { name: 'État du téléphone de Fy' }).getByRole('definition')).toHaveText(['57 %', 'Wi-Fi', 'SIM OK'])
   down = false
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await expectPill(page, 'Tout va bien', 'ok')
+  await expectPill(page, 'En sécurité', 'ok')
 })
 
-test('jamais de relevé du téléphone : pas de « Tout va bien »', async ({ page }) => {
+test('jamais de relevé du téléphone : pas de « En sécurité »', async ({ page }) => {
   await home(page, () => ({ body: { devices: [device({ statusAt: null })] } }))
   await page.goto('/espace')
   await expect(page.getByText('Pas encore de nouvelles du téléphone')).toBeVisible()
   await expect(pill(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Fy / })).not.toHaveAccessibleName(/Tout va bien/)
+  await expect(page.getByRole('button', { name: /^Fy / })).not.toHaveAccessibleName(/En sécurité/)
 })
 
 // « Actualiser » (02/12/2026) : le serveur réveille le téléphone, l'état est relu jusqu'au

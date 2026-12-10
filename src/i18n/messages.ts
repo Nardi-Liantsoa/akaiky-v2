@@ -240,7 +240,7 @@ const fr = {
   },
   children: {
     // Menu « ⋯ » d'un enfant (02/12/2026) : libellé explicite et ce que fait chaque action.
-    menu: { locateHint: 'Voir sa position sur la carte', edit: 'Modifier le profil', editHint: 'Prénom, couleur, numéro de téléphone', phone: (name: string) => `Téléphone de ${name}`, phoneHint: 'Relier ou retirer son téléphone', parentCodeHint: 'Sortir du verrou, déverrouiller à distance' },
+    menu: { locateHint: 'Voir sa position sur la carte', edit: 'Modifier le profil', editHint: 'Prénom, couleur, numéro', phone: (name: string) => `Téléphone de ${name}`, phoneHint: 'Relier ou retirer son téléphone', parentCodeHint: 'Déverrouiller à distance, changer le code', journal: (name: string) => `Journal de ${name}`, journalHint: 'Appels, messages, SOS' },
     pickerLabel: 'Enfants de la famille',
     seenToday: (time: string) => `Téléphone vu à ${time}`,
     seenOn: (day: string, time: string) => `Téléphone vu le ${day} à ${time}`,
@@ -248,11 +248,12 @@ const fr = {
     // Ligne d'état de la carte de l'accueil (NAR-192) : pastille, puis le dernier passage.
     seenAt: (time: string) => `vu à ${time}`,
     seenAtOn: (day: string, time: string) => `vu le ${day} à ${time}`,
-    levels: { ok: 'Tout va bien', warn: 'À vérifier', alert: 'Ne répond plus', none: 'Téléphone non relié' },
+    levels: { ok: 'En sécurité', warn: 'À vérifier', alert: 'Ne répond plus', none: 'Téléphone non relié' },
+    // Accueil (refonte NAR-265) : carte d'enfant, raccourcis, puces du jour, enfant sans téléphone.
+    card: { sos: 'SOS en cours', liveSos: 'Position en direct', callChild: (name: string) => `Appeler ${name}`, notLinked: 'Téléphone pas encore relié', pairOf: (name: string) => `Relier le téléphone de ${name}`, shortcuts: (name: string) => `Raccourcis pour ${name}`, settings: 'Réglages', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} appel${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} bloqué${n > 1 ? 's' : ''}`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} sortie${n > 1 ? 's' : ''} du verrou`, nothing: 'rien pour l’instant' },
     // Carte sans téléphone (NAR-193) : texte pour tous, bouton pour les gestionnaires.
     // Maquette 01 (NAR-227) : la phrase invite à relier le téléphone, le prénom est déjà sur la carte.
-    noPhoneYet: (_name: string) => 'Reliez son téléphone en 3 étapes pour l’appeler et recevoir ses alertes.',
-    pairPhone: 'Relier le téléphone',
+    noPhoneYet: (_name: string) => 'Reliez son téléphone pour l’appeler et recevoir ses alertes (3 étapes, 5 min).',
     // Numéro de l'enfant (NAR-194) : bouton d'appel de la carte, champ facultatif du formulaire.
     call: 'Appeler',
     callChild: (name: string) => `Appeler ${name}`,
@@ -468,6 +469,9 @@ const fr = {
     notFound: 'Alerte introuvable.',
     back: 'Retour à l’accueil',
     open: 'Voir l’alerte',
+    openAlert: 'Ouvrir l’alerte',
+    kicker: (ago: string) => `SOS en cours · il y a ${ago}`,
+    nobodyYet: 'Personne n’a encore pris en charge',
     bannerLabel: 'Alertes SOS en cours',
     runTitle: (name: string) => `Sur le téléphone de ${name}`,
     runRemoved: 'un contact retiré',
@@ -712,7 +716,7 @@ const fr = {
   parent: {
     tabsLabel: 'Navigation principale',
     // backLabel : nom de la flèche de retour (PageHeader) de Modifier et de l'appairage (NAR-195, NAR-222).
-    home: { title: 'Accueil', empty: 'Les enfants de votre famille apparaîtront ici.', seenBy: (names: string) => `Vu par ${names}`, backLabel: 'Retour à l’accueil', heading: 'Vos enfants', hello: (name: string) => (name ? `Bonjour ${name}` : 'Bonjour') },
+    home: { title: 'Accueil', empty: 'Les enfants de votre famille apparaîtront ici.', seenBy: (names: string) => `Vu par ${names}`, backLabel: 'Retour à l’accueil', hello: (name: string) => (name ? `Bonjour ${name}` : 'Bonjour') },
     log: {
       title: 'Journal',
       empty: 'Les appels, messages et alertes apparaîtront ici.',
@@ -1182,7 +1186,7 @@ const mg: Messages = {
     tooMany: 'Tratra ny isa ambony indrindra amin’ny finday ho an’ity zaza ity : esory ny iray alohan’ny handrindrana hafa.'
   },
   children: {
-    menu: { locateHint: 'Jereo eo amin’ny sarintany ny toerana misy azy', edit: 'Ovay ny mombamomba azy', editHint: 'Anarana, loko, laharan’ny finday', phone: (name: string) => `Findain’i ${name}`, phoneHint: 'Ampifandraisina na esorina ny findainy', parentCodeHint: 'Hivoaka amin’ny hidy, hanokatra lavitra' },
+    menu: { locateHint: 'Jereo eo amin’ny sarintany ny toerana misy azy', edit: 'Ovay ny mombamomba azy', editHint: 'Anarana, loko, laharana', phone: (name: string) => `Findain’i ${name}`, phoneHint: 'Ampifandraisina na esorina ny findainy', parentCodeHint: 'Hanokatra lavitra, hanova ny kaody', journal: (name: string) => `Tantaran’i ${name}`, journalHint: 'Antso, hafatra, SOS' },
     pickerLabel: 'Ankizy ao amin’ny fianakaviana',
     seenToday: (time: string) => `Hita tamin’ny ${time} ny finday`,
     seenOn: (day: string, time: string) => `Hita ny ${day} tamin’ny ${time} ny finday`,
@@ -1190,8 +1194,8 @@ const mg: Messages = {
     seenAt: (time: string) => `hita tamin’ny ${time}`,
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
-    noPhoneYet: (_name: string) => 'Ampifandraiso amin’ny dingana 3 ny findainy mba hiantsoana azy sy handraisana ny fampitandremany.',
-    pairPhone: 'Ampifandraiso ny finday',
+    card: { sos: 'SOS mandeha', liveSos: 'Toerana mivantana', callChild: (name: string) => `Antsoy i ${name}`, notLinked: 'Mbola tsy mifandray ny finday', pairOf: (name: string) => `Ampifandraiso ny findain’i ${name}`, shortcuts: (name: string) => `Hitsin-dalana ho an’i ${name}`, settings: 'Fikirana', sosChip: (n: number) => `SOS ${n}`, callsChip: (n: number) => `antso ${n}`, blockedChip: (n: number) => `voasakana ${n}`, messagesChip: (n: number) => `hafatra ${n}`, unlocksChip: (n: number) => `fivoahana ${n}`, nothing: 'tsy misy aloha' },
+    noPhoneYet: (_name: string) => 'Ampifandraiso ny findainy mba hiantsoana azy sy handraisana ny fampitandremany (dingana 3, 5 min).',
     call: 'Antsoy',
     callChild: (name: string) => `Antsoy i ${name}`,
     message: 'Hafatra',
@@ -1393,6 +1397,9 @@ const mg: Messages = {
     notFound: 'Tsy hita ny fampitandremana.',
     back: 'Hiverina amin’ny fandraisana',
     open: 'Jereo ny fampitandremana',
+    openAlert: 'Sokafy ny fampitandremana',
+    kicker: (ago: string) => `SOS mandeha · ${ago} lasa`,
+    nobodyYet: 'Mbola tsy nisy nandray an-tanana',
     bannerLabel: 'Fampitandremana SOS mandeha',
     runTitle: (name: string) => `Tamin’ny findain’i ${name}`,
     runRemoved: 'olona nesorina tao amin’ny lisitra',
@@ -1619,7 +1626,7 @@ const mg: Messages = {
   },
   parent: {
     tabsLabel: 'Fitetezana lehibe',
-    home: { title: 'Fandraisana', empty: 'Eto no hiseho ireo ankizy ao amin’ny fianakavianao.', seenBy: (names: string) => `Hitan’i ${names}`, backLabel: 'Hiverina amin’ny fandraisana', heading: 'Ny zanakao', hello: (name: string) => (name ? `Manao ahoana ${name}` : 'Manao ahoana') },
+    home: { title: 'Fandraisana', empty: 'Eto no hiseho ireo ankizy ao amin’ny fianakavianao.', seenBy: (names: string) => `Hitan’i ${names}`, backLabel: 'Hiverina amin’ny fandraisana', hello: (name: string) => (name ? `Manao ahoana ${name}` : 'Manao ahoana') },
     log: {
       title: 'Tantara',
       empty: 'Eto no hiseho ny antso, ny hafatra ary ny fampitandremana.',
@@ -2071,16 +2078,16 @@ const en: Messages = {
     tooMany: 'This child has reached the maximum number of phones: remove one before setting up another.'
   },
   children: {
-    menu: { locateHint: 'See their location on the map', edit: 'Edit profile', editHint: 'First name, colour, phone number', phone: (name: string) => `${name}’s phone`, phoneHint: 'Link or remove their phone', parentCodeHint: 'Leave the lock, unlock remotely' },
+    menu: { locateHint: 'See their location on the map', edit: 'Edit profile', editHint: 'First name, colour, number', phone: (name: string) => `${name}’s phone`, phoneHint: 'Link or remove their phone', parentCodeHint: 'Unlock remotely, change the code', journal: (name: string) => `${name}’s log`, journalHint: 'Calls, messages, SOS' },
     pickerLabel: 'Children in the family',
     seenToday: (time: string) => `Phone seen at ${time}`,
     seenOn: (day: string, time: string) => `Phone seen on ${day} at ${time}`,
     noPhone: 'No phone linked',
     seenAt: (time: string) => `seen at ${time}`,
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
-    levels: { ok: 'All good', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
-    noPhoneYet: (_name: string) => 'Link their phone in 3 steps to call them and get their alerts.',
-    pairPhone: 'Link the phone',
+    levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
+    card: { sos: 'SOS in progress', liveSos: 'Live location', callChild: (name: string) => `Call ${name}`, notLinked: 'Phone not linked yet', pairOf: (name: string) => `Link ${name}’s phone`, shortcuts: (name: string) => `Shortcuts for ${name}`, settings: 'Settings', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} call${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} blocked`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} unlock${n > 1 ? 's' : ''}`, nothing: 'nothing yet' },
+    noPhoneYet: (_name: string) => 'Link their phone to call them and get their alerts (3 steps, 5 min).',
     call: 'Call',
     callChild: (name: string) => `Call ${name}`,
     message: 'Message',
@@ -2281,6 +2288,9 @@ const en: Messages = {
     notFound: 'Alert not found.',
     back: 'Back to home',
     open: 'See the alert',
+    openAlert: 'Open the alert',
+    kicker: (ago: string) => `SOS in progress · ${ago} ago`,
+    nobodyYet: 'Nobody has taken charge yet',
     bannerLabel: 'Ongoing SOS alerts',
     runTitle: (name: string) => `On ${name}’s phone`,
     runRemoved: 'a removed contact',
@@ -2507,7 +2517,7 @@ const en: Messages = {
   },
   parent: {
     tabsLabel: 'Main navigation',
-    home: { title: 'Home', empty: 'Your family’s children will appear here.', seenBy: (names: string) => `Seen by ${names}`, backLabel: 'Back to home', heading: 'Your children', hello: (name: string) => (name ? `Hello ${name}` : 'Hello') },
+    home: { title: 'Home', empty: 'Your family’s children will appear here.', seenBy: (names: string) => `Seen by ${names}`, backLabel: 'Back to home', hello: (name: string) => (name ? `Hello ${name}` : 'Hello') },
     log: {
       title: 'Log',
       empty: 'Calls, messages and alerts will appear here.',
