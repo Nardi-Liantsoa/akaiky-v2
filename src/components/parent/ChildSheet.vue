@@ -2,20 +2,21 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { pushSheet } from '../../composables/useSheetStack'
 import { useT } from '../../composables/useT'
-import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
 
 // Feuille du bas (NAR-174) : menu d'un enfant, liste des enfants. Rendue dans <body>
 // (jamais sous l'en-tête), inscrite dans la pile des feuilles (Échap, retour Android,
-// défilement bloqué), fermée aussi par le fond ou « Fermer ». Le focus y reste (Tab
+// défilement bloqué), fermée aussi par le fond ou le ×. Le focus y reste (Tab
 // boucle dans la feuille) et revient au bouton qui l'a ouverte à la fermeture.
 // opener : bouton qui a ouvert la feuille (le focus y revient ; sur iOS, un bouton
 // touché ne prend pas le focus, d'où le passage explicite).
-// alert : feuille de confirmation (NAR-184, ConfirmSheet), annoncée comme alertdialog ;
-// son emplacement « actions » remplace le bouton « Fermer ».
-// closeIcon (NAR-195, menu « ⋯ ») : petit bouton × dans l'en-tête à la place du grand
-// « Fermer » du bas ; sans lui, l'apparence d'origine (sélecteur d'enfant, confirmation).
-const props = defineProps<{ title: string, opener?: HTMLElement | null, alert?: boolean, closeIcon?: boolean }>()
+// alert : feuille de confirmation (NAR-184, ConfirmSheet), annoncée comme alertdialog ; ses
+// boutons dans l'emplacement « actions ». closeDisabled : × grisé (envoi en cours).
+// Refonte (NAR-263, maquette du 10/12/2026) : toute feuille du bas a une poignée et un × dans
+// l'en-tête (plus de grand « Fermer »), un sous-titre facultatif. `centered` (confirmation sans
+// mot de passe, ConfirmSheet) : boîte centrée, sans poignée ni ×, l'icône (emplacement `icon`)
+// au-dessus du titre ; Échap, retour Android et fond la ferment comme une feuille.
+const props = defineProps<{ title: string, subtitle?: string, opener?: HTMLElement | null, alert?: boolean, centered?: boolean, closeDisabled?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
 const sheet = ref<HTMLElement | null>(null)
@@ -44,19 +45,26 @@ function trap(e: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <div class="backdrop" @click.self="emit('close')">
-      <div ref="sheet" class="sheet" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="title" tabindex="-1" @keydown.tab="trap">
-        <div v-if="closeIcon" class="head">
-          <h2>{{ title }}</h2>
-          <button type="button" class="close-icon" :aria-label="t.children.close" @click="emit('close')">
-            <AppIcon name="cross" :size="22" />
-          </button>
-        </div>
-        <h2 v-else>{{ title }}</h2>
+    <div class="backdrop" :class="{ centered }" @click.self="emit('close')">
+      <div ref="sheet" class="sheet" :class="{ centered }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="title" tabindex="-1" @keydown.tab="trap">
+        <template v-if="centered">
+          <slot name="icon" />
+          <h2 class="dialog-title">{{ title }}</h2>
+        </template>
+        <template v-else>
+          <span class="grip" aria-hidden="true" />
+          <div class="head">
+            <div class="titles">
+              <h2>{{ title }}</h2>
+              <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
+            </div>
+            <button type="button" class="close-icon" :aria-label="t.children.close" :disabled="closeDisabled" @click="emit('close')">
+              <AppIcon name="cross" :size="22" />
+            </button>
+          </div>
+        </template>
         <slot />
-        <slot name="actions">
-          <AppButton v-if="!closeIcon" variant="ghost" class="close" @click="emit('close')">{{ t.children.close }}</AppButton>
-        </slot>
+        <slot name="actions" />
       </div>
     </div>
   </Teleport>
@@ -76,25 +84,62 @@ function trap(e: KeyboardEvent) {
   width: min(100%, 560px);
   max-height: 80vh;
   overflow-y: auto;
-  padding: 20px calc(var(--gutter) + var(--safe-right)) calc(var(--safe-bottom) + 16px) calc(var(--gutter) + var(--safe-left));
+  padding: 10px calc(var(--gutter) + var(--safe-right)) calc(var(--safe-bottom) + 16px) calc(var(--gutter) + var(--safe-left));
   border-radius: 24px 24px 0 0;
   background: var(--surface);
   outline: none;
 }
+/* Poignée (maquette, pages 32 à 34) : signale une feuille du bas ; décorative. */
+.grip {
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+/* Boîte centrée (maquette, pages 36 à 50) : carte au milieu, marges autour, coins arrondis. */
+.backdrop.centered {
+  align-items: center;
+  /* Zones sûres comprises : la carte ne passe jamais sous la barre d'état ni l'indicateur d'accueil. */
+  padding: calc(var(--space-4) + var(--safe-top)) calc(var(--gutter) + var(--safe-right)) calc(var(--space-4) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
+}
+.sheet.centered {
+  width: min(100%, 440px);
+  /* Bornée à la place visible du fond (et non à 100vh, plus haut que l'écran sur iOS) : elle défile. */
+  max-height: 100%;
+  padding: var(--space-5);
+  border-radius: 24px;
+  box-shadow: var(--shadow-float);
+}
 h2 {
   margin: 0 0 12px;
 }
+.dialog-title {
+  margin: var(--space-3) 0 var(--space-3);
+  font-size: 1.35rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
 .head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-3) 0;
+  margin: 0 calc(-1 * var(--space-2)) var(--space-3) 0;
+}
+.titles {
+  min-width: 0;
+  padding-top: var(--space-2);
 }
 .head h2 {
-  min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+.subtitle {
+  margin: 2px 0 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 .close-icon {
   display: inline-flex;
@@ -110,12 +155,12 @@ h2 {
   color: var(--text);
   cursor: pointer;
 }
+.close-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .close-icon:focus-visible {
   outline: var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-offset));
-}
-.close {
-  width: 100%;
-  margin-top: 12px;
 }
 </style>

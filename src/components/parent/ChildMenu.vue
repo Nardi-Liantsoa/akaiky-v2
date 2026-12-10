@@ -23,7 +23,7 @@ async function openParentCode() {
 </script>
 
 <template>
-  <ChildSheet :title="t.children.actions(child.firstName)" :opener="opener" close-icon @close="emit('close')">
+  <ChildSheet :title="t.children.actions(child.firstName)" :opener="opener" @close="emit('close')">
     <nav class="menu">
       <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'position', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="pin" :size="20" /></span><span class="text"><span class="label">{{ t.locate.menu(child.firstName) }}</span><span class="hint">{{ t.children.menu.locateHint }}</span></span></RouterLink>
       <template v-if="canManage()">
