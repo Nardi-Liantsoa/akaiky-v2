@@ -21,6 +21,8 @@ import AppIcon from '../../components/ui/AppIcon.vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import ConfirmSheet from '../../components/ui/ConfirmSheet.vue'
 import FormField from '../../components/ui/FormField.vue'
+import FormBar from '../../components/ui/FormBar.vue'
+import PhoneField from '../../components/ui/PhoneField.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 const t = useT()
@@ -94,6 +96,16 @@ watch(() => [id.value, ready.value, color.value] as const, ([contactId, isReady,
 // affiché (NAR-185) : retour dans l'historique si l'on en vient, sinon elle remplace la fiche.
 const pickChild = () => selectChild(childId.value)
 const back = () => { pickChild(); return backTo(router, { name: 'reglages-contacts' }) }
+// Ordre d'appel du contact (PDF page 4) : comme la cascade du SOS, parents d'abord puis les autres, dans l'ordre.
+const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+const cascade = computed(() => [...contacts.items.filter(isParent), ...contacts.items.filter((c) => !isParent(c))])
+const rank = computed(() => (existing.value ? cascade.value.findIndex((c) => c.id === existing.value!.id) + 1 : 0))
+const orderText = computed(() => {
+  if (!existing.value) return ''
+  const others = cascade.value.filter((c) => c.id !== existing.value!.id).map((c) => c.name)
+  const and = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} ${t.value.contacts.and} ${list.at(-1)}` : list[0] ?? '')
+  return rank.value === 1 ? t.value.contacts.orderFirst(and(others)) : t.value.contacts.orderAfter(and(cascade.value.slice(0, rank.value - 1).map((c) => c.name)))
+})
 
 async function save() {
   if (busy.value) return
@@ -157,8 +169,8 @@ async function remove() {
     <PageHeader
       :back="{ name: 'reglages-contacts' }" :back-label="t.contacts.backLabel" :before="pickChild"
       :title="!id ? t.contacts.addTitle : existing ? t.contacts.editTitle(existing.name) : t.contacts.title"
+      :subtitle="child ? (id ? t.contacts.editSubtitle(child.firstName) : t.contacts.addSubtitle(contacts.items.length + 1, child.firstName, contacts.max)) : undefined"
     />
-    <p v-if="child" class="over">{{ t.contacts.phoneOf(child.firstName) }}</p>
     <LoadError v-if="family.status === 'error'" />
     <p v-else-if="allowed && childGone" class="error" role="alert">{{ t.children.notFound }}</p>
     <StatusBlock
@@ -170,28 +182,32 @@ async function remove() {
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
     <p v-else-if="id && !existing" class="error" role="alert">{{ t.contacts.notFound }}</p>
     <template v-else>
-      <form ref="form" class="card" novalidate @submit.prevent="save">
+      <form id="contact-form" ref="form" class="card" novalidate @submit.prevent="save">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <FormField id="contact-name" :label="t.contacts.name" :error="nameError" v-slot="{ control }">
+        <FormField id="contact-name" :label="t.contacts.nameOnPhone" :help="!id && child ? t.contacts.nameHelp(child.firstName) : ''" :error="nameError" v-slot="{ control }">
           <input v-bind="control" v-model="name" class="input" autocomplete="off" required :placeholder="t.contacts.namePlaceholder" data-selectable />
         </FormField>
         <FormField id="contact-phone" :label="t.contacts.phone" :error="phoneError" v-slot="{ control }">
-          <input v-bind="control" v-model="phone" class="input" type="tel" inputmode="tel" autocomplete="off" required :placeholder="t.contacts.phonePlaceholder[contacts.country]" data-selectable />
+          <PhoneField v-bind="control" v-model="phone" :country="contacts.country" required />
         </FormField>
-        <FormField id="contact-member" :label="t.contacts.member" v-slot="{ control }">
+        <FormField id="contact-member" :label="t.contacts.memberLink" v-slot="{ control }">
           <select v-bind="control" v-model="memberUserId" class="input">
             <option :value="null">{{ t.contacts.noMember }}</option>
             <option v-for="m in family.data?.members ?? []" :key="m.userId" :value="m.userId">{{ m.name }} · {{ t.family.roles[m.role] }}</option>
           </select>
         </FormField>
         <ColorPicker v-model="color" name="contact-color" :legend="t.contacts.color" :avatar="name" />
-        <div class="actions">
-          <AppButton type="submit" :disabled="busy"><AppIcon name="check" :size="20" />{{ t.contacts.save }}</AppButton>
-        </div>
       </form>
-      <div v-if="existing" class="danger-zone">
-        <AppButton variant="ghost" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="20" />{{ t.contacts.remove }}</AppButton>
-      </div>
+      <!-- Ordre d'appel en cas de SOS (PDF page 4). -->
+      <section v-if="existing" class="card order">
+        <span class="order-text"><strong>{{ t.contacts.orderTitle }}</strong><span>{{ orderText }}</span></span>
+        <span class="rank-badge">{{ t.contacts.rank(rank) }}</span>
+      </section>
+      <button v-if="existing" type="button" class="remove-link" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="18" />{{ t.contacts.remove }}</button>
+      <FormBar>
+        <template #cancel><AppButton variant="ghost" :disabled="busy" @click="back">{{ t.contacts.cancel }}</AppButton></template>
+        <AppButton type="submit" form="contact-form" :disabled="busy">{{ id ? t.contacts.save : t.contacts.addShort }}</AppButton>
+      </FormBar>
       <ConfirmSheet
         v-if="existing && confirming.target.value === existing.id" id="contact-remove" confirm-icon="trash" :title="t.contacts.removeTitle(existing.name, child?.firstName ?? '')"
         :items="t.contacts.removeItems(child?.firstName ?? '', nextAfter?.name ?? null, existing.position)" :confirm="t.contacts.confirmRemove(existing.name)" :cancel="t.contacts.keep" :busy="busy" :opener="confirming.opener.value"
@@ -216,5 +232,45 @@ async function remove() {
 }
 .danger-zone {
   margin-top: 28px;
+}
+.order {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.order-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.order-text span {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.rank-badge {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--tint-mint);
+  color: var(--call);
+  font-weight: 900;
+}
+.remove-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  margin-top: var(--space-3);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.remove-link:focus-visible {
+  outline: var(--focus-ring);
 }
 </style>

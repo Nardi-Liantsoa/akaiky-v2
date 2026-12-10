@@ -10,6 +10,7 @@ import { canManage } from '../../store/family'
 import { children } from '../../store/children'
 import QuickIcon from '../messages/QuickIcon.vue'
 import AppButton from '../ui/AppButton.vue'
+import FormBar from '../ui/FormBar.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 
@@ -144,10 +145,10 @@ function reset(slot: QuickSlot) {
         </ul>
         <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
         <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
-        <div v-if="canManage()" class="bar">
-          <AppButton variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton>
+        <FormBar v-if="canManage()">
+          <template #cancel><AppButton variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton></template>
           <AppButton type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
-        </div>
+        </FormBar>
       </form>
     </template>
   </SectionCard>
@@ -280,23 +281,6 @@ function reset(slot: QuickSlot) {
 .help {
   margin: var(--space-3) 0 0;
   font-weight: 700;
-}
-/* Barre collée en bas, au-dessus des onglets (maquette page 28). */
-.bar {
-  position: sticky;
-  bottom: calc(var(--tab-height) + var(--safe-bottom) + var(--space-2));
-  z-index: 5;
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-  padding: var(--space-2) 0;
-  background: var(--bg);
-}
-@media (min-width: 1024px) {
-  .bar {
-    bottom: var(--space-3);
-  }
 }
 .refreshing {
   opacity: 0.45;

@@ -2,6 +2,8 @@
 import { computed, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import TabBar from '../../components/parent/TabBar.vue'
+import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
+import { formBars } from '../../store/formBar'
 import PushBanner from '../../components/parent/PushBanner.vue'
 import SosBanner from '../../components/parent/SosBanner.vue'
 import { auth } from '../../store/auth'
@@ -10,6 +12,9 @@ import { family } from '../../store/family'
 const route = useRoute()
 const router = useRouter()
 const showTabs = computed(() => family.status === 'ready' || family.status === 'error')
+// Formulaire avec sa barre d'actions (NAR-268) : pas d'onglets sur téléphone, comme le PDF.
+const desktopWide = useMediaQuery(DESKTOP)
+const tabsVisible = computed(() => showTabs.value && (formBars.value === 0 || desktopWide.value))
 // Écrans en grille sur ordinateur (accueil, Réglages) : colonne large ; les autres (formulaires,
 // journal, famille) gardent une largeur de lecture de 720 px (NAR-223).
 const wide = computed(() => route.matched.some((r) => r.meta.wide))
@@ -33,7 +38,7 @@ watch(() => auth.user, (user) => {
     <SosBanner edge />
     <RouterView />
   </main>
-  <main v-else class="shell" :class="{ 'with-tabs': showTabs, wide }">
+  <main v-else class="shell" :class="{ 'with-tabs': showTabs, 'form-mode': !tabsVisible && showTabs, wide }">
     <!-- Alertes SOS en cours de la famille, en tête de chaque onglet (NAR-249). -->
     <SosBanner v-if="family.status === 'ready' || family.status === 'error'" />
     <RouterView />
@@ -41,7 +46,7 @@ watch(() => auth.user, (user) => {
   <!-- Onglets seulement quand la famille est connue (ou injoignable) : jamais pendant
        la création ni pendant le premier chargement. Après le contenu, comme la barre du
        bas qui les montre en dernier sur téléphone. -->
-  <TabBar v-if="showTabs && !alert" />
+  <TabBar v-if="tabsVisible && !alert" />
   <!-- Notification reçue au premier plan (NAR-179). -->
   <PushBanner />
 </template>
@@ -75,5 +80,9 @@ watch(() => auth.user, (user) => {
     padding-right: calc(var(--gutter) + var(--safe-right));
     margin-left: calc(var(--rail-width) + var(--safe-left) + max(0px, (100% - var(--rail-width) - var(--safe-left) - var(--wide-width)) / 2));
   }
+}
+/* Formulaire (NAR-268) : sans onglets, le bas de page ne garde que la zone sûre. */
+.shell.form-mode {
+  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
 }
 </style>

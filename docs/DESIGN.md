@@ -452,3 +452,17 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   Batterie / Réseau, « Retirer ce téléphone »), « Nouveau téléphone ? » et « Relier un autre téléphone » (ouvre l'appairage),
   note orange du cadenas. Écart : le PDF dit que l'ancien téléphone est retiré automatiquement ; le serveur en garde jusqu'à
   3, le texte dit de retirer l'ancien ici. Onglet actif : Accueil (l'écran est sous /espace/enfant), Réglages dans le PDF.
+
+**Tranche 5 (NAR-268), première partie : formulaires (pages 4, 15, 16, 21, 24).**
+- **En-tête des sous-écrans** : « ‹ Titre » à gauche, sous-titre facultatif (« Contact autorisé de Fy », « 4e contact
+  autorisé de Fy, sur 6 »).
+- **Barre d'actions** (`FormBar`) : « Annuler » à gauche, l'action à droite, collée en bas ; sur téléphone, la barre
+  d'onglets se retire tant qu'elle est là (contact, enfant, nouveau code, messages rapides).
+- **Numéro** (`PhoneField`) : indicatif « +261 » (ou « +33 ») en case grise devant la saisie ; « 034… » et « +… » gardés.
+- **Contact** : « Nom affiché sur le téléphone » (aide à l'ajout), « Lien avec un membre de la famille », carte « Ordre d'appel
+  en cas de SOS » (rang comme la cascade, parents d'abord), « Retirer ce contact » en lien rouge. Écart : « Choisir dans mes
+  contacts / ou saisir » demande un greffon natif (nouvelle coque) : NAR-264.
+- **Enfant** : aperçu de l'avatar à l'ajout, « + Ajouter l'enfant » seul en bas ; à la modification, carte rouge « Retirer Fy
+  de la famille ». La palette garde ses noms de couleur (accessibilité).
+- **Nouveau code** : deux rangées de 6 cases (`CodeBoxes`, un seul vrai champ), conseil, « Enregistrer le code ». Écart : le
+  titre reste « Code parent » (section), « Nouveau code parent » dans le PDF.

@@ -79,10 +79,11 @@ test('Modifier : « ‹ Accueil » en tête, ni « Annuler » ni « Configurer l
   await menu(page, 'Fy').getByRole('link', { name: 'Modifier' }).click()
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
+  // Refonte (NAR-268, PDF page 16) : « Annuler » dans la barre du bas.
+  await expect(page.locator('.form-bar').getByRole('button', { name: 'Annuler' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Configurer le téléphone' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Retirer cet enfant' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retirer Fy' })).toBeVisible()
   const back = page.getByRole('link', { name: 'Retour à l’accueil' })
   // En-tête de page (NAR-222) : flèche seule, nommée, titre de la page au centre.
   await expect(back).toHaveText('')
@@ -97,7 +98,7 @@ test('Modifier : « ‹ Accueil » en tête, ni « Annuler » ni « Configurer l
   expect(await page.evaluate(() => (history.state as { forward?: string }).forward)).toBe(`/espace/enfant/${FY.id}`)
 })
 
-test('Modifier avec des changements : « ‹ Accueil », la barre d’onglets et le retour demandent confirmation', async ({ page }) => {
+test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le retour demandent confirmation', async ({ page }) => {
   const calls = await setup(page)
   await page.goto('/espace')
   await more(page, 'Fy').click()
@@ -117,8 +118,9 @@ test('Modifier avec des changements : « ‹ Accueil », la barre d’onglets et
   await expect(page).toHaveURL(url)
   await expect(page.getByLabel('Prénom')).toHaveValue('Fyfy')
 
-  // Barre d'onglets, puis Échap : on reste.
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Journal' }).click()
+  // « Annuler » de la barre du bas (les onglets sont retirés pendant le formulaire, NAR-268), puis Échap : on reste.
+  await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
+  await page.locator('.form-bar').getByRole('button', { name: 'Annuler' }).click()
   await expect(confirmSheet(page, 'Quitter sans enregistrer ?')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(confirmSheet(page)).toHaveCount(0)

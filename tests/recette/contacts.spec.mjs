@@ -31,7 +31,7 @@ test('un contact ajouté par le parent est vu par le téléphone au relevé suiv
   await page.getByRole('link', { name: 'Ajouter un contact' }).click()
   await page.getByLabel('Nom affiché').fill('Maman')
   await page.getByLabel('Numéro de téléphone').fill('034 12 345 67')
-  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  await page.locator('.form-bar').getByRole('button').last().click()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
   // Compteur de la carte (sur ordinateur, la ligne du sommaire le répète à gauche).
   await expect(page.getByRole('region', { name: 'Contacts autorisés' }).getByRole('meter', { name: '1 sur 6' })).toBeVisible()

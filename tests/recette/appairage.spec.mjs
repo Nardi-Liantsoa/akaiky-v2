@@ -10,7 +10,7 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
   await page.getByRole('link', { name: 'Ajouter un enfant' }).click()
   await page.getByLabel('Prénom').fill('Fy')
   await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
-  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  await page.locator('.form-bar').getByRole('button').last().click()
   await expect(page).toHaveURL(/\/espace$/)
   // Pas encore de téléphone : « Relier le téléphone » sur la carte (NAR-193) ; le menu « ⋯ »
   // ne propose « Téléphone » qu'une fois un téléphone relié (NAR-195).
