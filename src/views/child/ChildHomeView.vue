@@ -18,6 +18,7 @@ import { AkaikySos, type SosState } from '../../native/akaikySos'
 import SosSentView from './SosSentView.vue'
 import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import { canRequestRedirection, canRequestScreening, incomingFilterOff, outgoingFilterOff } from '../../lib/callScreening'
+import { canAskGuard, guardOff } from '../../lib/lockGuard'
 import { AkaikyDevice, type DeviceStatus } from '../../native/akaikyDevice'
 import ChildStatusBar from '../../components/child/ChildStatusBar.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -751,6 +752,14 @@ async function openPhoneSettings() {
   await AkaikyKiosk.openSettings().catch(() => {})
 }
 
+// Garde du verrou (NAR-261) : referme les réglages d'appel ouverts depuis le composeur. Activée une
+// fois par le parent dans les réglages d'accessibilité ; relue à chaque retour de l'app (refreshKiosk).
+const guardInactive = computed(() => guardOff(kiosk.status, state.value.kind === 'paired'))
+const askGuard = computed(() => canAskGuard(guardInactive.value, !!kiosk.status?.armed, isUnlocked()))
+async function openGuardSettings() {
+  await AkaikyKiosk.openGuardSettings().catch(() => {})
+}
+
 // Mise à jour de l'app (NAR-170) : version annoncée par la configuration, installée par le natif
 // (qui revérifie tout et refuse pendant un appel). Jamais pendant un SOS ; au plus un essai par 6 h.
 const apkUpdater = createApkUpdater({ plugin: AkaikyUpdate, busy: () => sosBusy || sosOpen.value || !!sosState.value?.active })
@@ -807,10 +816,11 @@ const text = computed(() => {
         </button>
       </ChildStatusBar>
       <!-- Pastilles d'une ligne (planches 02 à 04) : école, localisation, filtrage. -->
-      <div v-if="school || watchers.length || screeningOff" class="chips">
+      <div v-if="school || watchers.length || screeningOff || guardInactive" class="chips">
         <p v-if="school" class="chip chip-school" role="status"><AppIcon name="cap" :size="16" />{{ t.child.school.pill(school.label, schoolEnd) }}</p>
         <WatchingBadge v-if="watchers.length" :names="watchers" />
         <p v-if="screeningOff" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.screening.pill }}</p>
+        <p v-if="guardInactive" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.guard.pill }}</p>
       </div>
       <!-- Filtrage inactif, téléphone ouvert (avant l'armement ou en mode parent) : le détail et
            « Activer », derrière le cadenas pour l'enfant. -->
@@ -818,6 +828,11 @@ const text = computed(() => {
         <p v-if="incomingOff">{{ t.child.screening.off }}</p>
         <p v-if="outgoingOff">{{ t.child.screening.outgoingOff }}</p>
         <AppButton v-if="canEnableScreening" @click="enableScreening">{{ t.child.screening.enable }}</AppButton>
+      </section>
+      <!-- Garde du verrou inactive, téléphone ouvert : explication et accès aux réglages d'accessibilité. -->
+      <section v-if="askGuard" class="unlocked" role="status">
+        <p>{{ t.child.guard.off }}</p>
+        <AppButton @click="openGuardSettings">{{ t.child.guard.enable }}</AppButton>
       </section>
       <p v-if="sosFailed" class="call-error" role="alert">{{ t.child.sos.failed }}</p>
       <p v-else-if="sosInterrupted" class="call-error" role="alert">{{ t.child.sos.interrupted }}</p>

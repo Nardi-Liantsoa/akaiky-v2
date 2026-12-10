@@ -35,6 +35,8 @@ class KioskPlugin : Plugin() {
         put("deviceOwner", Kiosk.isDeviceOwner(context))
         put("armed", Kiosk.isArmed(context))
         put("locked", Kiosk.isInLockTask(context))
+        // Garde du verrou (NAR-261) : activée par le parent dans les réglages d'accessibilité.
+        put("guardEnabled", AkaikyGuardService.isEnabled(context))
         Kiosk.unlockedUntil(context)?.let { put("unlockedUntil", it) } ?: Kiosk.closedAt(context)?.let { put("closedAt", it) }
     }
 
@@ -113,6 +115,22 @@ class KioskPlugin : Plugin() {
             call.reject("Réglages indisponibles.", "no_settings")
         }
     }
+
+    @PluginMethod
+    fun openGuardSettings(call: PluginCall) {
+        // Réglages d'accessibilité, pour activer la garde (NAR-261) : téléphone ouvert seulement.
+        if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) {
+            call.reject("Téléphone verrouillé.", "locked")
+            return
+        }
+        try {
+            activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("Réglages indisponibles.", "no_settings")
+        }
+    }
+
 
     // Applications autorisées (NAR-143). Lecture des paquets et des icônes sur le fil des
     // applications (AllowedApps.onWorker), réponse donnée depuis ce fil : le fil partagé des

@@ -221,11 +221,15 @@ Développement : la version debug garde le débogage USB. Pour réinstaller, app
 
 Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une limite tue est une faille.
 
-- **Portes du verrou (NAR-215, tranche 1)** : restrictions, écran verrouillé, claviers et accessibilité fermés
-  (`docs/MOBILE.md`). Restent ouverts jusqu'à NAR-261 : réglages et codes `*#` du composeur (paquet autorisé pour les
-  appels : le lock task n'autorise que des paquets entiers), assistant, « Infos sur l'appli » et partage depuis une app
-  autorisée, recherche web du clavier du système (Gboard), commandes d'appareils et portefeuille du menu d'arrêt
-  (Android 11+). Portes propres aux constructeurs (Xiaomi, Tecno, Itel…) : à vérifier sur les modèles du client.
+- **Portes du verrou (NAR-215, NAR-261)** : restrictions, écran verrouillé, claviers et accessibilité fermés ;
+  réglages d'appel ouverts depuis le composeur (transfert d'appel, numéros bloqués) refermés par la **garde du verrou**
+  (service d'accessibilité), **seulement si le parent l'a activée** sur le téléphone (pastille « Réglages pas encore
+  protégés » sinon) ; tableau dans `docs/MOBILE.md`. Restent ouverts : bloquer un numéro depuis l'historique du composeur
+  (un dialogue, pas un écran de réglages : un enfant peut ainsi bloquer un parent), recherche web et GIF du clavier du
+  système (sans navigateur pour les ouvrir), commandes d'appareils et portefeuille du menu d'arrêt (Android 11+, non
+  essayé). Activation de la garde sur un téléphone provisionné par QR, Android 13+ (« paramètres restreints » d'une app
+  installée hors store) et garde sur Android 8 : à vérifier (NAR-214). Portes propres aux constructeurs (Xiaomi, Tecno,
+  Itel…) : à vérifier sur les modèles du client.
 
 - **Position à la demande (NAR-203, NAR-204)** : le téléphone de l'enfant ne répond qu'au premier plan (écran allumé,
   app devant : le cas normal du verrou), en relisant la demande toutes les 15 s ; écran éteint, rien ne part tant que le

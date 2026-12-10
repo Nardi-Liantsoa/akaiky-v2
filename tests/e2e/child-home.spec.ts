@@ -11,7 +11,7 @@ const TAP_CHILD = 64
 const SHOTS = process.env.NAR187_SHOTS
 
 interface Scenario {
-  kiosk: { deviceOwner: boolean, armed: boolean, locked: boolean, unlockedUntil?: number }
+  kiosk: { deviceOwner: boolean, armed: boolean, locked: boolean, unlockedUntil?: number, guardEnabled?: boolean }
   screening: { available: boolean, held: boolean }
   // Applications lançables et autorisées (rangée d'icônes, NAR-238).
   apps?: { package: string, label: string }[]
@@ -470,4 +470,27 @@ test('dire à mes parents : aide, tuile envoyée cochée, confirmation en bas ; 
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/dire-parents.png` })
   await panel.getByRole('button', { name: 'Fermer' }).click()
   await expect(panel).toHaveCount(0)
+})
+
+// Garde du verrou (NAR-261) : inactive, une pastille ; téléphone ouvert, l'explication et « Activer ».
+test('garde du verrou inactive : pastille, et en mode parent le bouton qui ouvre l’accessibilité', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { deviceOwner: true, armed: true, locked: false, unlockedUntil: Date.now() + 10 * 60_000, guardEnabled: false },
+    screening: { available: true, held: true }
+  })
+  await expect(page.locator('.chip-warn')).toHaveText('Réglages pas encore protégés')
+  await expect(page.getByRole('button', { name: 'Activer la protection des réglages' })).toBeVisible()
+  for (const h of await heights(page, '.unlocked > .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+})
+
+test('garde du verrou inactive, verrou posé : pastille seule, sans bouton', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true, guardEnabled: false }, screening: { available: true, held: true } })
+  await expect(page.locator('.chip-warn')).toHaveText('Réglages pas encore protégés')
+  await expect(page.getByRole('button', { name: 'Activer la protection des réglages' })).toHaveCount(0)
+})
+
+test('garde du verrou active : rien n’est affiché', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true, guardEnabled: true }, screening: { available: true, held: true } })
+  await expect(page.locator('.grid .tile').first()).toBeVisible()
+  await expect(page.getByText('Réglages pas encore protégés')).toHaveCount(0)
 })

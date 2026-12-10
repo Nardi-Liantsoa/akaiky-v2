@@ -679,6 +679,12 @@ const fr = {
       pill: 'Appels pas encore filtrés',
       outgoingOff: 'Filtrage des appels sortants inactif : n’importe quel numéro peut être appelé depuis ce téléphone.'
     },
+    // Garde du verrou (NAR-261) : service d'accessibilité activé une fois par le parent.
+    guard: {
+      pill: 'Réglages pas encore protégés',
+      off: 'Protection des réglages inactive : depuis le composeur, l’enfant peut ouvrir le transfert d’appel ou les numéros bloqués. Dans Accessibilité, touchez « Akaiky : protection des réglages » puis activez-la.',
+      enable: 'Activer la protection des réglages'
+    },
     lock: {
       open: 'Code parent',
       title: 'Code parent',
@@ -1585,6 +1591,11 @@ const mg: Messages = {
       pill: 'Mbola tsy voasivana ny antso',
       outgoingOff: 'Tsy mandeha ny sivana antso mivoaka : azo antsoina avy amin’ity finday ity ny laharana rehetra.'
     },
+    guard: {
+      pill: 'Mbola tsy voaaro ny fikirana',
+      off: 'Tsy mandeha ny fiarovana ny fikirana : avy amin’ny fitaovana fiantsoana, afaka manokatra ny fandefasana antso na ny laharana voasakana ny ankizy. Ao amin’ny Accessibilité, tsindrio « Akaiky : fiarovana ny fikirana » ary alefaso.',
+      enable: 'Alefaso ny fiarovana ny fikirana'
+    },
     lock: {
       open: 'Kaody ray aman-dreny',
       title: 'Kaody ray aman-dreny',
@@ -2467,6 +2478,11 @@ const en: Messages = {
       enable: 'Turn on call filtering',
       pill: 'Calls not filtered yet',
       outgoingOff: 'Outgoing call filtering is off: any number can be called from this phone.'
+    },
+    guard: {
+      pill: 'Settings not protected yet',
+      off: 'Settings protection is off: from the dialer, the child can open call forwarding or blocked numbers. In Accessibility, tap “Akaiky: settings protection” and turn it on.',
+      enable: 'Turn on settings protection'
     },
     lock: {
       open: 'Parent code',

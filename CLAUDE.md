@@ -169,6 +169,15 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   tout levé ; jamais SMS, appels, volume, micro, partage de position ni itinérance des données. Écran verrouillé sans caméra, widgets ni raccourcis
   (`disable-keyguard-features` dans `device_admin.xml`), claviers et accessibilité du système seulement, position rallumée
   (Android 11+). Composeur, assistant, liens : NAR-261. Nouvelle coque enfant.
+  **Garde du verrou (NAR-261, 10/12/2026, décision utilisateur)** : le lock task laisse une app autorisée ouvrir l'écran d'un
+  autre paquet dans sa propre tâche (composeur → Réglages → Appels → transfert d'appel, numéros bloqués). Service
+  d'accessibilité `AkaikyGuardService` (règle `GuardPolicy`) : pendant le verrou, referme tout écran des Réglages et les écrans
+  de réglages de `com.android.phone`, de Telecom, de Samsung et du composeur, par retour arrière jusqu'au composeur ; jamais
+  l'écran d'appel ni l'urgence (noms exacts), ni messagerie ni choix de la carte SIM ;
+  rien pendant la sortie ni libéré ; ne lit que paquet et classe de la fenêtre. Activé une fois par le parent (le Device
+  Owner ne peut pas) : bouton « Activer la protection des réglages » de l'écran de l'enfant, téléphone ouvert ; pastille
+  sinon (`guardEnabled` de `AkaikyKiosk.status`, `src/lib/lockGuard.ts`). Seul service d'accessibilité permis hors système.
+  Limites : `HANDOFF.md`. Nouvelle coque enfant.
 - **Filtrage des appels entrants (NAR-145, 18/11/2026)** : `CallScreeningService` (Android 10+),
   rôle `ROLE_CALL_SCREENING` confirmé une fois sur le téléphone (le Device Owner ne peut
   pas se l'accorder ; proposé avant le verrou ou pendant une sortie). Numéro reçu converti
