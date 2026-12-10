@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MESSAGES } from '../i18n/messages'
-import { lastSeen, phoneStatus, statusLevel } from './childStatus'
+import { lastSeen, statusLevel } from './childStatus'
 
 const t = MESSAGES.fr
 const now = new Date('2026-11-18T12:00:00Z') // 15:00 à Antananarivo
@@ -43,11 +43,3 @@ describe('lastSeen', () => {
   })
 })
 
-describe('phoneStatus (sélecteur d’enfant)', () => {
-  it('phrase complète ; sans téléphone : aucun téléphone relié', () => {
-    expect(phoneStatus(seen, t, 'fr', now)).toBe('Téléphone vu à 14:05')
-    expect(phoneStatus('2026-11-16T07:30:00Z', t, 'fr', now)).toBe('Téléphone vu le 16 novembre à 10:30')
-    expect(phoneStatus(null, t, 'fr', now)).toBe('Aucun téléphone relié')
-    expect(phoneStatus('pas une date', t, 'fr', now)).toBe('Aucun téléphone relié')
-  })
-})

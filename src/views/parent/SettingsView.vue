@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { lastSeen } from '../../lib/childStatus'
 import { listDevices } from '../../api/devices'
-import { formatClock } from '../../lib/format'
 import { canManage } from '../../store/family'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
 import { locale, useT } from '../../composables/useT'
-import { formatDay } from '../../lib/format'
+import { formatClock, formatDay } from '../../lib/format'
 import { appsSummary, schedulesSummary, sectionTitle, SETTINGS_SECTIONS, sosSummary, templatesSummary, type SettingsSection } from '../../lib/settingsSections'
 import { contacts, loadContacts } from '../../store/contacts'
 import { summaryVersion } from '../../store/settingsSummary'
@@ -57,22 +56,29 @@ const groups = computed(() => GROUPS.map((g) => ({
   rows: g.sections.map((k) => rows.value.find((r) => r.key === k)!).filter(Boolean)
 })))
 
-// Carte du téléphone en tête (maquette page 19) : modèle du téléphone relié (le plus récent), « Relié ·
-// vu à 16:20 · verrouillé » ; elle ouvre « Téléphone de Fy » pour un gestionnaire. Modèle illisible :
-// « Téléphone de Fy » à sa place.
+// Carte du téléphone en tête (maquette page 19) : modèle du téléphone vu en dernier, « Relié · vu à
+// 16:20 », et « déverrouillé jusqu'à … » pendant une sortie rapportée ; elle ouvre « Téléphone de Fy »
+// pour un gestionnaire. « verrouillé » n'est jamais dit : le serveur ne sait pas si le téléphone est
+// armé (libéré par le parent, pas encore armé). Modèle illisible : « Téléphone de Fy » à sa place.
+// Relu seulement quand l'enfant change ou que son téléphone est relié / retiré (pas à chaque relecture).
 const model = ref<string | null>(null)
-watch(() => [props.child.id, props.child.phoneLastSeenAt] as const, async ([id, seen]) => {
-  model.value = null
-  if (!seen) return
+watch(() => [props.child.id, !!props.child.phoneLastSeenAt] as const, async ([id, linked], old) => {
+  if (!old || old[0] !== id || !linked) model.value = null
+  if (!linked) return
   const list = await listDevices(id).catch(() => null)
   if (id !== props.child.id || !list?.length) return
-  model.value = [...list].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0].model
+  model.value = [...list].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0].model
 }, { immediate: true })
+// Échéance d'une sortie : relue chaque 30 s, jamais montrée passée.
+const now = ref(Date.now())
+const clock = setInterval(() => { now.value = Date.now() }, 30_000)
+onBeforeUnmount(() => clearInterval(clock))
 const phoneLine = computed(() => {
   const c = props.child
-  if (!c.phoneLastSeenAt) return t.value.parent.settings.phoneCard.notLinked
   const p = t.value.parent.settings.phoneCard
-  const lock = c.phoneUnlock ? p.unlockedUntil(formatClock(new Date(c.phoneUnlock.until))) : c.parentCodeSetAt ? p.locked : ''
+  if (!c.phoneLastSeenAt) return p.notLinked
+  const until = c.phoneUnlock ? Date.parse(c.phoneUnlock.until) : NaN
+  const lock = until > now.value ? p.unlockedUntil(formatClock(new Date(until))) : ''
   return [p.linked, lastSeen(c.phoneLastSeenAt, t.value, locale.value), lock].filter(Boolean).join(' · ')
 })
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
@@ -93,7 +99,7 @@ function retryAll() {
        ouvre « Téléphone de Fy » pour un gestionnaire (relier, retirer). -->
   <component
     :is="canManage() ? RouterLink : 'section'" class="phone-card card" :class="{ link: canManage() }"
-    v-bind="canManage() ? { to: { name: 'telephone', params: { id: child.id } } } : {}" :aria-label="t.contacts.phoneOf(child.firstName)"
+    v-bind="canManage() ? { to: { name: 'telephone', params: { id: child.id } } } : { 'aria-label': t.contacts.phoneOf(child.firstName) }"
   >
     <span class="icon phone-icon" aria-hidden="true"><AppIcon name="smartphone" /></span>
     <span class="text">

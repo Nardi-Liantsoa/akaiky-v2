@@ -402,8 +402,9 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 
 **Tranche 4 (NAR-267), première partie : résumé des réglages et choix de l'enfant.**
 - **Carte du téléphone en tête** : pastille téléphone, modèle (« Samsung Galaxy A10 », sinon « Téléphone de Fy »),
-  « Relié · vu à 16:20 · verrouillé » (ou « déverrouillé jusqu'à … », ou « Téléphone pas encore relié ») ; elle ouvre
-  « Téléphone de Fy » pour un gestionnaire.
+  « Relié · vu à 16:20 », « · déverrouillé jusqu'à … » pendant une sortie, ou « Téléphone pas encore relié » ; elle ouvre
+  « Téléphone de Fy » pour un gestionnaire. Écart : « verrouillé » n'est pas affiché (le serveur ne sait pas si le
+  téléphone est armé).
 - **Trois groupes**, titre en petites capitales et carte chacun : Qui peut joindre Fy (Contacts, Messages rapides),
   Ce que Fy peut utiliser (Applications, Plages horaires), Sécurité (Code parent, SOS). Plus de ligne de description
   sous le titre de section : le résumé seul. Les six lignes ne tiennent plus sans défiler à 360 × 640 (écart assumé à

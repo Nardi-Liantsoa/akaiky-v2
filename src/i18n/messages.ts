@@ -243,9 +243,6 @@ const fr = {
     menu: { locateHint: 'Voir sa position sur la carte', edit: 'Modifier le profil', editHint: 'Prénom, couleur, numéro', phone: (name: string) => `Téléphone de ${name}`, phoneHint: 'Relier ou retirer son téléphone', parentCodeHint: 'Déverrouiller à distance, changer le code', journal: (name: string) => `Journal de ${name}`, journalHint: 'Appels, messages, SOS' },
     // Feuille de choix de l'enfant (refonte NAR-267, maquette page 44).
     switcher: { settings: 'Afficher les réglages de', log: 'Afficher le journal de', linked: 'Téléphone relié', settingsNote: 'Les réglages s’appliquent au téléphone de l’enfant choisi.' },
-    seenToday: (time: string) => `Téléphone vu à ${time}`,
-    seenOn: (day: string, time: string) => `Téléphone vu le ${day} à ${time}`,
-    noPhone: 'Aucun téléphone relié',
     // Ligne d'état de la carte de l'accueil (NAR-192) : pastille, puis le dernier passage.
     seenAt: (time: string) => `vu à ${time}`,
     seenAtOn: (day: string, time: string) => `vu le ${day} à ${time}`,
@@ -804,7 +801,7 @@ const fr = {
       sectionsLabel: 'Sections des réglages',
       // Refonte (NAR-267, maquette page 19) : groupes et carte du téléphone en tête.
       groups: { reach: (name: string) => `Qui peut joindre ${name}`, use: (name: string) => `Ce que ${name} peut utiliser`, safety: 'Sécurité' },
-      phoneCard: { linked: 'Relié', locked: 'verrouillé', unlockedUntil: (time: string) => `déverrouillé jusqu’à ${time}`, notLinked: 'Téléphone pas encore relié' },
+      phoneCard: { linked: 'Relié', unlockedUntil: (time: string) => `déverrouillé jusqu’à ${time}`, notLinked: 'Téléphone pas encore relié' },
       unavailable: 'Indisponible',
       summaryError: (names: string) => `Résumé indisponible : ${names}.`,
       summary: {
@@ -1209,9 +1206,6 @@ const mg: Messages = {
   children: {
     menu: { locateHint: 'Jereo eo amin’ny sarintany ny toerana misy azy', edit: 'Ovay ny mombamomba azy', editHint: 'Anarana, loko, laharana', phone: (name: string) => `Findain’i ${name}`, phoneHint: 'Ampifandraisina na esorina ny findainy', parentCodeHint: 'Hanokatra lavitra, hanova ny kaody', journal: (name: string) => `Tantaran’i ${name}`, journalHint: 'Antso, hafatra, SOS' },
     switcher: { settings: 'Asehoy ny fandrindran’i', log: 'Asehoy ny tantaran’i', linked: 'Mifandray ny finday', settingsNote: 'Ny fandrindrana dia mihatra amin’ny findain’ny zaza voafidy.' },
-    seenToday: (time: string) => `Hita tamin’ny ${time} ny finday`,
-    seenOn: (day: string, time: string) => `Hita ny ${day} tamin’ny ${time} ny finday`,
-    noPhone: 'Tsy misy finday mifandray',
     seenAt: (time: string) => `hita tamin’ny ${time}`,
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
@@ -1728,7 +1722,7 @@ const mg: Messages = {
       backLabel: 'Hiverina amin’ny fandrindrana',
       sectionsLabel: 'Sokajin’ny fandrindrana',
       groups: { reach: (name: string) => `Iza no afaka miantso an’i ${name}`, use: (name: string) => `Izay azon’i ${name} ampiasaina`, safety: 'Fiarovana' },
-      phoneCard: { linked: 'Mifandray', locked: 'mihidy', unlockedUntil: (time: string) => `misokatra hatramin’ny ${time}`, notLinked: 'Mbola tsy mifandray ny finday' },
+      phoneCard: { linked: 'Mifandray', unlockedUntil: (time: string) => `misokatra hatramin’ny ${time}`, notLinked: 'Mbola tsy mifandray ny finday' },
       unavailable: 'Tsy azo jerena',
       summaryError: (names: string) => `Tsy azo jerena ny famintinana : ${names}.`,
       summary: {
@@ -2121,9 +2115,6 @@ const en: Messages = {
   children: {
     menu: { locateHint: 'See their location on the map', edit: 'Edit profile', editHint: 'First name, colour, number', phone: (name: string) => `${name}’s phone`, phoneHint: 'Link or remove their phone', parentCodeHint: 'Unlock remotely, change the code', journal: (name: string) => `${name}’s log`, journalHint: 'Calls, messages, SOS' },
     switcher: { settings: 'Show settings for', log: 'Show the log for', linked: 'Phone linked', settingsNote: 'Settings apply to the chosen child’s phone.' },
-    seenToday: (time: string) => `Phone seen at ${time}`,
-    seenOn: (day: string, time: string) => `Phone seen on ${day} at ${time}`,
-    noPhone: 'No phone linked',
     seenAt: (time: string) => `seen at ${time}`,
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
     levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
@@ -2639,7 +2630,7 @@ const en: Messages = {
       backLabel: 'Back to settings',
       sectionsLabel: 'Settings sections',
       groups: { reach: (name: string) => `Who can reach ${name}`, use: (name: string) => `What ${name} can use`, safety: 'Safety' },
-      phoneCard: { linked: 'Linked', locked: 'locked', unlockedUntil: (time: string) => `unlocked until ${time}`, notLinked: 'Phone not linked yet' },
+      phoneCard: { linked: 'Linked', unlockedUntil: (time: string) => `unlocked until ${time}`, notLinked: 'Phone not linked yet' },
       unavailable: 'Unavailable',
       summaryError: (names: string) => `Summary unavailable: ${names}.`,
       summary: {

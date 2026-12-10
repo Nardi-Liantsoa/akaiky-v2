@@ -152,14 +152,15 @@ test('page de section sans enfant : un seul h1, au nom de la section', async ({ 
 test('carte du téléphone en tête : état, et accès à la configuration pour un gestionnaire', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages')
-  const card = page.getByRole('link', { name: 'Téléphone de Fy' })
+  // Le lien est nommé par son texte : titre et état lus ensemble.
+  const card = page.getByRole('link', { name: 'Téléphone de Fy Téléphone pas encore relié' })
   await expect(card).toContainText('Téléphone pas encore relié')
   const box = (await card.boundingBox())!
   expect(box.y).toBeLessThan((await row(page, 'Contacts autorisés').boundingBox())!.y)
   await card.click()
   await expect(page).toHaveURL(new RegExp(`/espace/enfant/${FY.id}/telephone$`))
 })
-test('carte du téléphone relié : modèle, « Relié · vu à … · verrouillé »', async ({ page }) => {
+test('carte du téléphone relié : modèle, « Relié · vu à … », sortie en cours', async ({ page }) => {
   const seen = new Date(Date.now() - 60_000).toISOString()
   await mockApi(page, {
     ...base,
@@ -168,16 +169,15 @@ test('carte du téléphone relié : modèle, « Relié · vu à … · verrouill
     [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [] } })
   })
   await page.goto('/espace/reglages')
-  const card = page.getByRole('link', { name: 'Téléphone de Fy' })
-  await expect(card).toContainText('Samsung Galaxy A10')
-  await expect(card).toContainText(/Relié · vu à \d\d:\d\d · verrouillé/)
+  const card = page.getByRole('link', { name: /^Samsung Galaxy A10 Relié · vu à \d\d:\d\d$/ })
+  await expect(card).toBeVisible()
 })
 test('carte du téléphone : un contact (member) voit l’état sans le lien', async ({ page }) => {
   await mockApi(page, { ...base, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }) })
   await page.goto('/espace/reglages')
   const card = page.getByRole('region', { name: 'Téléphone de Fy' })
   await expect(card).toContainText('Téléphone pas encore relié')
-  await expect(page.getByRole('link', { name: 'Téléphone de Fy' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /^Téléphone de Fy/ })).toHaveCount(0)
 })
 
 // Revue NAR-232 : un seul enfant, son prénom reste affiché à la place du sélecteur.
