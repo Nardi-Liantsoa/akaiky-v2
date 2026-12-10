@@ -150,7 +150,10 @@ object ConfigWake {
             relock = { timeout ->
                 onMain(timeout) {
                     check(target != null && Kiosk.openWindowStart(app) == target) { "Autre sortie ouverte entre-temps" }
-                    Kiosk.closeWindow(app); Kiosk.bringToFront(app)
+                    Kiosk.closeWindow(app)
+                    // Réglages interdits tout de suite (NAR-215), sans attendre la reprise de l'app.
+                    try { Kiosk.enforce(app, null) } catch (e: Exception) { Log.w(TAG, "Verrou non appliqué", e) }
+                    Kiosk.bringToFront(app)
                 }
             },
             apply = { applyToNative(app, it) },
