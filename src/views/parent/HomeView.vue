@@ -45,11 +45,10 @@ watch(() => family.status, (s) => { if (s === 'ready') void loadChildren(true) }
   <LoadError v-else-if="family.status === 'error'" />
   <!-- Un seul bloc de chargement pour la famille puis les enfants : annoncé une fois. -->
   <section v-else>
-    <!-- En-tête (maquettes 01 et 02, NAR-227) : « Bonjour Hanta » sur téléphone (initiale du
-         compte à droite, vers Mon compte), la date sur ordinateur ; puis « Vos enfants ». -->
+    <!-- En-tête (refonte NAR-265) : la date, puis « Bonjour Hanta » en titre ; sur téléphone,
+         l'initiale du compte à droite (vers Mon compte), sur ordinateur « Ajouter un enfant ». -->
     <header class="head">
       <div>
-        <!-- Refonte (NAR-265, maquettes pages 1 et 5) : la date, puis « Bonjour Hanta ». -->
         <p class="over">{{ today }}</p>
         <h1>{{ t.parent.home.hello(firstName) }}</h1>
       </div>

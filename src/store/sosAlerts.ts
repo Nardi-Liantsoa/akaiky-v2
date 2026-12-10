@@ -8,5 +8,7 @@ export const sosAlerts = reactive<{ items: SosSummary[] }>({ items: [] })
 
 /** Alerte en cours, non prise en charge, d'un enfant (la plus récente), ou null. */
 export function activeSosFor(childId: string) {
-  return sosAlerts.items.filter((a) => a.childId === childId && a.status === 'active').sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0] ?? null
+  // Échue d'après son heure de fin (bandeau démonté, relecture en échec) : plus montrée en cours.
+  const now = Date.now()
+  return sosAlerts.items.filter((a) => a.childId === childId && a.status === 'active' && Date.parse(a.endsAt) > now).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0] ?? null
 }

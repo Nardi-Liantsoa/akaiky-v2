@@ -40,7 +40,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
         <span v-if="today.sos" class="chip sos">{{ t.children.card.sosChip(today.sos) }}</span>
         <span v-if="today.calls" class="chip calls">{{ t.children.card.callsChip(today.calls) }}</span>
         <span v-if="today.blocked" class="chip blocked">{{ t.children.card.blockedChip(today.blocked) }}</span>
-        <span v-if="!today.sos && !today.calls && !today.blocked" class="none">{{ t.children.card.nothing }}</span>
+        <span v-if="today.messages" class="chip messages">{{ t.children.card.messagesChip(today.messages) }}</span>
+        <span v-if="today.unlocks" class="chip unlocks">{{ t.children.card.unlocksChip(today.unlocks) }}</span>
+        <span v-if="!today.sos && !today.calls && !today.blocked && !today.messages && !today.unlocks" class="none">{{ t.children.card.nothing }}</span>
       </template>
     </span>
     <AppIcon name="chevron-right" :size="20" />
@@ -97,6 +99,14 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .chip.blocked {
   background: var(--tint-peach);
   color: var(--accent-orange-deep);
+}
+.chip.messages {
+  background: var(--tint-mint);
+  color: var(--call);
+}
+.chip.unlocks {
+  background: var(--surface-muted);
+  color: var(--ink-soft);
 }
 .none {
   color: var(--text-soft);

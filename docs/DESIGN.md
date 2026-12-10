@@ -371,11 +371,12 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 - **En-tête** : la date (« Jeudi 10 décembre »), puis « Bonjour Hanta » en titre ; l'initiale du compte à droite.
 - **Carte d'enfant** : avatar dans un anneau de la couleur de l'état (vert en sécurité, jaune à vérifier, rouge si le
   téléphone ne répond plus ou pendant un SOS), pastille « En sécurité » à point (les autres états gardent leur icône),
-  « vu à … ». Appeler et Message, puis trois raccourcis en tuiles (Où est Fy ?, Code parent, Réglages ; les deux derniers
-  pour les gestionnaires), la ligne d'état du téléphone (batterie, réseau, carte SIM, « Actualiser » : gardée, écart à la
-  maquette), puis « Aujourd'hui » et des puces colorées (SOS rouge, appels bleu, bloqués orange), la phrase complète
+  « vu à … ». Appeler et Message, puis trois raccourcis en tuiles (Où est Fy ?, Code parent pour les gestionnaires,
+  Réglages), la ligne d'état du téléphone (batterie, réseau, carte SIM, « Actualiser » : gardée, écart à la
+  maquette), puis « Aujourd'hui » et des puces colorées (SOS rouge, appels bleu, bloqués orange, messages vert, sorties
+  du verrou gris), la phrase complète
   restant le nom du lien.
-- **SOS en cours** (non pris en charge) : pastille « SOS en cours », anneau rouge, « Position en direct », « Appeler Fy »
+- **SOS en cours** (non pris en charge) : pastille « SOS en cours », anneau rouge, « Position en direct », carte en tête de liste, « Appeler Fy »
   et « Où est Fy ? » ; ni raccourcis ni puces. Le bandeau devient une grande carte rouge : « SOS en cours · il y a 1 min »,
   « Fy a besoin d'aide », « Personne n'a encore pris en charge », bouton blanc « Ouvrir l'alerte », × en haut à droite.
   Il reste en tête de chaque onglet (écart : la maquette le place sous l'en-tête de l'accueil).

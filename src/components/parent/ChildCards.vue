@@ -51,7 +51,8 @@ function onFocusOut(e: FocusEvent) {
 }
 const cards = computed(() => sortBySeverity(
   children.items,
-  (c) => (holding.value ? null : severityRank(c.phoneLastSeenAt, alertsFor[c.id] ?? null)),
+  // SOS en cours (NAR-265) : la carte passe en tête, avant tout autre état.
+  (c) => (holding.value ? null : sosOf(c) ? -1 : severityRank(c.phoneLastSeenAt, alertsFor[c.id] ?? null)),
   children.order
 ))
 watch(() => cards.value.map((c) => c.id).join(','), () => { children.order = cards.value.map((c) => c.id) }, { immediate: true })
@@ -87,7 +88,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 
 <template>
   <ul class="cards" @focusin="onFocusIn" @focusout="onFocusOut">
-    <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId }, level(c) && `level-${level(c)}`]">
+    <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId }, sosOf(c) ? 'level-alert' : level(c) && `level-${level(c)}`]">
       <div class="head">
         <!-- Prénom en titre (navigation par titres) ; enfant affiché : aria-current. -->
         <h2 class="title">
@@ -152,6 +153,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             <RouterLink v-if="canManage()" class="shortcut" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
               <AppIcon name="lock" :size="22" /><span>{{ t.children.parentCode }}</span>
             </RouterLink>
+            <!-- Réglages : ouvert à tout membre (l'onglet l'est ; un contact y lit sans modifier). -->
             <RouterLink class="shortcut" :to="{ name: 'reglages' }" @click="selectChild(c.id)">
               <AppIcon name="sliders" :size="22" /><span>{{ t.children.card.settings }}</span>
             </RouterLink>

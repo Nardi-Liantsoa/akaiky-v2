@@ -2,9 +2,10 @@ import type { AlertKind } from '../api/devices'
 import { statusLevel } from './childStatus'
 
 // Ordre des cartes de l'accueil parent (NAR-193) : l'enfant qui demande le plus d'attention
-// en haut. Rang : 0 silence, 1 carte SIM absente, 2 batterie faible, 3 tout va bien,
-// 4 aucun téléphone ; null = état pas encore lu (chargement, échec), jamais deviné.
-export type SeverityRank = 0 | 1 | 2 | 3 | 4
+// en haut. Rang : -1 SOS en cours (posé par l'accueil, NAR-265), 0 silence, 1 carte SIM absente,
+// 2 batterie faible, 3 tout va bien, 4 aucun téléphone ; null = état pas encore lu (chargement,
+// échec), jamais deviné.
+export type SeverityRank = -1 | 0 | 1 | 2 | 3 | 4
 
 export function severityRank(lastSeenAt: string | null, alerts: readonly AlertKind[] | null): SeverityRank | null {
   const level = statusLevel(lastSeenAt, alerts)

@@ -62,7 +62,8 @@ watch(() => family.status, (s) => { if (s === 'ready') void read(); else if (s =
 // Retour au premier plan : relues tout de suite (cible : moins de 3 s entre les apps).
 const onVisible = () => { if (document.visibilityState === 'visible') void read() }
 onMounted(() => { void read(); timer = setInterval(() => { void read() }, POLL_MS); document.addEventListener('visibilitychange', onVisible) })
-onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) })
+// Bandeau démonté (déconnexion, autre compte) : plus personne ne relit, la liste partagée est vidée.
+onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); sosAlerts.items = [] })
 </script>
 
 <template>
@@ -70,7 +71,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
     <!-- Refonte (NAR-265, maquette page 13) : grande carte rouge, ligne « SOS en cours · il y a … »,
          titre, qui s'en occupe, puis « Ouvrir l'alerte » en bouton blanc ; × en haut à droite. -->
     <div v-for="a in shown" :key="a.id" class="sos-banner" :class="a.status" role="alert">
-      <RouterLink class="link" :to="{ name: 'sos', params: { id: a.id } }" :aria-label="`${t.sosAlert.title(nameOf(a.childId))}. ${t.sosAlert.open}`">
+      <RouterLink class="link" :to="{ name: 'sos', params: { id: a.id } }">
         <span class="kicker"><AppIcon name="warning" :size="18" />{{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.kicker(shortDuration(now - Date.parse(a.startedAt), t)) }}</span>
         <strong class="title">{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
         <span v-if="a.status !== 'handled'" class="sub">{{ t.sosAlert.nobodyYet }}</span>
