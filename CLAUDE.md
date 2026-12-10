@@ -99,7 +99,10 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   seulement, effacée en revenant à la connexion ou à l'inscription. Limites : l'écran `phoneReset` n'est pas repris
   au rechargement ; les autres refus de mot de passe du serveur (trivial, trop long) n'ont pas de code et restent en
   français. Tests : `tests/e2e/phone-auth.spec.ts`. Fournisseur SMS réel : ticket à part (en production, `none` :
-  l'inscription par numéro répond « SMS indisponibles, utilisez une adresse email »).
+  l'inscription par numéro répond « SMS indisponibles, utilisez une adresse email »). **Choix « Téléphone » masqué (décision
+  utilisateur du 03/12/2026)** tant qu'aucun fournisseur SMS n'est branché : affiché seulement avec `VITE_PHONE_AUTH=1` au build
+  (`src/lib/features.ts`) ; sinon l'écran ne propose que l'adresse email (choix retenu et inscription par numéro en attente
+  ignorés). Les tests e2e construisent avec le drapeau. Routes du serveur inchangées.
 - **Organisations : plusieurs** — chaque **famille** est une organisation (modèle
   « Plusieurs organisations » d'`ampy-auth`, posé AVANT la première table métier).
   Rôles : parent principal = `owner`, gestionnaire = `manager`, contact = `member`

@@ -2,6 +2,8 @@
 
 interface ImportMetaEnv {
   readonly VITE_API_ORIGIN?: string
+  // '1' : connexion et inscription par numéro de téléphone proposées (src/lib/features.ts).
+  readonly VITE_PHONE_AUTH?: string
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv
