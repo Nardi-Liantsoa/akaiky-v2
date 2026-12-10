@@ -32,7 +32,7 @@
     "@capacitor-firebase/messaging": "8.6.0",
     "@capacitor/app": "^8.1.0",
     "@capacitor/core": "^8.5.3",
-    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/filesystem": "8.1.6",
     "@capacitor/share": "8.0.3",
     "@capacitor/status-bar": "^8.0.2",
     "@capgo/capacitor-updater": "^8.49.1",
