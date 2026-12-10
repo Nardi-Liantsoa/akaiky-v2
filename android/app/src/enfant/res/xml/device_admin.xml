@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Aucune politique « admin » demandée : le verrou (NAR-167) passe par les droits de
-     Device Owner (lock task, restrictions), qui ne se déclarent pas ici. -->
+<!-- Le verrou (NAR-167) passe par les droits de Device Owner (lock task, restrictions), qui ne se
+     déclarent pas ici. Seule exception : les fonctions de l'écran de verrouillage du téléphone
+     (caméra, widgets, raccourcis ; NAR-215), que setKeyguardDisabledFeatures refuse sans cette
+     politique. Un téléphone déjà provisionné la relit au redémarrage suivant la mise à jour. -->
 <device-admin>
-    <uses-policies />
+    <uses-policies>
+        <disable-keyguard-features />
+    </uses-policies>
 </device-admin>

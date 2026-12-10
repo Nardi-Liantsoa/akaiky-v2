@@ -331,6 +331,39 @@ réécrit par `OtaIdentityTask`) :
    assembleParentRelease assembleEnfantRelease`, puis `assets/capacitor.config.json` des APK
    (bloc `CapacitorUpdater` : `appId` et `defaultChannel` propres à chaque variante).
 
+## Portes du verrou de l'app enfant (NAR-215)
+
+Règle : `KioskPolicy.restrictions` (tests `KioskPolicyTest.kt`), appliquée par `Kiosk.enforce`.
+
+| État | Restrictions Android |
+|---|---|
+| Verrouillé | permanentes + réglages (Wi-Fi, réseau mobile, Bluetooth et partage Bluetooth, partage de connexion, VPN, DNS privé, réinitialisation du réseau, comptes, identifiants, langue, fond d'écran, photo d'utilisateur, luminosité, mise en veille, changement d'utilisateur, impression, saisie automatique, « fun ») |
+| Sortie du parent (code, 15 min) | permanentes seules : réglages rendus au parent |
+| Libéré | aucune (débogage compris) |
+
+Permanentes, tant que le téléphone est armé : réinitialisation, démarrage sans échec, ajout d'utilisateur, installation, désinstallation, sources inconnues, USB, carte SD, date et heure, mode avion, **position** sur Android 11+ (jamais coupable, et rallumée : SOS, « Où est … ? » ; sur 9 et 10, posée pendant le verrou seulement, pour que le parent puisse la rallumer), débogage en release. **Pas d'itinérance coupée** (`DISALLOW_DATA_ROAMING` couperait les données d'un enfant à l'étranger).
+
+**Jamais** : SMS, appels sortants, volume, micro, partage de position (`KioskPolicy.SOS_CRITICAL`).
+
+Armé :
+- écran verrouillé sans caméra, widgets ni raccourcis (Android 14+) ; politique `disable-keyguard-features` déclarée dans `device_admin.xml`, relue après redémarrage par un téléphone déjà provisionné ;
+- claviers et services d'accessibilité du système seulement.
+
+Vérifié le 10/12/2026 sur émulateur, verrou posé par l'app (Device Owner par `adb`) :
+
+| Porte | Android 14 (`kiosk34`) | Android 8.1 (`nar172-api27`) |
+|---|---|---|
+| Restrictions du verrou posées, aucune politique refusée | ✅ | ✅ |
+| Réglages Wi-Fi (`android.settings.WIFI_SETTINGS`), verrou posé | ✅ refusés, par le lock task (la restriction elle-même, hors lock task : NAR-261) | non essayé |
+| Sortie du parent : Wi-Fi ouvert et modifiable, réinitialisation et installation gardées | ✅ | non essayé |
+| Retour au verrou : tout reposé | ✅ | non essayé |
+| Écran verrouillé : caméra, widgets (et raccourcis sur 14) | ✅ (`disabledKeyguardFeatures=515`) | ✅ (`3`) |
+| SMS, appels sortants non restreints | ✅ | ✅ |
+
+Restent à fermer ou à consigner : composeur (réglages, codes `*#`), assistant, liens et « Infos sur l'appli » depuis une app autorisée, recherche du clavier système, menu d'arrêt (NAR-261). Vrai téléphone : NAR-214.
+
+Essai sur émulateur : `force-stop` ne tue pas l'app propriétaire en verrou ; pour qu'elle relise des préférences changées par `adb`, tuer le processus (`run-as mg.nosytech.akaiky.enfant kill <pid>`).
+
 ## Icônes et écran de démarrage
 
 ```bash

@@ -33,23 +33,15 @@ object Kiosk {
     internal const val PREFS = "akaiky.kiosk"
     private const val RELOCK_REQUEST = 1670
 
-    // Restrictions posées tant que le téléphone est armé, sortie temporaire comprise :
-    // la sortie ouvre les réglages au parent, jamais la réinitialisation ni l'installation.
-    private fun restrictions(): List<String> = buildList {
-        add(UserManager.DISALLOW_FACTORY_RESET)
-        add(UserManager.DISALLOW_SAFE_BOOT)
-        add(UserManager.DISALLOW_ADD_USER)
-        add(UserManager.DISALLOW_INSTALL_APPS)
-        add(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
-        add(UserManager.DISALLOW_UNINSTALL_APPS)
-        add(UserManager.DISALLOW_USB_FILE_TRANSFER)
-        add(UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA)
-        // L'heure ne recule pas : le délai entre deux essais de code en dépend.
-        add(UserManager.DISALLOW_CONFIG_DATE_TIME)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(UserManager.DISALLOW_AIRPLANE_MODE)
-        // Débogage USB : coupé dans l'APK distribué seulement ; une version de
-        // développement garde adb, sans quoi un émulateur verrouillé est perdu.
-        if (!BuildConfig.DEBUG) add(UserManager.DISALLOW_DEBUGGING_FEATURES)
+    // Restrictions selon l'état (verrouillé, sortie du parent, libéré) : KioskPolicy.restrictions (NAR-215).
+    private fun restrictions(state: KioskPolicy.State) = KioskPolicy.restrictions(state, Build.VERSION.SDK_INT, BuildConfig.DEBUG)
+
+    // Écran verrouillé (NAR-215) : ni caméra, ni widgets, ni raccourcis (Android 14+) depuis l'écran
+    // de verrouillage du téléphone, tant qu'il est armé. Les notifications restent (appel, SOS).
+    private fun keyguardFlags(): Int {
+        var flags = DevicePolicyManager.KEYGUARD_DISABLE_SECURE_CAMERA or DevicePolicyManager.KEYGUARD_DISABLE_WIDGETS_ALL
+        if (Build.VERSION.SDK_INT >= 34) flags = flags or DevicePolicyManager.KEYGUARD_DISABLE_SHORTCUTS_ALL
+        return flags
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -139,10 +131,24 @@ object Kiosk {
         // celle que ce processus tient pour une installation en cours n'est pas reposée ici.
         safely("mise à jour") { ApkUpdate.restoreIfNeeded(context) }
         val installing = try { ApkUpdate.installAllowedNow(context) } catch (e: Exception) { false }
-        for (r in restrictions()) {
+        // Verrouillé : tout ; sortie du parent : réglages rendus, réinitialisation et installation gardées.
+        // Lu une fois : restrictions et lock task suivent la même décision, même si la sortie
+        // échoit pendant l'appel.
+        val unlocked = isUnlocked(context)
+        val wanted = restrictions(if (unlocked) KioskPolicy.State.PARENT_WINDOW else KioskPolicy.State.LOCKED)
+        for (r in wanted.add) {
             if (installing && r == UserManager.DISALLOW_INSTALL_APPS) continue
             safely("restriction $r") { dpm.addUserRestriction(admin, r) }
         }
+        for (r in wanted.clear) safely("restriction levée $r") { dpm.clearUserRestriction(admin, r) }
+        safely("écran verrouillé") { dpm.setKeyguardDisabledFeatures(admin, keyguardFlags()) }
+        // Position rallumée si elle était coupée (Android 11+) : DISALLOW_CONFIG_LOCATION la fige
+        // dans son état, et le SOS comme « Où est … ? » en ont besoin.
+        if (Build.VERSION.SDK_INT >= 30) safely("position") { dpm.setLocationEnabled(admin, true) }
+        // Claviers et services d'accessibilité : ceux du système seulement (liste vide = système),
+        // un clavier ou un service installé ne mène ni au web ni aux réglages (NAR-215).
+        safely("claviers") { dpm.setPermittedInputMethods(admin, emptyList()) }
+        safely("accessibilité") { dpm.setPermittedAccessibilityServices(admin, emptyList()) }
         // Lanceur par défaut : le bouton d'accueil et le redémarrage ramènent ici (C06).
         safely("lanceur") {
             val homeFilter = IntentFilter(Intent.ACTION_MAIN).apply {
@@ -168,7 +174,7 @@ object Kiosk {
                 )
             }
         }
-        if (isUnlocked(context)) {
+        if (unlocked) {
             safely("barre d'état") { dpm.setStatusBarDisabled(admin, false) }
             if (activity != null && isInLockTask(context)) safely("fin du lock task") { activity.stopLockTask() }
         } else {
@@ -195,7 +201,10 @@ object Kiosk {
         safely("lanceur") { dpm.clearPackagePersistentPreferredActivities(admin, context.packageName) }
         // Apps cachées (NAR-143) : liste autorisée oubliée tout de suite, puis toutes rendues.
         safely("applications") { AllowedApps.releaseAll(context) }
-        for (r in restrictions() + UserManager.DISALLOW_DEBUGGING_FEATURES) safely("restriction $r") { dpm.clearUserRestriction(admin, r) }
+        for (r in restrictions(KioskPolicy.State.RELEASED).clear) safely("restriction $r") { dpm.clearUserRestriction(admin, r) }
+        safely("écran verrouillé") { dpm.setKeyguardDisabledFeatures(admin, DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_NONE) }
+        safely("claviers") { dpm.setPermittedInputMethods(admin, null) }
+        safely("accessibilité") { dpm.setPermittedAccessibilityServices(admin, null) }
     }
 
     private fun lockTaskPackages(context: Context): Array<String> {

@@ -221,6 +221,12 @@ Développement : la version debug garde le débogage USB. Pour réinstaller, app
 
 Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une limite tue est une faille.
 
+- **Portes du verrou (NAR-215, tranche 1)** : restrictions, écran verrouillé, claviers et accessibilité fermés
+  (`docs/MOBILE.md`). Restent ouverts jusqu'à NAR-261 : réglages et codes `*#` du composeur (paquet autorisé pour les
+  appels : le lock task n'autorise que des paquets entiers), assistant, « Infos sur l'appli » et partage depuis une app
+  autorisée, recherche web du clavier du système (Gboard), commandes d'appareils et portefeuille du menu d'arrêt
+  (Android 11+). Portes propres aux constructeurs (Xiaomi, Tecno, Itel…) : à vérifier sur les modèles du client.
+
 - **Position à la demande (NAR-203, NAR-204)** : le téléphone de l'enfant ne répond qu'au premier plan (écran allumé,
   app devant : le cas normal du verrou), en relisant la demande toutes les 15 s ; écran éteint, rien ne part tant que le
   réveil push (NAR-179) n'est pas reçu par l'app. Délai typique : 15 s au plus pour voir la demande, plus le relevé

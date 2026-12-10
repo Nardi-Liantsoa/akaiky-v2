@@ -163,7 +163,12 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   appairé et le code parent connu ; levé seulement par le parent (code, puis « Libérer »). Lock task avec le composeur système et Telecom
   (sans eux, ni écran d'appel ni composeur d'urgence) ; sortie par le code parent, vérifié
   hors ligne, 15 minutes au plus, refermée par alarme et par redémarrage. Limites et
-  sortie de secours : `HANDOFF.md`.
+  sortie de secours : `HANDOFF.md`. **Portes fermées (NAR-215, tranche 1, 10/12/2026)** : restrictions selon l'état
+  (`KioskPolicy.restrictions`) : verrouillé, réglages du téléphone interdits (Wi-Fi, réseau, Bluetooth, comptes, langue,
+  fond d'écran…) ; sortie du parent, réglages rendus, réinitialisation, installation, date et position (Android 11+) gardées ; libéré,
+  tout levé ; jamais SMS, appels, volume, micro, partage de position ni itinérance des données. Écran verrouillé sans caméra, widgets ni raccourcis
+  (`disable-keyguard-features` dans `device_admin.xml`), claviers et accessibilité du système seulement, position rallumée
+  (Android 11+). Composeur, assistant, liens : NAR-261. Nouvelle coque enfant.
 - **Filtrage des appels entrants (NAR-145, 18/11/2026)** : `CallScreeningService` (Android 10+),
   rôle `ROLE_CALL_SCREENING` confirmé une fois sur le téléphone (le Device Owner ne peut
   pas se l'accorder ; proposé avant le verrou ou pendant une sortie). Numéro reçu converti
