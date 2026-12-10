@@ -37,13 +37,6 @@ function seenText(seen: Date, iso: string, locale: Locale, now: Date, today: (ti
   return other(day, formatClock(seen))
 }
 
-// Sélecteur d'enfant (NAR-174) : « Téléphone vu à 14:05 », « Aucun téléphone relié ».
-export function phoneStatus(lastSeenAt: string | null, t: Messages, locale: Locale, now: Date = new Date()): string {
-  const seen = seenDate(lastSeenAt)
-  if (!seen || !lastSeenAt) return t.children.noPhone
-  return seenText(seen, lastSeenAt, locale, now, t.children.seenToday, t.children.seenOn)
-}
-
 // Ligne d'état de la carte (NAR-192), après la pastille : « vu à 14:05 » ; rien sans
 // téléphone (la pastille « Aucun téléphone » suffit).
 export function lastSeen(lastSeenAt: string | null, t: Messages, locale: Locale, now: Date = new Date()): string {

@@ -218,7 +218,7 @@ const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value
     <!-- Sélecteur d'enfant à droite du titre, sur la même ligne (maquette 05, NAR-231). -->
     <div class="log-head">
       <h1>{{ t.parent.log.title }}</h1>
-      <span v-if="listed && current && children.items.length > 1" class="head-switch"><ChildSwitcher /></span>
+      <span v-if="listed && current && children.items.length > 1" class="head-switch"><ChildSwitcher context="log" /></span>
     </div>
     <template v-if="listed && current">
       <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une

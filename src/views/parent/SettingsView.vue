@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
 import AppIcon from '../../components/ui/AppIcon.vue'
-import ChildAvatar from '../../components/parent/ChildAvatar.vue'
-import { phoneStatus } from '../../lib/childStatus'
+import { lastSeen } from '../../lib/childStatus'
+import { listDevices } from '../../api/devices'
 import { canManage } from '../../store/family'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
 import { locale, useT } from '../../composables/useT'
-import { formatDay } from '../../lib/format'
+import { formatClock, formatDay } from '../../lib/format'
 import { appsSummary, schedulesSummary, sectionTitle, SETTINGS_SECTIONS, sosSummary, templatesSummary, type SettingsSection } from '../../lib/settingsSections'
 import { contacts, loadContacts } from '../../store/contacts'
 import { summaryVersion } from '../../store/settingsSummary'
@@ -44,6 +44,43 @@ const lines = computed<Record<SettingsSection, Line>>(() => ({
   templates: fromState(state.templates, (d) => templatesSummary(d, t.value))
 }))
 const rows = computed(() => SETTINGS_SECTIONS.map((s) => ({ ...s, title: sectionTitle(s.key, t.value), line: lines.value[s.key] })))
+// Refonte (NAR-267, maquette page 19) : trois groupes, chacun sa carte et son titre.
+const GROUPS: { key: 'reach' | 'use' | 'safety', sections: SettingsSection[] }[] = [
+  { key: 'reach', sections: ['contacts', 'templates'] },
+  { key: 'use', sections: ['apps', 'schedules'] },
+  { key: 'safety', sections: ['parentCode', 'sos'] }
+]
+const groups = computed(() => GROUPS.map((g) => ({
+  key: g.key,
+  title: g.key === 'safety' ? t.value.parent.settings.groups.safety : t.value.parent.settings.groups[g.key](props.child.firstName),
+  rows: g.sections.map((k) => rows.value.find((r) => r.key === k)!).filter(Boolean)
+})))
+
+// Carte du téléphone en tête (maquette page 19) : modèle du téléphone vu en dernier, « Relié · vu à
+// 16:20 », et « déverrouillé jusqu'à … » pendant une sortie rapportée ; elle ouvre « Téléphone de Fy »
+// pour un gestionnaire. « verrouillé » n'est jamais dit : le serveur ne sait pas si le téléphone est
+// armé (libéré par le parent, pas encore armé). Modèle illisible : « Téléphone de Fy » à sa place.
+// Relu seulement quand l'enfant change ou que son téléphone est relié / retiré (pas à chaque relecture).
+const model = ref<string | null>(null)
+watch(() => [props.child.id, !!props.child.phoneLastSeenAt] as const, async ([id, linked], old) => {
+  if (!old || old[0] !== id || !linked) model.value = null
+  if (!linked) return
+  const list = await listDevices(id).catch(() => null)
+  if (id !== props.child.id || !list?.length) return
+  model.value = [...list].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0].model
+}, { immediate: true })
+// Échéance d'une sortie : relue chaque 30 s, jamais montrée passée.
+const now = ref(Date.now())
+const clock = setInterval(() => { now.value = Date.now() }, 30_000)
+onBeforeUnmount(() => clearInterval(clock))
+const phoneLine = computed(() => {
+  const c = props.child
+  const p = t.value.parent.settings.phoneCard
+  if (!c.phoneLastSeenAt) return p.notLinked
+  const until = c.phoneUnlock ? Date.parse(c.phoneUnlock.until) : NaN
+  const lock = until > now.value ? p.unlockedUntil(formatClock(new Date(until))) : ''
+  return [p.linked, lastSeen(c.phoneLastSeenAt, t.value, locale.value), lock].filter(Boolean).join(' · ')
+})
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
 const failed = computed(() => rows.value.filter((r) => r.line.status === 'error'))
 
@@ -58,35 +95,38 @@ function retryAll() {
     v-if="failed.length" state="error"
     :text="t.parent.settings.summaryError(failed.map((r) => r.title).join(', '))" @retry="retryAll"
   />
-  <nav :aria-label="t.parent.settings.sectionsLabel">
-    <ul class="rows card" :aria-busy="busy">
-      <li v-for="r in rows" :key="r.key">
-        <RouterLink class="row" :to="{ name: r.route }">
-          <span class="icon icon-chip" aria-hidden="true"><AppIcon :name="r.icon" /></span>
-          <span class="text">
-            <span class="title">{{ r.title }}</span>
-            <span class="desc">{{ t.parent.settings.descriptions[r.key] }}</span>
-            <span v-if="r.line.status === 'ready'" class="summary" :class="{ warn: r.line.warn }">{{ r.line.text }}</span>
-            <span v-else-if="r.line.status === 'error'" class="summary warn">{{ t.parent.settings.unavailable }}</span>
-            <span v-else class="summary pending">{{ t.status.loading }}</span>
-          </span>
-          <AppIcon class="chevron" name="chevron-right" :size="20" />
-        </RouterLink>
-      </li>
-    </ul>
-  </nav>
-  <!-- Téléphone de l'enfant (NAR-232) : sous les sections (elles tiennent toujours sans défiler à
-       360 × 640), son état et, pour un gestionnaire, l'accès à sa configuration. -->
-  <section class="phone-card" :aria-label="t.contacts.phoneOf(child.firstName)">
-    <ChildAvatar :name="child.firstName" :color="child.avatarColor" :size="44" />
+  <!-- Téléphone de l'enfant en tête (refonte NAR-267, maquette page 19) : son modèle et son état ; il
+       ouvre « Téléphone de Fy » pour un gestionnaire (relier, retirer). -->
+  <component
+    :is="canManage() ? RouterLink : 'section'" class="phone-card card" :class="{ link: canManage() }"
+    v-bind="canManage() ? { to: { name: 'telephone', params: { id: child.id } } } : { 'aria-label': t.contacts.phoneOf(child.firstName) }"
+  >
+    <span class="icon phone-icon" aria-hidden="true"><AppIcon name="smartphone" /></span>
     <span class="text">
-      <span class="title">{{ t.contacts.phoneOf(child.firstName) }}</span>
-      <span class="summary">{{ phoneStatus(child.phoneLastSeenAt, t, locale) }}</span>
+      <span class="title">{{ child.phoneLastSeenAt ? (model ?? t.contacts.phoneOf(child.firstName)) : t.contacts.phoneOf(child.firstName) }}</span>
+      <span class="summary wrap">{{ phoneLine }}</span>
     </span>
-    <RouterLink v-if="canManage()" class="btn btn-ghost btn-small phone-link" :to="{ name: 'telephone', params: { id: child.id } }">
-      <AppIcon name="smartphone" :size="18" />{{ t.parent.settings.phoneAction }}
-    </RouterLink>
-  </section>
+    <AppIcon v-if="canManage()" class="chevron" name="chevron-right" :size="20" />
+  </component>
+  <nav :aria-label="t.parent.settings.sectionsLabel" :aria-busy="busy">
+    <section v-for="g in groups" :key="g.key" class="group" :aria-labelledby="`group-${g.key}`">
+      <h2 :id="`group-${g.key}`" class="group-title">{{ g.title }}</h2>
+      <ul class="rows card">
+        <li v-for="r in g.rows" :key="r.key">
+          <RouterLink class="row" :to="{ name: r.route }">
+            <span class="icon icon-chip" aria-hidden="true"><AppIcon :name="r.icon" /></span>
+            <span class="text">
+              <span class="title">{{ r.title }}</span>
+              <span v-if="r.line.status === 'ready'" class="summary" :class="{ warn: r.line.warn }">{{ r.line.text }}</span>
+              <span v-else-if="r.line.status === 'error'" class="summary warn">{{ t.parent.settings.unavailable }}</span>
+              <span v-else class="summary pending">{{ t.status.loading }}</span>
+            </span>
+            <AppIcon class="chevron" name="chevron-right" :size="20" />
+          </RouterLink>
+        </li>
+      </ul>
+    </section>
+  </nav>
 </template>
 
 <style scoped>
@@ -145,13 +185,6 @@ function retryAll() {
   font-weight: 800;
   line-height: 1.3;
 }
-/* Ce que règle la section (NAR-232), puis son état. Texte court ; jamais coupé (passe à la
- * ligne si la police est agrandie). */
-.desc {
-  color: var(--text-soft);
-  font-size: var(--fs-small);
-  line-height: 1.3;
-}
 /* Une ligne : un résumé long (noms d'applications) s'arrête sur « … ». */
 .summary {
   overflow: hidden;
@@ -169,23 +202,35 @@ function retryAll() {
 }
 .phone-card {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  margin-top: var(--space-5);
-  padding: var(--space-3) var(--space-4);
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  color: var(--text);
+  text-decoration: none;
 }
-.phone-card .text {
-  flex: 1 1 160px;
+.phone-card.link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
-.phone-card .summary {
+.phone-icon {
+  background: var(--tint-mint);
+  color: var(--call);
+}
+.summary.wrap {
   white-space: normal;
 }
-/* Bouton sur sa propre ligne, pleine largeur : le texte garde toute la place. */
-.phone-link {
-  flex: 1 0 100%;
+/* Groupes (maquette page 19) : titre en petites capitales au-dessus de chaque carte. */
+.group + .group {
+  margin-top: var(--space-4);
+}
+.group-title {
+  margin: 0 0 var(--space-2) var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 .chevron {
   flex: none;
