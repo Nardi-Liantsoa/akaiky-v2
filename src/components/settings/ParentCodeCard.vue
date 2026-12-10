@@ -231,7 +231,7 @@ async function relockNow() {
         <p v-if="!relockSent" class="help unlock-help">{{ isOpen ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
       </template>
       <ConfirmSheet
-        v-if="relockOpen" id="relock-sheet" confirm-icon="lock" :title="t.parentCode.relockTitle" :items="t.parentCode.relockItems"
+        v-if="relockOpen" id="relock-sheet" confirm-icon="lock" tone="primary" :title="t.parentCode.relockTitle" :items="t.parentCode.relockItems"
         :confirm="t.parentCode.relockConfirm" :busy="unlockBusy" :opener="relockOpener" @close="relockOpen = false" @confirm="relockNow"
       />
     </div>

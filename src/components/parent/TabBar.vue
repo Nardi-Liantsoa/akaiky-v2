@@ -101,6 +101,18 @@ const active = computed(() =>
   color: var(--accent);
   font-weight: 800;
 }
+/* Onglet actif (maquette, NAR-263) : icône sur une pastille teintée, barre du bas seulement
+   (la barre latérale de l'ordinateur teinte toute la ligne). */
+@media (max-width: 1023px) {
+  .tab :deep(svg) {
+    box-sizing: content-box;
+    padding: 4px 18px;
+    border-radius: var(--radius-pill);
+  }
+  .tab[aria-current='page'] :deep(svg) {
+    background: var(--accent-soft);
+  }
+}
 .tab:focus-visible,
 .brand:focus-visible,
 .account:focus-visible {

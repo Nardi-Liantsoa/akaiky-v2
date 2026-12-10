@@ -23,10 +23,14 @@ const props = withDefaults(defineProps<{
   requirePassword?: boolean
   opener?: HTMLElement | null
   id?: string
-  // Icône du bouton de confirmation (NAR-229, « Retirer ce téléphone ») ; avec elle, « Annuler »
-  // prend aussi la sienne. Sans elle, la feuille garde ses boutons texte.
+  // Icône du bouton de confirmation (NAR-229, « Retirer ce téléphone ») ; aussi celle de la
+  // pastille en tête de la boîte (NAR-263). Sans elle : pas d'icône sur le bouton, pastille
+  // d'avertissement.
   confirmIcon?: IconName
-}>(), { items: () => [], lead: '', busy: false, error: '', requirePassword: false, opener: null, id: 'confirm-sheet', confirmIcon: undefined })
+  // Ton de l'action (NAR-263, maquette) : `danger` (retirer, supprimer) en rouge, `primary`
+  // (reverrouiller) en vert, pastille de la même couleur.
+  tone?: 'danger' | 'primary'
+}>(), { items: () => [], lead: '', busy: false, error: '', requirePassword: false, opener: null, id: 'confirm-sheet', confirmIcon: undefined, tone: 'danger' })
 const emit = defineEmits<{ confirm: [password: string], close: [] }>()
 const t = useT()
 const password = ref('')
@@ -48,7 +52,12 @@ watch(() => props.busy, (now, before) => {
 </script>
 
 <template>
-  <ChildSheet :title="title" :opener="opener" alert @close="close">
+  <!-- Boîte centrée (maquette, pages 36 à 50) ; avec mot de passe, feuille du bas (le clavier
+       pousse le contenu vers le haut, page 39). -->
+  <ChildSheet :title="title" :opener="opener" alert :centered="!requirePassword" @close="close">
+    <template v-if="!requirePassword" #icon>
+      <span class="badge" :class="tone" aria-hidden="true"><AppIcon :name="confirmIcon ?? 'warning'" :size="24" /></span>
+    </template>
     <form :id="`${id}-form`" class="confirm" :aria-busy="busy" @submit.prevent="submit">
       <p v-if="lead" class="lead">{{ lead }}</p>
       <ul v-if="items.length" class="items">
@@ -66,16 +75,30 @@ watch(() => props.busy, (now, before) => {
     </form>
     <template #actions>
       <div class="actions">
-        <AppButton variant="danger" type="submit" :form="`${id}-form`" block :disabled="busy || (requirePassword && !password)">
+        <AppButton :variant="tone === 'primary' ? 'primary' : 'danger'" type="submit" :form="`${id}-form`" block :disabled="busy || (requirePassword && !password)">
           <AppIcon v-if="confirmIcon && !busy" :name="confirmIcon" :size="20" />{{ busy ? t.confirmSheet.busy : confirm }}
         </AppButton>
-        <AppButton variant="ghost" block :disabled="busy" @click="close"><AppIcon v-if="confirmIcon" name="cross" :size="20" />{{ t.confirmSheet.cancel }}</AppButton>
+        <AppButton variant="ghost" block :disabled="busy" @click="close">{{ t.confirmSheet.cancel }}</AppButton>
       </div>
     </template>
   </ChildSheet>
 </template>
 
 <style scoped>
+/* Pastille d'en-tête (maquette) : icône de l'action sur fond teinté de son ton. */
+.badge {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+}
+.badge.primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .lead {
   margin: 0 0 12px;
   color: var(--text-soft);

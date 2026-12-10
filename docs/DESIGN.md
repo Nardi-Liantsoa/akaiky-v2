@@ -350,3 +350,19 @@ modifier, rafraîchir, télécharger et liste bleu, coche, bouclier et « + » v
 (`--danger`), réglages gris (`--ink-soft`). Pastille d'icône (`.icon-chip`) : fond de cette couleur, icône blanche. Icône
 seule : de cette couleur. Sur un fond plein (bouton plein, bandeau, pastille d'état, barre d'onglets), l'icône garde la
 couleur du texte. App de l'enfant et pastilles des messages rapides : inchangées.
+
+## Refonte de l'app parent (maquette du 10/12/2026, NAR-262)
+
+Maquette « Akaiky parent — refonte web et mobile » (48 écrans téléphone, 2 ordinateur), jointe à NAR-262, livrée par
+tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-264.
+
+**Tranche 1 (NAR-263) : langage commun.**
+- **Boîte de confirmation** (`ConfirmSheet`) : carte centrée, marges autour, coins de 24 px. En tête, une pastille ronde de
+  52 px avec l'icône de l'action (`confirmIcon`, sinon l'avertissement), sur la teinte de son ton : `danger` (rouge,
+  retirer, supprimer) ou `primary` (vert, reverrouiller). Puis le titre (1,35 rem), le texte ou la liste des conséquences,
+  l'action pleine largeur de la couleur du ton, et « Annuler » bordé. Avec mot de passe, elle reste une **feuille du bas**
+  (le clavier pousse le contenu) : poignée, titre et ×.
+- **Feuille du bas** (`ChildSheet`) : poignée de 40 × 5 px, titre et sous-titre facultatif à gauche, × de 48 px à droite ;
+  plus de grand bouton « Fermer ». Échap, retour Android et fond la ferment toujours.
+- **Barre d'onglets** (téléphone) : l'icône de l'onglet actif sur une pastille `--accent-soft` ; la barre latérale de
+  l'ordinateur garde sa ligne teintée.

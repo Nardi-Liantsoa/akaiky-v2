@@ -27,27 +27,34 @@ afterEach(async () => {
 })
 
 describe('ChildSheet', () => {
-  it('par défaut (sélecteur d’enfant) : grand bouton « Fermer » en bas, pas de ×', async () => {
-    const html = await render({ title: 'Enfants de la famille' })
-    const [close, ...rest] = buttons(html)
-    expect(rest).toEqual([])
-    expect(close.inner.trim()).toBe('Fermer')
-    expect(close.attrs).toContain('btn-ghost')
-    expect(html).not.toContain('close-icon')
-    expect(html).toContain('<h2>Enfants de la famille</h2>')
+  // Refonte (NAR-263) : toute feuille a la poignée et le × ; plus de grand « Fermer ».
+  it('feuille du bas : poignée, titre et × nommé « Fermer » dans l’en-tête, sans grand bouton', async () => {
+    for (const props of [{ title: 'Actions pour Fy', closeIcon: true }, { title: 'Actions pour Fy' }]) {
+      const html = await render(props)
+      const [close, ...rest] = buttons(html)
+      expect(rest).toEqual([])
+      expect(close.attrs).toContain('class="close-icon"')
+      expect(close.attrs).toContain('aria-label="Fermer"')
+      expect(close.attrs).toContain('type="button"')
+      // Icône du jeu commun, sans texte visible.
+      expect(close.inner).toMatch(/^\s*<svg[\s\S]*<\/svg>\s*$/)
+      expect(html).toContain('<span class="grip" aria-hidden="true"></span>')
+      // Titre et × dans le même en-tête, avant le contenu.
+      expect(html).toMatch(/<div class="head"><div class="titles"><h2>Actions pour Fy<\/h2><\/div><button[^>]*class="close-icon"[\s\S]*<\/div><p>contenu<\/p>/)
+      expect(html).not.toContain('btn-ghost')
+    }
   })
 
-  it('closeIcon (menu « ⋯ ») : × nommé « Fermer » dans l’en-tête, plus de grand bouton', async () => {
-    const html = await render({ title: 'Actions pour Fy', closeIcon: true })
-    const [close, ...rest] = buttons(html)
-    expect(rest).toEqual([])
-    expect(close.attrs).toContain('class="close-icon"')
-    expect(close.attrs).toContain('aria-label="Fermer"')
-    expect(close.attrs).toContain('type="button"')
-    // Icône du jeu commun, sans texte visible.
-    expect(close.inner).toMatch(/^\s*<svg[\s\S]*<\/svg>\s*$/)
-    // Titre et × dans le même en-tête, avant le contenu.
-    expect(html).toMatch(/<div class="head"><h2>Actions pour Fy<\/h2><button[^>]*class="close-icon"[\s\S]*<\/div><p>contenu<\/p>/)
-    expect(html).not.toContain('btn-ghost')
+  it('sous-titre sous le titre', async () => {
+    const html = await render({ title: 'Filtrer le journal', subtitle: 'Fy · aujourd’hui' })
+    expect(html).toContain('<h2>Filtrer le journal</h2><p class="subtitle">Fy · aujourd’hui</p>')
+  })
+
+  it('boîte centrée : ni poignée ni ×, titre après l’icône', async () => {
+    const html = await render({ title: 'Retirer Fy ?', alert: true, centered: true })
+    expect(html).toContain('class="centered sheet" role="alertdialog"')
+    expect(html).not.toContain('grip')
+    expect(html).not.toContain('close-icon')
+    expect(html).toContain('<h2 class="dialog-title">Retirer Fy ?</h2>')
   })
 })

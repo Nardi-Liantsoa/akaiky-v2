@@ -38,8 +38,9 @@ describe('ConfirmSheet', () => {
   it('rendue dans <body>, jamais sur place : alertdialog modal nommé par le titre', async () => {
     const { page, html } = await render(base)
     expect(page).toBe('')
-    expect(html).toMatch(/<div class="sheet" role="alertdialog" aria-modal="true" aria-label="Retirer Fy \?" tabindex="-1">/)
-    expect(html).toContain('<h2>Retirer Fy ?</h2>')
+    // Boîte centrée (NAR-263) : pastille d'icône, puis le titre.
+    expect(html).toMatch(/<div class="centered sheet" role="alertdialog" aria-modal="true" aria-label="Retirer Fy \?" tabindex="-1"><span class="danger badge" aria-hidden="true">/)
+    expect(html).toContain('<h2 class="dialog-title">Retirer Fy ?</h2>')
   })
 
   it('conséquences en liste, bouton danger puis « Annuler », sans « Fermer »', async () => {
