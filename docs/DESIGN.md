@@ -440,3 +440,15 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 - **Plages** : une carte par plage (nom, « En cours jusqu'à 16:30 », interrupteur ; « 07:30 → 16:30 · parents + SOS » ; jours en
   ronds L M M J V S D ; Modifier / Retirer), « + Ajouter une plage » sur toute la largeur, idées « Nuit 21:00 → 06:30 » et
   « Devoirs » qui préremplissent le formulaire.
+
+**Tranche 4 (NAR-267), sections : SOS, Messages rapides, Téléphone de Fy (pages 27, 28, 44).**
+- **SOS** : carte de la sirène (texte au prénom de l'enfant), puis « Qui est appelé, et dans quel ordre » (« Maman → Papa →
+  Mamie », vers Contacts), « Sans Internet » (SMS aux parents reliés, sinon à tous les contacts, comme le téléphone),
+  « Position ». Écart : « Faire un essai / Tester l'alerte » attend NAR-264.
+- **Messages rapides** : « Aperçu sur le téléphone de Fy » (4 tuiles, texte en cours de saisie), carte des 4 messages (icône,
+  « Message N », « Personnalisé » et « Rétablir » pour un texte changé, texte par défaut en encre normale), barre
+  « Annuler / Enregistrer » collée en bas, au-dessus des onglets.
+- **Téléphone de Fy** (téléphone relié) : carte du téléphone (modèle, « Relié le … », « En ligne » sous 20 min, tuiles Vu /
+  Batterie / Réseau, « Retirer ce téléphone »), « Nouveau téléphone ? » et « Relier un autre téléphone » (ouvre l'appairage),
+  note orange du cadenas. Écart : le PDF dit que l'ancien téléphone est retiré automatiquement ; le serveur en garde jusqu'à
+  3, le texte dit de retirer l'ancien ici. Onglet actif : Accueil (l'écran est sous /espace/enfant), Réglages dans le PDF.
