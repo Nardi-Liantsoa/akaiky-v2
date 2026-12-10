@@ -77,19 +77,22 @@ test('ligne de contact : la fiche s’ouvre par la ligne, Monter et Descendre re
   const item = page.getByRole('listitem').filter({ hasText: 'Dadabe Rakotomalala' })
   const open = item.getByRole('link', { name: 'Modifier Dadabe Rakotomalala' })
   // Dernier de la liste : seule « Monter » (la flèche impossible est masquée, NAR-222).
-  const up = item.getByRole('button', { name: /^Monter/ })
-  const row = (await item.boundingBox())!
   for (const target of [open, ...(await item.getByRole('button', { name: /^(Monter|Descendre)/ }).all())]) {
+    // Monter / Descendre (refonte NAR-267) : visibles avec le focus (clavier, lecteur d'écran).
+    await target.focus()
+    const row = (await item.boundingBox())!
     const b = (await target.boundingBox())!
     expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(48)
     // Dans la hauteur de la ligne du contact, pas sur une ligne à part sous lui.
     expect(b.y).toBeGreaterThanOrEqual(row.y)
     expect(b.y + b.height).toBeLessThanOrEqual(row.y + row.height + 0.5)
   }
-  expect((await open.boundingBox())!.x + (await open.boundingBox())!.width).toBeLessThanOrEqual((await up.boundingBox())!.x)
-  // Le numéro, jamais coupé, ne passe pas sous la flèche.
+  // Le numéro, jamais coupé, tient dans la ligne (flèches cachées tant qu'elles n'ont pas le focus).
+  await open.focus()
   const phone = (await item.getByText('+261 33 12 345 67').boundingBox())!
-  expect(phone.x + phone.width).toBeLessThanOrEqual((await up.boundingBox())!.x)
+  const line = (await item.boundingBox())!
+  expect(phone.x + phone.width).toBeLessThanOrEqual(line.x + line.width)
+  expect(phone.height).toBeLessThan(30)
   await open.click()
   await expect(page.getByLabel('Nom affiché')).toHaveValue('Dadabe Rakotomalala')
 })

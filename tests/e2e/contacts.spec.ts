@@ -39,14 +39,14 @@ test('ajouter un contact puis le faire monter : liste, compteur et ordre', async
   await openSection(page, 'Contacts autorisés')
   // Maquette 05 (NAR-232) : l'aide nomme l'enfant, le compteur est un badge.
   await expect(page.getByText('Seuls ces numéros peuvent appeler Fy.', { exact: false })).toBeVisible()
-  await expect(page.locator('.count-badge')).toHaveText('1 sur 6')
+  await expect(page.getByRole('meter', { name: '1 sur 6' })).toBeVisible()
   await page.getByRole('link', { name: 'Ajouter un contact' }).click()
   await page.getByLabel('Nom affiché').fill('Papa')
   await page.getByLabel('Numéro de téléphone').fill('034 12 345 67')
   await page.getByLabel('Membre de la famille').selectOption({ label: 'Alice · Parent principal' })
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
-  await expect(page.getByText('2 sur 6')).toBeVisible()
+  await expect(page.getByRole('meter', { name: '2 sur 6' })).toBeVisible()
   const post = calls.find((r) => r.method() === 'POST')!.postDataJSON()
   expect(post).toEqual({ name: 'Papa', phone: '034 12 345 67', memberUserId: USER.id })
   // Ajout sans membre lié : le champ n'est pas envoyé.
@@ -55,13 +55,15 @@ test('ajouter un contact puis le faire monter : liste, compteur et ordre', async
   await page.getByLabel('Nom affiché').fill('Mamie')
   await page.getByLabel('Numéro de téléphone').fill('033 12 345 67')
   await page.getByRole('button', { name: 'Enregistrer' }).click()
-  await expect(page.getByText('3 sur 6')).toBeVisible()
+  await expect(page.getByRole('meter', { name: '3 sur 6' })).toBeVisible()
   expect(calls.filter((r) => r.method() === 'POST')[1].postDataJSON()).toEqual({ name: 'Mamie', phone: '033 12 345 67' })
 
   await expect(page.getByText('+261 34 12 345 67').first()).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Papa' })).toContainText('Parent principal')
 
-  await page.getByRole('button', { name: 'Monter Papa' }).click()
+  // Monter / Descendre : clavier et lecteur d'écran (au doigt, la poignée ⠿, NAR-267).
+  await page.getByRole('button', { name: 'Monter Papa' }).focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('listitem').first()).toContainText('Papa')
   expect(api.items().map((c) => c.name)).toEqual(['Papa', 'Maman', 'Mamie'])
   // Premier de la liste : ne peut plus monter, la flèche disparaît (NAR-222), le dernier ne descend pas.
@@ -89,13 +91,13 @@ test('six contacts : plus de lien d’ajout ; contact de famille : lecture seule
   const six = Array.from({ length: 6 }, (_, i) => ({ id: cid(i + 1), name: `Contact ${i + 1}`, phone: `+26134000000${i}`, avatarColor: 'blue', memberUserId: null, memberRole: null }))
   await mockApi(page, { ...common, ...contactsApi(six).handlers })
   await openSection(page, 'Contacts autorisés')
-  await expect(page.getByText('6 sur 6')).toBeVisible()
+  await expect(page.getByRole('meter', { name: '6 sur 6' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ajouter un contact' })).toHaveCount(0)
 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await mockApi(page, { ...common, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }), ...contactsApi(six.slice(0, 2)).handlers })
   await openSection(page, 'Contacts autorisés')
-  await expect(page.getByText('2 sur 6')).toBeVisible()
+  await expect(page.getByRole('meter', { name: '2 sur 6' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Monter / })).toHaveCount(0)
   await expect(page.getByRole('link', { name: /^Modifier / })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Ajouter un contact' })).toHaveCount(0)
@@ -153,7 +155,7 @@ test('retirer un contact : feuille de confirmation, rien ne part avant « Confir
   expect(calls.filter(isDelete)).toHaveLength(0)
   await sheet.getByRole('button', { name: 'Confirmer : retirer ce contact' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
-  await expect(page.getByText('1 sur 6')).toBeVisible()
+  await expect(page.getByRole('meter', { name: '1 sur 6' })).toBeVisible()
   expect(calls.filter(isDelete).map((r) => new URL(r.url()).pathname)).toEqual([`/api/contacts/${cid(1)}`])
 })
 
@@ -215,7 +217,7 @@ test('fiche contact : « ‹ Contacts », Enregistrer et le retour de l’histor
   await page.getByLabel('Numéro de téléphone').fill('034 12 345 67')
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
-  await expect(page.getByText('2 sur 6')).toBeVisible()
+  await expect(page.getByRole('meter', { name: '2 sur 6' })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
   await expect(row(page, 'Contacts autorisés')).toContainText('2 sur 6')
