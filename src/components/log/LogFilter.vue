@@ -12,7 +12,10 @@ import type { IconName } from '../ui/icons'
 // Appels bloqués et SOS : nombre en rouge dès 1, et un point rouge sur le bouton (lu aussi) pour
 // qu'on les voie sans ouvrir la feuille. Un choix ferme la feuille. Remplace les tuiles (NAR-175),
 // retirées.
-const props = defineProps<{ modelValue: JournalFilter, today: JournalToday | null, dayLabel: string }>()
+// Refonte (NAR-266, maquette pages 3 et 43) : bouton « Tout · 7 événements » sous le jour, sur toute la
+// largeur, nombre de SOS et d'appels bloqués en pastille rouge ; feuille « Filtrer le journal » (enfant et
+// jour en sous-titre), nombres en pastilles, SOS en rouge et bloqués en orange dès 1.
+const props = defineProps<{ modelValue: JournalFilter, today: JournalToday | null, dayLabel: string, childName: string }>()
 const emit = defineEmits<{ 'update:modelValue': [JournalFilter] }>()
 const t = useT()
 const OPTIONS = ['all', 'sos', 'calls', 'blocked', 'messages', 'unlocks'] as const satisfies readonly JournalFilter[]
@@ -26,6 +29,8 @@ const count = (key: JournalFilter) => {
 }
 const alarming = (key: JournalFilter) => (key === 'blocked' || key === 'sos') && (count(key) ?? 0) > 0
 const hasAlerts = computed(() => alarming('blocked') || alarming('sos'))
+const alerts = computed(() => (count('blocked') ?? 0) + (count('sos') ?? 0))
+const shown = computed(() => { const n = count(props.modelValue); return n === null ? current.value : `${current.value} · ${t.value.parent.log.events(n)}` })
 const current = computed(() => label(props.modelValue))
 const open = ref(false)
 const opener = ref<HTMLElement | null>(null)
@@ -45,22 +50,22 @@ function pick(key: JournalFilter) {
     :aria-label="t.parent.log.filterOpen(current) + (hasAlerts ? ` (${t.parent.log.filterHasAlerts})` : '')" @click="show"
   >
     <AppIcon :name="ICONS[modelValue]" :size="18" />
-    <span>{{ current }}</span>
-    <span v-if="hasAlerts" class="dot" aria-hidden="true" />
+    <span class="text">{{ shown }}</span>
+    <span v-if="hasAlerts" class="badge" aria-hidden="true">{{ alerts }}</span>
     <AppIcon name="chevron-down" :size="18" class="chevron" />
   </button>
-  <ChildSheet v-if="open" :title="t.parent.log.filterTitle" :opener="opener" @close="open = false">
-    <p class="counts-day">{{ t.parent.log.filterCounts(dayLabel) }}</p>
+  <ChildSheet v-if="open" :title="t.parent.log.filterSheetTitle" :subtitle="`${childName} · ${dayLabel}`" :opener="opener" @close="open = false">
     <ul class="options">
       <li v-for="key in OPTIONS" :key="key">
         <button type="button" class="option" :class="key" :aria-pressed="modelValue === key" @click="pick(key)">
           <span class="option-icon icon-chip" aria-hidden="true"><AppIcon :name="ICONS[key]" :size="20" /></span>
           <span class="name">{{ label(key) }}</span>
-          <span v-if="count(key) !== null" class="count" :class="{ alert: alarming(key) }">{{ count(key) }}</span>
+          <span v-if="count(key) !== null" class="count" :class="{ alert: alarming(key), [key]: true }">{{ count(key) }}</span>
           <AppIcon v-if="modelValue === key" name="check" :size="20" class="check" />
         </button>
       </li>
     </ul>
+    <p class="note">{{ t.parent.log.filterNote }}</p>
   </ChildSheet>
 </template>
 
@@ -71,13 +76,13 @@ function pick(key: JournalFilter) {
   /* Toute sa colonne (moitié de la ligne, à côté du jour). */
   width: 100%;
   min-width: 0;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   gap: 8px;
   min-height: var(--tap);
   padding: 0 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -94,8 +99,10 @@ function pick(key: JournalFilter) {
   flex: none;
   color: var(--text-mute);
 }
-.pick > span:not(.dot) {
+.pick > .text {
+  flex: 1;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
 }
 .pick > :deep(svg) {
@@ -111,18 +118,24 @@ function pick(key: JournalFilter) {
     display: none;
   }
 }
-/* Appels bloqués ou SOS ce jour : point rouge (dit aussi dans le nom du bouton). */
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+/* Appels bloqués et SOS du jour : leur nombre en pastille rouge (dit aussi dans le nom du bouton). */
+.badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
   background: var(--sos);
+  color: var(--on-color);
+  font-size: var(--fs-small);
+  font-weight: 900;
 }
-.counts-day {
-  margin: 0 var(--space-4) var(--space-2);
+.note {
+  margin: var(--space-2) var(--space-2) 0;
   color: var(--text-soft);
   font-size: var(--fs-small);
-  font-weight: 700;
 }
 .pick:focus-visible,
 .option:focus-visible {
@@ -176,13 +189,25 @@ function pick(key: JournalFilter) {
   min-width: 0;
 }
 .count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
   color: var(--text-soft);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-/* Comme sur la carte de l'enfant : bloqués et SOS en rouge dès 1. */
-.count.alert {
-  color: var(--danger);
+/* Ce qui demande l'attention (maquette page 43) : SOS en rouge, appels bloqués en orange, dès 1. */
+.count.alert.sos {
+  background: var(--sos);
+  color: var(--on-color);
+}
+.count.alert.blocked {
+  background: var(--accent-orange-deep);
+  color: var(--on-color);
 }
 .check {
   flex: none;

@@ -37,7 +37,7 @@ test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; Mess
   await expect(page.getByRole('button', { name: /^Afficher : Messages/ })).toBeVisible()
   await expect(page).toHaveURL(/\/espace\/journal$/)
   await page.getByRole('button', { name: /^Afficher : Messages/ }).click()
-  await page.getByRole('dialog', { name: 'Afficher dans le journal' }).getByRole('button', { name: /^Tout/ }).click()
+  await page.getByRole('dialog', { name: 'Filtrer le journal' }).getByRole('button', { name: /^Tout/ }).click()
   await page.reload()
   await expect(page.getByRole('status').filter({ hasText: 'Messages' })).toHaveCount(0)
 })
