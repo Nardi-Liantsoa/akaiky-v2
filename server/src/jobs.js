@@ -47,7 +47,7 @@ export async function runPush(db, provider, config, log) {
 export async function runConfig(db, log) {
   try {
     const r = await runConfigWake(db)
-    if (r?.children) log.info({ configWake: r }, 'réveils de configuration')
+    if (r?.woken) log.info({ configWake: r }, 'réveils de configuration')
     return r
   } catch (e) {
     log.error({ err: e.message }, 'réveils de configuration en échec')
@@ -116,6 +116,8 @@ function every(ms, run) {
 // la coupure). Le tour de 10 s reste le filet.
 export const LISTEN_RETRY_MS = 5_000
 export const LISTEN_CHECK_MS = 60_000
+// Connexion et vérification bornées : une base muette ne bloque ni l'écoute ni l'arrêt (SIGTERM).
+const LISTEN_TIMEOUT_MS = 5_000
 export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS, checkMs = LISTEN_CHECK_MS, connectionString = db.options?.connectionString } = {}) {
   let client = null
   let connecting = null
@@ -134,7 +136,7 @@ export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS, checkMs
   }
   const connect = async () => {
     if (stopped || client) return
-    const c = new pg.Client({ connectionString, keepAlive: true })
+    const c = new pg.Client({ connectionString, keepAlive: true, keepAliveInitialDelayMillis: 30_000, connectionTimeoutMillis: LISTEN_TIMEOUT_MS, query_timeout: LISTEN_TIMEOUT_MS })
     try {
       c.on('error', (e) => { if (client === c) drop(e) })
       c.on('end', () => { if (client === c) drop(new Error('connexion fermée')) })
@@ -150,10 +152,13 @@ export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS, checkMs
       drop()
     }
   }
-  // Vérification périodique : une connexion morte sans erreur ne répond plus.
+  // Vérification périodique, bornée (query_timeout) : une connexion morte sans erreur ne répond plus.
+  let checking = false
   const check = setInterval(() => {
     const c = client
-    if (c) c.query('SELECT 1').catch((e) => { if (client === c) drop(e) })
+    if (!c || checking) return
+    checking = true
+    c.query('SELECT 1').catch((e) => { if (client === c) drop(e) }).finally(() => { checking = false })
   }, checkMs)
   check.unref()
   connecting = connect()

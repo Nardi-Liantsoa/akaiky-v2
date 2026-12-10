@@ -9,6 +9,8 @@
 --    écouté par chaque instance de l'API (LISTEN), qui lance aussitôt un tour.
 ALTER TABLE children ADD COLUMN config_notified_version bigint;
 UPDATE children SET config_notified_version = config_version;
+-- Enfants à réveiller, lus à chaque NOTIFY : jamais un parcours de toute la table.
+CREATE INDEX children_config_dirty ON children (id) WHERE config_version IS DISTINCT FROM config_notified_version;
 
 CREATE FUNCTION notify_push() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
