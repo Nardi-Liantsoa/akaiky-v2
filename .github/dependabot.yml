@@ -16,6 +16,18 @@ updates:
       # « semver-major » : celle-ci n'a pas écarté la mise à jour groupée (#124, 01/12/2026).
       - dependency-name: typescript
         versions: [">=6.1.0"]
+      # Capacitor 9 (08/12/2026) : migration à part (nouvelles coques parent et enfant, Xcode 27,
+      # cycle UIScene ; skill ampy-capacitor), jamais une mise à jour automatique. Cœur, CLI,
+      # plateformes et greffons suivent la même version majeure : tous écartés à partir de 9,
+      # sinon npm refuse l'installation (pair @capacitor/core, PR #137 à #140, ERESOLVE).
+      - dependency-name: "@capacitor/*"
+        versions: [">=9.0.0"]
+      - dependency-name: "@capacitor-firebase/*"
+        versions: [">=9.0.0"]
+      - dependency-name: "@capgo/capacitor-updater"
+        versions: [">=9.0.0"]
+      - dependency-name: "@aparajita/capacitor-secure-storage"
+        versions: [">=9.0.0"]
   - package-ecosystem: npm
     directory: /server
     schedule:
