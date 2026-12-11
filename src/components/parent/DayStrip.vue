@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { locale, useT } from '../../composables/useT'
-import { dayKey, formatDay } from '../../lib/format'
+import { dayKey, formatShortDay } from '../../lib/format'
+import AppIcon from '../ui/AppIcon.vue'
 
 // Bande « 12 derniers jours » de la carte hors ligne (maquette « Carte Rasoa », NAR-289). L'app ne garde pas
 // l'historique des signes du téléphone (NAR-288) : vert = jour du dernier signe connu, hachuré = aucun signe
@@ -23,7 +24,7 @@ const days = computed(() => {
 
 <template>
   <div class="strip">
-    <p class="head"><span>{{ t.children.card.lastDays(12) }}</span><span>{{ t.children.card.noSignSince(formatDay(lastSeenAt, locale)) }}</span></p>
+    <p class="head"><span>{{ t.children.card.lastDays(12) }}</span><span v-if="days.some((d) => d.state === 'none')" class="alert"><AppIcon name="alert-circle" :size="16" />{{ t.children.card.noSignSince(formatShortDay(lastSeenAt, locale)) }}</span></p>
     <ol aria-hidden="true">
       <li v-for="d in days" :key="d.key" :class="d.state"><span class="box" /><span class="letter">{{ d.letter }}</span></li>
     </ol>
@@ -72,5 +73,15 @@ li {
   color: var(--text-soft);
   font-size: 0.7rem;
   font-weight: 800;
+}
+.head .alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sos-deep);
+  font-weight: 700;
+}
+.head .alert :deep(svg) {
+  color: var(--sos-deep) !important;
 }
 </style>

@@ -5,10 +5,13 @@ import type { Child } from '../../api/children'
 import { listDevices } from '../../api/devices'
 import { useT } from '../../composables/useT'
 import AppIcon from '../ui/AppIcon.vue'
+import DayStrip from './DayStrip.vue'
 
 // Lien vers « Téléphone de … » sous l'aperçu de la carte (retour utilisateur du 11/12/2026) : le menu « ⋯ » est
 // retiré du téléphone, la page du téléphone relié reste à un toucher. Modèle du dernier téléphone vu, sinon l'aide.
-const props = defineProps<{ child: Child }>()
+// Carte fusionnée (retour utilisateur du 11/12/2026) : lien vers le téléphone (gestionnaires) puis la bande des
+// 12 derniers jours ; un contact voit la bande sans le lien.
+const props = defineProps<{ child: Child, now: Date, canOpen: boolean }>()
 const t = useT()
 const model = ref<string | null>(null)
 watch(() => props.child.id, (id) => {
@@ -22,27 +25,38 @@ watch(() => props.child.id, (id) => {
 </script>
 
 <template>
-  <RouterLink class="phone-link" :to="{ name: 'telephone', params: { id: child.id } }">
-    <span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>
-    <span class="text">
-      <strong>{{ t.children.menu.phone(child.firstName) }}</strong>
-      <span>{{ model ? t.children.menu.phoneLinked(model) : t.children.menu.phoneHint }}</span>
-    </span>
-    <AppIcon name="chevron-right" :size="20" />
-  </RouterLink>
+  <div class="merged">
+    <RouterLink v-if="canOpen" class="phone-link" :to="{ name: 'telephone', params: { id: child.id } }">
+      <span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>
+      <span class="text">
+        <strong>{{ t.children.menu.phone(child.firstName) }}</strong>
+        <span>{{ model ? t.children.menu.phoneLinked(model) : t.children.menu.phoneHint }}</span>
+      </span>
+      <AppIcon name="chevron-right" :size="20" />
+    </RouterLink>
+    <DayStrip v-if="child.phoneLastSeenAt" class="strip" :last-seen-at="child.phoneLastSeenAt" :now="now" />
+  </div>
 </template>
 
 <style scoped>
+.merged {
+  display: grid;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 .phone-link {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--tap);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
+}
+.strip {
+  padding-top: var(--space-3);
 }
 .phone-link:focus-visible {
   outline: var(--focus-ring);

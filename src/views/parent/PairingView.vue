@@ -927,8 +927,8 @@ h2 {
   }
 }
 .round-back :deep(.back) {
-  width: 40px;
-  height: 40px;
+  width: var(--tap);
+  height: var(--tap);
   background: var(--surface);
 }
 .lock-box.same {

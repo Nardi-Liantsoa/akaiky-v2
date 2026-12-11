@@ -13,7 +13,6 @@ import ChildAvatar from './ChildAvatar.vue'
 import PhoneStatus from './PhoneStatus.vue'
 import LastPositionCard from './LastPositionCard.vue'
 import PhoneLinkCard from './PhoneLinkCard.vue'
-import DayStrip from './DayStrip.vue'
 import RecentActivity from './RecentActivity.vue'
 import { formatClock, formatDay, relativeTime } from '../../lib/format'
 import { shortDuration } from '../../lib/sosTime'
@@ -142,8 +141,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       </div>
       <!-- Bandeau d'alerte, puis Appeler et Message, puis pastilles du téléphone (maquette 01,
            NAR-227) ; « Aujourd'hui · N appels, N bloqués › » ouvre le journal de l'enfant. -->
-      <!-- Hors ligne (maquette « Carte Rasoa ») : les 12 derniers jours sous l'en-tête. -->
-      <DayStrip v-if="c.phoneLastSeenAt && !sosOf(c) && silentOf(c)" :last-seen-at="c.phoneLastSeenAt" :now="now" />
       <PhoneStatus
         v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : silentOf(c) ? 'none' : 'tiles'"
         :skip-silent="!sosOf(c) && silentOf(c)" @alerts="alertsFor[c.id] = $event"
@@ -176,7 +173,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
                pas pendant un SOS. -->
           <template v-if="!sosOf(c)">
             <LastPositionCard :child="c" :offline="staleOf(c)" />
-            <PhoneLinkCard v-if="canManage()" :child="c" />
+            <!-- Téléphone et 12 derniers jours dans une même carte, sous la carte (retours utilisateur du 11/12/2026). -->
+            <PhoneLinkCard :child="c" :now="now" :can-open="canManage()" />
             <nav class="duo" :aria-label="t.children.card.shortcuts(c.firstName)">
               <RouterLink v-if="canManage()" class="duo-btn" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
                 <AppIcon name="lock" :size="20" class="lock" />{{ t.children.parentCode }}
