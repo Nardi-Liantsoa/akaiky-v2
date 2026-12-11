@@ -556,6 +556,8 @@ const fr = {
   },
   // Alerte SOS côté parent (NAR-249, maquette 08).
   sosAlert: {
+    agoShort: (d: string) => `Il y a ${d}`, callShort: 'Appeler', seeAlert: 'Voir l’alerte',
+    ringing: 'son téléphone sonne', liveShort: (acc: number) => `En direct · à ${acc} m près`, comingToo: 'J’arrive aussi',
     label: 'Alerte SOS',
     title: (name: string) => `${name} a besoin d’aide`,
     ago: (d: string) => `il y a ${d}`,
@@ -1762,6 +1764,8 @@ const mg: Messages = {
     back: 'Hiverina'
   },
   sosAlert: {
+    agoShort: (d: string) => `${d} lasa izay`, callShort: 'Antsoy', seeAlert: 'Jereo ny fampitandremana',
+    ringing: 'maneno ny findainy', liveShort: (acc: number) => `Mivantana · ${acc} m eo ho eo`, comingToo: 'Ho avy koa aho',
     label: 'Fampitandremana SOS',
     title: (name: string) => `Mila fanampiana i ${name}`,
     ago: (d: string) => `${d} lasa`,
@@ -2920,6 +2924,8 @@ const en: Messages = {
     back: 'Back'
   },
   sosAlert: {
+    agoShort: (d: string) => `${d} ago`, callShort: 'Call', seeAlert: 'See the alert',
+    ringing: 'their phone is ringing', liveShort: (acc: number) => `Live · within ${acc} m`, comingToo: 'I’m coming too',
     label: 'SOS alert',
     title: (name: string) => `${name} needs help`,
     ago: (d: string) => `${d} ago`,

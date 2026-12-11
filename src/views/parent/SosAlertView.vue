@@ -176,10 +176,15 @@ const goBack = () => backTo(router, backTarget)
           <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
           <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
-        <h1>{{ t.sosAlert.title(name) }}</h1>
-        <p class="meta">
-          {{ t.sosAlert.started(formatClock(new Date(alert.startedAt))) }}<template v-if="battery !== null"> · {{ t.sosAlert.battery(battery) }}</template>
-        </p>
+        <!-- Canvas, board 34 (NAR-307) : l'enfant à sa couleur, la batterie dans la phrase, Appeler en premier. -->
+        <div class="who-row">
+          <span class="h-av"><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
+          <span class="h-text">
+            <h1>{{ t.sosAlert.title(name) }}</h1>
+            <p class="meta">{{ [battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ') }}</p>
+          </span>
+        </div>
+        <a v-if="child?.phone && alert.status !== 'cancelled'" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
       </header>
 
       <!-- Carte auto-hébergée (NAR-205) ; sans position, ou carte impossible sur ce téléphone :
@@ -200,8 +205,10 @@ const goBack = () => backTo(router, backTarget)
         <div class="place" role="status">
           <span class="dot" :class="{ off: !alert.position || !open }" aria-hidden="true" />
           <div v-if="alert.position">
-            <strong>{{ t.sosAlert.coords(formatCoord(alert.position.lat, locale), formatCoord(alert.position.lng, locale)) }}</strong>
+            <strong>{{ t.sosAlert.liveShort(alert.position.accuracyM) }}</strong>
             <span>{{ t.sosAlert.live(ago(alert.position.recordedAt), alert.position.accuracyM) }}</span>
+            <!-- Carte indisponible : les coordonnées, seule façon de lire la position. -->
+            <span v-if="mapOff || !inMadagascar(alert.position.lat, alert.position.lng)">{{ t.sosAlert.coords(formatCoord(alert.position.lat, locale), formatCoord(alert.position.lng, locale)) }}</span>
           </div>
           <div v-else><strong>{{ t.sosAlert.waiting }}</strong></div>
         </div>
@@ -233,15 +240,10 @@ const goBack = () => backTo(router, backTarget)
         <p v-if="loadError && status === 'ready'" class="help" role="status">{{ loadError }}</p>
 
         <!-- Annulée ou échue (15 min) : plus d'action, seulement l'appel (handled : J'arrive grisé). -->
-        <div v-if="alert.status !== 'cancelled'" class="actions">
-          <a v-if="child?.phone" class="btn call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
-          <button v-if="alert.status === 'active'" type="button" class="btn handle" :disabled="busy !== null" @click="act('handle')">
-            <AppIcon name="shield" :size="22" />{{ t.sosAlert.handleMine }}
-          </button>
-          <!-- « J'arrive » (NAR-248) : gardé, discret (absent du PDF). -->
-          <button v-if="alert.status !== 'ended'" type="button" class="coming-link" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">
-            <AppIcon name="navigate" :size="18" />{{ t.sosAlert.comingAction }}
-          </button>
+        <!-- Board 34 : deux boutons de même taille ; Appeler est dans l'en-tête. -->
+        <div v-if="alert.status !== 'cancelled' && alert.status !== 'ended'" class="actions two">
+          <button v-if="alert.status === 'active'" type="button" class="btn handle" :disabled="busy !== null" @click="act('handle')">{{ t.sosAlert.handleMine }}</button>
+          <button type="button" class="btn coming" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">{{ people.some((p) => p.kind === 'coming' && !p.isMe) ? t.sosAlert.comingToo : t.sosAlert.comingAction }}</button>
         </div>
         <p v-if="alert.status === 'active'" class="hint">{{ t.sosAlert.handleNote }}</p>
       </div>
@@ -250,6 +252,51 @@ const goBack = () => backTo(router, backTarget)
 </template>
 
 <style scoped>
+/* Canvas, board 34 (NAR-307). */
+.who-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+.h-av {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.9);
+}
+.h-text h1 {
+  margin: 0;
+}
+.head-call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  margin-top: 14px;
+  border-radius: 16px;
+  background: #fff;
+  color: #c7342b;
+  font-size: 17px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.head-call :deep(svg) {
+  color: inherit !important;
+}
+.actions.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 10px;
+}
+.actions.two .btn {
+  min-height: 54px;
+  font-weight: 900;
+}
+.actions.two .coming {
+  background: #ece6df;
+  color: #1f2330;
+}
 .sos-alert {
   min-height: 100dvh;
   display: flex;
