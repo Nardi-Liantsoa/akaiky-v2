@@ -558,6 +558,8 @@ const fr = {
   },
   // Alerte SOS côté parent (NAR-249, maquette 08).
   sosAlert: {
+    agoShort: (d: string) => `Il y a ${d}`, callShort: 'Appeler', seeAlert: 'Voir l’alerte',
+    ringing: 'son téléphone sonne', liveShort: (acc: number) => `En direct · à ${acc} m près`, comingToo: 'J’arrive aussi',
     label: 'Alerte SOS',
     title: (name: string) => `${name} a besoin d’aide`,
     ago: (d: string) => `il y a ${d}`,
@@ -611,6 +613,7 @@ const fr = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    pressed: (child: string) => `${child} appuie 3 s`, smsWithPosition: 'SMS avec sa position', callTo: (who: string) => `Appel à ${who}`, picked: 'Décroché', noAnswerIn: (s: number) => `Pas de réponse en ${s} s`, callFailed: 'Appel impossible', afterPress: (d: string, child: string) => `${d} après l’appui de ${child}`, noInternet: (child: string) => `Le téléphone de ${child} n’avait pas Internet : sa position n’est partie que dans les SMS.`,
     // Refonte (NAR-270, PDF page 29).
     whatHappened: 'Ce qui s’est passé',
     back: 'Journal',
@@ -1768,6 +1771,8 @@ const mg: Messages = {
     back: 'Hiverina'
   },
   sosAlert: {
+    agoShort: (d: string) => `${d} lasa izay`, callShort: 'Antsoy', seeAlert: 'Jereo ny fampitandremana',
+    ringing: 'maneno ny findainy', liveShort: (acc: number) => `Mivantana · ${acc} m eo ho eo`, comingToo: 'Ho avy koa aho',
     label: 'Fampitandremana SOS',
     title: (name: string) => `Mila fanampiana i ${name}`,
     ago: (d: string) => `${d} lasa`,
@@ -1820,6 +1825,7 @@ const mg: Messages = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    pressed: (child: string) => `Nanindry 3 s i ${child}`, smsWithPosition: 'SMS miaraka amin’ny toerana', callTo: (who: string) => `Antso ho an’i ${who}`, picked: 'Namaly', noAnswerIn: (s: number) => `Tsy namaly tao anatin’ny ${s} s`, callFailed: 'Tsy azo natao ny antso', afterPress: (d: string, child: string) => `${d} taorian’ny nanindrian’i ${child}`, noInternet: (child: string) => `Tsy nisy Internet ny findain’i ${child} : tao amin’ny SMS ihany no nandehanan’ny toerana.`,
     whatHappened: 'Ny zava-nitranga',
     back: 'Tantara',
     title: 'SOS tsy nisy Internet',
@@ -2930,6 +2936,8 @@ const en: Messages = {
     back: 'Back'
   },
   sosAlert: {
+    agoShort: (d: string) => `${d} ago`, callShort: 'Call', seeAlert: 'See the alert',
+    ringing: 'their phone is ringing', liveShort: (acc: number) => `Live · within ${acc} m`, comingToo: 'I’m coming too',
     label: 'SOS alert',
     title: (name: string) => `${name} needs help`,
     ago: (d: string) => `${d} ago`,
@@ -2982,6 +2990,7 @@ const en: Messages = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    pressed: (child: string) => `${child} presses for 3 s`, smsWithPosition: 'Text with their location', callTo: (who: string) => `Call to ${who}`, picked: 'Answered', noAnswerIn: (s: number) => `No answer in ${s} s`, callFailed: 'Call failed', afterPress: (d: string, child: string) => `${d} after ${child} pressed`, noInternet: (child: string) => `${child}’s phone had no Internet: their location only went out in the texts.`,
     whatHappened: 'What happened',
     back: 'Log',
     title: 'SOS without Internet',

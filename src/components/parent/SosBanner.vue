@@ -11,6 +11,7 @@ import { children, loadChildren } from '../../store/children'
 import { family } from '../../store/family'
 import { sosAlerts } from '../../store/sosAlerts'
 import AppIcon from '../ui/AppIcon.vue'
+import ChildAvatar from './ChildAvatar.vue'
 
 // Alertes SOS en cours de la famille (NAR-249), en haut de chaque onglet de l'app parent :
 // relues toutes les 5 s (une requête pour tous les enfants), même sans notification (téléphone
@@ -39,6 +40,7 @@ const shown = computed(() => {
 })
 const hide = (a: SosSummary) => { dismissed.value = dismiss(dismissed.value, a) }
 const nameOf = (childId: string) => children.items.find((c) => c.id === childId)?.firstName ?? '…'
+const childOf = (childId: string) => children.items.find((c) => c.id === childId) ?? null
 
 let timer: ReturnType<typeof setInterval> | undefined
 async function read() {
@@ -68,15 +70,20 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 
 <template>
   <section v-if="shown.length" class="sos-banners" :class="{ edge }" :aria-label="t.sosAlert.bannerLabel">
-    <!-- Refonte (NAR-265, maquette page 13) : grande carte rouge, ligne « SOS en cours · il y a … »,
-         titre, qui s'en occupe, puis « Ouvrir l'alerte » en bouton blanc ; × en haut à droite. -->
+    <!-- Canvas, board 35 (NAR-307) : l'enfant à sa couleur, le temps qui court, qui s'en occupe, puis deux actions :
+         Appeler (le réflexe) et Voir l'alerte ; × en haut à droite (masque cette alerte sur ce téléphone). -->
     <div v-for="a in shown" :key="a.id" class="sos-banner" :class="a.status" role="alert">
-      <RouterLink class="link" :to="{ name: 'sos', params: { id: a.id } }">
-        <span class="kicker"><AppIcon name="warning" :size="18" />{{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.kicker(shortDuration(now - Date.parse(a.startedAt), t)) }}</span>
-        <strong class="title">{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
-        <span v-if="a.status !== 'handled'" class="sub">{{ t.sosAlert.nobodyYet }}</span>
-        <span class="open">{{ t.sosAlert.openAlert }}<AppIcon name="chevron-right" :size="20" /></span>
-      </RouterLink>
+      <div class="b-head">
+        <span class="b-av" aria-hidden="true"><ChildAvatar :name="nameOf(a.childId)" :color="childOf(a.childId)?.avatarColor ?? 'yellow'" :size="44" /></span>
+        <span class="b-text">
+          <strong class="title">{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
+          <span class="sub">{{ t.sosAlert.agoShort(shortDuration(now - Date.parse(a.startedAt), t)) }} · {{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.nobodyYet }}</span>
+        </span>
+      </div>
+      <div class="b-acts">
+        <a v-if="childOf(a.childId)?.phone" class="b-btn call" :href="`tel:${childOf(a.childId)!.phone}`" :aria-label="t.sosAlert.callLabel(nameOf(a.childId))">{{ t.sosAlert.callShort }}</a>
+        <RouterLink class="b-btn see" :to="{ name: 'sos', params: { id: a.id } }">{{ t.sosAlert.seeAlert }}</RouterLink>
+      </div>
       <button type="button" class="close" :aria-label="t.sosAlert.dismiss(nameOf(a.childId))" @click="hide(a)">
         <AppIcon name="cross" :size="20" />
       </button>
@@ -85,6 +92,51 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 </template>
 
 <style scoped>
+/* Canvas, board 35 (NAR-307). */
+.sos-banners .sos-banner {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 16px;
+}
+.b-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 40px;
+}
+.b-av {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.9);
+}
+.b-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.b-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.b-btn {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.b-btn.call {
+  background: #fff;
+  color: #c7342b;
+}
+.b-btn.see {
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.6);
+}
 .sos-banners {
   display: grid;
   gap: var(--space-2);

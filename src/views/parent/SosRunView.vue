@@ -25,6 +25,14 @@ const status = ref<'loading' | 'ready' | 'error' | 'missing'>('loading')
 const loadError = ref('')
 
 const name = computed(() => children.items.find((c) => c.id === run.value?.childId)?.firstName ?? '…')
+// Celui qui a décroché (dernier appel décroché) et quand, pour la carte de l'issue (board 36).
+const answerer = computed(() => {
+  const r = run.value
+  if (!r || r.outcome !== 'answered') return null
+  const last = [...r.steps].reverse().find((st) => st.kind === 'call' && st.result === 'answered')
+  return last?.contact ? { who: last.contact, atS: last.atS } : null
+})
+const okOutcome = computed(() => run.value?.outcome === 'answered' || run.value?.outcome === 'handled')
 const outcome = computed(() => {
   const r = run.value
   if (!r) return ''
@@ -68,22 +76,78 @@ onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
       <StatusBlock :state="status === 'missing' ? 'empty' : 'error'" card :text="status === 'missing' ? t.sosRun.notFound : loadError" @retry="load" />
     </template>
     <template v-else-if="run">
-      <header class="head">
-        <p class="kicker"><AppIcon name="warning" :size="18" />{{ run.alertId ? t.sosRun.titleOnline : t.sosRun.title }}</p>
-        <p class="outcome" role="status">{{ outcome }}</p>
+      <!-- Canvas, board 36 (NAR-307) : l'issue d'abord, avec celui qui a répondu et le délai ; la frise en secondes ;
+           l'explication « sans Internet » en encadré jaune. -->
+      <header class="outcome-card" :class="okOutcome ? 'good' : 'plain'">
+        <span v-if="answerer" class="oc-av" aria-hidden="true">{{ answerer.who.charAt(0).toLocaleUpperCase() }}</span>
+        <span class="oc-text">
+          <strong class="outcome" role="status">{{ outcome }}</strong>
+          <span v-if="answerer">{{ t.sosRun.afterPress(answerer.atS < 60 ? `${answerer.atS} s` : `${Math.round(answerer.atS / 60)} min`, name) }}</span>
+          <span v-else class="oc-kind">{{ run.alertId ? t.sosRun.titleOnline : t.sosRun.title }}</span>
+        </span>
       </header>
       <section class="card" aria-labelledby="sos-run-steps">
         <h2 id="sos-run-steps" class="steps-title">{{ t.sosRun.whatHappened }}</h2>
-        <SosRunSteps v-if="run.steps.length" :runs="[run]" :child-name="name" />
+        <SosRunSteps v-if="run.steps.length" story :runs="[run]" :child-name="name" />
         <p v-else class="empty">{{ t.sosRun.noSteps }}</p>
       </section>
-      <p class="note"><AppIcon name="info" :size="18" />{{ t.sosRun.offlineNote }}</p>
+      <p v-if="!run.alertId" class="note yellow"><AppIcon name="info" :size="18" />{{ t.sosRun.noInternet(name) }}</p>
+      <p v-else class="note"><AppIcon name="info" :size="18" />{{ t.sosRun.offlineNote }}</p>
       <RouterLink v-if="run.alertId" class="btn" :to="{ name: 'sos', params: { id: run.alertId } }">{{ t.sosRun.openAlert }}</RouterLink>
     </template>
   </section>
 </template>
 
 <style scoped>
+/* Canvas, board 36 (NAR-307). */
+.outcome-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+.outcome-card.good {
+  background: #e3f2e8;
+}
+.oc-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #2e6fd1;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+}
+.oc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.oc-text .outcome {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+.good .oc-text .outcome {
+  color: #206b4a;
+}
+.oc-text > span {
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 700;
+}
+.note.yellow {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fff1d6;
+  color: #5c4300;
+}
 .sos-run {
   display: flex;
   flex-direction: column;
