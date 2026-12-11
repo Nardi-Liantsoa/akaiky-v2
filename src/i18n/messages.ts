@@ -1546,7 +1546,7 @@ const mg: Messages = {
     newTitle: 'Olona vaovao', newSubtitle: (child: string, place: number, max: number) => `Ho an’i ${child} · toerana faha-${place} amin’ny ${max}`,
     nameFor: (child: string) => `Ny anarany ho an’i ${child}`, number: 'Laharana', alsoIs: 'Izy koa dia…', nobody: 'Tsy misy', itsColor: 'Ny lokony',
     addNamed: (name: string) => `Ampio i ${name}`, rankShort: (n: number) => `${n}`, inSos: 'raha misy SOS',
-    callsWeek: () => 'antso / 7 a', lastCall: 'antso farany', sosOrder: 'Filaharana raha misy SOS',
+    callsWeek: (_n: number): string => 'antso / 7 a', lastCall: 'antso farany', sosOrder: 'Filaharana raha misy SOS',
     afterName: (name: string) => `aorian’i ${name}`, firstCalled: 'antsoina voalohany', removeFrom: (name: string, child: string) => `Esory amin’ny olon’i ${child} i ${name}`,
     whoCanCall: 'Iza no afaka miantso azy', countOf: (n: number, max: number) => `${n} amin’ny ${max}`, parentPill: 'Ray aman-dreny',
     addPerson: (free: number) => `+ Hanampy olona · toerana ${free}`,
