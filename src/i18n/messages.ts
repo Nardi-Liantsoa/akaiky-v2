@@ -537,6 +537,7 @@ const fr = {
   },
   // Position à la demande, côté parent (NAR-205).
   locate: {
+    isHere: (name: string) => `${name} est ici`, wasHere: (name: string) => `${name} était ici`, waitingFor: (name: string) => `On attend le téléphone de ${name}…`, childSees: (name: string) => `${name} voit « on regarde où tu es »`, askAgain: 'Redemander',
     lastPosition: (when: string): string => `Dernière position · ${when}`, askHint: 'Demander sa position',
     menu: (name: string) => `Où est ${name} ?`,
     title: (name: string) => `Où est ${name} ?`,
@@ -1743,6 +1744,7 @@ const mg: Messages = {
     testResult: { sent: 'Nalefa tamin’ity finday ity ny fampahafantarana andrana.', none: 'Alefaso aloha ny fampahafantarana ao amin’ny Kaontiko.', error: 'Tsy azo alefa amin’izao.' }
   },
   locate: {
+    isHere: (name: string) => `Eto i ${name}`, wasHere: (name: string) => `Teto i ${name}`, waitingFor: (name: string) => `Andrasana ny findain’i ${name}…`, childSees: (name: string) => `Hitan’i ${name} hoe « misy mijery ny toerana misy anao »`, askAgain: 'Angataho indray',
     lastPosition: (when: string): string => `Toerana farany · ${when}`, askHint: 'Angataho ny toerany',
     refresh: 'Havaozy ny toerana',
     menu: (name: string) => `Aiza i ${name} ?`,
@@ -2900,6 +2902,7 @@ const en: Messages = {
     testResult: { sent: 'Test notification sent to this phone.', none: 'Turn on notifications in My account first.', error: 'Cannot send right now.' }
   },
   locate: {
+    isHere: (name: string) => `${name} is here`, wasHere: (name: string) => `${name} was here`, waitingFor: (name: string) => `Waiting for ${name}’s phone…`, childSees: (name: string) => `${name} sees “someone is checking where you are”`, askAgain: 'Ask again',
     lastPosition: (when: string): string => `Last location · ${when}`, askHint: 'Ask for their location',
     refresh: 'Refresh the location',
     menu: (name: string) => `Where is ${name}?`,
