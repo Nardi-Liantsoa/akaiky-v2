@@ -7,10 +7,10 @@ import { contactErrorText } from '../../lib/contactErrors'
 import { formatClock } from '../../lib/format'
 import { length } from '../../lib/formErrors'
 import { formatPhone } from '../../lib/phone'
+import { accentToken } from '../../lib/avatar'
 import { contacts, loadContacts } from '../../store/contacts'
 import ChildSheet from '../parent/ChildSheet.vue'
 import AppButton from '../ui/AppButton.vue'
-import AppIcon from '../ui/AppIcon.vue'
 import FormField from '../ui/FormField.vue'
 
 // « Autoriser ce numéro ? » (refonte NAR-266, maquette page 35) : depuis « À traiter » du journal,
@@ -56,27 +56,138 @@ async function allow() {
 <template>
   <ChildSheet :title="t.parent.log.allow.title" :opener="opener" :close-disabled="busy" @close="emit('close')">
     <form class="allow" novalidate @submit.prevent="allow">
-      <p class="tried"><AppIcon name="blocked" :size="20" /><span><strong class="number">{{ formatPhone(phone) }}</strong> {{ tried }}</span></p>
+      <!-- Canvas, board 28 (NAR-308) : le numéro inconnu en tête, « C'est qui ? » et des noms en un toucher,
+           la place qu'il prendra dans le cercle, refuser sans culpabiliser. -->
+      <div class="who">
+        <span class="q" aria-hidden="true">?</span>
+        <span class="who-text"><strong class="number" data-selectable>{{ formatPhone(phone) }}</strong><span>{{ tried }}</span></span>
+      </div>
       <!-- Liste illisible : dit, avec un nouvel essai (sans elle, ni rang ni plafond connus). -->
       <p v-if="failed" class="error" role="alert">{{ t.parent.log.allow.loadError }} <button type="button" class="retry" @click="loadContacts(childId, true)">{{ t.errors.retry }}</button></p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="full" class="error" role="alert">{{ t.parent.log.allow.full(contacts.max) }}</p>
       <template v-else>
-        <FormField id="allow-name" :label="t.parent.log.allow.name(childName)" :help="t.parent.log.allow.nameHelp(childName)" :error="nameError" v-slot="{ control }">
-          <input v-bind="control" v-model="name" class="input" autocomplete="off" required data-selectable />
+        <FormField id="allow-name" :label="t.parent.log.allow.whoIs" :error="nameError" v-slot="{ control }">
+          <input v-bind="control" v-model="name" class="input" autocomplete="off" required :placeholder="t.parent.log.allow.example" data-selectable />
         </FormField>
-        <p v-if="ready" class="rank">{{ t.parent.log.allow.rank(rank, contacts.max) }}</p>
+        <div class="chips">
+          <button v-for="n in t.parent.log.allow.names" :key="n" type="button" class="chip" :class="{ on: name.trim() === n }" @click="name = n">{{ n }}</button>
+        </div>
+        <div v-if="ready" class="circle-line">
+          <span class="faces" aria-hidden="true">
+            <span v-for="c in contacts.items" :key="c.id" class="face" :style="{ background: accentToken(c.avatarColor) }" />
+            <span class="face new" />
+          </span>
+          <span class="rank">{{ t.parent.log.allow.place(rank, contacts.max, rank === contacts.max || rank === contacts.items.length + 1) }}</span>
+        </div>
       </template>
-      <div class="actions">
-        <AppButton variant="ghost" type="button" :disabled="busy" @click="emit('close')">{{ t.parent.log.allow.cancel }}</AppButton>
-        <AppButton v-if="!full" type="submit" :disabled="busy || !ready"><AppIcon name="check" :size="20" />{{ t.parent.log.allow.confirm }}</AppButton>
-        <RouterLink v-else class="btn" :to="{ name: 'reglages-contacts' }" @click="emit('close')">{{ t.parent.log.allow.manage }}</RouterLink>
-      </div>
+      <AppButton v-if="!full" type="submit" block class="go" :disabled="busy || !ready">{{ t.parent.log.allow.confirm }}</AppButton>
+      <RouterLink v-else class="btn btn-block" :to="{ name: 'reglages-contacts' }" @click="emit('close')">{{ t.parent.log.allow.manage }}</RouterLink>
+      <button type="button" class="leave" :disabled="busy" @click="emit('close')">{{ t.parent.log.allow.leaveBlocked }}</button>
     </form>
   </ChildSheet>
 </template>
 
 <style scoped>
+/* Canvas, board 28 (NAR-308). */
+.who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.q {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #fbe3d2;
+  color: #c2412c;
+  font-size: 24px;
+  font-weight: 900;
+}
+.who-text {
+  display: flex;
+  flex-direction: column;
+}
+.who-text strong {
+  font-size: 18px;
+  font-weight: 900;
+}
+.who-text span {
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 700;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #f6f3ee;
+  color: #1f2330;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.chip.on {
+  background: #206b4a;
+  color: #fff;
+}
+.circle-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #f6f3ee;
+}
+.faces {
+  display: flex;
+  flex: none;
+}
+.face {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #f6f3ee;
+  box-sizing: border-box;
+}
+.face + .face {
+  margin-left: -6px;
+}
+.face.new {
+  border: 2px dashed #206b4a;
+  background: #fff;
+}
+.circle-line .rank {
+  margin: 0;
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 700;
+}
+.go {
+  min-height: 54px;
+}
+.leave {
+  align-self: center;
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: #5b5f6b;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
 .allow {
   display: flex;
   flex-direction: column;
