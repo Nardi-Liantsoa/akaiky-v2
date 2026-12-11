@@ -361,7 +361,7 @@ test('carte semaine et calendrier : jour choisi, bornes, dernier SOS du mois, re
   await expect(page.getByText('Aucun appel, message ni alerte ce jour-là.')).toBeVisible()
   // Raccourci vers le dernier SOS du mois.
   await page.getByRole('button', { name: /· Calendrier$/ }).click()
-  await cal.getByRole('button', { name: /^Jeudi 5 · 1 SOS/ }).click()
+  await cal.getByRole('button', { name: /^Jeudi 5 · SOS/ }).click()
   await expect(cal).toHaveCount(0)
   await expect.poll(() => days.at(-1)).toBe('2026-11-05')
   await page.getByRole('button', { name: /· Calendrier$/ }).click()

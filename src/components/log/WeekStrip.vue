@@ -104,7 +104,7 @@ function choose(d: string) { pick(d); open.value = false }
       <p class="legend" aria-hidden="true"><span><span class="sw on" />{{ t.parent.log.live.legendActivityShort }}</span><span><span class="sw sos" />{{ t.parent.log.live.legendSos }}</span><span><span class="sw calm" />{{ t.parent.log.live.legendCalm }}</span></p>
       <button v-if="lastSos" type="button" class="last-sos" @click="choose(lastSos)">
         <span class="ls-badge" aria-hidden="true">SOS</span>
-        <span class="ls-text"><strong>{{ t.parent.log.live.lastSosDay(formatWeekdayDay(lastSos), sosInMonth) }}</strong><span>{{ t.parent.log.live.seeThisDay }}</span></span>
+        <span class="ls-text"><strong>{{ t.parent.log.live.lastSosDay(formatWeekdayDay(lastSos)) }}</strong><span>{{ t.parent.log.live.seeThisDay }}</span></span>
       </button>
       <button type="button" class="today-btn" @click="choose(todayKey)">{{ t.parent.log.live.backToToday }}</button>
     </div>
