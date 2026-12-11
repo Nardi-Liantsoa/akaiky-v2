@@ -239,6 +239,8 @@ dependencies {
     // Réveil natif `config` (NAR-257) : EnfantMessagingService prolonge le service du greffon
     // @capacitor-firebase/messaging, qui embarque déjà Firebase Messaging (même version, rien de plus dans l'APK).
     enfantCompileOnly "com.google.firebase:firebase-messaging:${rootProject.ext.has('firebaseMessagingVersion') ? rootProject.ext.firebaseMessagingVersion : '25.0.1'}"
+    // Notifications construites par la coque parent (NAR-311) : ParentMessagingService, même principe.
+    parentCompileOnly "com.google.firebase:firebase-messaging:${rootProject.ext.has('firebaseMessagingVersion') ? rootProject.ext.firebaseMessagingVersion : '25.0.1'}"
     testImplementation "junit:junit:$junitVersion"
     // Tests JVM seulement : vrai org.json (celui d'Android n'y est qu'un bouchon), pour lire
     // les plages et les cas partagés avec l'écran (NAR-176). Absent de l'APK.

@@ -66,6 +66,25 @@ test('« J’arrive » puis « Je prends en charge » : l’écran le dit, le bo
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/handle'))).toHaveLength(1)
 })
 
+test('bouton « J’arrive » de la notification (NAR-311, ?action=coming) : envoyé une fois à l’ouverture, paramètre retiré', async ({ page }) => {
+  const { calls } = await setup(page)
+  await page.goto(`/espace/sos/${SOS_ID}?action=coming`)
+  await expect(page.getByText('Vous arrivez')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS_ID}$`))
+  await page.reload()
+  await expect(page.getByText('Vous arrivez')).toBeVisible()
+  expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/coming'))).toHaveLength(1)
+})
+
+test('?action=coming sur une alerte annulée, ou action inconnue : rien n’est envoyé', async ({ page }) => {
+  const { calls } = await setup(page, { alert: details({ status: 'cancelled', cancelledAt: new Date().toISOString() }) })
+  await page.goto(`/espace/sos/${SOS_ID}?action=coming`)
+  await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS_ID}$`))
+  await page.goto(`/espace/sos/${SOS_ID}?action=handle`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  expect(calls.filter((r) => r.method() === 'POST' && /\/(coming|handle)$/.test(r.url()))).toHaveLength(0)
+})
+
 test('déjà pris en charge par un autre parent : message, puis l’écran le montre ; un contact peut prendre en charge', async ({ page }) => {
   const member = { ...FAMILY, role: 'member', members: [{ userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
   const t = await setup(page, {

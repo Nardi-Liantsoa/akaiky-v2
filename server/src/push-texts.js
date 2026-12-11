@@ -20,8 +20,8 @@ const TEXTS = {
   // État du téléphone (NAR-147) : `id` = l'enfant ; l'app ouvre son accueil.
   battery_low: {
     mg: (n) => ({ title: `Efa ho lany ny bateria-n’ny findain’i ${n}`, body: 'Sokafy ny Akaiky hijerena ny toetry ny findainy.' }),
-    fr: (n) => ({ title: `Batterie faible : téléphone de ${n}`, body: 'Ouvrez Akaiky pour voir son état.' }),
-    en: (n) => ({ title: `${n}’s phone battery is low`, body: 'Open Akaiky to check it.' })
+    fr: (n) => ({ title: `Batterie faible chez ${n}`, body: 'Ouvrez Akaiky pour voir son état.' }),
+    en: (n) => ({ title: `Low battery on ${n}’s phone`, body: 'Open Akaiky to check it.' })
   },
   sim_absent: {
     mg: (n) => ({ title: `Tsy misy karatra SIM ny findain’i ${n}`, body: 'Sokafy ny Akaiky hijerena ny toetry ny findainy.' }),
@@ -51,6 +51,36 @@ const TEXTS = {
     en: () => ({ title: 'Test notification', body: 'Notifications work on this phone.' })
   }
 }
+// Écran verrouillé (NAR-311) : la notification reste privée (`visibility: PRIVATE`) ; sa version
+// publique, construite par la coque parent Android (ParentMessagingService), et sur iOS le texte
+// de remplacement de la catégorie (`hiddenPreviewsBodyPlaceholder`) ne disent que ceci.
+export const LOCK_TEXTS = {
+  mg: { title: 'Fampandrenesana manan-danja', body: 'Sokafy ny finday hijerena azy.' },
+  fr: { title: 'Alerte importante', body: 'Déverrouillez pour voir.' },
+  en: { title: 'Important alert', body: 'Unlock to see it.' }
+}
+// Boutons des notifications (NAR-311), liste fermée par événement. Ils ouvrent l'app (jamais
+// d'appel ni d'écriture en arrière-plan : la session native ne vit que dans l'app) ; aucun numéro
+// n'est envoyé, l'app le relit par l'API. `call` : appeler l'enfant ; `coming` : « J'arrive »
+// (POST /api/sos/:id/coming) ; `read` : « Marquer comme vu » (POST /api/messages/:id/read).
+export const ACTIONS = { sos: ['call', 'coming'], message: ['read', 'call'] }
+const ACTION_TEXTS = {
+  sos: {
+    mg: (n) => ({ call: `Antsoy i ${n}`, coming: 'Ho avy aho' }),
+    fr: (n) => ({ call: `Appeler ${n}`, coming: 'J’arrive' }),
+    en: (n) => ({ call: `Call ${n}`, coming: 'I’m coming' })
+  },
+  message: {
+    mg: () => ({ read: 'Mariho fa hita', call: 'Antsoy' }),
+    fr: () => ({ read: 'Marquer comme vu', call: 'Appeler' }),
+    en: () => ({ read: 'Mark as seen', call: 'Call' })
+  }
+}
+// Catégorie iOS (UNNotificationCategory, ios/App/App/AppDelegate.swift) : boutons et texte de
+// l'écran verrouillé. Une coque iOS antérieure ignore une catégorie inconnue (aucun bouton).
+export const IOS_CATEGORY = { sos: 'AKAIKY_SOS', message: 'AKAIKY_MESSAGE' }
+export const IOS_DEFAULT_CATEGORY = 'AKAIKY_ALERT'
+
 // Événements silencieux (réveil du téléphone de l'enfant) : aucune partie `notification`.
 // `locate` (NAR-203) : un membre demande la position ; `id` = l'enfant, jamais de position.
 // `status` (02/12/2026) : un membre demande l'état du téléphone ; `id` = l'enfant.
@@ -65,10 +95,19 @@ export const kindOf = (event) => DATA_EVENTS.has(event) ? 'data' : 'notification
 // Prénom affiché : une ligne, 40 caractères au plus (le titre reste court sur l'écran verrouillé).
 const shortName = (name) => [...String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, 40).join('') || '…'
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 // Message FCM HTTP v1 (`message` de projects.messages.send), sans le jeton : ajouté par l'expéditeur.
-export function buildPayload({ event, ref, lang, name }) {
+// `child` : l'enfant d'un message rapide (bouton « Appeler », l'app relit son numéro par l'API).
+// `native` (NAR-311) : jeton Android d'une coque parent qui construit elle-même la notification
+// (ParentMessagingService : boutons, version publique de l'écran verrouillé). Android affiche
+// seul une notification FCM « notification » quand l'app n'est pas devant, sans boutons ni
+// version publique : ce jeton reçoit donc un message « data » de priorité haute, textes compris
+// (les mêmes que la notification, prénom seul). Une coque antérieure ne le déclare pas et garde
+// la notification ordinaire.
+export function buildPayload({ event, ref, lang, name, child = null, native = false }) {
   if (!EVENTS.has(event)) throw new Error(`Événement push inconnu : ${event}`)
-  const data = { type: event, ...(ref ? { id: String(ref) } : {}) }
+  const data = { type: event, ...(ref ? { id: String(ref) } : {}), ...(event === 'message' && child && UUID.test(child) ? { child: String(child) } : {}) }
   let message
   if (DATA_EVENTS.has(event)) {
     message = {
@@ -77,7 +116,8 @@ export function buildPayload({ event, ref, lang, name }) {
       apns: { headers: { 'apns-push-type': 'background', 'apns-priority': '5' }, payload: { aps: { 'content-available': 1 } } }
     }
   } else {
-    const text = TEXTS[event][LANGS.includes(lang) ? lang : 'mg'](shortName(name))
+    const l = LANGS.includes(lang) ? lang : 'mg'
+    const text = TEXTS[event][l](shortName(name))
     // SOS (NAR-251) : une étiquette par alerte. Android ne rend pas `data` dans le volet ; l'app
     // y retrouve la notification de l'alerte pour la retirer (vue, prise en charge, finie), et
     // l'annulation remplace l'alerte au lieu de s'y ajouter ; iOS : même remplacement par
@@ -86,7 +126,24 @@ export function buildPayload({ event, ref, lang, name }) {
     const tag = sos ? { tag: sos } : {}
     // Seule l'alerte est urgente ; son annulation la remplace sans sonner comme elle.
     const urgent = event === 'sos'
-    message = {
+    // Boutons : seulement avec la ressource qu'ils visent (alerte, message).
+    const actions = ref && ACTIONS[event] ? ACTION_TEXTS[event][l](shortName(name)) : null
+    if (native) {
+      message = {
+        data: {
+          ...data,
+          title: text.title,
+          body: text.body,
+          channel: urgent ? SOS_CHANNEL : ANDROID_CHANNEL,
+          ...tag,
+          lock_title: LOCK_TEXTS[l].title,
+          lock_body: LOCK_TEXTS[l].body,
+          // « Appeler » d'un message : seulement si son enfant est connu.
+          ...(actions ? Object.fromEntries(ACTIONS[event].filter((a) => event !== 'message' || a !== 'call' || data.child).map((a) => [`a_${a}`, actions[a]])) : {})
+        },
+        android: { priority: 'high' }
+      }
+    } else message = {
       notification: { title: text.title, body: text.body },
       data,
       // Écran verrouillé : titre et texte masqués (prénom de l'enfant), quel que soit le canal.
@@ -95,7 +152,9 @@ export function buildPayload({ event, ref, lang, name }) {
       // Jamais `critical` : il exige l'entitlement « Critical Alerts » d'Apple, pas accordé.
       apns: {
         headers: { 'apns-push-type': 'alert', 'apns-priority': '10', ...(sos ? { 'apns-collapse-id': sos } : {}) },
-        payload: { aps: { sound: 'default', ...(urgent ? { 'interruption-level': 'time-sensitive' } : {}) } }
+        // Catégorie (NAR-311) : boutons de l'alerte et du message, et « Alerte importante » à la
+        // place du contenu tant que le téléphone est verrouillé (aperçus masqués, réglage par défaut).
+        payload: { aps: { sound: 'default', category: IOS_CATEGORY[event] ?? IOS_DEFAULT_CATEGORY, ...(urgent ? { 'interruption-level': 'time-sensitive' } : {}) } }
       }
     }
   }

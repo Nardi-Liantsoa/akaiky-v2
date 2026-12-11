@@ -9,7 +9,8 @@ export type PushPermission = 'prompt' | 'prompt-with-rationale' | 'granted' | 'd
 export interface PushNotification {
   title?: string
   body?: string
-  // `data` du serveur : { type, id } seulement (server/src/push.js), jamais le contenu.
+  // `data` du serveur : { type, id } (et `child` d'un message, NAR-311 ; textes de la notification
+  // pour une coque Android qui la construit), jamais le contenu (server/src/push-texts.js).
   data?: unknown
 }
 // Notification encore dans le volet (NAR-251) : `id` (et `tag` sur Android) servent à la retirer.

@@ -71,6 +71,8 @@ GRANT UPDATE (text_enc, updated_at) ON quick_message_templates TO app_runtime;
 -- ne change que d'état. Purge : par purge_expired().
 GRANT INSERT, DELETE ON push_tokens TO app_runtime;
 GRANT UPDATE (platform, lang, last_seen_at) ON push_tokens TO app_runtime;
+-- Coque parent Android qui construit la notification (041_push_native_display.sql, NAR-311).
+GRANT UPDATE (native_display) ON push_tokens TO app_runtime;
 GRANT INSERT ON push_outbox TO app_runtime;
 GRANT UPDATE (status, attempts, next_attempt_at, last_error, sent_at) ON push_outbox TO app_runtime;
 -- État du téléphone (020_device_status.sql) : relevés du téléphone, alertes ouvertes puis

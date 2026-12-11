@@ -3,7 +3,7 @@
 // accepté dans l'URL ou le corps (champ inconnu → 400).
 //
 // App parent (session de compte, cookie ou Bearer ; préfixe /api) :
-//   PUT    /push/token   { token, platform, lang? }  enregistre (ou reprend) le jeton de CETTE session ;
+//   PUT    /push/token   { token, platform, lang?, nativeDisplay? }  enregistre (ou reprend) le jeton de CETTE session ;
 //   DELETE /push/token   { token }                    le retire s'il est à cette session, sinon 404 ;
 //   POST   /push/test                                 notification de test vers cette session (5/h).
 // Téléphone de l'enfant (session d'appareil ; préfixe /api/device) :
@@ -22,13 +22,17 @@ function tokenOf(b) {
   if (typeof b.token !== 'string' || !TOKEN.test(b.token)) throw new HttpError(400, 'Jeton invalide.', 'invalid_push_token')
   return b.token
 }
-function registration(req, platforms) {
-  const b = body(req, ['token', 'platform', 'lang'])
+// `nativeDisplay` (NAR-311, app parent seulement) : la coque Android construit elle-même la
+// notification (boutons, écran verrouillé) ; elle reçoit alors des messages « data ». Absent =
+// faux (coque antérieure : notification ordinaire). Refusé ailleurs (téléphone de l'enfant).
+function registration(req, platforms, { nativeDisplay = false } = {}) {
+  const b = body(req, nativeDisplay ? ['token', 'platform', 'lang', 'nativeDisplay'] : ['token', 'platform', 'lang'])
   const token = tokenOf(b)
   if (!platforms.includes(b.platform)) throw new HttpError(400, 'Plateforme invalide.', 'invalid_platform')
   const lang = b.lang === undefined ? 'mg' : b.lang
   if (!LANGS.includes(lang)) throw new HttpError(400, 'Langue invalide.', 'invalid_lang')
-  return { token, platform: b.platform, lang }
+  if (b.nativeDisplay !== undefined && typeof b.nativeDisplay !== 'boolean') throw new HttpError(400, 'Requête invalide.')
+  return { token, platform: b.platform, lang, nativeDisplay: b.nativeDisplay === true }
 }
 
 // Session de compte de la requête (identifiant stable : le renouvellement natif change
@@ -45,7 +49,7 @@ export async function pushRoutes(app) {
   const testLimit = createLimiter({ max: 5, windowMs: 3_600_000 })
 
   app.put('/push/token', async (req) => {
-    const input = registration(req, ['android', 'ios'])
+    const input = registration(req, ['android', 'ios'], { nativeDisplay: true })
     const sessionId = await sessionOf(db, req)
     await withTransaction(db, (conn) => registerToken(conn, config, { sessionId }, input))
     return { ok: true }

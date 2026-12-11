@@ -87,6 +87,23 @@ class AlertsPlugin : Plugin() {
         }
     }
 
+    /** NAR-311 : cette coque construit elle-même les notifications (ParentMessagingService). */
+    @PluginMethod
+    fun nativeDisplay(call: PluginCall) {
+        call.resolve(JSObject().put("nativeDisplay", true))
+    }
+
+    /**
+     * Bouton d'une notification construite par la coque (NAR-311) : l'app s'ouvre, la notification
+     * est retirée du volet (un bouton ne le fait pas seul). Lancement à froid compris : le pont
+     * passe l'intent de démarrage à chaque greffon.
+     */
+    override fun handleOnNewIntent(intent: Intent) {
+        super.handleOnNewIntent(intent)
+        val tag = intent.getStringExtra(ParentNotification.EXTRA_CANCEL_TAG) ?: return
+        NotificationManagerCompat.from(context).cancel(tag, 0)
+    }
+
     private fun state(): JSObject {
         val channel = manager.getNotificationChannel(SOS_CHANNEL)
         val result = JSObject()
