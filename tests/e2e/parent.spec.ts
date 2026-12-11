@@ -21,10 +21,11 @@ test('parent connecté : quatre onglets, sans rechargement, onglet actif signal�
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1)
   }
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1)
-  // Réglages : « ‹ Accueil » ramène à l'accueil.
+  // Réglages (board 03) : plus de « ‹ Accueil » ; l'onglet Accueil y ramène.
   await page.goto('/espace/reglages')
   await expect(tabs.getByRole('link', { name: 'Réglages' })).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
+  await expect(page.getByRole('link', { name: 'Retour à l’accueil' })).toHaveCount(0)
+  await tabs.getByRole('link', { name: 'Accueil' }).click()
   await expect(page).toHaveURL(/\/espace$/)
 })
 
