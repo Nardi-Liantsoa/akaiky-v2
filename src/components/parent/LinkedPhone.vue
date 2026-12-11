@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { refreshChildStatus, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
-import { dayKey, formatClock, formatDay, formatShortDay } from '../../lib/format'
+import { formatClock, formatDay, formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
+import DayStrip from './DayStrip.vue'
 
 // « Téléphone de … » (maquette « refonte vivante » et sa spécification, 11/12/2026). L'écran n'affiche que ce que le
 // téléphone a réellement signalé : toute valeur qui n'est pas en direct porte sa date et son heure. Deux états sur la
@@ -49,23 +50,6 @@ async function retry() {
 watch(online, (on) => { if (on) { searching.value = false; triedAt.value = null } })
 onBeforeUnmount(() => { clearInterval(tick); timers.forEach(clearTimeout); timers = [] })
 
-// Bande des 12 jours : avant la liaison, « pas encore relié » ; le jour du dernier signe et, en ligne, aujourd'hui :
-// « en ligne » ; après le dernier signe : « aucun signe » (certain) ; entre la liaison et le dernier signe : sans
-// historique (l'app ne le garde pas encore, NAR-288).
-const days = computed(() => {
-  const today = dayKey(new Date(now.value))
-  const linked = dayKey(new Date(props.device.createdAt))
-  const seen = dayKey(new Date(lastSign.value))
-  const base = Date.parse(`${today}T12:00:00Z`)
-  return Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(base - (11 - i) * 86_400_000)
-    const key = d.toISOString().slice(0, 10)
-    const state = key < linked ? 'before' : key === seen || (online.value && key === today) ? 'on' : key > seen ? 'none' : 'unknown'
-    // Jour de la liaison : à moitié vert (le téléphone n'est relié que depuis ce jour-là).
-    return { key, state, half: state === 'on' && key === linked, today: key === today, letter: t.value.children.card.weekLetters[(d.getUTCDay() + 6) % 7] }
-  })
-})
-const hasUnknown = computed(() => days.value.some((d) => d.state === 'unknown'))
 // Pouls en ligne : un battement tous les 75 px, assez long pour les écrans larges (décalé de 75 px en boucle).
 const beats = 'M0 22' + Array.from({ length: 16 }, (_, i) => ` H${i * 75 + 20} l6 -12 l6 22 l6 -10`).join('') + ' H1200'
 const battery = computed(() => props.status?.batteryPct ?? null)
@@ -150,17 +134,9 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
     </dl>
   </section>
 
+  <!-- 12 derniers jours : même bande que la carte de l'accueil (décision utilisateur du 11/12/2026). -->
   <section class="card days" :aria-label="p.days">
-    <p class="days-head">{{ p.days }}</p>
-    <ol aria-hidden="true">
-      <li v-for="d in days" :key="d.key" :class="[d.state, { today: d.today, half: d.half }]"><span class="box" /><span class="letter">{{ d.letter }}</span></li>
-    </ol>
-    <ul class="legend">
-      <li class="before"><span class="box" />{{ p.legendBefore }}</li>
-      <li class="on"><span class="box" />{{ p.legendOn }}</li>
-      <li class="none"><span class="box" />{{ p.legendNone }}</li>
-      <li v-if="hasUnknown" class="unknown"><span class="box" />{{ p.legendUnknown }}</li>
-    </ul>
+    <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" />
   </section>
 
   <section class="card new-phone" :aria-labelledby="`new-${device.id}`">
@@ -441,85 +417,6 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 .off .gauge span {
   background: color-mix(in srgb, var(--accent) 45%, var(--surface-muted));
 }
-.days-head {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 900;
-}
-.days ol {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.days li {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-}
-.box {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  aspect-ratio: 0.82;
-  border-radius: 8px;
-}
-.before .box {
-  border: 1.5px dashed var(--border-strong);
-}
-.on .box,
-li.on .box {
-  background: var(--call);
-}
-.none .box {
-  /* Maquette : gris un peu plus soutenu que les fonds. */
-  background: var(--border);
-}
-.unknown .box {
-  border: 1.5px solid var(--border);
-  background: var(--surface);
-}
-.days li.today .box {
-  border: 2.5px solid var(--tone);
-  background: var(--surface);
-  animation: today 2s ease-in-out infinite;
-}
-.days li.today.on .box {
-  background: var(--call);
-}
-.letter {
-  color: var(--text-soft);
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-.before .letter {
-  color: var(--text-mute);
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin: 0;
-  padding: 0;
-  color: var(--text-soft);
-  font-size: 0.72rem;
-  list-style: none;
-}
-.legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.legend .box {
-  width: 15px;
-  aspect-ratio: 1;
-  border-radius: 4px;
-}
-.legend {
-  font-size: 0.8rem !important;
-}
 .new-head {
   display: flex;
   align-items: flex-start;
@@ -646,9 +543,8 @@ li.on .box {
 @keyframes scroll { to { transform: translateX(-75px); } }
 @keyframes sweep { from { left: 58px; } to { left: calc(100% - 8px); } }
 @keyframes turn { to { transform: rotate(360deg); } }
-@keyframes today { 50% { border-color: color-mix(in srgb, var(--tone) 35%, transparent); } }
 @media (prefers-reduced-motion: reduce) {
-  .ring, .on .badge .dot, .scroll, .sweep, .retry .spin, .days li.today .box {
+  .ring, .on .badge .dot, .scroll, .sweep, .retry .spin {
     animation: none;
   }
 }
@@ -661,12 +557,6 @@ li.on .box {
 .t {
   padding: 10px 12px;
   border-radius: 14px;
-}
-.days li.half .box {
-  background: linear-gradient(90deg, var(--border) 55%, var(--call) 55%);
-}
-.days li.today .letter {
-  color: var(--tone);
 }
 .lock-ok {
   flex: none;
