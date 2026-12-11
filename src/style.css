@@ -106,7 +106,7 @@
   --press-dim: 0.92;
   --tab-height: 64px;
   /* Barre latérale de l'app parent à partir de 1024 px (NAR-208, élargie par NAR-223). */
-  --rail-width: 248px;
+  --rail-width: 220px; /* Maquette web du 11/12/2026 (NAR-284). */
   /* Colonne large des écrans en grille sur ordinateur (accueil, Réglages ; NAR-223). */
   --wide-width: 1200px;
   --gutter: clamp(16px, 4vw, 40px);

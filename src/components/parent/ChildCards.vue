@@ -8,7 +8,6 @@ import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, LEVEL_ICON, statusLevel } from '../../lib/childStatus'
 import { children, loadChildren, selectChild } from '../../store/children'
 import { activeSosFor } from '../../store/sosAlerts'
-import ChildDesktopTiles from './ChildDesktopTiles.vue'
 import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
 import ChildMenu from './ChildMenu.vue'
@@ -23,10 +22,7 @@ import AppIcon from '../ui/AppIcon.vue'
 // NAR-193 : cartes rangées par gravité (`sortBySeverity`) ; à partir de deux enfants,
 // « Aujourd'hui » est replié sur chaque carte et s'ouvre à la demande ; une carte sans
 // téléphone propose de le relier (gestionnaires) et n'a pas de journal.
-// addInHeader : « + Ajouter un enfant » est dans l'en-tête de la page (ordinateur, maquette 02) ;
-// la tuile en pointillés de fin de liste n'est pas répétée.
-// asideId : enfant dont le journal du jour est dans la colonne de droite (ordinateur) ; sa ligne « Aujourd'hui » est masquée.
-defineProps<{ addInHeader?: boolean, asideId?: string | null }>()
+// Sur ordinateur, l'accueil est DesktopHome (refonte web NAR-285).
 const t = useT()
 const router = useRouter()
 // Alertes ouvertes lues par PhoneStatus, par enfant (NAR-192) : la pastille en dépend, sans
@@ -89,8 +85,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 </script>
 
 <template>
-  <ul class="cards" :class="{ wide: addInHeader }" @focusin="onFocusIn" @focusout="onFocusOut">
-    <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId }, sosOf(c) ? 'level-alert' : level(c) && `level-${level(c)}`]">
+  <ul class="cards" @focusin="onFocusIn" @focusout="onFocusOut">
+    <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId }, sosOf(c) ? 'level-sos' : level(c) && `level-${level(c)}`]">
       <div class="head">
         <!-- Prénom en titre (navigation par titres) ; enfant affiché : aria-current. -->
         <h2 class="title">
@@ -150,9 +146,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             </RouterLink>
           </div>
           <!-- Raccourcis (maquette page 1) : Où est Fy ?, Code parent, Réglages ; pas pendant un SOS. -->
-          <!-- Ordinateur (NAR-271, PDF page 5) : tuiles et raccourcis élargis. -->
-          <ChildDesktopTiles v-if="addInHeader && !sosOf(c)" :child="c" />
-          <nav v-else-if="!sosOf(c)" class="shortcuts" :aria-label="t.children.card.shortcuts(c.firstName)">
+          <nav v-if="!sosOf(c)" class="shortcuts" :aria-label="t.children.card.shortcuts(c.firstName)">
             <RouterLink class="shortcut" :to="{ name: 'position', params: { id: c.id } }">
               <AppIcon name="pin" :size="22" /><span>{{ t.locate.menu(c.firstName) }}</span>
             </RouterLink>
@@ -166,12 +160,11 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           </nav>
         </template>
       </PhoneStatus>
-      <!-- Ordinateur : l'enfant affiché a son journal du jour dans la colonne de droite (PDF page 5). -->
-      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c) && c.id !== asideId" :child-id="c.id" />
+      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c)" :child-id="c.id" />
       <!-- Aucun téléphone (NAR-193, maquette 01) : texte pour tous, « Relier le téléphone » pour les gestionnaires. -->
       <div v-if="!c.phoneLastSeenAt" class="no-phone">
         <p>{{ t.children.noPhoneYet(c.firstName) }}</p>
-        <AppButton v-if="canManage()" :block="!addInHeader" @click="router.push({ name: 'telephone', params: { id: c.id } })">
+        <AppButton v-if="canManage()" block @click="router.push({ name: 'telephone', params: { id: c.id } })">
           <AppIcon name="qr" :size="22" />{{ t.children.card.pairOf(c.firstName) }}
         </AppButton>
         <!-- Numéro connu sans téléphone relié (cas absent de la maquette) : l'appel reste possible, en secondaire. -->
@@ -180,7 +173,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
         </a>
       </div>
     </li>
-    <li v-if="canManage() && !addInHeader">
+    <li v-if="canManage()">
       <RouterLink class="add" :to="{ name: 'enfant-nouveau' }"><AppIcon name="plus" :size="20" />{{ t.children.add }}</RouterLink>
     </li>
   </ul>
@@ -219,7 +212,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .child.level-warn {
   box-shadow: 0 0 0 2px var(--accent-yellow);
 }
-.child.level-alert {
+/* Bordure rouge pour un SOS en cours seulement ; un téléphone qui ne répond plus garde sa pastille et
+   son anneau rouges, sans bordure (demande utilisateur du 11/12/2026). */
+.child.level-sos {
   box-shadow: 0 0 0 2px var(--sos);
 }
 /* Anneau autour de l'avatar (refonte NAR-265) : la couleur de l'état, détachée par un liseré blanc. */
@@ -407,19 +402,5 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   color: var(--accent-deep);
   font-weight: 800;
   text-decoration: none;
-}
-.wide .no-phone {
-  flex-direction: row;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-.wide .no-phone p {
-  flex: 1 1 260px;
-  margin: 0;
-}
-.wide .no-phone .call {
-  width: auto;
 }
 </style>
