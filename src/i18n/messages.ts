@@ -797,6 +797,8 @@ const fr = {
     log: {
       live: {
         calendar: 'Calendrier',
+        prevWeek: 'Semaine précédente',
+        nextWeek: 'Semaine suivante',
         calendarTitle: 'Choisir une date',
         calendarSub: (name: string) => `Journal de ${name}`,
         prevMonth: 'Mois précédent',
@@ -1840,6 +1842,8 @@ const mg: Messages = {
     log: {
       live: {
         calendar: 'Kalandrie',
+        prevWeek: 'Herinandro teo aloha',
+        nextWeek: 'Herinandro manaraka',
         calendarTitle: 'Misafidy daty',
         calendarSub: (name: string) => `Tantaran’i ${name}`,
         prevMonth: 'Volana teo aloha',
@@ -2862,6 +2866,8 @@ const en: Messages = {
     log: {
       live: {
         calendar: 'Calendar',
+        prevWeek: 'Previous week',
+        nextWeek: 'Next week',
         calendarTitle: 'Pick a date',
         calendarSub: (name: string) => `${name}’s log`,
         prevMonth: 'Previous month',

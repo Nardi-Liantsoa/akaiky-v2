@@ -2,7 +2,8 @@
 import FakeMap from '../../components/FakeMap.vue'
 import { inMadagascar } from '../../lib/mapArea'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { resetJournalView } from '../../store/journalView'
 import { backTo } from '../../lib/navigation'
 import { ApiError } from '../../api/http'
 import { getChildStatus } from '../../api/devices'
@@ -152,7 +153,10 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 const router = useRouter()
 // Ouvert depuis le journal (retour utilisateur du 11/12/2026) : le retour ramène au journal (même filtre, même jour, gardés
 // par journalView), sinon à l'accueil. Retour de l'historique quand l'écran précédent est la cible (backTo).
-const fromLog = (router.options.history.state.back as string | null | undefined)?.startsWith('/espace/journal') ?? false
+const backPath = router.options.history.state.back
+const fromLog = typeof backPath === 'string' && router.resolve(backPath).name === 'journal'
+// Quitté pour un autre écran que le journal : l'état gardé du journal est oublié (il repart d'aujourd'hui, « Tout »).
+onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
 const backTarget = fromLog ? { name: 'journal' as const } : { name: 'espace' as const }
 const goBack = () => backTo(router, backTarget)
 </script>

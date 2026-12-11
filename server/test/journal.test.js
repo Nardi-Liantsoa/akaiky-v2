@@ -321,7 +321,11 @@ test('jours avec activité (NAR-290) : jours seulement, SOS signalé, autre fami
   assert.deepEqual([hours.reduce((n, x) => n + x.n, 0), hours.reduce((n, x) => n + x.sos, 0)], [2, 1])
   assert.ok(hours.every((x) => Number.isInteger(x.h) && x.h >= 0 && x.h < 24))
   // Plage invalide ou trop longue, paramètre inconnu : 400.
-  for (const q of ['', `?from=${today}`, `?from=${today}&to=${yesterday}`, '?from=2026-01-01&to=2026-03-15', `?from=${today}&to=${today}&x=1`]) assert.equal((await days(q)).statusCode, 400, q)
+  for (const q of ['', `?from=${today}`, `?from=${today}&to=${yesterday}`, '?from=2026-01-01&to=2026-03-15', `?from=${today}&to=${today}&x=1`]) {
+    const bad = await days(q)
+    assert.equal(bad.statusCode, 400, q)
+    assert.equal(bad.json().code, 'invalid_range', q)
+  }
   // Autre famille : 404.
   const stranger = await newUser(ctx)
   await family(stranger)

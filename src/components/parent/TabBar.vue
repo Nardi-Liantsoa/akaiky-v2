@@ -21,7 +21,7 @@ const router = useRouter()
 // (AppIcon) ; décoratives, le libellé de l'onglet porte le nom.
 const TABS = [
   { name: 'espace', key: 'home', icon: 'home' },
-  { name: 'journal', key: 'log', icon: 'list' },
+  { name: 'journal', key: 'log', icon: 'calendar-clock' },
   { name: 'famille', key: 'family', icon: 'users' }
 ] as const satisfies readonly { name: string, key: string, icon: IconName }[]
 

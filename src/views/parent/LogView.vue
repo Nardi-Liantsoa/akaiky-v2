@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { journalView } from '../../store/journalView'
+import { journalView, resetJournalView } from '../../store/journalView'
 import { appendPage, getJournal, type JournalHour, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
@@ -236,7 +236,7 @@ journalView.scroll = 0
 // Vers un autre écran que le SOS : le journal repart de zéro (aujourd'hui, « Tout ») à la prochaine visite.
 onBeforeRouteLeave((to) => {
   if (to.name === 'sos' || to.name === 'sos-run') { journalView.scroll = window.scrollY; return }
-  Object.assign(journalView, { filter: 'all', day: null, scroll: 0 })
+  resetJournalView()
 })
 if (restoreScroll) {
   const stopRestore = watch(status, async (st) => {
@@ -261,7 +261,10 @@ onBeforeUnmount(() => sizer?.disconnect())
 const headDay = computed(() => { const l = sheetDay.value; return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
 const sosItems = computed(() => items.value.filter((i): i is Extract<JournalItem, { kind: 'sos' }> => i.kind === 'sos'))
 const sosCount = computed(() => today.value?.sos ?? sosItems.value.filter((i) => i.offline || i.status !== 'cancelled').length)
-const sosResolved = computed(() => sosItems.value.every((i) => (i.offline ? true : i.status !== 'active')))
+// Texte « tous résolus » seulement quand tous les SOS du jour sont chargés (filtre et page peuvent en cacher).
+const sosShown = computed(() => sosItems.value.filter((i) => i.offline || i.status !== 'cancelled'))
+const sosAllLoaded = computed(() => sosShown.value.length >= sosCount.value)
+const sosResolved = computed(() => sosShown.value.every((i) => (i.offline ? true : i.status !== 'active')))
 const sosHandlers = computed(() => [...new Set(sosItems.value.flatMap((i) => (!i.offline && i.handledBy ? [i.handledBy] : [])))].join(', '))
 const total = computed(() => chipCount('all') ?? items.value.length)
 const parts = computed(() => {
@@ -318,7 +321,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
       <!-- Carte semaine et calendrier (« Journal plus vivant », NAR-290), téléphone et ordinateur. -->
-      <WeekStrip v-model="shownDay" :today-key="todayKey" :child-name="current.firstName" :child-id="current.id" class="week-strip" />
+      <WeekStrip v-model="shownDay" :today-key="todayKey" :child-name="current.firstName" :child-id="current.id" :version="total" class="week-strip" />
     </template>
     </div>
     <template v-if="listed && current">
@@ -327,7 +330,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         <span class="sos-icon" aria-hidden="true"><AppIcon name="warning" :size="24" /></span>
         <p class="sos-text">
           <strong>{{ t.parent.log.live.sosDay(sosCount) }}</strong>
-          <span>{{ sosResolved ? t.parent.log.live.sosAllHandled(sosHandlers) : t.parent.log.live.sosSomeOpen }}</span>
+          <span v-if="sosAllLoaded">{{ sosResolved ? t.parent.log.live.sosAllHandled(sosHandlers) : t.parent.log.live.sosSomeOpen }}</span>
         </p>
         <button v-if="filter !== 'sos'" type="button" class="sos-see" @click="filter = 'sos'">{{ t.parent.log.live.seeSos }}</button>
       </section>
@@ -343,24 +346,25 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <!-- Jour vide (retour utilisateur du 11/12/2026) : pas de résumé, une grande carte qui occupe la place restante, le message au centre. -->
       <!-- Journée calme (« Journal plus vivant », page 2) : illustration, titre, texte et état du téléphone. -->
       <!-- Journée sans aucun événement (quel que soit le filtre) : la journée calme, sans chronologie. -->
-      <section v-else-if="!items.length && (filter === 'all' || total === 0)" class="calm card" :class="{ 'with-last': !!lastActive }" aria-labelledby="calm-title">
+      <template v-else-if="!items.length && (filter === 'all' || total === 0)">
+      <section class="calm card" :class="{ 'with-last': !!lastActive }" aria-labelledby="calm-title">
         <svg class="calm-art" viewBox="0 0 160 110" aria-hidden="true">
           <circle cx="78" cy="56" r="46" fill="var(--accent-soft)" />
-          <g stroke="#f2c14e" stroke-width="3" stroke-linecap="round"><line x1="122" y1="6" x2="122" y2="13" /><line x1="140" y1="22" x2="133" y2="25" /><line x1="104" y1="12" x2="108" y2="18" /><line x1="140" y1="40" x2="133" y2="38" /></g>
-          <circle cx="122" cy="32" r="12" fill="#f2c14e" />
+          <g stroke="var(--journal-sun)" stroke-width="3" stroke-linecap="round"><line x1="122" y1="6" x2="122" y2="13" /><line x1="140" y1="22" x2="133" y2="25" /><line x1="104" y1="12" x2="108" y2="18" /><line x1="140" y1="40" x2="133" y2="38" /></g>
+          <circle cx="122" cy="32" r="12" fill="var(--journal-sun)" />
           <line x1="22" y1="100" x2="138" y2="100" stroke="color-mix(in srgb, var(--accent) 35%, transparent)" stroke-width="3" stroke-linecap="round" />
           <path d="M44 99V62h68v37" fill="var(--surface)" />
           <path d="M34 66 78 32l44 34" fill="none" stroke="var(--accent-deep)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
           <path d="M46 62v37M110 62v37" stroke="var(--accent-deep)" stroke-width="4" stroke-linecap="round" />
-          <rect x="70" y="76" width="16" height="23" rx="2" fill="var(--accent-orange, #e07b4a)" />
-          <path d="M78 58c-3-4-9-2-8 2 1 3 8 7 8 7s7-4 8-7c1-4-5-6-8-2z" fill="#d9473b" />
+          <rect x="70" y="76" width="16" height="23" rx="2" fill="var(--journal-door)" />
+          <path d="M78 58c-3-4-9-2-8 2 1 3 8 7 8 7s7-4 8-7c1-4-5-6-8-2z" fill="var(--journal-red)" />
         </svg>
         <h2 id="calm-title" class="calm-title">{{ t.parent.log.live.calmTitle(current.firstName) }}</h2>
         <p class="calm-text">{{ isToday ? t.parent.log.live.calmText : t.parent.log.live.calmPast }}</p>
         <p v-if="isToday && current.phoneLastSeenAt" class="calm-pill"><span class="dot" aria-hidden="true" />{{ t.parent.log.live.protected(seenShort) }}</p>
       </section>
       <!-- Dernière journée active (maquette page 2) : le dernier jour avec de l'activité avant celui-ci (60 jours). -->
-      <button v-if="!items.length && filter === 'all' && lastActive" type="button" class="last-active card" :aria-label="t.parent.log.live.lastActiveOpen(lastActiveLabel)" @click="shownDay = lastActive.day">
+      <button v-if="lastActive" type="button" class="last-active card" :aria-label="t.parent.log.live.lastActiveOpen(lastActiveLabel)" @click="shownDay = lastActive.day">
         <span class="last-icon" :class="{ sos: lastActive.sos }" aria-hidden="true"><AppIcon :name="lastActive.sos ? 'warning' : 'list'" :size="22" /></span>
         <span class="last-text">
           <span class="last-kicker">{{ t.parent.log.live.lastActive }}</span>
@@ -369,6 +373,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         </span>
         <AppIcon name="chevron-right" :size="20" class="last-chev" />
       </button>
+      </template>
       <!-- Filtre sans résultat : pas de chronologie (retour utilisateur du 11/12/2026), « Tout afficher » pour en sortir. -->
       <!-- Filtre sans résultat : rien d'affiché (retour utilisateur du 11/12/2026), seulement l'en-tête de la
            chronologie pour changer de filtre ou tout afficher. -->

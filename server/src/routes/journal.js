@@ -65,7 +65,7 @@ export async function journalRoutes(app) {
   // Jours avec activité (« Journal plus vivant », NAR-290) : point sous les jours de la carte semaine et du
   // calendrier. GET /children/:id/journal/days?from=AAAA-MM-JJ&to=AAAA-MM-JJ (62 jours au plus, jour de
   // Madagascar). Tous les membres. Rend seulement les jours où il s'est passé quelque chose (appel, appel
-  // bloqué, sortie du verrou, message, SOS non annulé) et, pour chacun, s'il y a eu un SOS. Aucun détail.
+  // bloqué, sortie du verrou, message, SOS, annulé compris) et, pour chacun, s'il y a eu un SOS non annulé. Aucun détail.
   app.get('/children/:id/journal/days', async (req) => {
     if (!isUuid(req.params.id)) throw childNotFound()
     const own = await requireOwnFamily(db, req, ROLES)
@@ -73,15 +73,15 @@ export async function journalRoutes(app) {
     if (!child) throw childNotFound()
     const unknown = Object.keys(req.query).filter((k) => k !== 'from' && k !== 'to')
     const from = parseDay(req.query.from), to = parseDay(req.query.to)
-    if (unknown.length || !from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 61) throw new HttpError(400, 'Requête invalide.')
+    if (unknown.length || !from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 61) throw new HttpError(400, 'Requête invalide.', 'invalid_range')
     const { rows } = await db.query(
       `WITH span AS (SELECT $3::date::timestamp AT TIME ZONE 'Indian/Antananarivo' AS start,
                             ($4::date + 1)::timestamp AT TIME ZONE 'Indian/Antananarivo' AS stop),
        ev AS (
          SELECT e.started_at AS at, false AS sos FROM device_events e, span WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= span.start AND e.started_at < span.stop
          UNION ALL SELECT q.created_at, false FROM quick_messages q, span WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= span.start AND q.created_at < span.stop
-         UNION ALL SELECT a.started_at, true FROM sos_alerts a, span WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL AND a.started_at >= span.start AND a.started_at < span.stop
-         UNION ALL SELECT r.started_at, true FROM sos_runs r, span WHERE r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND r.outcome <> 'cancelled'
+         UNION ALL SELECT a.started_at, a.cancelled_at IS NULL FROM sos_alerts a, span WHERE a.child_id = $1 AND a.family_id = $2 AND a.started_at >= span.start AND a.started_at < span.stop
+         UNION ALL SELECT r.started_at, r.outcome <> 'cancelled' FROM sos_runs r, span WHERE r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL
                      AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= span.start AND r.started_at < span.stop)
        SELECT to_char(at AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS day, bool_or(sos) AS sos
          FROM ev GROUP BY 1 ORDER BY 1`,
@@ -221,6 +221,8 @@ export async function journalRoutes(app) {
        ev AS (
          SELECT e.started_at AS at, 0 AS sos FROM device_events e, day WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop
          UNION ALL SELECT q.created_at, 0 FROM quick_messages q, day WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= day.start AND q.created_at < day.stop
+         UNION ALL SELECT d.unlock_started_at, 0 FROM child_devices d, day WHERE d.child_id = $1 AND d.family_id = $2 AND ${ONGOING}
+                     AND d.unlock_started_at >= day.start AND d.unlock_started_at < day.stop
          UNION ALL SELECT a.started_at, 1 FROM sos_alerts a, day WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL AND a.started_at >= day.start AND a.started_at < day.stop
          UNION ALL SELECT r.started_at, 1 FROM sos_runs r, day WHERE $4 AND r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND r.outcome <> 'cancelled'
                      AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= day.start AND r.started_at < day.stop)

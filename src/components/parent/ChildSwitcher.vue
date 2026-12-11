@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useT } from '../../composables/useT'
 import AppIcon from '../ui/AppIcon.vue'
@@ -22,7 +22,11 @@ function show(e: MouseEvent) {
   open.value = true
 }
 const current = computed(selectedChild)
-const phoneState = computed(() => { const s = current.value?.phoneLastSeenAt; return !s ? 'none' : Date.now() - Date.parse(s) < 20 * 60_000 ? 'on' : 'off' })
+// Horloge relue chaque minute : l'état passe à « hors ligne » sans attendre une relecture.
+const now = ref(Date.now())
+const clock = setInterval(() => { now.value = Date.now() }, 60_000)
+onBeforeUnmount(() => clearInterval(clock))
+const phoneState = computed(() => { const s = current.value?.phoneLastSeenAt; return !s ? 'none' : now.value - Date.parse(s) < 20 * 60_000 ? 'on' : 'off' })
 function pick(id: string) {
   selectChild(id)
   open.value = false
@@ -93,7 +97,7 @@ function pick(id: string) {
   height: 14px;
   border: 2.5px solid var(--surface);
   border-radius: 50%;
-  background: #2f9e64;
+  background: var(--journal-online);
 }
 .online.off {
   background: var(--accent-orange-deep);

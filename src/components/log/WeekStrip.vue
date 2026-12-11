@@ -12,7 +12,8 @@ import AppIcon from '../ui/AppIcon.vue'
 // « Revenir à aujourd'hui »), puis les 7 jours de la semaine, le choisi en plein. Les points « activité » et
 // « SOS » sous les jours : GET /children/:id/journal/days (point vert = activité ce jour-là, rouge = un SOS) ;
 // serveur antérieur ou erreur : pas de points.
-const props = defineProps<{ modelValue: string, todayKey: string, childName: string, childId: string }>()
+// version : change quand le journal relu change (nombre du jour) ; les points de la semaine affichée sont relus.
+const props = defineProps<{ modelValue: string, todayKey: string, childName: string, childId: string, version?: number }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 const t = useT()
 const bounds = computed(() => dayBounds(props.todayKey))
@@ -21,6 +22,12 @@ const month = computed(() => formatMonthYear(props.modelValue.slice(0, 7), local
 const inRange = (d: string) => d >= bounds.value.min && d <= bounds.value.max
 const long = (d: string) => formatLongDate(dayDate(d), locale.value)
 function pick(d: string) { if (inRange(d) && d !== props.modelValue) emit('update:modelValue', d) }
+// Semaine précédente : le même jour 7 jours plus tôt (au plus tôt le premier jour gardé) ; suivante : 7 jours plus tard,
+// au plus tard aujourd'hui, impossible sur la semaine en cours.
+const canPrevWeek = computed(() => days.value[0] > bounds.value.min)
+const canNextWeek = computed(() => !days.value.includes(props.todayKey))
+function prevWeek() { const d = shiftDay(props.modelValue, -7); pick(d < bounds.value.min ? bounds.value.min : d) }
+function nextWeek() { const d = shiftDay(props.modelValue, 7); pick(d > props.todayKey ? props.todayKey : d) }
 
 const open = ref(false)
 const opener = ref<HTMLElement | null>(null)
@@ -49,6 +56,7 @@ async function loadMarks(from: string, to: string) {
 }
 watch(() => props.childId, () => { marks.value = new Map(); asked.clear() })
 watch(() => [props.childId, days.value[0], props.todayKey] as const, () => { void loadMarks(days.value[0], days.value[6]) }, { immediate: true })
+watch(() => props.version, () => { asked.clear(); void loadMarks(days.value[0], days.value[6]) })
 watch(() => [open.value, shownMonth.value] as const, ([o, m]) => { if (o) void loadMarks(`${m}-01`, shiftDay(`${shiftMonth(m, 1)}-01`, -1)) })
 function show(e: MouseEvent) { opener.value = e.currentTarget as HTMLElement; open.value = true }
 function choose(d: string) { pick(d); open.value = false }
@@ -60,9 +68,12 @@ function choose(d: string) { pick(d); open.value = false }
   <section class="week card" :aria-label="t.parent.log.dayPicker.label">
     <div class="top">
       <h2 class="month">{{ month }}</h2>
-      <button type="button" class="cal-btn" aria-haspopup="dialog" @click="show">
-        <AppIcon name="calendar" :size="18" />{{ t.parent.log.live.calendar }}
-      </button>
+      <!-- Semaine précédente / suivante (« suivante » grisée sur la semaine en cours), puis le calendrier en icône. -->
+      <span class="nav">
+        <button type="button" class="arrow" :disabled="!canPrevWeek" :aria-label="t.parent.log.live.prevWeek" @click="prevWeek"><AppIcon name="chevron-left" :size="22" /></button>
+        <button type="button" class="arrow" :disabled="!canNextWeek" :aria-label="t.parent.log.live.nextWeek" @click="nextWeek"><AppIcon name="chevron-right" :size="22" /></button>
+        <button type="button" class="cal-btn" aria-haspopup="dialog" :aria-label="t.parent.log.live.calendar" @click="show"><AppIcon name="calendar" :size="22" /></button>
+      </span>
     </div>
     <ul class="days" :aria-label="t.parent.log.live.weekLabel">
       <li v-for="d in days" :key="d">
@@ -120,15 +131,43 @@ function choose(d: string) { pick(d); open.value = false }
 .cal-btn :deep(svg) {
   color: inherit;
 }
-.cal-btn {
-  color: var(--journal-green) !important;
+.nav {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: var(--tap);
-  padding: 0 16px;
+  gap: 4px;
+}
+.arrow {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.arrow :deep(svg) {
+  color: inherit;
+}
+.arrow:disabled {
+  color: var(--text-mute);
+  opacity: 0.45;
+  cursor: default;
+}
+.arrow:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.cal-btn {
+  color: var(--journal-green) !important;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-left: 4px;
+  border: none;
+  border-radius: 16px;
   background: var(--accent-soft);
   color: var(--accent-deep);
   font: inherit;
