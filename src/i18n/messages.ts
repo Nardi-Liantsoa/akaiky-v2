@@ -1370,6 +1370,47 @@ const fr = {
       hint: 'Du lundi au vendredi, jusqu’à 16:00. Vous pourrez tout changer.',
       startAt: (time: string): string => `L’école commence à ${time}`
     }
+  },
+  // « Son téléphone » enrichi (NAR-313) : six tuiles, verdicts du mode avion, réglages à faire,
+  // « Aujourd'hui », « Toujours joignable ? » sur trois niveaux, pied de page.
+  phoneDetail: {
+    tiles: 'État du téléphone',
+    battery: {
+      full: 'Chargée', fullSub: 'Peut être débranché', charging: 'En charge', plugged: (source: string): string => `Branché · ${source}`, pluggedAny: 'Branché',
+      sources: { ac: 'secteur', usb: 'USB', wireless: 'sans fil' }, normal: 'Batterie', normalSub: 'Sur batterie', low: 'Batterie faible', lowSub: 'À brancher',
+      unknownSub: 'Inconnue'
+    },
+    wifi: 'Wi-Fi', wifiLevel: (quality: string): string => `Wi-Fi · ${quality}`, wifiQuality: { good: 'bon', fair: 'moyen', weak: 'faible' }, connected: 'Connecté',
+    wifiCut: 'Wi-Fi coupé', mobileData: 'Données mobiles', noNetwork: 'Aucun réseau', noNetworkSub: 'Ni Wi-Fi ni données', network: 'Réseau', unknown: 'Inconnu',
+    simOk: 'SIM OK', simRemoved: 'SIM retirée', since: (time: string): string => `Depuis ${time}`, bars: (n: number): string => `${n} barre${n > 1 ? 's' : ''}`,
+    simLocked: 'SIM verrouillée', simLockedSub: 'Code PIN', simUnknown: 'SIM ?',
+    ringer: { silent: 'Silencieux', silentSub: 'N’entendra pas', vibrate: 'Vibreur', vibrateSub: 'Sans sonnerie', normal: 'Sonnerie', normalSub: 'Activée' },
+    airplane: { title: 'Mode avion', off: 'Désactivé', onWifi: 'Avion + Wi-Fi', onWifiSub: 'Pas d’appels' },
+    storage: {
+      title: 'Stockage', free: (size: string): string => `${size} libres`, almost: 'Presque plein', full: 'Stockage plein', gb: 'Go', mb: 'Mo',
+      infoTitle: (size: string): string => `Stockage plein · ${size} libres`, infoText: 'Photos, messages et mises à jour peuvent échouer. L’app peut aussi s’arrêter.'
+    },
+    verdict: {
+      airplaneFor: (d: string): string => `Mode avion depuis ${d}`, airplaneAt: (time: string): string => `Activé à ${time} · dernier signal à cette heure`,
+      airplaneNote: 'Injoignable par appel, SMS et internet', onlineAirplane: 'En ligne, mode avion',
+      onlineAirplaneSub: (ago: string): string => `Vu ${ago} · Wi-Fi`, onlineAirplaneNote: 'Pas d’appels ni de SMS · joignable par les apps'
+    },
+    fix: {
+      title: 'À régler sur son téléphone', powerSaver: 'Économie de batterie active : les signaux peuvent arriver en retard.',
+      location: 'Localisation désactivée : sa position est indisponible.'
+    },
+    today: 'Aujourd’hui', nothingToday: 'Rien à signaler aujourd’hui.',
+    events: {
+      plugged: { ac: 'Branché sur secteur', usb: 'Branché en USB', wireless: 'Posé sur le chargeur sans fil', any: 'Branché' }, unplugged: 'Débranché',
+      batteryLow: (pct: number): string => `Batterie faible · ${pct} %`, wifiLost: 'Wi-Fi coupé', wifiBack: 'Wi-Fi reconnecté',
+      wifiBackAfter: (d: string): string => `Wi-Fi reconnecté · coupé ${d}`, simRemoved: 'SIM retirée', simBack: 'SIM remise',
+      simBackCarrier: (carrier: string): string => `SIM remise · ${carrier}`, airplaneOn: 'Mode avion activé', airplaneOff: 'Mode avion désactivé',
+      silentOn: 'Mis en silencieux', silentOff: 'Sonnerie remise', gap: (d: string): string => `Aucun signal pendant ${d}`
+    },
+    legend: { reachable: 'joignable', gaps: 'quelques coupures', silent: 'muet', none: 'pas encore relié' },
+    dayState: (day: string, state: string): string => `${day} : ${state}`,
+    footer: { app: (v: string): string => `App v${v}`, android: (v: string): string => `Android ${v}`, updated: (ago: string): string => `mis à jour ${ago}` },
+    duration: { min: (n: number): string => `${n} min`, h: (n: number): string => `${n} h`, hMin: (h: number, m: number): string => `${h} h ${m}` }
   }
 }
 
@@ -2643,6 +2684,45 @@ const mg: Messages = {
       hint: 'Alatsinainy ka hatramin’ny zoma, hatramin’ny 16:00. Azonao ovaina avokoa.',
       startAt: (time: string): string => `Manomboka amin’ny ${time} ny sekoly`
     }
+  },
+  phoneDetail: {
+    tiles: 'Toetry ny finday',
+    battery: {
+      full: 'Feno', fullSub: 'Azo esorina', charging: 'Am-pamenoana', plugged: (source: string): string => `Mifandray · ${source}`, pluggedAny: 'Mifandray',
+      sources: { ac: 'herinaratra', usb: 'USB', wireless: 'tsy misy tariby' }, normal: 'Bateria', normalSub: 'Mandeha amin’ny bateria', low: 'Lany ny bateria',
+      lowSub: 'Ampifandraiso amin’ny herinaratra', unknownSub: 'Tsy fantatra'
+    },
+    wifi: 'Wi-Fi', wifiLevel: (quality: string): string => `Wi-Fi · ${quality}`, wifiQuality: { good: 'tsara', fair: 'antonony', weak: 'malemy' }, connected: 'Mifandray',
+    wifiCut: 'Tapaka ny Wi-Fi', mobileData: 'Data finday', noNetwork: 'Tsy misy tambajotra', noNetworkSub: 'Na Wi-Fi na data', network: 'Tambajotra', unknown: 'Tsy fantatra',
+    simOk: 'SIM OK', simRemoved: 'Nesorina ny SIM', since: (time: string): string => `Hatramin’ny ${time}`, bars: (n: number): string => `${n} tsipika`,
+    simLocked: 'SIM mihidy', simLockedSub: 'Kaody PIN', simUnknown: 'SIM ?',
+    ringer: { silent: 'Mangina', silentSub: 'Tsy handre', vibrate: 'Mihovitrovitra', vibrateSub: 'Tsy maneno', normal: 'Feo', normalSub: 'Mandeha' },
+    airplane: { title: 'Mode fiaramanidina', off: 'Maty', onWifi: 'Fiaramanidina + Wi-Fi', onWifiSub: 'Tsy misy antso' },
+    storage: {
+      title: 'Fitehirizana', free: (size: string): string => `${size} malalaka`, almost: 'Saika feno', full: 'Feno ny fitehirizana', gb: 'Go', mb: 'Mo',
+      infoTitle: (size: string): string => `Feno ny fitehirizana · ${size} malalaka`, infoText: 'Mety tsy hety ny sary, ny hafatra ary ny fanavaozana. Mety hijanona ihany koa ny app.'
+    },
+    verdict: {
+      airplaneFor: (d: string): string => `Mode fiaramanidina efa ${d}`, airplaneAt: (time: string): string => `Nalefa tamin’ny ${time} · famantarana farany tamin’io ora io`,
+      airplaneNote: 'Tsy azo antsoina, tsy azo andefasana SMS na internet', onlineAirplane: 'An-tserasera, mode fiaramanidina',
+      onlineAirplaneSub: (ago: string): string => `Hita ${ago} · Wi-Fi`, onlineAirplaneNote: 'Tsy misy antso na SMS · azo tratrarina amin’ny app'
+    },
+    fix: {
+      title: 'Amboary ao amin’ny findainy', powerSaver: 'Mandeha ny fitsitsiana bateria : mety ho tara ny famantarana.',
+      location: 'Maty ny fitadiavana toerana : tsy fantatra ny toerana misy azy.'
+    },
+    today: 'Androany', nothingToday: 'Tsy nisy zava-nitranga androany.',
+    events: {
+      plugged: { ac: 'Nampifandraisina tamin’ny herinaratra', usb: 'Nampifandraisina tamin’ny USB', wireless: 'Napetraka teo amin’ny chargeur tsy misy tariby', any: 'Nampifandraisina' },
+      unplugged: 'Nesorina tamin’ny herinaratra', batteryLow: (pct: number): string => `Lany ny bateria · ${pct} %`, wifiLost: 'Tapaka ny Wi-Fi',
+      wifiBack: 'Niverina ny Wi-Fi', wifiBackAfter: (d: string): string => `Niverina ny Wi-Fi · tapaka ${d}`, simRemoved: 'Nesorina ny SIM', simBack: 'Naverina ny SIM',
+      simBackCarrier: (carrier: string): string => `Naverina ny SIM · ${carrier}`, airplaneOn: 'Nalefa ny mode fiaramanidina', airplaneOff: 'Novonoina ny mode fiaramanidina',
+      silentOn: 'Nampanginina', silentOff: 'Naverina ny feo', gap: (d: string): string => `Tsy nisy famantarana nandritra ny ${d}`
+    },
+    legend: { reachable: 'azo antsoina', gaps: 'tapaka indraindray', silent: 'mangina', none: 'mbola tsy mifandray' },
+    dayState: (day: string, state: string): string => `${day} : ${state}`,
+    footer: { app: (v: string): string => `App v${v}`, android: (v: string): string => `Android ${v}`, updated: (ago: string): string => `nohavaozina ${ago}` },
+    duration: { min: (n: number): string => `${n} min`, h: (n: number): string => `${n} o`, hMin: (h: number, m: number): string => `${h} o ${m}` }
   }
 }
 
@@ -3913,6 +3993,45 @@ const en: Messages = {
       hint: 'Monday to Friday, until 16:00. You can change everything.',
       startAt: (time: string): string => `School starts at ${time}`
     }
+  },
+  phoneDetail: {
+    tiles: 'Phone state',
+    battery: {
+      full: 'Charged', fullSub: 'Can be unplugged', charging: 'Charging', plugged: (source: string): string => `Plugged in · ${source}`, pluggedAny: 'Plugged in',
+      sources: { ac: 'mains', usb: 'USB', wireless: 'wireless' }, normal: 'Battery', normalSub: 'On battery', low: 'Low battery', lowSub: 'Needs charging',
+      unknownSub: 'Unknown'
+    },
+    wifi: 'Wi-Fi', wifiLevel: (quality: string): string => `Wi-Fi · ${quality}`, wifiQuality: { good: 'good', fair: 'fair', weak: 'weak' }, connected: 'Connected',
+    wifiCut: 'Wi-Fi off', mobileData: 'Mobile data', noNetwork: 'No network', noNetworkSub: 'No Wi-Fi or data', network: 'Network', unknown: 'Unknown',
+    simOk: 'SIM OK', simRemoved: 'SIM removed', since: (time: string): string => `Since ${time}`, bars: (n: number): string => `${n} bar${n === 1 ? '' : 's'}`,
+    simLocked: 'SIM locked', simLockedSub: 'PIN code', simUnknown: 'SIM ?',
+    ringer: { silent: 'Silent', silentSub: 'Won’t hear', vibrate: 'Vibrate', vibrateSub: 'No ringtone', normal: 'Ringer', normalSub: 'On' },
+    airplane: { title: 'Airplane mode', off: 'Off', onWifi: 'Airplane + Wi-Fi', onWifiSub: 'No calls' },
+    storage: {
+      title: 'Storage', free: (size: string): string => `${size} free`, almost: 'Almost full', full: 'Storage full', gb: 'GB', mb: 'MB',
+      infoTitle: (size: string): string => `Storage full · ${size} free`, infoText: 'Photos, messages and updates may fail. The app may also stop.'
+    },
+    verdict: {
+      airplaneFor: (d: string): string => `Airplane mode for ${d}`, airplaneAt: (time: string): string => `Turned on at ${time} · last signal at that time`,
+      airplaneNote: 'Unreachable by call, SMS and internet', onlineAirplane: 'Online, airplane mode',
+      onlineAirplaneSub: (ago: string): string => `Seen ${ago} · Wi-Fi`, onlineAirplaneNote: 'No calls or SMS · reachable through apps'
+    },
+    fix: {
+      title: 'To change on their phone', powerSaver: 'Battery saver on: signals may arrive late.',
+      location: 'Location off: their position is unavailable.'
+    },
+    today: 'Today', nothingToday: 'Nothing to report today.',
+    events: {
+      plugged: { ac: 'Plugged into mains', usb: 'Plugged into USB', wireless: 'On the wireless charger', any: 'Plugged in' }, unplugged: 'Unplugged',
+      batteryLow: (pct: number): string => `Low battery · ${pct} %`, wifiLost: 'Wi-Fi lost', wifiBack: 'Wi-Fi back',
+      wifiBackAfter: (d: string): string => `Wi-Fi back · off for ${d}`, simRemoved: 'SIM removed', simBack: 'SIM back',
+      simBackCarrier: (carrier: string): string => `SIM back · ${carrier}`, airplaneOn: 'Airplane mode on', airplaneOff: 'Airplane mode off',
+      silentOn: 'Set to silent', silentOff: 'Ringer back on', gap: (d: string): string => `No signal for ${d}`
+    },
+    legend: { reachable: 'reachable', gaps: 'a few gaps', silent: 'silent', none: 'not linked yet' },
+    dayState: (day: string, state: string): string => `${day}: ${state}`,
+    footer: { app: (v: string): string => `App v${v}`, android: (v: string): string => `Android ${v}`, updated: (ago: string): string => `updated ${ago}` },
+    duration: { min: (n: number): string => `${n} min`, h: (n: number): string => `${n} h`, hMin: (h: number, m: number): string => `${h} h ${m}` }
   }
 }
 
