@@ -68,7 +68,7 @@ test('animations réduites : l’indicateur de chargement est immobile', async (
 
 for (const [name, path, ready] of [
   ['Journal', '/espace/journal', 'Aucun appel, message ni alerte pour l’instant. Tout ce qui se passe apparaîtra ici en direct.'],
-  ['Réglages', '/espace/reglages', 'Contacts autorisés'],
+  ['Réglages', '/espace/reglages', 'Qui l’appelle'],
   ['Appairage', `/espace/enfant/${FY.id}/telephone`, 'Téléphones appairés'],
   ['fiche enfant', `/espace/enfant/${FY.id}`, 'Prénom'],
   ['fiche contact', `/espace/reglages/enfant/${FY.id}/contact/nouveau`, 'Son nom pour Fy']

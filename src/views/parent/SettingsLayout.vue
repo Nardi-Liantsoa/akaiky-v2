@@ -9,7 +9,10 @@ import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { useT } from '../../composables/useT'
 import SettingsView from './SettingsView.vue'
 import { sectionTitle, SETTINGS_SECTIONS } from '../../lib/settingsSections'
-import { children, loadChildren, selectedChild } from '../../store/children'
+import { children, loadChildren, selectChild, selectedChild } from '../../store/children'
+import { accentToken, initial, tintToken } from '../../lib/avatar'
+import { formatLongDate } from '../../lib/format'
+import { locale } from '../../composables/useT'
 import { loadContacts } from '../../store/contacts'
 import { canManage, family, loadFamily } from '../../store/family'
 
@@ -24,6 +27,18 @@ const router = useRouter()
 // section garde son adresse. « Réglages » seul ouvre la première section, sans entrée
 // d'historique de plus. Téléphone et tablette : une page par section, comme avant.
 const desktop = useMediaQuery(DESKTOP)
+const todayLine = computed(() => { const d = formatLongDate(new Date(), locale.value); return d.charAt(0).toLocaleUpperCase() + d.slice(1) })
+// Glisser à gauche ou à droite sur le résumé change d'enfant (board 24) ; jamais dans une section.
+let startX = 0, startY = 0
+function onTouchStart(e: TouchEvent) { startX = e.touches[0].clientX; startY = e.touches[0].clientY }
+function onTouchEnd(e: TouchEvent) {
+  if (section.value || children.items.length < 2) return
+  const dx = e.changedTouches[0].clientX - startX, dy = e.changedTouches[0].clientY - startY
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+  const i = children.items.findIndex((c) => c.id === current.value?.id)
+  const next = children.items[(i + (dx < 0 ? 1 : -1) + children.items.length) % children.items.length]
+  if (next) selectChild(next.id)
+}
 watch(() => [desktop.value, route.name] as const, ([wide, name]) => {
   if (wide && name === 'reglages') void router.replace({ name: SETTINGS_SECTIONS[0].route })
 }, { immediate: true })
@@ -48,10 +63,10 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   <LoadError v-if="family.status === 'error'" />
   <!-- Un seul arbre pour le téléphone et l'ordinateur (NAR-223) : passer 1024 px (tablette
        tournée) ne recrée ni la liste ni la section ouverte, la saisie en cours reste. -->
-  <section v-else class="settings" :class="{ desktop }">
+  <section v-else class="settings" :class="{ desktop }" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
     <!-- Plus d'onglet Réglages (11/12/2026) : « ‹ Accueil » en tête du résumé, téléphone et ordinateur. -->
     <!-- Maquette « Réglages – version vivante » (NAR-291) : « ‹ Accueil » et l'enfant sur une ligne, puis le titre. -->
-    <div v-if="desktop || !section" class="home-row">
+    <div v-if="desktop" class="home-row">
       <BackLink class="home-link" :to="{ name: 'espace' }" :label="t.parent.home.title" :aria-label="t.parent.home.backLabel" />
       <span v-if="!desktop && showsCard && current" class="head-switch"><ChildSwitcher /></span>
     </div>
@@ -73,9 +88,25 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
         </span>
         <span v-if="showsCard && current" class="head-switch"><ChildSwitcher :compact="section === 'templates'" /></span>
       </div>
-      <div v-if="!section" class="head">
-        <h1>{{ heading }}</h1>
+      <!-- Canvas, boards 03 et 24 (NAR-295) : la date au-dessus de « Réglages » ; un enfant : sa pastille à droite ;
+           plusieurs : une rangée pour choisir, et glisser l'écran change d'enfant. -->
+      <div v-if="!section" class="head summary-head">
+        <span class="titles">
+          <span class="over">{{ todayLine }}</span>
+          <h1>{{ heading }}</h1>
+        </span>
+        <span v-if="showsCard && current && children.items.length === 1" class="head-switch"><ChildSwitcher /></span>
       </div>
+      <div v-if="!section && showsCard && children.items.length > 1" class="kids" role="group" :aria-label="t.parent.settings.pickChild">
+        <button
+          v-for="c in children.items" :key="c.id" type="button" class="kid" :class="{ on: c.id === current?.id }" :aria-pressed="c.id === current?.id"
+          :style="c.id === current?.id ? { background: tintToken(c.avatarColor) } : undefined" @click="selectChild(c.id)"
+        >
+          <span class="kid-av" aria-hidden="true" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': accentToken(c.avatarColor), background: c.phoneLastSeenAt ? accentToken(c.avatarColor) : 'transparent' }">{{ initial(c.firstName) }}</span>
+          <span class="kid-text"><strong>{{ c.firstName }}</strong><span>{{ c.phoneLastSeenAt ? t.parent.settings.linked : t.parent.settings.toLink }}</span></span>
+        </button>
+      </div>
+      <p v-if="!section && showsCard && children.items.length > 1" class="swipe-hint">{{ t.parent.settings.swipeHint }}</p>
     </template>
     <StatusBlock v-if="family.status === 'ready' && children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <template v-else-if="family.status === 'ready' && children.status === 'ready'">
@@ -96,6 +127,82 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
 </template>
 
 <style scoped>
+/* Canvas, boards 03 et 24 (NAR-295). */
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.summary-head .titles {
+  display: flex;
+  flex-direction: column;
+}
+.over {
+  color: #5b5f6b;
+  font-size: 14px;
+  font-weight: 800;
+}
+.kids {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 6px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+.kid {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: #1f2330;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kid-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 900;
+  box-sizing: border-box;
+}
+.kid-av.dashed {
+  border: 3px dashed var(--ring);
+  color: var(--ring);
+}
+.kid-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kid-text strong {
+  font-size: 16px;
+  font-weight: 900;
+}
+.kid-text span {
+  color: #5b5f6b;
+  font-size: 12px;
+  font-weight: 800;
+}
+.swipe-hint {
+  margin: 0 0 12px;
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
 .home-row {
   display: flex;
   align-items: center;
