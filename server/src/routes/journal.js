@@ -1,6 +1,7 @@
 // Journal de l'enfant (NAR-152) : appels sortants, reçus et bloqués, déverrouillages
 // (device_events) et messages rapides (quick_messages), du plus récent au plus ancien.
 //   GET /children/:id/journal/days?from=&to= : jours avec activité (NAR-290, voir plus bas).
+//   GET /children/:id/usage : comptes d'usage sur 7 et 12 jours (NAR-299, voir plus bas).
 //   GET /children/:id/journal?kind=all|calls|blocked|messages|unlocks|sos&before=<curseur>&limit=&counts=1&day=AAAA-MM-JJ|today
 // day (NAR-233) : un seul jour, à l'heure de Madagascar, comme les nombres du jour ; « today » : le
 // jour du serveur (NAR-244). La réponse rend alors `day`, la date retenue, que l'app renvoie pour les
@@ -87,6 +88,46 @@ export async function journalRoutes(app) {
          FROM ev GROUP BY 1 ORDER BY 1`,
       [child.id, own.familyId, from, to])
     return { days: rows.map((r) => ({ day: r.day, sos: r.sos })) }
+  })
+
+  // Comptes d'usage (NAR-299) : tirés du journal déjà gardé 90 jours, rien de nouveau collecté.
+  // GET /children/:id/usage — tous les membres ; autre famille ou inconnu : 404 ; aucun paramètre (sinon 400).
+  // Rend, sur les 7 derniers jours (glissants, horloge du serveur) : messages par emplacement et appels
+  // (passés ou reçus) par contact de la liste, avec l'heure du dernier ; sur les 12 derniers jours de
+  // Madagascar : les jours où le téléphone s'est manifesté (appel, appel bloqué, sortie du verrou, message,
+  // SOS). Aucun numéro, nom, texte ni position : des nombres et des identifiants de contact.
+  app.get('/children/:id/usage', async (req) => {
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!child) throw childNotFound()
+    if (Object.keys(req.query).length) throw new HttpError(400, 'Requête invalide.', 'invalid_query')
+    const [messages, calls, days] = await Promise.all([
+      db.query(
+        `SELECT slot, count(*)::int AS n FROM quick_messages
+          WHERE child_id = $1 AND family_id = $2 AND created_at > now() - interval '7 days' GROUP BY slot`,
+        [child.id, own.familyId]),
+      db.query(
+        `SELECT e.contact_id, count(*)::int AS n, max(e.started_at) AS last_at FROM device_events e
+           JOIN allowed_contacts c ON c.id = e.contact_id AND c.child_id = e.child_id AND c.family_id = e.family_id
+          WHERE e.child_id = $1 AND e.family_id = $2 AND e.kind IN ('call_out', 'call_in')
+            AND e.started_at > now() - interval '7 days'
+          GROUP BY e.contact_id`,
+        [child.id, own.familyId]),
+      db.query(
+        `WITH since AS (SELECT (((now() AT TIME ZONE 'Indian/Antananarivo')::date - 11)::timestamp AT TIME ZONE 'Indian/Antananarivo') AS start),
+         ev AS (
+           SELECT e.started_at AS at FROM device_events e, since WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= since.start
+           UNION ALL SELECT q.created_at FROM quick_messages q, since WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= since.start
+           UNION ALL SELECT a.started_at FROM sos_alerts a, since WHERE a.child_id = $1 AND a.family_id = $2 AND a.started_at >= since.start)
+         SELECT DISTINCT to_char(at AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS day FROM ev ORDER BY 1`,
+        [child.id, own.familyId])
+    ])
+    return {
+      messages: Object.fromEntries(messages.rows.map((r) => [String(r.slot), r.n])),
+      calls: calls.rows.map((r) => ({ contactId: r.contact_id, count: r.n, lastAt: new Date(r.last_at).toISOString() })),
+      activeDays: days.rows.map((r) => r.day)
+    }
   })
 
   app.get('/children/:id/journal', async (req) => {

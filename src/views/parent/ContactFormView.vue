@@ -8,7 +8,7 @@ import LoadError from '../../components/family/LoadError.vue'
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { AVATAR_COLORS, colorToken, leastUsedColor, type AvatarColor } from '../../lib/avatar'
-import { getJournal } from '../../api/journal'
+import { getJournal, getUsage } from '../../api/journal'
 import ChildSheet from '../../components/parent/ChildSheet.vue'
 import { formatClock } from '../../lib/format'
 import { contactErrorText } from '../../lib/contactErrors'
@@ -119,11 +119,11 @@ const week = ref<{ count: number, last: string | null }>({ count: 0, last: null 
 watch(() => [childId.value, id.value] as const, async ([cid, contactId]) => {
   week.value = { count: 0, last: null }
   if (!contactId) return
-  const page = await getJournal(cid, { kind: 'calls', limit: 100 }).catch(() => null)
-  if (!page || id.value !== contactId) return
-  const mine = page.items.filter((i) => (i.kind === 'call_in' || i.kind === 'call_out') && i.contactId === contactId)
-  const since = Date.now() - 7 * 86_400_000
-  week.value = { count: mine.filter((i) => Date.parse(i.at) >= since).length, last: mine[0]?.at ?? null }
+  // Appels sur 7 jours : comptés par le serveur (NAR-299) ; dernier appel : le plus récent du journal.
+  const [usage, page] = await Promise.all([getUsage(cid).catch(() => null), getJournal(cid, { kind: 'calls', limit: 100 }).catch(() => null)])
+  if (id.value !== contactId) return
+  const last = page?.items.find((i) => (i.kind === 'call_in' || i.kind === 'call_out') && i.contactId === contactId)?.at ?? null
+  week.value = { count: usage?.calls.find((c) => c.contactId === contactId)?.count ?? 0, last }
 }, { immediate: true })
 const position = computed(() => (existing.value ? contacts.items.findIndex((c) => c.id === existing.value!.id) + 1 : contacts.items.length + 1))
 const before = computed(() => (position.value > 1 ? contacts.items[position.value - 2]?.name ?? '' : ''))
