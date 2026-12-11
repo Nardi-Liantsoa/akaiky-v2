@@ -55,7 +55,7 @@ async function submit() {
 
 <template>
   <!-- Création de la famille (refonte NAR-269, PDF page 10) : « Bienvenue, Hanta », le nom en carte avec un
-       exemple, « Ouvrir mon invitation » pour qui a été invité, « + Créer ma famille » en bas. -->
+       exemple, « Ouvrir mon invitation » pour qui a été invité, « Continuer » sous le contenu. -->
   <section class="create">
     <p v-if="deleted" class="notice" role="status">{{ t.deletion.familyDeleted }}</p>
     <!-- Canvas, board 32 (NAR-308) : le chemin complet dès le premier écran, le nom pré-rempli, le bouton sous le contenu. -->
