@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { journalView } from '../../store/journalView'
 import { appendPage, getJournal, type JournalHour, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
@@ -46,7 +47,8 @@ const alertCount = computed(() => (today.value ? (today.value.sos ?? 0) + (today
 // rendu : la zone role=status existe déjà, le filtre est annoncé.
 const route = useRoute()
 const router = useRouter()
-const filter = ref<JournalFilter>('all')
+// Filtre et jour gardés entre deux visites (journalView) : retour d'un SOS ouvert depuis le journal.
+const filter = toRef(journalView, 'filter')
 async function takeQueryFilter() {
   const raw = Array.isArray(route.query.kind) ? route.query.kind[0] : route.query.kind
   if (raw === undefined) return
@@ -70,7 +72,7 @@ const refreshToday = () => { todayKey.value = shiftDay(dayKey(new Date()), skewD
 const tick = setInterval(refreshToday, 60_000)
 document.addEventListener('visibilitychange', refreshToday)
 onBeforeUnmount(() => { clearInterval(tick); document.removeEventListener('visibilitychange', refreshToday) })
-const day = ref<string | null>(null)
+const day = toRef(journalView, 'day')
 const isToday = computed(() => day.value === null)
 // Date réellement affichée, rendue par le serveur : « Voir plus » et la relecture du « vu » la
 // redemandent telle quelle (jamais « today » de nouveau : passé minuit, ce serait un autre jour).
@@ -225,6 +227,23 @@ async function allowed() {
   ;(todoTitle.value ?? chronologyTitle.value)?.focus()
 }
 
+// Position gardée en quittant le journal ; rendue au retour quand la liste est relue (le défilement de l'historique
+// arrive avant elle). Gardée seulement vers un SOS : un autre écran repart du haut.
+const restoreScroll = journalView.scroll
+journalView.scroll = 0
+// Vers un autre écran que le SOS : le journal repart de zéro (aujourd'hui, « Tout ») à la prochaine visite.
+onBeforeRouteLeave((to) => {
+  if (to.name === 'sos' || to.name === 'sos-run') { journalView.scroll = window.scrollY; return }
+  Object.assign(journalView, { filter: 'all', day: null, scroll: 0 })
+})
+if (restoreScroll) {
+  const stopRestore = watch(status, async (st) => {
+    if (st !== 'ready') return
+    stopRestore()
+    await nextTick()
+    window.scrollTo(0, restoreScroll)
+  })
+}
 // Hauteur du haut fixe : « Chronologie » se cale juste dessous.
 const stickyTop = ref<HTMLElement | null>(null)
 const stickyH = ref(0)
@@ -347,17 +366,10 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         </span>
         <AppIcon name="chevron-right" :size="20" class="last-chev" />
       </button>
-      <!-- Filtre sans résultat : la chronologie garde son en-tête (« tout afficher », « Filtrer ») pour en sortir. -->
-      <template v-else-if="!items.length">
-        <div class="chrono-head">
-          <span class="chrono-titles">
-            <h2 class="chrono-title">{{ t.parent.log.live.chronology }}</h2>
-            <span class="chrono-sub">{{ t.parent.log.events(0) }} · <button type="button" class="show-all" @click="filter = 'all'">{{ t.parent.log.live.showAll }}</button></span>
-          </span>
-          <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
-        </div>
-        <StatusBlock state="empty" card class="empty-big" :text="t.parent.log.emptyDay" />
-      </template>
+      <!-- Filtre sans résultat : pas de chronologie (retour utilisateur du 11/12/2026), « Tout afficher » pour en sortir. -->
+      <StatusBlock v-else-if="!items.length" state="empty" card class="empty-big" :text="t.parent.log.emptyDay">
+        <template #action><AppButton variant="ghost" @click="filter = 'all'">{{ t.parent.log.live.showAllButton }}</AppButton></template>
+      </StatusBlock>
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
@@ -376,7 +388,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
           </article>
         </section>
         <DayActivity v-if="filter === 'all'" :items="items" :hours="hours" :total="total" class="activity-card" />
-        <div class="chrono-head">
+        <div v-if="chronology.length" class="chrono-head">
           <span class="chrono-titles">
             <h2 ref="chronologyTitle" class="chrono-title" tabindex="-1">{{ t.parent.log.live.chronology }}</h2>
             <span class="chrono-sub">{{ t.parent.log.events(filter === 'all' ? total : chronology.length) }} · <button type="button" class="show-all" :aria-pressed="filter === 'all'" @click="filter = 'all'">{{ t.parent.log.live.showAll }}</button></span>

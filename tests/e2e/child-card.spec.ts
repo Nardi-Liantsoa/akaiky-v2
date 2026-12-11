@@ -35,10 +35,10 @@ test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; Mess
   await page.getByRole('link', { name: 'Messages de Fy' }).click()
   // Filtre appliqué et annoncé, puis retiré de l'adresse : « Tout » choisi puis un rechargement ne le remettent pas.
   await expect(page.getByRole('status').filter({ hasText: 'Messages' })).toBeAttached()
-  await expect(page.getByRole('button', { name: /^Afficher : Messages/ })).toBeVisible()
   await expect(page).toHaveURL(/\/espace\/journal$/)
-  await page.getByRole('button', { name: /^Afficher : Messages/ }).click()
-  await page.getByRole('dialog', { name: 'Filtrer le journal' }).getByRole('button', { name: /^Tout/ }).click()
+  // Rien ce jour-là pour ce filtre : pas de chronologie, « Tout afficher » (NAR-290).
+  await expect(page.getByRole('heading', { name: 'Chronologie' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Tout afficher' }).click()
   await page.reload()
   await expect(page.getByRole('status').filter({ hasText: 'Messages' })).toHaveCount(0)
 })

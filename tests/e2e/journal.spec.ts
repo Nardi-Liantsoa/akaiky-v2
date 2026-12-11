@@ -424,6 +424,14 @@ test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre,
   // La ligne entière ouvre l'écran de l'alerte.
   await rows.nth(0).click({ position: { x: 200, y: 10 } })
   await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS[0].id}$`))
+  // Retour (11/12/2026) : vers le journal, avec le filtre choisi ; un autre écran remet « Tout ».
+  await page.getByRole('link', { name: 'Retour au journal' }).click()
+  await expect(page).toHaveURL(/\/espace\/journal$/)
+  await expect(page.getByRole('button', { name: /^Afficher : SOS/ })).toBeVisible()
+  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Accueil' }).click()
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Journal' }).click()
+  await expect(page.getByRole('button', { name: /^Afficher : Tout/ })).toBeVisible()
 })
 
 // NAR-256 : SOS resté hors ligne (déroulé du SOS natif sans alerte en ligne) au journal et ouvert seul.

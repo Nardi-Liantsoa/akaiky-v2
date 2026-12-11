@@ -2,7 +2,8 @@
 import FakeMap from '../../components/FakeMap.vue'
 import { inMadagascar } from '../../lib/mapArea'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { backTo } from '../../lib/navigation'
 import { ApiError } from '../../api/http'
 import { getChildStatus } from '../../api/devices'
 import { getSos, markSos, type SosDetails } from '../../api/sos'
@@ -148,6 +149,12 @@ watch(() => (alert.value ? `${alert.value.id}:${alert.value.status}` : ''), (k) 
 watch(id, () => { alert.value = null; status.value = 'loading'; seenSent = ''; start() })
 onMounted(() => { void loadChildren(); start(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', onVisible) })
+const router = useRouter()
+// Ouvert depuis le journal (retour utilisateur du 11/12/2026) : le retour ramène au journal (même filtre, même jour, gardés
+// par journalView), sinon à l'accueil. Retour de l'historique quand l'écran précédent est la cible (backTo).
+const fromLog = (router.options.history.state.back as string | null | undefined)?.startsWith('/espace/journal') ?? false
+const backTarget = fromLog ? { name: 'journal' as const } : { name: 'espace' as const }
+const goBack = () => backTo(router, backTarget)
 </script>
 
 <template>
@@ -156,13 +163,13 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
     <template v-else-if="status === 'missing' || status === 'error'">
       <h1 class="visually-hidden">{{ t.sosAlert.label }}</h1>
       <StatusBlock :state="status === 'missing' ? 'empty' : 'error'" card :text="status === 'missing' ? t.sosAlert.notFound : loadError" @retry="load" />
-      <RouterLink class="back" :to="{ name: 'espace' }">{{ t.sosAlert.back }}</RouterLink>
+      <RouterLink class="back" :to="backTarget" @click.prevent="goBack">{{ fromLog ? t.sosAlert.backLog : t.sosAlert.back }}</RouterLink>
     </template>
     <template v-else-if="alert">
       <!-- Refonte (NAR-270, PDF page 2) : retour en haut à gauche, « • SOS EN COURS · 1 MIN » à droite. -->
       <header class="head">
         <p class="kicker">
-          <RouterLink class="head-back" :to="{ name: 'espace' }" :aria-label="t.sosAlert.back"><AppIcon name="chevron-left" :size="24" /></RouterLink>
+          <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
           <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <h1>{{ t.sosAlert.title(name) }}</h1>
