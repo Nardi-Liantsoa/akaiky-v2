@@ -895,6 +895,7 @@ const fr = {
         groups: { overview: 'Vue d’ensemble', attention: 'Demande votre attention', activity: 'Activité' },
         handledIn: (m: number) => `Pris en charge en ${m} min`,
         legendSos: 'SOS',
+        legendActivityShort: 'activité', legendCalm: 'journée calme', monthSummary: (days: number, sos: number) => `${days} jour${days > 1 ? 's' : ''} actif${days > 1 ? 's' : ''}${sos ? ` · ${sos} SOS` : ''}`, lastSosDay: (day: string, n: number) => `${day} · ${n} SOS`, seeThisDay: 'Voir cette journée',
         legendActivity: 'Activité',
         callIn: 'Appel entrant',
         callOut: 'Appel sortant',
@@ -999,6 +1000,20 @@ const fr = {
       allLog: 'Tout le journal', lastActivity: 'Dernière activité', lastConnection: 'Dernière connexion', seeAllShort: 'Tout voir',
       nothingToday: 'Rien aujourd’hui pour l’instant.',
       // « À traiter » de l'accueil et pastille de l'onglet (maquette page 1).
+      tale: {
+        called: (who: string, child: string) => `${who} a appelé ${child}`, calledBy: (child: string, who: string) => `${child} a appelé ${who}`,
+        talked: (min: number) => `${min} min de discussion`, noAnswer: 'Sans réponse', missed: 'Appel manqué', unknownBlocked: 'Numéro inconnu bloqué',
+        messageFrom: (child: string, seen: string) => `Message de ${child}${seen ? ` · vu par ${seen}` : ''}`
+      },
+      story: {
+        quiet: (part: 'morning' | 'day'): string => (part === 'morning' ? 'Une matinée sans appel ni message' : 'Une journée sans appel ni message'),
+        calm: (part: 'morning' | 'day'): string => (part === 'morning' ? 'Une matinée calme' : 'Une journée calme'),
+        busy: (part: 'morning' | 'day'): string => (part === 'morning' ? 'Une matinée animée' : 'Une journée animée'),
+        withSos: (part: 'morning' | 'day', n: number): string => `${part === 'morning' ? 'Une matinée' : 'Une journée'} avec ${n === 1 ? 'un SOS' : `${n} SOS`}`,
+        andBlocked: (n: number): string => (n === 1 ? ', un appel inconnu bloqué' : `, ${n} appels inconnus bloqués`),
+        calls: (n: number): string => (n > 1 ? 'appels' : 'appel'), messages: (n: number): string => (n > 1 ? 'messages' : 'message'), blocked: (n: number): string => (n > 1 ? 'bloqués' : 'bloqué'),
+        hoursLabel: 'Activité par heure', filterBy: (what: string) => `Voir seulement : ${what}`
+      },
       homeTodo: { unknownCalled: (child: string) => `Un inconnu a appelé ${child}`, didntRing: (time: string) => `${time} · le téléphone n’a pas sonné`, see: 'Voir', kicker: (n: number) => `${n} à traiter`, title: (child: string, time: string) => `Appel bloqué vers ${child} · ${time}`, sub: (phone: string) => `${phone} · à autoriser dans le journal`, badge: (n: number) => `${n} à traiter` }
     },
     settings: {
@@ -2050,6 +2065,7 @@ const mg: Messages = {
         groups: { overview: 'Topimaso ankapobeny', attention: 'Mila fiheveranao', activity: 'Hetsika' },
         handledIn: (m: number) => `Noraisina tao anatin’ny ${m} min`,
         legendSos: 'SOS',
+        legendActivityShort: 'hetsika', legendCalm: 'andro tony', monthSummary: (days: number, sos: number) => `Andro ${days} nisy hetsika${sos ? ` · SOS ${sos}` : ''}`, lastSosDay: (day: string, n: number) => `${day} · SOS ${n}`, seeThisDay: 'Jereo io andro io',
         legendActivity: 'Hetsika',
         callIn: 'Antso niditra',
         callOut: 'Antso nivoaka',
@@ -2147,6 +2163,20 @@ const mg: Messages = {
       todayLine: (calls: number, blocked: number, sos = 0) => `Androany · ${sos ? `SOS ${sos}, ` : ''}antso ${calls}, voasakana ${blocked}`,
       allLog: 'Ny tantara rehetra', lastActivity: 'Zava-nitranga farany', lastConnection: 'Fifandraisana farany', seeAllShort: 'Jereo daholo',
       nothingToday: 'Mbola tsy misy androany.',
+      tale: {
+        called: (who: string, child: string) => `Niantso an’i ${child} i ${who}`, calledBy: (child: string, who: string) => `Niantso an’i ${who} i ${child}`,
+        talked: (min: number) => `${min} min niresahana`, noAnswer: 'Tsy namaly', missed: 'Antso tsy voaray', unknownBlocked: 'Laharana tsy fantatra voasakana',
+        messageFrom: (child: string, seen: string) => `Hafatra avy amin’i ${child}${seen ? ` · hitan’i ${seen}` : ''}`
+      },
+      story: {
+        quiet: (part: 'morning' | 'day') => (part === 'morning' ? 'Maraina tsy nisy antso na hafatra' : 'Andro tsy nisy antso na hafatra'),
+        calm: (part: 'morning' | 'day') => (part === 'morning' ? 'Maraina tony' : 'Andro tony'),
+        busy: (part: 'morning' | 'day') => (part === 'morning' ? 'Maraina be hetsika' : 'Andro be hetsika'),
+        withSos: (part: 'morning' | 'day', n: number) => `${part === 'morning' ? 'Maraina' : 'Andro'} nisy SOS ${n}`,
+        andBlocked: (n: number) => `, antso tsy fantatra ${n} voasakana`,
+        calls: (_n: number) => 'antso', messages: (_n: number) => 'hafatra', blocked: (_n: number) => 'voasakana',
+        hoursLabel: 'Hetsika isan’ora', filterBy: (what: string) => `Ity ihany no jerena : ${what}`
+      },
       homeTodo: { unknownCalled: (child: string) => `Nisy olona tsy fantatra niantso an’i ${child}`, didntRing: (time: string) => `${time} · tsy naneno ny finday`, see: 'Jereo', kicker: (n: number) => `${n} hokarakaraina`, title: (child: string, time: string) => `Antso voasakana ho an’i ${child} · ${time}`, sub: (phone: string) => `${phone} · omeo alalana ao amin’ny tantara`, badge: (n: number) => `${n} hokarakaraina` }
     },
     settings: {
@@ -3183,6 +3213,7 @@ const en: Messages = {
         groups: { overview: 'Overview', attention: 'Needs your attention', activity: 'Activity' },
         handledIn: (m: number) => `Handled in ${m} min`,
         legendSos: 'SOS',
+        legendActivityShort: 'activity', legendCalm: 'calm day', monthSummary: (days: number, sos: number) => `${days} active day${days > 1 ? 's' : ''}${sos ? ` · ${sos} SOS` : ''}`, lastSosDay: (day: string, n: number) => `${day} · ${n} SOS`, seeThisDay: 'See this day',
         legendActivity: 'Activity',
         callIn: 'Incoming call',
         callOut: 'Outgoing call',
@@ -3280,6 +3311,20 @@ const en: Messages = {
       todayLine: (calls: number, blocked: number, sos = 0) => `Today · ${sos ? `${sos} SOS, ` : ''}${calls} call${calls === 1 ? '' : 's'}, ${blocked} blocked`,
       allLog: 'Full log', lastActivity: 'Latest activity', lastConnection: 'Last connection', seeAllShort: 'See all',
       nothingToday: 'Nothing today yet.',
+      tale: {
+        called: (who: string, child: string) => `${who} called ${child}`, calledBy: (child: string, who: string) => `${child} called ${who}`,
+        talked: (min: number) => `${min} min talk`, noAnswer: 'No answer', missed: 'Missed call', unknownBlocked: 'Unknown number blocked',
+        messageFrom: (child: string, seen: string) => `Message from ${child}${seen ? ` · seen by ${seen}` : ''}`
+      },
+      story: {
+        quiet: (part: 'morning' | 'day') => (part === 'morning' ? 'A morning with no call or message' : 'A day with no call or message'),
+        calm: (part: 'morning' | 'day') => (part === 'morning' ? 'A calm morning' : 'A calm day'),
+        busy: (part: 'morning' | 'day') => (part === 'morning' ? 'A busy morning' : 'A busy day'),
+        withSos: (part: 'morning' | 'day', n: number) => `${part === 'morning' ? 'A morning' : 'A day'} with ${n === 1 ? 'an SOS' : `${n} SOS`}`,
+        andBlocked: (n: number) => (n === 1 ? ', one unknown call blocked' : `, ${n} unknown calls blocked`),
+        calls: (n: number) => (n > 1 ? 'calls' : 'call'), messages: (n: number) => (n > 1 ? 'messages' : 'message'), blocked: (_n: number) => 'blocked',
+        hoursLabel: 'Activity by hour', filterBy: (what: string) => `Show only: ${what}`
+      },
       homeTodo: { unknownCalled: (child: string) => `Someone unknown called ${child}`, didntRing: (time: string) => `${time} · the phone didn’t ring`, see: 'See', kicker: (n: number) => `${n} to handle`, title: (child: string, time: string) => `Blocked call to ${child} · ${time}`, sub: (phone: string) => `${phone} · allow it from the log`, badge: (n: number) => `${n} to handle` }
     },
     settings: {

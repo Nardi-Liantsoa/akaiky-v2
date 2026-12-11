@@ -7,6 +7,8 @@ import { formatClock, formatDay } from '../../lib/format'
 import { formatPhone, isE164 } from '../../lib/phone'
 import { QUICK_TINT, quickText } from '../../lib/quickMessages'
 import { children } from '../../store/children'
+import { contacts } from '../../store/contacts'
+import ChildAvatar from '../parent/ChildAvatar.vue'
 import QuickIcon from '../messages/QuickIcon.vue'
 import AppIcon from '../ui/AppIcon.vue'
 
@@ -19,6 +21,28 @@ import AppIcon from '../ui/AppIcon.vue'
 // rail : chronologie du journal (« Journal plus vivant », NAR-290) : heure, grande pastille reliée aux suivantes par un
 // trait, « Pris en charge en N min » sous un SOS résolu.
 const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean, timeline?: boolean, withDate?: boolean, rail?: boolean }>()
+const emit = defineEmits<{ allow: [item: JournalItem, event: Event] }>()
+// Chronologie racontée (canvas, board 02, NAR-294) : « Maman a appelé Rasoa », avatar du contact à sa couleur,
+// message de l'enfant en bulle, appel bloqué avec « Autoriser » dans la ligne.
+const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+const contactColor = computed(() => {
+  const i = props.item
+  if (i.kind !== 'call_in' && i.kind !== 'call_out') return 'orange'
+  return (contacts.childId === props.childId ? contacts.items.find((c) => c.id === i.contactId)?.avatarColor : null) ?? 'orange'
+})
+const story = computed(() => {
+  const i = props.item
+  const s = t.value.parent.log.tale
+  if ((i.kind === 'call_in' || i.kind === 'call_out') && !i.emergencyWindow) {
+    const who = i.name ?? (i.phone ? formatPhone(i.phone) : t.value.parent.log.unknownContact)
+    const title = i.kind === 'call_in' ? s.called(who, childName.value) : s.calledBy(childName.value, who)
+    const detail = i.durationS === null ? '' : i.durationS === 0 ? (i.kind === 'call_out' ? s.noAnswer : s.missed) : s.talked(Math.max(1, Math.round(i.durationS / 60)))
+    return { kind: 'call' as const, who, title, detail }
+  }
+  if (i.kind === 'message') return { kind: 'bubble' as const, text: quickText(i.slot, t.value.child.quick.texts, i.text), detail: s.messageFrom(childName.value, i.readBy.map((x) => x.name).join(', ')) }
+  if (i.kind === 'call_blocked' && !i.name) return { kind: 'blocked' as const, number: i.phone ? formatPhone(i.phone) : t.value.parent.log.hiddenNumber }
+  return null
+})
 const t = useT()
 
 const time = computed(() => formatClock(new Date(props.item.at)))
@@ -96,6 +120,22 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
       <time class="tl-at" :datetime="item.at">{{ withDate ? `${formatDay(item.at, locale)} · ${time}` : time }}</time>
     </span>
   </li>
+  <li v-else-if="rail && story" class="story" :class="story.kind">
+    <time class="s-at" :datetime="item.at">{{ time }}</time>
+    <span v-if="story.kind === 'call'" class="s-card">
+      <ChildAvatar :name="story.who" :color="contactColor" :size="34" />
+      <span class="s-text"><strong>{{ story.title }}</strong><span v-if="story.detail">{{ story.detail }}</span></span>
+    </span>
+    <span v-else-if="story.kind === 'bubble'" class="s-msg">
+      <span class="bubble">{{ story.text }}</span>
+      <span class="s-meta">{{ story.detail }}</span>
+    </span>
+    <span v-else class="s-card warn">
+      <span class="q" aria-hidden="true">?</span>
+      <span class="s-text"><strong>{{ t.parent.log.tale.unknownBlocked }}</strong><span data-selectable>{{ story.number }}</span></span>
+      <button v-if="allowPhone" type="button" class="s-allow" :aria-label="`${t.parent.log.allowShort} ${story.number}`" @click="emit('allow', item, $event)">{{ t.parent.log.allowShort }}</button>
+    </span>
+  </li>
   <li v-else class="item" :class="[view.tone, { rail, msg: item.kind === 'message' }]">
     <!-- Heure à gauche (refonte NAR-266, maquette page 3). -->
     <time class="at" :datetime="item.at">{{ time }}</time>
@@ -118,6 +158,103 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 </template>
 
 <style scoped>
+/* Canvas, board 02 (NAR-294). */
+.story {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 5px 0;
+  list-style: none;
+  animation: story-in var(--duree-feuille, 280ms) var(--courbe-entree, ease-out);
+}
+@keyframes story-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+}
+.s-at {
+  flex: none;
+  width: 44px;
+  padding-top: 10px;
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 900;
+}
+.s-card {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.s-card.warn {
+  background: #fbe3d2;
+}
+.s-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.s-text strong {
+  font-size: 15px;
+  font-weight: 900;
+}
+.s-text span {
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 700;
+}
+.warn .s-text span {
+  color: #6b4a3a;
+}
+.q {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #c2412c;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+}
+.s-allow {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #206b4a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.s-msg {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.bubble {
+  align-self: flex-start;
+  padding: 10px 14px;
+  border-radius: 18px 18px 18px 4px;
+  background: #206b4a;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+}
+.s-meta {
+  color: #5b5f6b;
+  font-size: 12px;
+  font-weight: 800;
+}
 .item {
   display: flex;
   flex-wrap: wrap;

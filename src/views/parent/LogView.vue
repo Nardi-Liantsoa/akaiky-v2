@@ -8,23 +8,22 @@ import LoadError from '../../components/family/LoadError.vue'
 import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
 import WeekStrip from '../../components/log/WeekStrip.vue'
-import DayActivity from '../../components/log/DayActivity.vue'
+import DaySummary from '../../components/log/DaySummary.vue'
 import AllowNumberSheet from '../../components/log/AllowNumberSheet.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { formatPhone, isE164 } from '../../lib/phone'
-import { formatClock } from '../../lib/format'
 import { contacts, loadContacts } from '../../store/contacts'
 import { forgetPending } from '../../store/toHandle'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
 import { locale, useT } from '../../composables/useT'
 import { dayKey, formatDay, formatLongDate } from '../../lib/format'
-import { dayLabel, dayName, dayPart, shiftDay, type DayPart } from '../../lib/journalDay'
+import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { lastSeen } from '../../lib/childStatus'
-import { relativeTime } from '../../lib/format'
+import { minuteOfDay, relativeTime } from '../../lib/format'
 import { getJournalDays } from '../../api/journal'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
@@ -206,7 +205,11 @@ const toHandle = computed<Blocked[]>(() => {
   }
   return out
 })
-const chronology = computed(() => { const ids = new Set(toHandle.value.map((i) => i.id)); return items.value.filter((i) => !ids.has(i.id)) })
+// Canvas, board 02 : plus de bloc « À traiter » ; « Autoriser » est dans la ligne de l'appel bloqué.
+const chronology = computed(() => items.value)
+const canAllowItem = (i: JournalItem) => i.kind === 'call_blocked' && (fallbackAllow.value || toHandle.value.some((x) => x.id === i.id))
+const week = ref<InstanceType<typeof WeekStrip> | null>(null)
+const summaryPart = computed<'morning' | 'day'>(() => (isToday.value && minuteOfDay(new Date()) < 12 * 60 ? 'morning' : 'day'))
 const allowing = ref<{ item: Blocked, opener: HTMLElement | null } | null>(null)
 const allowedMsg = ref('')
 // Liste des contacts illisible : la chronologie garde l'ancien lien « Autoriser ce numéro » (formulaire).
@@ -214,7 +217,6 @@ const fallbackAllow = computed(() => canManage() && !!current.value && !(contact
 // Annonce oubliée à tout changement d'enfant, de filtre ou de jour.
 watch(() => [current.value?.id, filter.value, day.value], () => { allowedMsg.value = ''; allowedPhones.value = [] })
 const chronologyTitle = ref<HTMLElement | null>(null)
-const todoTitle = ref<HTMLElement | null>(null)
 const allowDay = computed(() => (isToday.value ? null : listLabel.value))
 function openAllow(item: Blocked, e: MouseEvent) { allowedMsg.value = ''; allowing.value = { item, opener: e.currentTarget as HTMLElement } }
 async function allowed() {
@@ -226,7 +228,7 @@ async function allowed() {
   allowedMsg.value = t.value.parent.log.allowedNow(formatPhone(phone))
   // Sa carte disparaît avec son bouton : le focus va au titre de section qui reste.
   await nextTick()
-  ;(todoTitle.value ?? chronologyTitle.value)?.focus()
+  chronologyTitle.value?.focus()
 }
 
 // Position gardée en quittant le journal ; rendue au retour quand la liste est relue (le défilement de l'historique
@@ -259,24 +261,7 @@ watch(stickyTop, (el) => {
 onBeforeUnmount(() => sizer?.disconnect())
 // « Journal plus vivant » (NAR-290) : date en sur-titre, bandeau des SOS du jour, chronologie par moments.
 const headDay = computed(() => { const l = sheetDay.value; return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
-const sosItems = computed(() => items.value.filter((i): i is Extract<JournalItem, { kind: 'sos' }> => i.kind === 'sos'))
-const sosCount = computed(() => today.value?.sos ?? sosItems.value.filter((i) => i.offline || i.status !== 'cancelled').length)
-// Texte « tous résolus » seulement quand tous les SOS du jour sont chargés (filtre et page peuvent en cacher).
-const sosShown = computed(() => sosItems.value.filter((i) => i.offline || i.status !== 'cancelled'))
-const sosAllLoaded = computed(() => sosShown.value.length >= sosCount.value)
-const sosResolved = computed(() => sosShown.value.every((i) => (i.offline ? true : i.status !== 'active')))
-const sosHandlers = computed(() => [...new Set(sosItems.value.flatMap((i) => (!i.offline && i.handledBy ? [i.handledBy] : [])))].join(', '))
 const total = computed(() => chipCount('all') ?? items.value.length)
-const parts = computed(() => {
-  const out: { part: DayPart, items: JournalItem[] }[] = []
-  for (const i of chronology.value) {
-    const part = dayPart(i.at)
-    const last = out[out.length - 1]
-    if (last?.part === part) last.items.push(i)
-    else out.push({ part, items: [i] })
-  }
-  return out
-})
 const seenShort = computed(() => relativeTime(current.value?.phoneLastSeenAt ?? null, t.value, locale.value, new Date(), globalThis.Intl, true))
 // Dernière journée active (journée vide) : jours avec activité des 60 jours précédents, puis ses nombres.
 const lastActive = ref<{ day: string, sos: boolean, counts: { total: number, sos: number } | null } | null>(null)
@@ -315,7 +300,8 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
     <!-- Sélecteur d'enfant à droite du titre, sur la même ligne (maquette 05, NAR-231). -->
     <div class="log-head">
       <span class="head-titles">
-        <span v-if="listed && current" class="head-day">{{ headDay }}</span>
+        <!-- Canvas, board 02 (NAR-294) : la date ouvre le calendrier (board 27). -->
+        <button v-if="listed && current" type="button" class="head-day" aria-haspopup="dialog" :aria-label="`${headDay} · ${t.parent.log.live.calendar}`" @click="week?.show($event)">{{ headDay }}</button>
         <h1>{{ t.parent.log.title }}</h1>
       </span>
       <span v-if="listed && current" class="head-switch"><span v-if="desktop" class="switch-label">{{ t.parent.log.deskChild }}</span><ChildSwitcher context="log" /></span>
@@ -324,19 +310,10 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
       <!-- Carte semaine et calendrier (« Journal plus vivant », NAR-290), téléphone et ordinateur. -->
-      <WeekStrip v-model="shownDay" :today-key="todayKey" :child-name="current.firstName" :child-id="current.id" :version="total" class="week-strip" />
+      <WeekStrip ref="week" v-model="shownDay" :today-key="todayKey" :child-name="current.firstName" :child-id="current.id" :version="total" class="week-strip" />
     </template>
     </div>
     <template v-if="listed && current">
-      <!-- SOS du jour : bandeau rouge, « Voir les SOS » filtre la chronologie. -->
-      <section v-if="sosCount > 0 && status === 'ready'" class="sos-day" :aria-label="t.parent.log.live.sosDay(sosCount)">
-        <span class="sos-icon" aria-hidden="true"><AppIcon name="warning" :size="24" /></span>
-        <p class="sos-text">
-          <strong>{{ t.parent.log.live.sosDay(sosCount) }}</strong>
-          <span v-if="sosAllLoaded">{{ sosResolved ? t.parent.log.live.sosAllHandled(sosHandlers) : t.parent.log.live.sosSomeOpen }}</span>
-        </p>
-        <button v-if="filter !== 'sos'" type="button" class="sos-see" @click="filter = 'sos'">{{ t.parent.log.live.seeSos }}</button>
-      </section>
       <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
       <!-- Numéro autorisé depuis « À traiter » : annoncé, sa carte disparaît. -->
@@ -392,20 +369,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
       <div v-else class="days" :class="{ refreshing }" :aria-busy="refreshing">
-        <section v-if="toHandle.length" class="todo" aria-labelledby="todo-title">
-          <h2 id="todo-title" ref="todoTitle" class="kicker todo-title" tabindex="-1">{{ t.parent.log.toHandle(toHandle.length) }}</h2>
-          <article v-for="b in toHandle" :key="b.id" class="todo-card">
-            <div class="todo-head">
-              <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="22" /></span>
-              <p class="todo-text">
-                <strong>{{ t.parent.log.blockedAt(formatClock(new Date(b.at))) }}</strong>
-                <span><span class="number" data-selectable>{{ formatPhone(b.phone ?? '') }}</span> {{ t.parent.log.notInContacts }}</span>
-              </p>
-            </div>
-            <AppButton class="todo-allow" :aria-label="`${t.parent.log.allowShort} ${formatPhone(b.phone ?? '')}`" @click="openAllow(b, $event)">{{ t.parent.log.allowShort }}</AppButton>
-          </article>
-        </section>
-        <DayActivity v-if="filter === 'all'" :items="items" :hours="hours" :total="total" class="activity-card" />
+        <DaySummary v-if="today" v-model="filter" :today="today" :hours="hours" :part="summaryPart" class="activity-card" />
         <div v-if="chronology.length" class="chrono-head">
           <span class="chrono-titles">
             <h2 ref="chronologyTitle" class="chrono-title" tabindex="-1">{{ t.parent.log.live.chronology }}</h2>
@@ -413,12 +377,9 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
           </span>
           <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
         </div>
-        <section v-for="(g, gi) in parts" :key="`${shownDay}-${filter}-${current.id}-${gi}`" class="part" :aria-label="`${t.parent.log.live.parts[g.part]} · ${listLabel}`">
-          <h3 class="part-head"><span>{{ t.parent.log.live.parts[g.part] }}</span><span class="part-line" aria-hidden="true" /><span class="part-count">{{ t.parent.log.events(g.items.length) }}</span></h3>
-          <ul class="card list rail-list">
-            <LogItem v-for="i in g.items" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
-          </ul>
-        </section>
+        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :aria-label="listLabel">
+          <LogItem v-for="i in chronology" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="canAllowItem(i)" @allow="(it, e) => openAllow(it as Blocked, e as MouseEvent)" />
+        </ul>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
       </div>

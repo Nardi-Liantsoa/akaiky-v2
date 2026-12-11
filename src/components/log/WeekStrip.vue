@@ -24,10 +24,6 @@ const long = (d: string) => formatLongDate(dayDate(d), locale.value)
 function pick(d: string) { if (inRange(d) && d !== props.modelValue) emit('update:modelValue', d) }
 // Semaine précédente : le même jour 7 jours plus tôt (au plus tôt le premier jour gardé) ; suivante : 7 jours plus tard,
 // au plus tard aujourd'hui, impossible sur la semaine en cours.
-const canPrevWeek = computed(() => days.value[0] > bounds.value.min)
-const canNextWeek = computed(() => !days.value.includes(props.todayKey))
-function prevWeek() { const d = shiftDay(props.modelValue, -7); pick(d < bounds.value.min ? bounds.value.min : d) }
-function nextWeek() { const d = shiftDay(props.modelValue, 7); pick(d > props.todayKey ? props.todayKey : d) }
 
 const open = ref(false)
 const opener = ref<HTMLElement | null>(null)
@@ -58,7 +54,14 @@ watch(() => props.childId, () => { marks.value = new Map(); asked.clear() })
 watch(() => [props.childId, days.value[0], props.todayKey] as const, () => { void loadMarks(days.value[0], days.value[6]) }, { immediate: true })
 watch(() => props.version, () => { asked.clear(); void loadMarks(days.value[0], days.value[6]) })
 watch(() => [open.value, shownMonth.value] as const, ([o, m]) => { if (o) void loadMarks(`${m}-01`, shiftDay(`${shiftMonth(m, 1)}-01`, -1)) })
-function show(e: MouseEvent) { opener.value = e.currentTarget as HTMLElement; open.value = true }
+function show(e?: Event) { opener.value = (e?.currentTarget as HTMLElement | undefined) ?? null; shownMonth.value = props.modelValue.slice(0, 7); open.value = true }
+defineExpose({ show })
+// Résumé du mois et dernier SOS (canvas, board 27).
+const inMonth = computed(() => [...marks.value.entries()].filter(([d]) => d.startsWith(shownMonth.value)))
+const sosInMonth = computed(() => inMonth.value.filter(([, m]) => m === 'sos').length)
+const monthSummary = computed(() => t.value.parent.log.live.monthSummary(inMonth.value.length, sosInMonth.value))
+const lastSos = computed(() => inMonth.value.filter(([, m]) => m === 'sos').map(([d]) => d).sort().at(-1) ?? null)
+const formatWeekdayDay = (d: string) => { const w = formatLongDate(dayDate(d), locale.value).split(' ')[0]; return `${w.charAt(0).toLocaleUpperCase()}${w.slice(1)} ${Number(d.slice(8))}` }
 function choose(d: string) { pick(d); open.value = false }
 </script>
 
@@ -66,15 +69,8 @@ function choose(d: string) { pick(d); open.value = false }
   <!-- Une seule racine : la classe posée par l'écran (marge sous la carte) s'y applique. -->
   <div>
   <section class="week card" :aria-label="t.parent.log.dayPicker.label">
-    <div class="top">
-      <h2 class="month">{{ month }}</h2>
-      <!-- Semaine précédente / suivante (« suivante » grisée sur la semaine en cours), puis le calendrier en icône. -->
-      <span class="nav">
-        <button type="button" class="arrow" :disabled="!canPrevWeek" :aria-label="t.parent.log.live.prevWeek" @click="prevWeek"><AppIcon name="chevron-left" :size="22" /></button>
-        <button type="button" class="arrow" :disabled="!canNextWeek" :aria-label="t.parent.log.live.nextWeek" @click="nextWeek"><AppIcon name="chevron-right" :size="22" /></button>
-        <button type="button" class="cal-btn" aria-haspopup="dialog" :aria-label="t.parent.log.live.calendar" @click="show"><AppIcon name="calendar" :size="22" /></button>
-      </span>
-    </div>
+    <!-- Canvas, board 02 (NAR-294) : la semaine seule, en barrettes colorées ; le calendrier s'ouvre par la date de l'en-tête. -->
+    <h2 class="visually-hidden">{{ month }}</h2>
     <ul class="days" :aria-label="t.parent.log.live.weekLabel">
       <li v-for="d in days" :key="d">
         <button
@@ -88,11 +84,11 @@ function choose(d: string) { pick(d); open.value = false }
       </li>
     </ul>
   </section>
-  <ChildSheet v-if="open" bold :title="t.parent.log.live.calendarTitle" :subtitle="t.parent.log.live.calendarSub(childName)" :opener="opener" @close="open = false">
+  <ChildSheet v-if="open" bold :title="formatMonthYear(shownMonth, locale)" :subtitle="monthSummary" :label="t.parent.log.live.calendarTitle" :opener="opener" @close="open = false">
     <div class="cal">
       <div class="cal-nav">
         <button type="button" class="nav-btn" :disabled="!canPrev" :aria-label="t.parent.log.live.prevMonth" @click="shownMonth = shiftMonth(shownMonth, -1)"><AppIcon name="chevron-left" :size="20" /></button>
-        <h3 class="cal-month" aria-live="polite">{{ formatMonthYear(shownMonth, locale) }}</h3>
+        <span class="cal-month" aria-live="polite">{{ monthSummary }}</span>
         <button type="button" class="nav-btn" :disabled="!canNext" :aria-label="t.parent.log.live.nextMonth" @click="shownMonth = shiftMonth(shownMonth, 1)"><AppIcon name="chevron-right" :size="20" /></button>
       </div>
       <div class="grid">
@@ -100,12 +96,16 @@ function choose(d: string) { pick(d); open.value = false }
         <template v-for="(d, i) in grid" :key="d ?? `e${i}`">
           <span v-if="!d" />
           <button
-            v-else type="button" class="cell" :class="{ on: d === modelValue, today: d === todayKey }" :disabled="!inRange(d)"
+            v-else type="button" class="cell" :class="[marks.get(d) ?? 'calm', { on: d === modelValue, future: d > todayKey }]" :disabled="!inRange(d)"
             :aria-pressed="d === modelValue" :aria-label="long(d)" @click="choose(d)"
-          ><span>{{ Number(d.slice(8)) }}</span><span class="mark" :class="marks.get(d)" aria-hidden="true" /></button>
+          >{{ Number(d.slice(8)) }}</button>
         </template>
       </div>
-      <p class="legend" aria-hidden="true"><span><span class="mark sos" />{{ t.parent.log.live.legendSos }}</span><span><span class="mark on" />{{ t.parent.log.live.legendActivity }}</span></p>
+      <p class="legend" aria-hidden="true"><span><span class="sw on" />{{ t.parent.log.live.legendActivityShort }}</span><span><span class="sw sos" />{{ t.parent.log.live.legendSos }}</span><span><span class="sw calm" />{{ t.parent.log.live.legendCalm }}</span></p>
+      <button v-if="lastSos" type="button" class="last-sos" @click="choose(lastSos)">
+        <span class="ls-badge" aria-hidden="true">SOS</span>
+        <span class="ls-text"><strong>{{ t.parent.log.live.lastSosDay(formatWeekdayDay(lastSos), sosInMonth) }}</strong><span>{{ t.parent.log.live.seeThisDay }}</span></span>
+      </button>
       <button type="button" class="today-btn" @click="choose(todayKey)">{{ t.parent.log.live.backToToday }}</button>
     </div>
   </ChildSheet>
@@ -345,5 +345,129 @@ function choose(d: string) { pick(d); open.value = false }
 .today-btn:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+/* Canvas, boards 02 et 27 (NAR-294). */
+.week {
+  padding: 10px 8px;
+  border-radius: 20px;
+}
+.days {
+  gap: 4px;
+}
+.day .mark {
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: #efede6;
+}
+.day .mark.on {
+  background: #7eb99b;
+}
+.day .mark.sos {
+  background: #c2412c;
+}
+.day.on {
+  border-radius: 14px;
+  background: #206b4a;
+}
+.day.on .mark,
+.day.on .mark.on,
+.day.on .mark.sos {
+  background: #fff;
+}
+.cal-month {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cell {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.cell.calm {
+  background: #f6f3ee;
+}
+.cell.on {
+  background: #b9dcc8;
+}
+.cell.sos {
+  background: #f6c9c1;
+  color: #8f2219;
+}
+.cell.future {
+  background: none;
+  color: #c2bcb1;
+}
+.cell.on.on,
+.cell[aria-pressed='true'] {
+  background: #206b4a;
+  color: #fff;
+  font-weight: 900;
+}
+.legend .sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.sw.on {
+  background: #b9dcc8;
+}
+.sw.sos {
+  background: #f6c9c1;
+}
+.sw.calm {
+  background: #f6f3ee;
+}
+.last-sos {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #fde7e5;
+  color: #1f2330;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ls-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #c7342b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+.ls-text {
+  display: flex;
+  flex-direction: column;
+}
+.ls-text strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+.ls-text span {
+  color: #6b3a35;
+  font-size: 12px;
+  font-weight: 700;
+}
+.today-btn {
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: #ece6df;
+  color: #1f2330;
+  font-size: 16px;
+  font-weight: 900;
 }
 </style>
