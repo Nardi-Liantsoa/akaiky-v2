@@ -290,8 +290,9 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       </div>
       <!-- Résumé du jour (maquette web page 2). « Jours avec activité » attend le serveur (NAR-288). -->
       <aside v-if="desktop" class="desk-side">
+        <!-- Titre en petites capitales hors de la carte, comme « Chronologie » : titres et cartes alignés. -->
+        <h2 id="sum-title" class="kicker">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
         <section class="card summary" aria-labelledby="sum-title">
-          <h2 id="sum-title">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
           <div class="sum-grid">
             <p class="sum"><strong>{{ chipCount('all') ?? '—' }}</strong><span>{{ t.parent.log.deskEvents }}</span></p>
             <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong>{{ alertCount ?? '—' }}</strong><span>{{ t.parent.log.deskAlerts }}</span></p>
@@ -453,13 +454,9 @@ h1 {
 }
 .desk-side {
   display: grid;
-  gap: var(--space-4);
 }
 .summary {
   padding: var(--space-4);
-}
-.summary h2 {
-  margin: 0 0 var(--space-3);
 }
 .sum-grid {
   display: grid;
