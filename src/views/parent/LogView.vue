@@ -283,17 +283,20 @@ const lastActive = ref<{ day: string, sos: boolean, counts: { total: number, sos
 let lastGen = 0
 watch(() => [current.value?.id, shownDay.value, status.value, items.value.length] as const, async ([id, d, st, n]) => {
   const mine = ++lastGen
-  if (!id || st !== 'ready' || n) { lastActive.value = null; return }
+  // Pendant la relecture (changement de jour), la carte affichée reste en place : elle ne disparaît pas pour
+  // revenir, et sa ligne de nombres ne s'ajoute pas après coup (retour utilisateur du 11/12/2026).
+  if (!id || n) { lastActive.value = null; return }
+  if (st !== 'ready') return
   const before = shiftDay(d, -1)
   const res = await getJournalDays(id, shiftDay(before, -59), before).catch(() => null)
   const last = res?.days.at(-1)
   if (mine !== lastGen) return
-  lastActive.value = last ? { day: last.day, sos: last.sos, counts: null } : null
-  if (!last) return
+  if (!last) { lastActive.value = null; return }
+  if (lastActive.value?.day === last.day && lastActive.value.counts) { lastActive.value = { ...lastActive.value, sos: last.sos }; return }
   const page = await getJournal(id, { counts: true, limit: 1, day: last.day }).catch(() => null)
-  if (mine !== lastGen || !page?.today || !lastActive.value) return
-  const c = page.today
-  lastActive.value = { ...lastActive.value, counts: { total: c.calls + c.blocked + c.messages + c.unlocks + c.sos, sos: c.sos } }
+  if (mine !== lastGen) return
+  const c = page?.today
+  lastActive.value = { day: last.day, sos: last.sos, counts: c ? { total: c.calls + c.blocked + c.messages + c.unlocks + c.sos, sos: c.sos } : null }
 }, { immediate: true })
 const lastActiveLabel = computed(() => { if (!lastActive.value) return ''; const l = formatLongDate(new Date(`${lastActive.value.day}T09:00:00Z`), locale.value); return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
 // Nom du jour pour la liste (lecteurs d'écran) : le même que celui du sélecteur.
@@ -369,7 +372,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         <span class="last-text">
           <span class="last-kicker">{{ t.parent.log.live.lastActive }}</span>
           <strong>{{ lastActiveLabel }}</strong>
-          <span v-if="lastActive.counts" class="last-sum">{{ t.parent.log.live.lastActiveSummary(lastActive.counts.total, lastActive.counts.sos) }}</span>
+          <span class="last-sum">{{ lastActive.counts ? t.parent.log.live.lastActiveSummary(lastActive.counts.total, lastActive.counts.sos) : '\u00a0' }}</span>
         </span>
         <AppIcon name="chevron-right" :size="20" class="last-chev" />
       </button>
