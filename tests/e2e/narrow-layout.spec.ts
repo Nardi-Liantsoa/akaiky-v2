@@ -58,12 +58,13 @@ for (const path of PAGES) {
 
 test('formulaires enfant et contact : lien retour en tête et jamais « Annuler » (docs/DESIGN.md), pastilles sur une ligne', async ({ page }) => {
   await mockApi(page, api)
-  for (const [path, back] of [[`/espace/enfant/${FY.id}`, 'Retour à l’accueil'], [`/espace/reglages/enfant/${FY.id}/contact/${CONTACTS[0].id}`, 'Retour aux contacts autorisés']]) {
+  // Contact : nouveau contact (canvas, board 19), couleurs dans le groupe « Sa couleur ».
+  for (const [path, back, submit, group] of [[`/espace/enfant/${FY.id}`, 'Retour à l’accueil', 'Enregistrer', 'Couleur'], [`/espace/reglages/enfant/${FY.id}/contact/nouveau`, 'Retour aux contacts autorisés', /^Ajouter /, 'Sa couleur']] as const) {
     await page.goto(path)
     await expect(page.getByRole('link', { name: back })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeVisible()
+    await expect(page.getByRole('button', { name: submit })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
-    const swatches = page.getByRole('radio')
+    const swatches = page.getByRole('group', { name: group }).getByRole('radio')
     await expect(swatches).toHaveCount(5)
     const boxes = await Promise.all((await swatches.all()).map((s) => s.locator('..').boundingBox()))
     expect(new Set(boxes.map((b) => Math.round(b!.y))).size, `pastilles de ${path}`).toBe(1)
@@ -87,14 +88,14 @@ test('ligne de contact : la fiche s’ouvre par la ligne, Monter et Descendre re
     expect(b.y).toBeGreaterThanOrEqual(row.y)
     expect(b.y + b.height).toBeLessThanOrEqual(row.y + row.height + 0.5)
   }
-  // Le numéro, jamais coupé, tient dans la ligne (flèches cachées tant qu'elles n'ont pas le focus).
+  // Le dernier échange (à la place du numéro, canvas board 05) tient dans la ligne.
   await open.focus()
-  const phone = (await item.getByText('+261 33 12 345 67').boundingBox())!
+  const phone = (await item.locator('.line').boundingBox())!
   const line = (await item.boundingBox())!
   expect(phone.x + phone.width).toBeLessThanOrEqual(line.x + line.width)
   expect(phone.height).toBeLessThan(30)
   await open.click()
-  await expect(page.getByLabel('Nom affiché')).toHaveValue('Dadabe Rakotomalala')
+  await expect(page.getByRole('button', { name: /^Son nom pour/ })).toContainText('Dadabe Rakotomalala')
 })
 
 test('320 px (police agrandie, petit écran) : le numéro, jamais coupé, ne passe pas sous Monter et Descendre', async ({ page }) => {
@@ -106,7 +107,7 @@ test('320 px (police agrandie, petit écran) : le numéro, jamais coupé, ne pas
   // alors passer sous le contact, jamais sur le numéro.
   for (const button of await item.getByRole('button').all()) {
     await button.focus()
-    const phone = (await item.getByText('+261 33 12 345 67').boundingBox())!
+    const phone = (await item.locator('.line').boundingBox())!
     const b = (await button.boundingBox())!
     const apart = phone.x + phone.width <= b.x || b.y >= phone.y + phone.height || b.y + b.height <= phone.y
     expect(apart, 'numéro et bouton séparés').toBe(true)

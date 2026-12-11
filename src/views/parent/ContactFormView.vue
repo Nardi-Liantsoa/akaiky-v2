@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
-import ColorPicker from '../../components/parent/ColorPicker.vue'
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
-import { leastUsedColor, type AvatarColor } from '../../lib/avatar'
+import { AVATAR_COLORS, colorToken, leastUsedColor, type AvatarColor } from '../../lib/avatar'
+import { getJournal } from '../../api/journal'
+import ChildSheet from '../../components/parent/ChildSheet.vue'
+import { formatClock } from '../../lib/format'
 import { contactErrorText } from '../../lib/contactErrors'
 import { focusFirstInvalid, length } from '../../lib/formErrors'
 import { backTo } from '../../lib/navigation'
@@ -22,7 +24,6 @@ import PageHeader from '../../components/ui/PageHeader.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import ConfirmSheet from '../../components/ui/ConfirmSheet.vue'
 import FormField from '../../components/ui/FormField.vue'
-import FormBar from '../../components/ui/FormBar.vue'
 import PhoneField from '../../components/ui/PhoneField.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
@@ -100,17 +101,32 @@ watch(() => [id.value, ready.value, color.value] as const, ([contactId, isReady,
 // affiché (NAR-185) : retour dans l'historique si l'on en vient, sinon elle remplace la fiche.
 const pickChild = () => selectChild(childId.value)
 const back = () => { pickChild(); return backTo(router, { name: 'reglages-contacts' }) }
-// Ordre d'appel du contact (PDF page 4) : comme la cascade du SOS, parents d'abord puis les autres, dans l'ordre.
-const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
-const cascade = computed(() => [...contacts.items.filter(isParent), ...contacts.items.filter((c) => !isParent(c))])
-const rank = computed(() => (existing.value ? cascade.value.findIndex((c) => c.id === existing.value!.id) + 1 : 0))
-const orderText = computed(() => {
-  if (!existing.value) return ''
-  const others = cascade.value.filter((c) => c.id !== existing.value!.id).map((c) => c.name)
-  const and = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} ${t.value.contacts.and} ${list.at(-1)}` : list[0] ?? '')
-  return rank.value === 1 ? t.value.contacts.orderFirst(and(others)) : t.value.contacts.orderAfter(and(cascade.value.slice(0, rank.value - 1).map((c) => c.name)))
-})
 
+// Fiche du contact (canvas, board 20) : chaque réglage s'ouvre à part dans une feuille.
+type Field = 'name' | 'phone' | 'color' | 'member'
+const editingField = ref<Field | null>(null)
+const fieldOpener = ref<HTMLElement | null>(null)
+function openField(f: Field, e: Event) { fieldOpener.value = e.currentTarget as HTMLElement; error.value = ''; editingField.value = f }
+function closeField() {
+  editingField.value = null
+  const c = existing.value
+  if (c) { name.value = c.name; phone.value = formatPhone(c.phone); color.value = c.avatarColor; memberUserId.value = c.memberUserId }
+  nameError.value = ''; phoneError.value = ''
+}
+const memberOf = (userId: string | null) => family.data?.members.find((m) => m.userId === userId) ?? null
+// Appels de la semaine et dernier appel, depuis le journal (déjà en base).
+const week = ref<{ count: number, last: string | null }>({ count: 0, last: null })
+watch(() => [childId.value, id.value] as const, async ([cid, contactId]) => {
+  week.value = { count: 0, last: null }
+  if (!contactId) return
+  const page = await getJournal(cid, { kind: 'calls', limit: 100 }).catch(() => null)
+  if (!page || id.value !== contactId) return
+  const mine = page.items.filter((i) => (i.kind === 'call_in' || i.kind === 'call_out') && i.contactId === contactId)
+  const since = Date.now() - 7 * 86_400_000
+  week.value = { count: mine.filter((i) => Date.parse(i.at) >= since).length, last: mine[0]?.at ?? null }
+}, { immediate: true })
+const position = computed(() => (existing.value ? contacts.items.findIndex((c) => c.id === existing.value!.id) + 1 : contacts.items.length + 1))
+const before = computed(() => (position.value > 1 ? contacts.items[position.value - 2]?.name ?? '' : ''))
 async function save() {
   if (busy.value) return
   nameError.value = nameValid.value ? '' : length(name.value) ? t.value.forms.tooLong(40) : t.value.forms.contactName
@@ -132,8 +148,15 @@ async function save() {
     ...(color.value && changed(color.value, before?.avatarColor) && (before || color.value !== suggested.value) ? { avatarColor: color.value } : {})
   }
   try {
-    if (id.value) { if (Object.keys(input).length) await updateContact(id.value, input) }
-    else await addContact(childId.value, input as ContactInput)
+    if (id.value) {
+      if (Object.keys(input).length) await updateContact(id.value, input)
+      void loadToHandle()
+      // Fiche : on y reste, la feuille se referme sur la valeur enregistrée.
+      await loadContacts(childId.value, true)
+      editingField.value = null
+      return
+    }
+    await addContact(childId.value, input as ContactInput)
     // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
     void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
@@ -172,8 +195,8 @@ async function remove() {
   <section>
     <PageHeader
       :back="{ name: 'reglages-contacts' }" :back-label="t.contacts.backLabel" :before="pickChild"
-      :title="!id ? t.contacts.addTitle : existing ? t.contacts.editTitle(existing.name) : t.contacts.title"
-      :subtitle="child ? (id ? t.contacts.editSubtitle(child.firstName) : ready && contacts.items.length < contacts.max ? t.contacts.addSubtitle(contacts.items.length + 1, child.firstName, contacts.max) : undefined) : undefined"
+      :title="!id ? t.contacts.newTitle : existing ? existing.name : t.contacts.title"
+      :subtitle="child && !id && ready && contacts.items.length < contacts.max ? t.contacts.newSubtitle(child.firstName, contacts.items.length + 1, contacts.max) : undefined"
     />
     <LoadError v-if="family.status === 'error'" />
     <p v-else-if="allowed && childGone" class="error" role="alert">{{ t.children.notFound }}</p>
@@ -185,45 +208,78 @@ async function remove() {
     <StatusBlock v-else-if="!allowed || !ready" state="loading" fill />
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
     <p v-else-if="id && !existing" class="error" role="alert">{{ t.contacts.notFound }}</p>
-    <template v-else>
-      <!-- Canvas, board 19 (NAR-297) : l'appel tel que l'enfant le verra, mis à jour pendant la saisie. -->
+    <!-- Canvas, board 19 (NAR-297) : nouveau contact, l'appel tel que l'enfant le verra. -->
+    <template v-else-if="!id">
       <section class="call-preview" aria-hidden="true">
-        <ChildAvatar :name="name.trim() || '?'" :color="color ?? 'orange'" :size="52" />
+        <span class="cp-av"><ChildAvatar :name="name.trim() || '?'" :color="color ?? 'orange'" :size="56" /></span>
         <span class="cp-text"><span class="cp-kicker">{{ t.contacts.onPhoneOf(child.firstName) }}</span><strong>{{ t.contacts.calling(name.trim() || t.contacts.namePlaceholder) }}</strong></span>
         <span class="cp-call"><AppIcon name="phone" :size="20" /></span>
       </section>
-      <form id="contact-form" ref="form" class="card" novalidate @submit.prevent="save">
+      <form id="contact-form" ref="form" class="card fields" novalidate @submit.prevent="save">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <FormField id="contact-name" :label="t.contacts.nameOnPhone" :help="!id && child ? t.contacts.nameHelp(child.firstName) : ''" :error="nameError" v-slot="{ control }">
+        <FormField id="contact-name" :label="t.contacts.nameFor(child.firstName)" :error="nameError" v-slot="{ control }">
           <input v-bind="control" v-model="name" class="input" autocomplete="off" required :placeholder="t.contacts.namePlaceholder" data-selectable />
         </FormField>
-        <div v-if="!id" class="name-chips">
-          <button v-for="n in t.contacts.namePresets" :key="n" type="button" class="name-chip" :class="{ on: name.trim() === n }" @click="name = n">{{ n }}</button>
-        </div>
-        <FormField id="contact-phone" :label="t.contacts.phone" :error="phoneError" v-slot="{ control }">
+        <FormField id="contact-phone" :label="t.contacts.number" :error="phoneError" v-slot="{ control }">
           <PhoneField v-bind="control" v-model="phone" :country="contacts.country" required />
         </FormField>
-        <FormField id="contact-member" :label="t.contacts.memberLink" v-slot="{ control }">
-          <select v-bind="control" v-model="memberUserId" class="input">
-            <option :value="null">{{ t.contacts.noMember }}</option>
-            <option v-for="m in family.data?.members ?? []" :key="m.userId" :value="m.userId">{{ m.name }} · {{ t.family.roles[m.role] }}</option>
-          </select>
-        </FormField>
-        <ColorPicker v-model="color" name="contact-color" :legend="t.contacts.color" :avatar="name" />
+        <fieldset class="pills">
+          <legend>{{ t.contacts.alsoIs }}</legend>
+          <label class="pill" :class="{ on: memberUserId === null }"><input v-model="memberUserId" type="radio" name="contact-member" :value="null" />{{ t.contacts.nobody }}</label>
+          <label v-for="m in family.data?.members ?? []" :key="m.userId" class="pill" :class="{ on: memberUserId === m.userId }"><input v-model="memberUserId" type="radio" name="contact-member" :value="m.userId" />{{ m.name }}</label>
+        </fieldset>
+        <fieldset class="swatches">
+          <legend>{{ t.contacts.itsColor }}</legend>
+          <label v-for="c in AVATAR_COLORS" :key="c" class="swatch" :class="{ on: color === c }" :style="{ background: colorToken(c) }"><input v-model="color" type="radio" name="contact-color" :value="c" :aria-label="t.children.colors[c]" /></label>
+        </fieldset>
       </form>
-      <p v-if="!id" class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent) }}</p>
-      <!-- Ordre d'appel en cas de SOS (PDF page 4). -->
-      <section v-if="existing" class="card order">
-        <span class="order-text"><strong>{{ t.contacts.orderTitle }}</strong><span>{{ orderText }}</span></span>
-        <span class="rank-badge">{{ t.contacts.rank(rank) }}</span>
+      <p class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent) }}</p>
+      <AppButton type="submit" form="contact-form" class="submit" :disabled="busy">{{ t.contacts.addNamed(name.trim() || t.contacts.namePlaceholder) }}</AppButton>
+    </template>
+    <!-- Canvas, board 20 (NAR-297) : une fiche, avec son histoire ; chaque réglage modifié à part. -->
+    <template v-else-if="existing">
+      <section class="card profile">
+        <span class="big-av"><ChildAvatar :name="existing.name" :color="existing.avatarColor" :size="76" /></span>
+        <strong class="p-name">{{ existing.name }}</strong>
+        <span class="p-sub" data-selectable>{{ formatPhone(existing.phone) }}<template v-if="existing.memberRole"> · {{ t.family.roles[existing.memberRole] }}</template></span>
+        <div class="stats">
+          <span class="stat blue"><strong>{{ t.contacts.rankShort(position) }}</strong><span>{{ t.contacts.inSos }}</span></span>
+          <span class="stat green"><strong>{{ week.count }}</strong><span>{{ t.contacts.callsWeek(week.count) }}</span></span>
+          <span class="stat"><strong>{{ week.last ? formatClock(new Date(week.last)) : '—' }}</strong><span>{{ t.contacts.lastCall }}</span></span>
+        </div>
       </section>
-      <button v-if="existing" type="button" class="remove-link" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="18" />{{ t.contacts.remove }}</button>
-      <FormBar>
-        <template #cancel><AppButton variant="ghost" :disabled="busy" @click="back">{{ t.contacts.cancel }}</AppButton></template>
-        <AppButton type="submit" form="contact-form" :disabled="busy">{{ id ? t.contacts.save : t.contacts.addShort }}</AppButton>
-      </FormBar>
+      <p v-if="error && !editingField" class="error" role="alert">{{ error }}</p>
+      <section class="card rows">
+        <button type="button" class="row" @click="openField('name', $event)"><span class="r-label">{{ t.contacts.nameFor(child.firstName) }}</span><span class="r-value">{{ existing.name }}</span><span class="chev" aria-hidden="true">›</span></button>
+        <button type="button" class="row" @click="openField('phone', $event)"><span class="r-label">{{ t.contacts.number }}</span><span class="r-value">{{ formatPhone(existing.phone) }}</span><span class="chev" aria-hidden="true">›</span></button>
+        <button type="button" class="row" @click="openField('color', $event)"><span class="r-label">{{ t.contacts.color }}</span><span class="dot" :style="{ background: colorToken(existing.avatarColor as AvatarColor) }" /><span class="chev" aria-hidden="true">›</span></button>
+        <button type="button" class="row" @click="openField('member', $event)"><span class="r-label">{{ t.contacts.alsoIs }}</span><span class="r-value">{{ memberOf(existing.memberUserId)?.name ?? t.contacts.nobody }}</span><span class="chev" aria-hidden="true">›</span></button>
+        <RouterLink class="row" :to="{ name: 'reglages-contacts' }" @click="pickChild"><span class="r-label">{{ t.contacts.sosOrder }}</span><span class="r-value">{{ before ? t.contacts.afterName(before) : t.contacts.firstCalled }}</span><span class="chev" aria-hidden="true">›</span></RouterLink>
+      </section>
+      <button type="button" class="remove-link" :disabled="busy" @click="confirming.ask(existing.id, $event)">{{ t.contacts.removeFrom(existing.name, child.firstName) }}</button>
+      <ChildSheet v-if="editingField" :title="editingField === 'name' ? t.contacts.nameFor(child.firstName) : editingField === 'phone' ? t.contacts.number : editingField === 'color' ? t.contacts.color : t.contacts.alsoIs" :opener="fieldOpener" :close-disabled="busy" @close="closeField">
+        <form id="contact-form" ref="form" class="fields" novalidate @submit.prevent="save">
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <FormField v-if="editingField === 'name'" id="contact-name" :label="t.contacts.nameFor(child.firstName)" :error="nameError" v-slot="{ control }">
+            <input v-bind="control" v-model="name" class="input" autocomplete="off" required data-selectable />
+          </FormField>
+          <FormField v-else-if="editingField === 'phone'" id="contact-phone" :label="t.contacts.number" :error="phoneError" v-slot="{ control }">
+            <PhoneField v-bind="control" v-model="phone" :country="contacts.country" required />
+          </FormField>
+          <fieldset v-else-if="editingField === 'color'" class="swatches">
+            <legend class="visually-hidden">{{ t.contacts.color }}</legend>
+            <label v-for="c in AVATAR_COLORS" :key="c" class="swatch" :class="{ on: color === c }" :style="{ background: colorToken(c) }"><input v-model="color" type="radio" name="contact-color" :value="c" :aria-label="t.children.colors[c]" /></label>
+          </fieldset>
+          <fieldset v-else class="pills">
+            <legend class="visually-hidden">{{ t.contacts.alsoIs }}</legend>
+            <label class="pill" :class="{ on: memberUserId === null }"><input v-model="memberUserId" type="radio" name="contact-member" :value="null" />{{ t.contacts.nobody }}</label>
+            <label v-for="m in family.data?.members ?? []" :key="m.userId" class="pill" :class="{ on: memberUserId === m.userId }"><input v-model="memberUserId" type="radio" name="contact-member" :value="m.userId" />{{ m.name }}</label>
+          </fieldset>
+          <AppButton type="submit" class="submit" :disabled="busy">{{ t.contacts.save }}</AppButton>
+        </form>
+      </ChildSheet>
       <ConfirmSheet
-        v-if="existing && confirming.target.value === existing.id" id="contact-remove" confirm-icon="trash" :title="t.contacts.removeTitle(existing.name, child?.firstName ?? '')"
+        v-if="confirming.target.value === existing.id" id="contact-remove" confirm-icon="trash" :title="t.contacts.removeTitle(existing.name, child?.firstName ?? '')"
         :items="t.contacts.removeItems(child?.firstName ?? '', nextAfter?.name ?? null, existing.position)" :confirm="t.contacts.confirmRemove(existing.name)" :cancel="t.contacts.keep" :busy="busy" :opener="confirming.opener.value"
         @close="confirming.close()" @confirm="remove"
       />
@@ -232,30 +288,36 @@ async function remove() {
 </template>
 
 <style scoped>
-/* Canvas, board 19 (NAR-297). */
+/* Canvas, boards 19 et 20 (NAR-297). */
 .call-preview {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: var(--space-3);
+  margin-bottom: 12px;
   padding: 16px;
   border-radius: 22px;
   background: #1f2330;
   color: #fff;
 }
+.cp-av {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px #3a2f3a;
+}
 .cp-text {
-  display: grid;
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
 }
 .cp-kicker {
   color: #b9bfcc;
-  font-size: 0.75rem;
+  font-size: 12px;
   font-weight: 800;
 }
 .cp-text strong {
   overflow: hidden;
-  font-size: 1.15rem;
+  font-size: 20px;
   font-weight: 900;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -272,84 +334,205 @@ async function remove() {
 .cp-call :deep(svg) {
   color: #fff !important;
 }
-.name-chips {
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 22px;
+}
+.fields :deep(label),
+.fields legend {
+  font-size: 14px;
+  font-weight: 900;
+}
+fieldset {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: -4px 0 var(--space-3);
-}
-.name-chip {
-  min-height: 40px;
-  padding: 0 14px;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  color: var(--text);
-  font: inherit;
+}
+legend {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.pill {
+  position: relative;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #f6f3ee;
+  font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
-.name-chip.on {
-  background: var(--accent);
-  color: var(--accent-ink, #fff);
+.pill.on {
+  background: #206b4a;
+  color: #fff;
+  font-weight: 900;
+}
+.pill input,
+.swatch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pill:focus-within,
+.swatch:focus-within {
+  outline: 3px solid var(--focus, #2e6fd1);
+  outline-offset: 2px;
+}
+.swatches {
+  gap: 0;
+}
+.swatch {
+  /* Pastille de 36 px dans une cible de 48 px. */
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 6px;
+  border-radius: 50%;
+  background-clip: content-box !important;
+  box-sizing: border-box;
+}
+.swatch.on::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 2px solid #1f2330;
+  border-radius: 50%;
 }
 .consequence {
-  margin: var(--space-3) 0 0;
-  color: var(--text-soft);
-  font-size: var(--fs-small);
+  margin: 12px 0;
+  color: #464a55;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1.4;
   text-align: center;
 }
-.over {
-  /* Sous l'en-tête de page : à quel enfant appartient ce contact. */
-  margin: calc(-1 * var(--space-3)) 0 var(--space-4);
-  text-align: center;
-  color: var(--text-soft);
-  font-weight: 700;
+.submit {
+  width: 100%;
+  min-height: 54px;
 }
-.actions {
+.profile {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
   gap: 8px;
+  padding: 20px 16px;
+  border-radius: 24px;
 }
-.order {
+.big-av {
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 9px #c9d9f3;
+}
+.p-name {
+  font-size: 22px;
+  font-weight: 900;
+}
+.p-sub {
+  color: #464a55;
+  font-size: 14px;
+  font-weight: 700;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-self: stretch;
+  margin-top: 6px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 4px;
+  border-radius: 14px;
+  background: #f6f3ee;
+  color: #464a55;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+.stat strong {
+  color: #1f2330;
+  font-size: 20px;
+  font-weight: 900;
+}
+.stat.blue {
+  background: #e7eefb;
+}
+.stat.blue,
+.stat.blue strong {
+  color: #1f4fa3;
+}
+.stat.green {
+  background: #e3f2e8;
+}
+.stat.green,
+.stat.green strong {
+  color: #206b4a;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  padding: 4px 14px;
+  border-radius: 22px;
+}
+.row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 0;
+  border: 0;
+  border-bottom: 1px solid #efe9e1;
+  background: none;
+  color: #1f2330;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
-.order-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+.row:last-child {
+  border-bottom: 0;
 }
-.order-text span {
-  color: var(--text-soft);
-  font-size: var(--fs-small);
+.r-label {
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 900;
 }
-.rank-badge {
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--tint-mint);
-  color: var(--call);
+.r-value {
+  color: #5b5f6b;
+  font-size: 14px;
+  font-weight: 700;
+}
+.dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.chev {
+  color: #8a8478;
+  font-size: 18px;
   font-weight: 900;
 }
 .remove-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--tap);
-  margin-top: var(--space-3);
-  padding: 0 var(--space-1);
+  display: block;
+  margin: 8px auto 0;
+  padding: 8px;
   border: 0;
   background: none;
-  color: var(--danger);
+  color: #a3261b;
   font: inherit;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 900;
   cursor: pointer;
-}
-.remove-link:focus-visible {
-  outline: var(--focus-ring);
 }
 </style>

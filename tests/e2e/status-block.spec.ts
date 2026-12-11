@@ -71,7 +71,7 @@ for (const [name, path, ready] of [
   ['Réglages', '/espace/reglages', 'Contacts autorisés'],
   ['Appairage', `/espace/enfant/${FY.id}/telephone`, 'Téléphones appairés'],
   ['fiche enfant', `/espace/enfant/${FY.id}`, 'Prénom'],
-  ['fiche contact', `/espace/reglages/enfant/${FY.id}/contact/nouveau`, 'Nom affiché sur le téléphone']
+  ['fiche contact', `/espace/reglages/enfant/${FY.id}/contact/nouveau`, 'Son nom pour Fy']
 ] as const) {
   test(`${name} lent : indicateur et texte visibles, annoncés une fois`, async ({ page }) => {
     const childrenGate = gate()
