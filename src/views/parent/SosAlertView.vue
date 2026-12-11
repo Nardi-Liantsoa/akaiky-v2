@@ -172,9 +172,11 @@ const goBack = () => backTo(router, backTarget)
     <template v-else-if="alert">
       <!-- Refonte (NAR-270, PDF page 2) : retour en haut à gauche, « • SOS EN COURS · 1 MIN » à droite. -->
       <header class="head">
+        <!-- Canvas (NAR-310, animation 21) : prise en charge = couche verte qui apparaît en fondu (400 ms). -->
+        <span class="head-ok" aria-hidden="true" />
         <p class="kicker">
           <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
-          <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
+          <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true"><span class="ring" /><span class="ring late" /></span>{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <!-- Canvas, board 34 (NAR-307) : l'enfant à sa couleur, la batterie dans la phrase, Appeler en premier. -->
         <div class="who-row">
@@ -314,6 +316,22 @@ const goBack = () => backTo(router, backTarget)
 }
 .handled .head {
   background: var(--sos-deep);
+}
+/* Couche verte de la prise en charge, sous le texte (isolation) : seule son opacité change. */
+.head {
+  position: relative;
+  isolation: isolate;
+}
+.head-ok {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--call);
+  opacity: 0;
+  transition: opacity 400ms var(--courbe-entree);
+}
+.handled .head-ok {
+  opacity: 1;
 }
 .kicker {
   display: flex;
@@ -482,6 +500,32 @@ const goBack = () => backTo(router, backTarget)
   height: var(--tap);
   margin-left: calc(-1 * var(--space-2));
   color: inherit;
+}
+.live-dot {
+  position: relative;
+}
+/* Ondes du SOS (canvas, animation 7) : deux anneaux décalés, boucle de 2 s, tant que l'alerte est
+   active ; immobiles (un anneau fixe) sous prefers-reduced-motion. */
+.ring {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.45;
+  transform: scale(1.8);
+  animation: sos-ring 2s var(--courbe-sortie) infinite;
+}
+.ring.late {
+  animation-delay: -1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring.late {
+    display: none;
+  }
+}
+@keyframes sos-ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(3.2); }
 }
 .live-dot {
   display: inline-block;
