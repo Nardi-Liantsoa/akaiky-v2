@@ -323,6 +323,15 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .badge.online {
   background: var(--call);
 }
+/* Animation 1 (NAR-293) : halo qui s'élargit autour de la pastille « en ligne », 2 s en boucle. */
+.badge.online {
+  animation: presence-halo 2s var(--courbe-entree, ease-out) infinite;
+}
+@keyframes presence-halo {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--call) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--call) 0%, transparent); }
+}
+
 .badge.offline {
   background: var(--surface);
   color: var(--accent-orange-deep);

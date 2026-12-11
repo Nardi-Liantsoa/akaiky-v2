@@ -38,6 +38,13 @@ const left = computed(() => {
   return (first.endMin - m + 1440) % 1440
 })
 const s = computed(() => t.value.children.card.activity)
+// Canvas, board 01 et animation 2 (NAR-293) : la plage en cours avance en barre (part écoulée).
+const done = computed(() => {
+  const first = running.value[0]
+  if (!first) return 0
+  const span = (first.endMin - first.startMin + 1440) % 1440 || 1440
+  return Math.min(100, Math.max(0, ((span - left.value) / span) * 100))
+})
 </script>
 
 <template>
@@ -48,7 +55,8 @@ const s = computed(() => t.value.children.card.activity)
     </span>
     <span class="txt">
       <strong>{{ online ? s.left(running[0].label, Math.floor(left / 60), left % 60) : s.planned(running[0].label, clock(running[0].endMin)) }}</strong>
-      <span>{{ online ? running.slice(1).map((r) => r.label).join(', ') : s.unconfirmed }}</span>
+      <span v-if="online" class="track" aria-hidden="true"><span class="fill" :style="{ transform: `scaleX(${done / 100})` }" /></span>
+      <span>{{ online ? [t.schedules.who, ...running.slice(1).map((r) => r.label)].join(' · ') : s.unconfirmed }}</span>
     </span>
     <AppIcon class="chev" name="chevron-right" :size="20" />
   </RouterLink>
@@ -65,6 +73,26 @@ const s = computed(() => t.value.children.card.activity)
   background: #fbe8df;
   color: #8f3a14;
   text-decoration: none;
+}
+.track {
+  display: block;
+  height: 8px;
+  margin: 6px 0 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform-origin: left;
+  animation: fill-in var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
+  transition: transform var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
+}
+@keyframes fill-in {
+  from { transform: scaleX(0); }
 }
 .strip.off {
   background: var(--surface-muted);
