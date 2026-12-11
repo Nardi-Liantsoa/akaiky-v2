@@ -93,6 +93,11 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 
 <style scoped>
 /* Canvas, board 35 (NAR-307). */
+.sos-banners .sos-banner {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 16px;
+}
 .b-head {
   display: flex;
   align-items: center;
