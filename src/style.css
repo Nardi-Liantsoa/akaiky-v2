@@ -103,7 +103,7 @@
   --focus-ring: 3px solid var(--accent);
   --focus-offset: 2px;
   /* État appuyé commun (02/12/2026) : enfoncement et assombrissement le temps de l'appui. */
-  --press-scale: 0.97;
+  --press-scale: 0.96;
   --press-dim: 0.92;
   --tab-height: 64px;
   /* Barre latérale de l'app parent à partir de 1024 px (NAR-208, élargie par NAR-223). */
@@ -112,6 +112,14 @@
   --wide-width: 1200px;
   --gutter: clamp(16px, 4vw, 40px);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Animations (canvas « Animations », NAR-292) : durées et courbes communes. Seulement transform
+     et opacity ; avec « animations réduites », aucun déplacement (voir la fin du fichier). */
+  --duree-tap: 100ms;
+  --duree-petit: 200ms;
+  --duree-feuille: 280ms;
+  --duree-progression: 600ms;
+  --courbe-entree: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --courbe-sortie: cubic-bezier(0.4, 0, 1, 1);
 
   --font-body: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
@@ -268,7 +276,7 @@ h2 {
   font: inherit;
   font-weight: 800;
   cursor: pointer;
-  transition: opacity 0.25s var(--ease), transform 0.12s var(--ease), filter 0.12s var(--ease), background-color 0.12s var(--ease);
+  transition: opacity var(--duree-petit) var(--courbe-entree), transform var(--duree-tap) var(--courbe-entree), filter var(--duree-tap) var(--courbe-entree), background-color var(--duree-tap) var(--courbe-entree);
 }
 .btn:hover {
   opacity: 0.9;
@@ -448,8 +456,8 @@ h2 {
    l'appui de 3 s). iOS n'applique :active qu'avec un écouteur touchstart (main.ts). */
 :where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select, label) {
   transition-property: transform, filter, opacity, background-color, color;
-  transition-duration: 0.12s;
-  transition-timing-function: var(--ease);
+  transition-duration: var(--duree-tap);
+  transition-timing-function: var(--courbe-entree);
 }
 :where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='option'], summary, select):where(:not(:disabled, [aria-disabled='true'], [data-no-press])):where(:active) {
   transform: scale(var(--press-scale));
@@ -475,10 +483,18 @@ a[href]:active {
   filter: brightness(var(--press-dim));
 }
 
+/* Fondu commun : seule animation gardée avec « animations réduites » (éléments data-fade). */
+@keyframes akaiky-fade-in {
+  from { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *:not([data-fade]) {
     transition: none !important;
     animation: none !important;
+  }
+  [data-fade] {
+    transition: none !important;
+    animation: akaiky-fade-in var(--duree-petit) linear !important;
   }
   /* Sans mouvement : l'assombrissement seul signale l'appui. */
   :root {

@@ -85,7 +85,7 @@ function flip() {
   height: 24px;
   border-radius: 50%;
   background: var(--surface);
-  transition: transform 0.15s;
+  transition: transform var(--duree-tap) var(--courbe-entree);
 }
 .switch[aria-checked='true'] .thumb {
   transform: translateX(20px);

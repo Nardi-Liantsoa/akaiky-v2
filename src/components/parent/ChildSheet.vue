@@ -24,7 +24,17 @@ const t = useT()
 const sheet = ref<HTMLElement | null>(null)
 const opener = props.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
 // closeDisabled : pendant un envoi, ni Échap, ni retour Android, ni le fond ne referment la feuille.
-const requestClose = () => { if (!props.closeDisabled) emit('close') }
+// Sortie animée (NAR-292) : la feuille descend et le fond s'éclaircit (--duree-petit) avant que le
+// parent la retire ; sans attente avec « animations réduites » ou sans fenêtre (rendu serveur).
+const closing = ref(false)
+const reduced = () => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+function dismiss() {
+  if (closing.value) return
+  if (reduced()) { emit('close'); return }
+  closing.value = true
+  window.setTimeout(() => emit('close'), 200)
+}
+const requestClose = () => { if (!props.closeDisabled) dismiss() }
 const pop = pushSheet(requestClose)
 // Focus hors de la feuille (lecteur d'écran, clic) : ramené dans la feuille.
 const keepFocus = (e: FocusEvent) => { if (sheet.value && e.target instanceof Node && !sheet.value.contains(e.target)) sheet.value.focus() }
@@ -49,8 +59,8 @@ function trap(e: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <div class="backdrop" :class="{ centered }" @click.self="requestClose">
-      <div ref="sheet" class="sheet" :class="{ centered, bold }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="label ?? title" tabindex="-1" @keydown.tab="trap">
+    <div class="backdrop" :class="{ centered, closing }" data-fade @click.self="requestClose">
+      <div ref="sheet" class="sheet" :class="{ centered, bold, closing }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="label ?? title" tabindex="-1" @keydown.tab="trap">
         <template v-if="centered">
           <slot name="icon" />
           <h2 class="dialog-title">{{ title }}</h2>
@@ -62,7 +72,7 @@ function trap(e: KeyboardEvent) {
               <h2>{{ title }}</h2>
               <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
             </div>
-            <button type="button" class="close-icon" :aria-label="t.children.close" :disabled="closeDisabled" @click="emit('close')">
+            <button type="button" class="close-icon" :aria-label="t.children.close" :disabled="closeDisabled" @click="dismiss">
               <AppIcon name="cross" :size="22" />
             </button>
           </div>
@@ -83,6 +93,34 @@ function trap(e: KeyboardEvent) {
   align-items: flex-end;
   justify-content: center;
   background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+/* Entrée et sortie (canvas « Animations », 8) : le fond s'assombrit, la feuille monte (--duree-feuille) ;
+   à la fermeture, l'inverse en --duree-petit. Boîte centrée : légère mise à l'échelle. */
+.backdrop {
+  animation: akaiky-fade-in var(--duree-feuille) var(--courbe-entree);
+}
+.backdrop.closing {
+  opacity: 0;
+  transition: opacity var(--duree-petit) var(--courbe-sortie);
+}
+.sheet {
+  animation: sheet-rise var(--duree-feuille) var(--courbe-entree);
+}
+.sheet.closing {
+  transform: translateY(100%);
+  transition: transform var(--duree-petit) var(--courbe-sortie);
+}
+.sheet.centered {
+  animation-name: sheet-pop;
+}
+.sheet.centered.closing {
+  transform: scale(0.96);
+}
+@keyframes sheet-rise {
+  from { transform: translateY(100%); }
+}
+@keyframes sheet-pop {
+  from { transform: scale(0.96); opacity: 0; }
 }
 .sheet {
   width: min(100%, 560px);
