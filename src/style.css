@@ -531,3 +531,25 @@ a[href]:active {
   white-space: nowrap;
   border: 0;
 }
+
+/* Changer d'enfant (canvas, animation 11, NAR-310) : le nouveau contenu glisse dans le sens du
+   geste (280 ms), l'ancien part sans délai ; jour choisi (animation 16) : la chronologie revient en
+   fondu. Sous prefers-reduced-motion, coupées ; l'élément porte data-fade (fondu de 200 ms). */
+.kid-next-enter-active,
+.kid-prev-enter-active {
+  transition: transform var(--duree-feuille) var(--courbe-entree), opacity var(--duree-feuille) var(--courbe-entree);
+}
+.kid-next-enter-from {
+  transform: translateX(32px);
+  opacity: 0;
+}
+.kid-prev-enter-from {
+  transform: translateX(-32px);
+  opacity: 0;
+}
+.day-fade-enter-active {
+  transition: opacity var(--duree-petit) var(--courbe-entree);
+}
+.day-fade-enter-from {
+  opacity: 0;
+}

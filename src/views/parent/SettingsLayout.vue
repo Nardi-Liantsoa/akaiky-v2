@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import LoadError from '../../components/family/LoadError.vue'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
@@ -15,6 +15,7 @@ import { formatLongDate } from '../../lib/format'
 import { locale } from '../../composables/useT'
 import { loadContacts } from '../../store/contacts'
 import { canManage, family, loadFamily } from '../../store/family'
+import { useChildSlide } from '../../composables/useChildSlide'
 
 // Cadre de Réglages (NAR-185), commun au résumé et aux pages de section : enfant affiché
 // (sélecteur en haut, même sélection partout), un seul bloc de chargement pour la famille
@@ -37,12 +38,18 @@ function onTouchEnd(e: TouchEvent) {
   if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
   const i = children.items.findIndex((c) => c.id === current.value?.id)
   const next = children.items[(i + (dx < 0 ? 1 : -1) + children.items.length) % children.items.length]
-  if (next) selectChild(next.id)
+  if (next) { slide.force(dx < 0 ? 'kid-next' : 'kid-prev'); selectChild(next.id) }
 }
 watch(() => [desktop.value, route.name] as const, ([wide, name]) => {
   if (wide && name === 'reglages') void router.replace({ name: SETTINGS_SECTIONS[0].route })
 }, { immediate: true })
 const current = computed(selectedChild)
+// Changer d'enfant sur le résumé (canvas, animation 11, NAR-310) : le contenu glisse dans le sens du
+// geste ou du choix ; jamais dans une section ni sur ordinateur (rien n'y est remonté).
+const slide = useChildSlide(computed(() => current.value?.id))
+const bodyKey = computed(() => (!desktop.value && !section.value ? current.value?.id ?? '' : 'fixed'))
+const bodyTransition = ref<string>('none')
+watch(() => current.value?.id, () => { bodyTransition.value = !desktop.value && !section.value ? slide.name.value : 'none' }, { flush: 'sync' })
 const section = computed(() => route.meta.settingsSection)
 // Page d'une section : sa carte porte le h1. Tant qu'elle n'est pas affichée (chargement,
 // erreur, aucun enfant), le cadre le pose lui-même : un h1 par page, toujours.
@@ -115,12 +122,14 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           <RouterLink class="btn" :to="{ name: 'enfant-nouveau' }">{{ t.children.add }}</RouterLink>
         </template>
       </StatusBlock>
-      <div v-else-if="current" class="body">
+      <Transition v-else-if="current" :name="bodyTransition" @after-enter="bodyTransition = 'none'">
+      <div :key="bodyKey" class="body" data-fade>
         <div v-if="desktop" class="master"><SettingsView :child="current" /></div>
         <div class="detail">
           <RouterView v-if="!desktop || route.name !== 'reglages'" :child="current" v-bind="section ? { level: desktop ? 2 : 1 } : {}" />
         </div>
       </div>
+      </Transition>
     </template>
     <StatusBlock v-else state="loading" fill />
   </section>

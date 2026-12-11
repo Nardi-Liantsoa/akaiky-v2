@@ -15,6 +15,7 @@ import { formatPhone, isE164 } from '../../lib/phone'
 import { contacts, loadContacts } from '../../store/contacts'
 import { forgetPending } from '../../store/toHandle'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
+import { useChildSlide } from '../../composables/useChildSlide'
 import { locale, useT } from '../../composables/useT'
 import { dayKey, formatDay, formatLongDate } from '../../lib/format'
 import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
@@ -207,6 +208,14 @@ const toHandle = computed<Blocked[]>(() => {
 })
 // Canvas, board 02 : plus de bloc « À traiter » ; « Autoriser » est dans la ligne de l'appel bloqué.
 const chronology = computed(() => items.value)
+// Chronologie (canvas, NAR-310) : autre enfant → glisse dans le sens du choix (animation 11) ; autre
+// jour → revient en fondu (animation 16) ; autre filtre → remplacée. Sous prefers-reduced-motion : fondu
+// de 200 ms (data-fade) pour l'enfant, sur place sinon.
+const childSlide = useChildSlide(computed(() => current.value?.id))
+const listTransition = ref('none')
+watch(() => current.value?.id, () => { listTransition.value = childSlide.name.value }, { flush: 'sync' })
+watch(shownDay, () => { listTransition.value = 'day-fade' }, { flush: 'sync' })
+watch(filter, () => { listTransition.value = 'none' }, { flush: 'sync' })
 const canAllowItem = (i: JournalItem) => i.kind === 'call_blocked' && (fallbackAllow.value || toHandle.value.some((x) => x.id === i.id))
 const week = ref<InstanceType<typeof WeekStrip> | null>(null)
 const summaryPart = computed<'morning' | 'day'>(() => (isToday.value && minuteOfDay(new Date()) < 12 * 60 ? 'morning' : 'day'))
@@ -377,9 +386,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
           </span>
           <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
         </div>
-        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :aria-label="listLabel">
+        <Transition :name="listTransition" @after-enter="listTransition = 'none'">
+        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :aria-label="listLabel" :data-fade="listTransition.startsWith('kid') ? '' : undefined">
           <LogItem v-for="i in chronology" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="canAllowItem(i)" @allow="(it, e) => openAllow(it as Blocked, e as MouseEvent)" />
         </ul>
+        </Transition>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
       </div>
