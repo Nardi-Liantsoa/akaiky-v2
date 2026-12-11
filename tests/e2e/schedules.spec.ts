@@ -1,5 +1,5 @@
 import { expect, test, type Request } from '@playwright/test'
-import { cancelEveryWay, confirmSheet } from './confirm'
+import { closeSheet, confirmSheet } from './confirm'
 import { FAMILY, mockApi, USER } from './mock'
 import { openSection } from './settings'
 
@@ -56,12 +56,14 @@ test('le gestionnaire ajoute « École » lun–ven 8:00–16:00, la désactive,
   await openSection(page, 'Plages horaires')
   const card = page.locator('#plages')
   await expect(card.getByText('Aucune plage pour l’instant.')).toBeVisible()
-  // Maquette « Plages horaires » (NAR-291) : formulaire toujours ouvert en haut, « École » lun–ven 8:00–16:00.
-  await expect(card.getByLabel('Nom')).toHaveValue('École')
-  await expect(card.getByRole('button', { name: 'Samedi' })).toHaveAttribute('aria-pressed', 'false')
-  await expect(card.getByRole('button', { name: 'Lundi' })).toHaveAttribute('aria-pressed', 'true')
-  await card.getByRole('button', { name: 'Ajouter « École »' }).click()
-  await expect(card.getByText('Lun–Ven · 08:00–16:00')).toBeVisible()
+  // Canvas, board 17 (NAR-301) : « Ajouter une plage » ouvre la feuille, « École » lun–ven 8:00–16:00.
+  await card.getByRole('button', { name: '+ Ajouter une plage' }).click()
+  const form = page.getByRole('dialog', { name: 'Nouvelle plage' })
+  await expect(form.getByRole('button', { name: 'École', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(form.getByRole('button', { name: 'Samedi' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(form.getByRole('button', { name: 'Lundi' })).toHaveAttribute('aria-pressed', 'true')
+  await form.getByRole('button', { name: 'Ajouter « École »' }).click()
+  await expect(card.getByText('Lun–Ven · 08:00 → 16:00')).toBeVisible()
   expect(api.sent[0]).toEqual({ method: 'POST', body: { label: 'École', days: 31, startMin: 480, endMin: 960, enabled: true, icon: 'school' } })
 
   const toggle = card.getByRole('switch', { name: 'Plage « École » active' })
@@ -76,7 +78,8 @@ test('le gestionnaire ajoute « École » lun–ven 8:00–16:00, la désactive,
 
   // Retrait : la feuille d'abord, rien ne part avant « Confirmer le retrait ».
   const deletes = () => api.sent.filter((x) => x.method === 'DELETE')
-  await card.getByRole('button', { name: 'Retirer École', exact: true }).click()
+  await card.getByRole('button', { name: 'Modifier École' }).click()
+  await page.getByRole('dialog', { name: 'Modifier la plage' }).getByRole('button', { name: 'Supprimer cette plage' }).click()
   const sheet = confirmSheet(page, 'Retirer la plage « École » ?')
   await expect(sheet.getByRole('listitem')).toHaveText(['le téléphone de l’enfant ne l’appliquera plus, dès sa prochaine mise à jour.'])
   expect(deletes()).toHaveLength(0)
@@ -91,21 +94,24 @@ test('plage de nuit : fin avant le début annoncée ; sans jour ni heures valide
   await mockApi(page, api.handlers)
   await openSection(page, 'Plages horaires')
   const card = page.locator('#plages')
-  await card.getByLabel('Nom').fill('Nuit')
-  await card.locator('#schedule-start').fill('21:00')
-  await card.locator('#schedule-end').fill('07:00')
-  await expect(card.getByText('la plage se termine le lendemain')).toBeVisible()
-  for (const d of ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi']) await card.getByRole('button', { name: d }).click()
-  await card.getByRole('button', { name: 'Ajouter « Nuit »' }).click()
-  await expect(card.getByRole('alert')).toHaveText('Choisissez au moins un jour.')
-  await card.getByRole('button', { name: 'Dimanche' }).click()
-  await card.locator('#schedule-end').fill('21:00')
-  await card.getByRole('button', { name: 'Ajouter « Nuit »' }).click()
-  await expect(card.getByRole('alert')).toHaveText('Début et fin doivent être deux heures différentes.')
+  await card.getByRole('button', { name: '+ Ajouter une plage' }).click()
+  const form = page.getByRole('dialog', { name: 'Nouvelle plage' })
+  await form.getByRole('button', { name: 'Autre…' }).click()
+  await form.getByRole('textbox', { name: 'Nom' }).fill('Nuit')
+  await form.locator('#schedule-start').fill('21:00')
+  await form.locator('#schedule-end').fill('07:00')
+  await expect(form.getByText('la plage se termine le lendemain')).toBeVisible()
+  for (const d of ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi']) await form.getByRole('button', { name: d }).click()
+  await form.getByRole('button', { name: 'Ajouter « Nuit »' }).click()
+  await expect(form.getByRole('alert')).toHaveText('Choisissez au moins un jour.')
+  await form.getByRole('button', { name: 'Dimanche' }).click()
+  await form.locator('#schedule-end').fill('21:00')
+  await form.getByRole('button', { name: 'Ajouter « Nuit »' }).click()
+  await expect(form.getByRole('alert')).toHaveText('Début et fin doivent être deux heures différentes.')
   expect(api.sent).toEqual([])
-  await card.locator('#schedule-end').fill('07:00')
-  await card.getByRole('button', { name: 'Ajouter « Nuit »' }).click()
-  await expect(card.getByText('Dim · 21:00–07:00 (+1)')).toBeVisible()
+  await form.locator('#schedule-end').fill('07:00')
+  await form.getByRole('button', { name: 'Ajouter « Nuit »' }).click()
+  await expect(card.getByText('Dim · 21:00 → 07:00 (+1)')).toBeVisible()
 })
 
 test('retrait d’une plage : Annuler, Échap et fond referment la feuille sans rien envoyer, focus rendu', async ({ page }) => {
@@ -113,19 +119,29 @@ test('retrait d’une plage : Annuler, Échap et fond referment la feuille sans 
   const calls = await mockApi(page, api.handlers)
   await openSection(page, 'Plages horaires')
   const card = page.locator('#plages')
-  await cancelEveryWay(page, card.getByRole('button', { name: 'Retirer École', exact: true }), calls, (r) => r.method() === 'DELETE')
-  await expect(card.getByText('Lun–Ven · 08:00–16:00')).toBeVisible()
+  // Canvas, board 17 : « Supprimer cette plage » dans la feuille de la plage ; la confirmation la remplace.
+  const row = card.getByRole('button', { name: 'Modifier École' })
+  for (const how of ['cancel', 'escape', 'backdrop'] as const) {
+    await row.click()
+    await page.getByRole('dialog', { name: 'Modifier la plage' }).getByRole('button', { name: 'Supprimer cette plage' }).click()
+    await expect(confirmSheet(page)).toBeVisible()
+    await closeSheet(page, how)
+    await expect(row, `focus rendu à la plage (${how})`).toBeFocused()
+    expect(calls.filter((r) => r.method() === 'DELETE')).toHaveLength(0)
+  }
+  await expect(card.getByText('Lun–Ven · 08:00 → 16:00')).toBeVisible()
   expect(api.sent).toEqual([])
 })
 
 test('« Retirer » une plage, dans les trois langues', async ({ page }) => {
   const api = schedulesApi([{ id: sid(1), label: 'École', days: 31, startMin: 480, endMin: 960, enabled: true }])
   await mockApi(page, api.handlers)
-  for (const [lang, label] of [['fr', 'Retirer École'], ['mg', 'Hanala École'], ['en', 'Remove École']] as const) {
+  for (const [lang, edit, label] of [['fr', 'Modifier École', 'Supprimer cette plage'], ['mg', 'Hanova École', 'Fafao ity fotoana ity'], ['en', 'Edit École', 'Delete this time slot']] as const) {
     await page.addInitScript((l) => { try { localStorage.setItem('akaiky-v2.lang', l) } catch { /* stockage indisponible */ } }, lang)
     // Page de la section ouverte par son adresse : le titre de sa ligne change avec la langue.
     await page.goto('/espace/reglages/plages')
-    await expect(page.locator('#plages').getByRole('button', { name: label, exact: true })).toBeVisible()
+    await page.locator('#plages').getByRole('button', { name: edit }).click()
+    await expect(page.getByRole('dialog').getByRole('button', { name: label, exact: true })).toBeVisible()
   }
 })
 
@@ -134,7 +150,7 @@ test('un contact de famille voit les plages sans pouvoir les modifier', async ({
   await mockApi(page, { ...api.handlers, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }) })
   await openSection(page, 'Plages horaires')
   const card = page.locator('#plages')
-  await expect(card.getByText('Lun–Ven · 08:00–16:00')).toBeVisible()
+  await expect(card.getByText('Lun–Ven · 08:00 → 16:00')).toBeVisible()
   await expect(card.getByText('Active', { exact: true })).toBeVisible()
   await expect(card.getByRole('switch')).toHaveCount(0)
   await expect(card.getByRole('button')).toHaveCount(0)
@@ -150,7 +166,7 @@ test('aucun contact relié à un parent : la carte prévient que personne ne pou
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await mockApi(page, { ...api.handlers, [`GET /api/children/${FY.id}/contacts`]: () => ({ body: { version: 1, max: 6, country: 'MG', contacts: [{ ...mamie, name: 'Maman', memberUserId: USER.id, memberRole: 'owner' }] } }) })
   await openSection(page, 'Plages horaires')
-  await expect(page.locator('#plages').getByText('Lun–Ven · 08:00–16:00')).toBeVisible()
+  await expect(page.locator('#plages').getByText('Lun–Ven · 08:00 → 16:00')).toBeVisible()
   await expect(page.locator('#plages').getByText('Aucun contact n’est relié à un parent')).toHaveCount(0)
 })
 
@@ -164,7 +180,6 @@ test('ordre des plages : « Descendre » envoie le nouvel ordre, la liste le sui
   await openSection(page, 'Plages horaires')
   const names = page.locator('.row .name')
   await expect(names).toHaveText(['École', 'Nuit'])
-  await expect(page.getByText('Maintenez')).toBeVisible()
   await page.getByRole('button', { name: 'Descendre École' }).focus()
   await page.keyboard.press('Enter')
   await expect(names).toHaveText(['Nuit', 'École'])
