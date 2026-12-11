@@ -9,7 +9,7 @@ import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { activeWindow, clock, daysSummary, fromTimeInput, toTimeInput } from '../../lib/schedule'
 import { children } from '../../store/children'
-import { formatClock, TZ } from '../../lib/format'
+import { formatClock, minuteOfDay, TZ } from '../../lib/format'
 import { canManage } from '../../store/family'
 import { contacts } from '../../store/contacts'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
@@ -237,7 +237,7 @@ const activeUntil = (s: Schedule): string | null => {
   return w.until ? t.value.schedules.activeUntil(formatClock(w.until)) : t.value.schedules.activeAlways
 }
 // Frise de 24 h : la plage (deux morceaux si elle passe minuit), foncée jusqu'à maintenant quand elle est en cours.
-const nowMin = computed(() => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now.value); return Number(p.find((x) => x.type === 'hour')?.value) * 60 + Number(p.find((x) => x.type === 'minute')?.value) })
+const nowMin = computed(() => minuteOfDay(now.value))
 // Aucun contact relié à un parent (owner, manager) : pendant une plage, personne ne
 // pourra appeler l'enfant ni être appelé, hors secours (NAR-176). Dit avant que ça arrive.
 const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.childId === props.childId && contacts.status === 'ready'

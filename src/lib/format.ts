@@ -112,3 +112,9 @@ export function formatWeekdayShort(key: string, locale: Locale): string {
   if (locale === 'mg') return MG_SHORT_DAYS[d.getUTCDay()]
   return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', weekday: 'short' }).format(d).replace('.', '')
 }
+
+// Minute de la journée à l'heure de Madagascar (0 à 1439) : frise des plages horaires (NAR-291).
+export function minuteOfDay(date: Date, timeZone: string = TZ): number {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
+  return (Number(p.find((x) => x.type === 'hour')?.value) % 24) * 60 + Number(p.find((x) => x.type === 'minute')?.value)
+}
