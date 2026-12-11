@@ -54,17 +54,19 @@ test('gestionnaire : numéro saisi, refusé s’il est invalide, puis « Appeler
   await expect(page.locator('ul.cards li.child a[href^="tel:"]')).toHaveCount(1)
 
   await page.goto(`/espace/enfant/${fy.id}`)
-  const field = page.getByLabel('Numéro de l’enfant (facultatif)')
+  // Board 21 (NAR-305) : en modification, le champ du numéro est toujours montré.
+  const field = page.getByLabel('Son numéro (facultatif)')
+  const save = page.getByRole('button', { name: 'Enregistrer', exact: true })
   await expect(field).toHaveValue('')
   await expect(field).toHaveAttribute('type', 'tel')
-  await expect(field).toHaveAccessibleDescription('Pour l’appeler depuis l’accueil. Laissez vide s’il n’en a pas.')
+  await expect(field).toHaveAccessibleDescription('Pour l’appeler depuis l’accueil')
   // Prénom seul modifié : le numéro n'est pas envoyé.
   await page.getByLabel('Prénom').fill('Fyfy')
   await field.fill('12')
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await save.click()
   await expect(page.getByRole('alert')).toHaveText('Numéro de téléphone invalide.')
   await field.fill('034 12 345 67')
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await save.click()
   await expect(page).toHaveURL(/\/espace$/)
   expect(patches(calls).at(-1)).toEqual({ firstName: 'Fyfy', avatarColor: 'orange', phone: '034 12 345 67' })
   const link = callLink(page, 'Fyfy')
@@ -77,13 +79,13 @@ test('gestionnaire : numéro saisi, refusé s’il est invalide, puis « Appeler
   await page.goto(`/espace/enfant/${fy.id}`)
   await expect(field).toHaveValue('34 12 345 67')
   await page.getByLabel('Prénom').fill('Fy')
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await save.click()
   await expect(page).toHaveURL(/\/espace$/)
   expect(patches(calls).at(-1)).toEqual({ firstName: 'Fy', avatarColor: 'orange' })
   // Vidé : null envoyé, le bouton disparaît.
   await page.goto(`/espace/enfant/${fy.id}`)
   await field.fill('')
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await save.click()
   await expect(page).toHaveURL(/\/espace$/)
   expect(patches(calls).at(-1)).toEqual({ firstName: 'Fy', avatarColor: 'orange', phone: null })
   await expect(callLink(page, 'Fy')).toHaveCount(0)
@@ -96,9 +98,14 @@ test('ajout d’un enfant avec son numéro : envoyé avec le prénom ; sans num�
   const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), ...api.handlers })
   await page.goto('/espace/enfant/nouveau')
   await page.getByLabel('Prénom').fill('Hery')
-  await page.getByLabel('Numéro de l’enfant (facultatif)').fill('+33 6 12 34 56 78')
-  await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
-  await page.locator('.form-bar').getByRole('button').last().click()
+  // Board 25 (NAR-305) : à l'ajout, le numéro est replié derrière un bouton qui ouvre le champ et lui donne le focus.
+  await expect(page.getByLabel('Son numéro (facultatif)')).toHaveCount(0)
+  await page.getByRole('button', { name: '+ Son numéro (s’il a une carte SIM)' }).click()
+  await expect(page.getByLabel('Son numéro (facultatif)')).toBeFocused()
+  await page.getByLabel('Son numéro (facultatif)').fill('+33 6 12 34 56 78')
+  // Consentement nommé d'après le prénom saisi.
+  await page.getByRole('checkbox', { name: 'J’ai l’autorité parentale sur Hery et j’accepte que ses appels et messages soient gardés 90 jours.' }).check()
+  await page.getByRole('button', { name: 'Ajouter Hery' }).click()
   await expect(callLink(page, 'Hery')).toHaveAttribute('href', 'tel:+33612345678')
   const posted = calls.filter((r) => r.method() === 'POST').map((r) => r.postDataJSON())
   expect(posted).toEqual([{ firstName: 'Hery', phone: '+33 6 12 34 56 78', parentalConsent: true }])
@@ -114,7 +121,7 @@ test('contact (member) : « Appeler » visible avec le numéro, absent sans, et 
   // Formulaire réservé aux gestionnaires : renvoyé à l'accueil.
   await page.goto(`/espace/enfant/${api.items()[0].id}`)
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(page.getByLabel('Numéro de l’enfant (facultatif)')).toHaveCount(0)
+  await expect(page.getByLabel('Son numéro (facultatif)')).toHaveCount(0)
 })
 
 test('malgache : le bouton s’appelle « Antsoy i Fy »', async ({ page }) => {

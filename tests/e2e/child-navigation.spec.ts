@@ -80,11 +80,11 @@ test('Modifier : « ‹ Accueil » en tête, ni « Annuler » ni « Configurer l
   await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
-  // Refonte (NAR-268, PDF page 16) : « Annuler » dans la barre du bas.
-  await expect(page.locator('.form-bar').getByRole('button', { name: 'Annuler' })).toBeVisible()
+  // Board 21 (NAR-305) : plus d'« Annuler » du tout, le retour est la flèche de tête.
+  await expect(page.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Configurer le téléphone' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Retirer Fy' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retirer Fy de la famille' })).toBeVisible()
   const back = page.getByRole('link', { name: 'Retour à l’accueil' })
   // En-tête de page (NAR-222) : flèche seule, nommée, titre de la page au centre.
   await expect(back).toHaveText('')
@@ -99,7 +99,7 @@ test('Modifier : « ‹ Accueil » en tête, ni « Annuler » ni « Configurer l
   expect(await page.evaluate(() => (history.state as { forward?: string }).forward)).toBe(`/espace/enfant/${FY.id}`)
 })
 
-test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le retour demandent confirmation', async ({ page }) => {
+test('Modifier avec des changements : « ‹ Accueil » et le retour demandent confirmation', async ({ page }) => {
   const calls = await setup(page)
   await page.goto('/espace')
   await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
@@ -108,7 +108,7 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
   await page.getByLabel('Prénom').fill('Fyfy')
   const back = page.getByRole('link', { name: 'Retour à l’accueil' })
 
-  // « ‹ Accueil », puis « Annuler » : on reste, la saisie est gardée.
+  // « ‹ Accueil », puis « Continuer la modification » : on reste, la saisie est gardée.
   await back.click()
   // Trois choix (NAR-268, PDF page 50) : « Continuer la modification » reste.
   const sheet = confirmSheet(page, 'Enregistrer avant de quitter ?')
@@ -119,9 +119,8 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
   await expect(page).toHaveURL(url)
   await expect(page.getByLabel('Prénom')).toHaveValue('Fyfy')
 
-  // « Annuler » de la barre du bas (les onglets sont retirés pendant le formulaire, NAR-268), puis Échap : on reste.
-  await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
-  await page.locator('.form-bar').getByRole('button', { name: 'Annuler' }).click()
+  // « ‹ Accueil » encore, puis Échap : on reste.
+  await back.click()
   await expect(confirmSheet(page, 'Enregistrer avant de quitter ?')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(confirmSheet(page)).toHaveCount(0)
@@ -161,7 +160,7 @@ test('Modifier : après un enregistrement réussi, aucune question', async ({ pa
   const calls = await setup(page)
   await page.goto(`/espace/enfant/${FY.id}`)
   await page.getByLabel('Prénom').fill('Fyfy')
-  await page.locator('.form-bar').getByRole('button', { name: 'Enregistrer' }).click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(confirmSheet(page)).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Modifier le profil de Fyfy' })).toBeVisible()
@@ -171,19 +170,23 @@ test('Modifier : après un enregistrement réussi, aucune question', async ({ pa
 test('Ajouter : « ‹ Accueil » en tête, pas d’« Annuler »', async ({ page }) => {
   await setup(page)
   await page.goto('/espace/enfant/nouveau')
-  await expect(page.getByRole('heading', { name: 'Ajouter un enfant' })).toBeVisible()
+  // Board 25 (NAR-305) : « Nouvel enfant », étape 1 sur 2.
+  await expect(page.getByRole('heading', { name: 'Nouvel enfant' })).toBeVisible()
+  await expect(page.getByText('Étape 1 sur 2 · puis son téléphone')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
   // Adresse ouverte directement : l'accueil remplace l'écran.
   await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
   await expect(page).toHaveURL(/\/espace$/)
 })
 
-test('Configurer le téléphone : « ‹ Accueil » en tête, plus d’« Annuler » en bas', async ({ page }) => {
+test('Relier son téléphone : « ‹ Accueil » en tête, plus d’« Annuler » en bas', async ({ page }) => {
   await setup(page)
   await page.goto('/espace')
   await page.getByRole('link', { name: 'Relier le téléphone de Fy' }).click()
-  await expect(page.getByRole('heading', { name: 'Configurer le téléphone de Fy' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Afficher le QR code' })).toBeVisible()
+  // Board 28 (NAR-305) : « Relier son téléphone », un écran par étape, la première d'abord.
+  await expect(page.getByRole('heading', { name: 'Relier son téléphone' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'C’est fait, étape suivante' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
   const back = page.getByRole('link', { name: 'Retour à l’accueil' })
   const box = await back.boundingBox()

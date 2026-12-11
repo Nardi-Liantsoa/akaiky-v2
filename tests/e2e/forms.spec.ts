@@ -9,8 +9,9 @@ const me = { 'GET /api/auth/me': () => ({ body: { user: USER } }), 'GET /api/aut
 test('ajouter un enfant : bouton actif, erreurs sous le prénom et la case, focus sur le premier champ fautif', async ({ page }) => {
   const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/children': () => ({ body: [] }) })
   await page.goto('/espace/enfant/nouveau')
-  await expect(page.getByRole('heading', { level: 1, name: 'Ajouter un enfant' })).toBeVisible()
-  const save = page.getByRole('button', { name: 'Ajouter l’enfant' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Nouvel enfant' })).toBeVisible()
+  // Bouton plein unique (board 25, NAR-305) : « Ajouter cet enfant » tant que le prénom est vide.
+  const save = page.getByRole('button', { name: 'Ajouter cet enfant' })
   await expect(save).toBeEnabled()
   // Couleur choisie d'office (la moins portée : orange pour un premier enfant), nommée.
   await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked()
@@ -23,7 +24,7 @@ test('ajouter un enfant : bouton actif, erreurs sous le prénom et la case, focu
   // L'erreur du prénom s'efface dès la saisie ; la case reste à cocher, et reçoit le focus.
   await page.getByLabel('Prénom').fill('Tiana')
   await expect(page.getByText('Saisissez un prénom pour continuer.')).toHaveCount(0)
-  await save.click()
+  await page.getByRole('button', { name: 'Ajouter Tiana' }).click()
   await expect(page.getByRole('checkbox', { name: /autorité parentale/ })).toBeFocused()
   // Clavier : les flèches changent de couleur (vrais boutons radio).
   await page.getByRole('radio', { name: 'Orange' }).focus()

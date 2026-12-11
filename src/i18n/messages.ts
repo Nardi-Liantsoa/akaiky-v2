@@ -241,6 +241,7 @@ const fr = {
   pairing: {
     newPhoneButton: 'Relier un nouveau téléphone', live: { allGood: 'Tout va bien', batteryLow: 'Batterie faible', noSim: 'Pas de carte SIM', silentFor: (d: string) => `Muet depuis ${d}`, lastSignalAgo: (ago: string) => `Dernier signal ${ago}`, alwaysReachable: 'Toujours joignable ?', signalReceived: 'signal reçu', offline: 'Hors ligne', lastSignal: 'Dernier signal', justNow: 'à l’instant', minutesAgo: (n: number): string => `il y a ${n} min`, noSignSince: 'Aucun signe depuis', d: 'j', h: 'h', min: 'min', liveSince: (time: string): string => `Signal reçu à ${time}`, lastSeen: (when: string): string => `Vu pour la dernière fois · ${when}`, nowLabel: 'maintenant', retry: 'Réessayer de joindre', searching: 'Recherche du téléphone…', stillNothing: (time: string): string => `Toujours pas de réponse · essayé à ${time}`, lastAnswer: (when: string): string => `Dernière réponse : ${when}`, liveState: 'État en direct', lastKnown: 'Dernier état connu', sim: 'SIM', days: 'Connexion · 12 derniers jours', legendBefore: 'pas encore relié', legendOn: 'en ligne', legendNone: 'aucun signe', legendUnknown: 'sans historique', simValue: { ready: 'OK', absent: 'Absente', locked: 'Verrouillée', unknown: '?' }, simSub: { ready: 'détectée', absent: 'non détectée', locked: 'code PIN', unknown: 'inconnue' }, newText: 'Reliez-le avec un QR code : l’ancien sera retiré.', locked: 'Verrouillé', lockedRest: ' : on n’en sort qu’avec le ' },
     // Maquette « Configurer le téléphone — mobile » (NAR-289).
+    linkTitle: 'Relier son téléphone', about5: 'Environ 5 minutes', stepShort: ['Réinitialiser', 'Six touches', 'Scanner'], stepTags: ['Paramètres d’usine', 'Écran de bienvenue'], doneNext: 'C’est fait, étape suivante', prevStep: '‹ Étape précédente', afterLocked: 'Ensuite, il sera verrouillé : on n’en sort qu’avec votre code parent à 6 chiffres.',
     progress: (n: number, total: number): string => `Étape ${n} sur ${total}`, duration: '≈ 5 min', stepTitles: ['Réinitialisez le téléphone', 'Touchez 6 fois l’écran', 'Scannez le QR code'], stepSubs: ['Remettez-le aux paramètres d’usine.', 'Sur l’écran de bienvenue, au même endroit.', 'Puis connectez le téléphone au Wi-Fi.'], warnA: 'Une fois configuré, le téléphone est ', warnLocked: 'verrouillé', warnB: ' : on n’en sort qu’avec le ', warnCode: 'code parent à 6 chiffres', warnC: '.', waiting: 'En attente du téléphone…',
     title: (name: string) => `Configurer le téléphone de ${name}`,
     // Téléphone relié (refonte NAR-267, maquette page 44).
@@ -310,6 +311,7 @@ const fr = {
     add: 'Ajouter un enfant',
     addTitle: 'Ajouter un enfant',
     // Formulaire (refonte NAR-268, PDF pages 15 et 16).
+    newTitle: 'Nouvel enfant', newSteps: 'Étape 1 sur 2 · puis son téléphone', homeCard: 'Sa carte sur l’accueil', cardPreview: 'Aperçu de sa carte', phoneOptional: 'Son numéro (facultatif)', phoneToCall: 'Pour l’appeler depuis l’accueil', itsColor: 'Sa couleur', addPhoneLink: '+ Son numéro (s’il a une carte SIM)', thisChild: 'cet enfant', addNamed: (name: string) => `Ajouter ${name}`, removeFromFamily: (name: string) => `Retirer ${name} de la famille`,
     avatarPreview: 'Aperçu de l’avatar', addChildButton: 'Ajouter l’enfant', cancel: 'Annuler',
     removeTitleCard: (name: string) => `Retirer ${name} de la famille`, removeText: 'Ses contacts, ses réglages et son journal seront effacés. Son téléphone sera déconnecté.', removeButton: (name: string) => `Retirer ${name}`,
     editTitle: (name: string) => `Modifier ${name}`,
@@ -1108,6 +1110,7 @@ const fr = {
   consent: {
     signupShort: 'Je suis majeur·e et j’ai l’autorité parentale sur les enfants que j’ajouterai.',
     signup: 'Je suis majeur·e et titulaire de l’autorité parentale sur les enfants que j’ajouterai.',
+    childNamed: (child: string) => `J’ai l’autorité parentale sur ${child} et j’accepte que ses appels et messages soient gardés 90 jours.`,
     child: 'Je suis titulaire de l’autorité parentale sur cet enfant et j’accepte que ses appels et messages soient journalisés (90 jours).',
     required: 'Cochez cette case pour continuer.'
   },
@@ -1482,6 +1485,7 @@ const mg: Messages = {
   },
   pairing: {
     newPhoneButton: 'Ampifandraiso finday vaovao', live: { allGood: 'Milamina tsara ny zava-drehetra', batteryLow: 'Lany ny bateria', noSim: 'Tsy misy karatra SIM', silentFor: (d: string) => `Mangina hatramin’ny ${d}`, lastSignalAgo: (ago: string) => `Famantarana farany ${ago}`, alwaysReachable: 'Azo antsoina foana ve ?', signalReceived: 'famantarana voaray', offline: 'Tsy an-tserasera', lastSignal: 'Famantarana farany', justNow: 'izao vao izao', minutesAgo: (n: number): string => `${n} min lasa izay`, noSignSince: 'Tsy nisy famantarana hatramin’ny', d: 'a', h: 'o', min: 'min', liveSince: (time: string): string => `Famantarana voaray tamin’ny ${time}`, lastSeen: (when: string): string => `Hita farany · ${when}`, nowLabel: 'izao', retry: 'Andramo indray ny hifandray', searching: 'Mitady ny finday…', stillNothing: (time: string): string => `Mbola tsy misy valiny · nandrana tamin’ny ${time}`, lastAnswer: (when: string): string => `Valiny farany : ${when}`, liveState: 'Toetra mivantana', lastKnown: 'Toetra farany fantatra', sim: 'Karatra SIM', days: 'Fifandraisana · andro 12 farany', legendBefore: 'mbola tsy mifandray', legendOn: 'an-tserasera', legendNone: 'tsy nisy famantarana', legendUnknown: 'tsy misy tantara', simValue: { ready: 'OK', absent: 'Tsy misy', locked: 'Mihidy', unknown: '?' }, simSub: { ready: 'hita', absent: 'tsy hita', locked: 'kaody PIN', unknown: 'tsy fantatra' }, newText: 'Ampifandraiso amin’ny QR code : hesorina ilay taloha.', locked: 'Mihidy', lockedRest: ' : tsy azo ivoahana raha tsy amin’ny ' },
+    linkTitle: 'Ampifandraiso ny findainy', about5: 'Eo amin’ny 5 minitra eo', stepShort: ['Averina', 'Tsindry 6', 'Skanéo'], stepTags: ['Toetra niaviany', 'Efijery fandraisana'], doneNext: 'Vita, dingana manaraka', prevStep: '‹ Dingana teo aloha', afterLocked: 'Avy eo dia hihidy izy : ny kaody ray aman-dreny 6 isa ihany no hivoahana.',
     progress: (n: number, total: number): string => `Dingana ${n} amin’ny ${total}`, duration: '≈ 5 min', stepTitles: ['Avereno ho toy ny vaovao ny finday', 'Kitiho in-6 ny efijery', 'Scanneo ny QR code'], stepSubs: ['Avereno amin’ny paramètres d’usine.', 'Eo amin’ny efijery fandraisana, amin’ny toerana iray ihany.', 'Avy eo ampifandraiso amin’ny Wi-Fi ny finday.'], warnA: 'Rehefa voarindra, ', warnLocked: 'mihidy', warnB: ' ny finday : tsy azo ivoahana raha tsy amin’ny ', warnCode: 'kaody ray aman-dreny 6 isa', warnC: '.', waiting: 'Miandry ny finday…',
     title: (name: string) => `Handrindra ny findain’i ${name}`,
     linkedTitle: (name: string) => `Findain’i ${name}`, linkedOn: (date: string) => `Nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
@@ -1539,6 +1543,7 @@ const mg: Messages = {
     close: 'Hidiana',
     add: 'Hanampy zaza',
     addTitle: 'Hanampy zaza',
+    newTitle: 'Zaza vaovao', newSteps: 'Dingana 1 amin’ny 2 · avy eo ny findainy', homeCard: 'Ny karatany eo amin’ny fandraisana', cardPreview: 'Topimason’ny karatany', phoneOptional: 'Ny laharany (tsy voatery)', phoneToCall: 'Hiantsoana azy avy eo amin’ny fandraisana', itsColor: 'Ny lokony', addPhoneLink: '+ Ny laharany (raha manana SIM)', thisChild: 'ity zaza ity', addNamed: (name: string) => `Ampio i ${name}`, removeFromFamily: (name: string) => `Esory amin’ny fianakaviana i ${name}`,
     avatarPreview: 'Topimason’ny sary', addChildButton: 'Ampio ny zaza', cancel: 'Hanafoana',
     removeTitleCard: (name: string) => `Esory amin’ny fianakaviana i ${name}`, removeText: 'Ho voafafa ny olony, ny fandrindrana ary ny tantarany. Ho tapaka ny findainy.', removeButton: (name: string) => `Esory i ${name}`,
     editTitle: (name: string) => `Hanova an’i ${name}`,
@@ -2278,6 +2283,7 @@ const mg: Messages = {
   consent: {
     signupShort: 'Efa lehibe aho ary manana fahefana ray aman-dreny amin’ireo ankizy hampidiriko.',
     signup: 'Efa olon-dehibe aho ary manana ny fahefana ray aman-dreny amin’ireo ankizy hampidiriko.',
+    childNamed: (child: string) => `Manana fahefana ray aman-dreny amin’i ${child} aho ary manaiky fa tehirizina 90 andro ny antso sy hafatra.`,
     child: 'Manana ny fahefana ray aman-dreny amin’ity ankizy ity aho ary manaiky fa voasoratra ny antso sy hafatra ataony (90 andro).',
     required: 'Asio marika ity efajoro ity raha hanohy.'
   },
@@ -2642,6 +2648,7 @@ const en: Messages = {
   },
   pairing: {
     newPhoneButton: 'Link a new phone', live: { allGood: 'All good', batteryLow: 'Low battery', noSim: 'No SIM card', silentFor: (d: string) => `Silent for ${d}`, lastSignalAgo: (ago: string) => `Last signal ${ago}`, alwaysReachable: 'Always reachable?', signalReceived: 'signal received', offline: 'Offline', lastSignal: 'Last signal', justNow: 'just now', minutesAgo: (n: number): string => `${n} min ago`, noSignSince: 'No sign for', d: 'd', h: 'h', min: 'min', liveSince: (time: string): string => `Signal received at ${time}`, lastSeen: (when: string): string => `Last seen · ${when}`, nowLabel: 'now', retry: 'Try reaching again', searching: 'Looking for the phone…', stillNothing: (time: string): string => `Still no answer · tried at ${time}`, lastAnswer: (when: string): string => `Last answer: ${when}`, liveState: 'Live state', lastKnown: 'Last known state', sim: 'SIM card', days: 'Connection · last 12 days', legendBefore: 'not linked yet', legendOn: 'online', legendNone: 'no sign', legendUnknown: 'no history', simValue: { ready: 'OK', absent: 'Missing', locked: 'Locked', unknown: '?' }, simSub: { ready: 'detected', absent: 'not detected', locked: 'PIN code', unknown: 'unknown' }, newText: 'Link it with a QR code: the old one will be removed.', locked: 'Locked', lockedRest: ': it can only be left with the ' },
+    linkTitle: 'Link their phone', about5: 'About 5 minutes', stepShort: ['Reset', 'Six taps', 'Scan'], stepTags: ['Factory settings', 'Welcome screen'], doneNext: 'Done, next step', prevStep: '‹ Previous step', afterLocked: 'Then it will be locked: only your 6-digit parent code gets out of it.',
     progress: (n: number, total: number): string => `Step ${n} of ${total}`, duration: '≈ 5 min', stepTitles: ['Reset the phone', 'Tap the screen 6 times', 'Scan the QR code'], stepSubs: ['Restore its factory settings.', 'On the welcome screen, on the same spot.', 'Then connect the phone to Wi-Fi.'], warnA: 'Once set up, the phone is ', warnLocked: 'locked', warnB: ': it can only be left with the ', warnCode: '6-digit parent code', warnC: '.', waiting: 'Waiting for the phone…',
     title: (name: string) => `Set up ${name}’s phone`,
     linkedTitle: (name: string) => `${name}’s phone`, linkedOn: (date: string) => `Linked on ${date}`, online: 'Online', seenShort: 'Seen',
@@ -2699,6 +2706,7 @@ const en: Messages = {
     close: 'Close',
     add: 'Add a child',
     addTitle: 'Add a child',
+    newTitle: 'New child', newSteps: 'Step 1 of 2 · then their phone', homeCard: 'Their card on the home page', cardPreview: 'Preview of their card', phoneOptional: 'Their number (optional)', phoneToCall: 'To call them from the home page', itsColor: 'Their colour', addPhoneLink: '+ Their number (if they have a SIM card)', thisChild: 'this child', addNamed: (name: string) => `Add ${name}`, removeFromFamily: (name: string) => `Remove ${name} from the family`,
     avatarPreview: 'Avatar preview', addChildButton: 'Add the child', cancel: 'Cancel',
     removeTitleCard: (name: string) => `Remove ${name} from the family`, removeText: 'Their contacts, settings and log will be deleted. Their phone will be disconnected.', removeButton: (name: string) => `Remove ${name}`,
     editTitle: (name: string) => `Edit ${name}`,
@@ -3437,6 +3445,7 @@ const en: Messages = {
   consent: {
     signupShort: 'I am an adult and have parental authority over the children I will add.',
     signup: 'I am an adult and hold parental authority over the children I will add.',
+    childNamed: (child: string) => `I have parental authority over ${child} and agree that their calls and messages are kept for 90 days.`,
     child: 'I hold parental authority over this child and agree that their calls and messages are logged (90 days).',
     required: 'Tick this box to continue.'
   },

@@ -26,7 +26,7 @@ test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; « O
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/accueil-360.png`, fullPage: true })
   await page.getByRole('link', { name: 'Appeler Tiana : ajouter son numéro' }).click()
   await expect(page).toHaveURL(new RegExp(`/espace/enfant/${TIANA.id}\\?focus=phone$`))
-  await expect(page.getByLabel('Numéro de l’enfant (facultatif)')).toBeFocused()
+  await expect(page.getByLabel('Son numéro (facultatif)')).toBeFocused()
   await page.goto('/espace')
   // Téléphone pas encore relié (canvas, board 01) : « Relier » seul, ni Appeler ni « Où est … ? ».
   await expect(page.getByRole('link', { name: /^(Appeler|Où est) Noé/ })).toHaveCount(0)
