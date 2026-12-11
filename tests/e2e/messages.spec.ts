@@ -9,7 +9,7 @@ const MSG = '6f1c2b1e-0000-4000-8000-000000000301'
 
 test.use({ viewport: { width: 1280, height: 900 } })
 
-test('accueil parent (ordinateur), « Derniers événements » : le message rapide de l’enfant s’affiche et est marqué comme vu', async ({ page }) => {
+test('accueil parent (ordinateur), « Aujourd’hui · Fy » : le message rapide de l’enfant s’affiche et est marqué comme vu', async ({ page }) => {
   let readBy: { name: string, readAt: string }[] = []
   const calls = await mockApi(page, {
     ...me,
@@ -19,7 +19,7 @@ test('accueil parent (ordinateur), « Derniers événements » : le message rapi
     [`POST /api/messages/${MSG}/read`]: () => { readBy = [{ name: 'Alice', readAt: new Date().toISOString() }]; return { body: { ok: true } } }
   })
   await page.goto('/espace')
-  await expect(page.getByRole('heading', { name: 'Derniers événements' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Aujourd’hui · / })).toBeVisible()
   await expect(page.getByText('Je suis arrivé')).toBeVisible()
   await expect(page.getByText('Vu par Alice')).toBeVisible()
   await expect.poll(() => calls.filter((r) => r.method() === 'POST' && r.url().endsWith(`/messages/${MSG}/read`)).length).toBe(1)

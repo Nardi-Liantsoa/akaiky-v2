@@ -106,7 +106,8 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
       <div v-if="children.items.length" class="grid" :class="{ split: aside?.phoneLastSeenAt }">
         <ChildCards :add-in-header="desktop" />
         <aside v-if="aside?.phoneLastSeenAt" class="aside">
-          <TodayLog :key="aside.id" :child-id="aside.id" :title="t.parent.log.recentTitle" />
+          <!-- « Aujourd'hui · Fy » et « Tout le journal » en tête (NAR-271, PDF page 5). -->
+          <TodayLog :key="aside.id" :child-id="aside.id" :heading="`${t.parent.log.todayTitle} · ${aside.firstName}`" />
         </aside>
       </div>
       <StatusBlock v-else state="empty" card :text="canManage() ? t.children.emptyManager : t.children.emptyMember">

@@ -8,6 +8,7 @@ import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, LEVEL_ICON, statusLevel } from '../../lib/childStatus'
 import { children, loadChildren, selectChild } from '../../store/children'
 import { activeSosFor } from '../../store/sosAlerts'
+import ChildDesktopTiles from './ChildDesktopTiles.vue'
 import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
 import ChildMenu from './ChildMenu.vue'
@@ -87,7 +88,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 </script>
 
 <template>
-  <ul class="cards" @focusin="onFocusIn" @focusout="onFocusOut">
+  <ul class="cards" :class="{ wide: addInHeader }" @focusin="onFocusIn" @focusout="onFocusOut">
     <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId }, sosOf(c) ? 'level-alert' : level(c) && `level-${level(c)}`]">
       <div class="head">
         <!-- Prénom en titre (navigation par titres) ; enfant affiché : aria-current. -->
@@ -148,7 +149,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             </RouterLink>
           </div>
           <!-- Raccourcis (maquette page 1) : Où est Fy ?, Code parent, Réglages ; pas pendant un SOS. -->
-          <nav v-if="!sosOf(c)" class="shortcuts" :aria-label="t.children.card.shortcuts(c.firstName)">
+          <!-- Ordinateur (NAR-271, PDF page 5) : tuiles et raccourcis élargis. -->
+          <ChildDesktopTiles v-if="addInHeader && !sosOf(c)" :child="c" />
+          <nav v-else-if="!sosOf(c)" class="shortcuts" :aria-label="t.children.card.shortcuts(c.firstName)">
             <RouterLink class="shortcut" :to="{ name: 'position', params: { id: c.id } }">
               <AppIcon name="pin" :size="22" /><span>{{ t.locate.menu(c.firstName) }}</span>
             </RouterLink>
@@ -162,11 +165,12 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           </nav>
         </template>
       </PhoneStatus>
-      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c)" :child-id="c.id" />
+      <!-- Ordinateur : l'enfant affiché a son journal du jour dans la colonne de droite (PDF page 5). -->
+      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c) && !(addInHeader && c.id === children.selectedId)" :child-id="c.id" />
       <!-- Aucun téléphone (NAR-193, maquette 01) : texte pour tous, « Relier le téléphone » pour les gestionnaires. -->
       <div v-if="!c.phoneLastSeenAt" class="no-phone">
         <p>{{ t.children.noPhoneYet(c.firstName) }}</p>
-        <AppButton v-if="canManage()" block @click="router.push({ name: 'telephone', params: { id: c.id } })">
+        <AppButton v-if="canManage()" :block="!addInHeader" @click="router.push({ name: 'telephone', params: { id: c.id } })">
           <AppIcon name="qr" :size="22" />{{ t.children.card.pairOf(c.firstName) }}
         </AppButton>
         <!-- Numéro connu sans téléphone relié (cas absent de la maquette) : l'appel reste possible, en secondaire. -->
@@ -402,5 +406,19 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   color: var(--accent-deep);
   font-weight: 800;
   text-decoration: none;
+}
+.wide .no-phone {
+  flex-direction: row;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.wide .no-phone p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.wide .no-phone .call {
+  width: auto;
 }
 </style>
