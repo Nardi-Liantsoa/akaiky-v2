@@ -37,6 +37,23 @@ watch(confirmation, () => { confirmError.value = '' })
 // Autre enfant choisi : formulaire refermé, rien de saisi ne passe d'un enfant à l'autre.
 watch(() => props.child.id, () => { close(); saved.value = false; busy.value = false; unlockBusy.value = false; unlockError.value = ''; relockOpen.value = false })
 
+// Pavé numérique (canvas, board 18, NAR-302) : tape dans le code, puis dans la confirmation une fois
+// les 6 chiffres saisis ; « Effacer » retire le dernier chiffre du champ en cours.
+const typing = computed(() => (code.value.length < 6 ? 'code' : 'confirmation'))
+function press(d: string) {
+  if (busy.value) return
+  if (typing.value === 'code') code.value = (code.value + d).slice(0, 6)
+  else confirmation.value = (confirmation.value + d).slice(0, 6)
+}
+function erase() {
+  if (confirmation.value) confirmation.value = confirmation.value.slice(0, -1)
+  else code.value = code.value.slice(0, -1)
+}
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+// Secousse des points sur un code refusé (canvas « Animations », 9) : rejouée à chaque refus.
+const shake = ref(0)
+watch([codeError, confirmError], ([a, b]) => { if (a || b) shake.value++ })
+
 function open() {
   editing.value = true
   saved.value = false
@@ -228,40 +245,45 @@ async function relockNow() {
       </template>
     </section>
     <!-- Nouveau code (PDF page 24) : deux rangées de 6 cases, conseil, barre Annuler / Enregistrer le code. -->
-    <form v-if="editing" id="parent-code-form" ref="form" class="new-code" novalidate @submit.prevent="save">
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
-        <CodeBoxes v-bind="control" v-model="code" required />
-      </FormField>
-      <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
-        <CodeBoxes v-bind="control" v-model="confirmation" required />
-      </FormField>
-      <p class="tip"><AppIcon name="info" :size="18" />{{ t.parentCode.avoidTip }}</p>
-      <p class="intro">{{ t.parentCode.appliesSoon }}</p>
+    <!-- Canvas, board 18 (NAR-302) : le coffre sombre, six points par champ, pavé à gros chiffres. -->
+    <form v-if="editing" id="parent-code-form" ref="form" class="vault new-code" novalidate @submit.prevent="save">
+      <span class="vault-lock" aria-hidden="true"><AppIcon name="lock" :size="30" /></span>
+      <p v-if="error" class="error on-dark" role="alert">{{ error }}</p>
+      <div :key="`shake-${shake}`" class="fields" :class="{ shake: shake > 0 }">
+        <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
+          <CodeBoxes v-bind="control" v-model="code" dots required />
+        </FormField>
+        <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
+          <CodeBoxes v-bind="control" v-model="confirmation" dots required />
+        </FormField>
+      </div>
+      <p class="tip">{{ t.parentCode.avoidTip }}</p>
+      <!-- Pavé : raccourci visuel, le vrai champ reste celui au-dessus (clavier, lecteur d'écran). -->
+      <div class="keypad" aria-hidden="true">
+        <button v-for="k in KEYS" :key="k" type="button" tabindex="-1" class="key" @click="press(k)">{{ k }}</button>
+        <span />
+        <button type="button" tabindex="-1" class="key" @click="press('0')">0</button>
+        <button type="button" tabindex="-1" class="key erase" @click="erase"><AppIcon name="cross" :size="22" /></button>
+      </div>
+      <p class="intro on-dark">{{ t.parentCode.appliesSoon }}</p>
       <FormBar>
         <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.parentCode.cancel }}</AppButton></template>
         <AppButton type="submit" :disabled="busy">{{ t.parentCode.save }}</AppButton>
       </FormBar>
     </form>
     <template v-else>
-    <!-- Maquette « Réglages – version vivante », page 7 : icône, titre et date ; texte ; six points ; bouton. -->
-    <section class="card block">
-      <div class="b-head">
-        <span class="b-icon lock" aria-hidden="true"><AppIcon name="lock" :size="24" /></span>
-        <span class="b-titles">
-          <strong class="b-title">{{ t.parentCode.sixDigits }}</strong>
-          <span class="b-sub" :class="{ missing: !child.parentCodeSetAt }">{{ child.parentCodeSetAt ? t.parentCode.setLong(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
-        </span>
-      </div>
-      <p class="intro">{{ t.parentCode.codeUse(child.firstName) }}</p>
+    <!-- Canvas, board 09 (NAR-302) : coffre sombre, cadenas, six points allumés, date. -->
+    <section class="vault">
+      <span class="vault-lock" aria-hidden="true"><AppIcon :name="child.parentCodeSetAt ? 'lock' : 'unlock'" :size="30" /></span>
+      <strong class="vault-title">{{ child.parentCodeSetAt ? t.parentCode.vaultLocked : t.parentCode.sixDigits }}</strong>
       <div v-if="child.parentCodeSetAt" class="code-dots" aria-hidden="true"><span v-for="n in 6" :key="n" /></div>
-      <p v-if="!child.parentCodeSetAt" class="intro missing-note">{{ t.parentCode.notSet }}</p>
+      <span class="vault-sub" :class="{ missing: !child.parentCodeSetAt }">{{ child.parentCodeSetAt ? t.parentCode.setLong(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
+      <p class="intro on-dark">{{ t.parentCode.codeUse(child.firstName) }}</p>
+      <p v-if="!child.parentCodeSetAt" class="intro on-dark">{{ t.parentCode.notSet }}</p>
       <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
-      <template v-if="canManage()">
-        <AppButton variant="ghost" block class="change-btn" @click="open">
-          <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
-        </AppButton>
-      </template>
+      <AppButton v-if="canManage()" variant="ghost" class="change-btn" @click="open">
+        <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
+      </AppButton>
     </section>
     <section v-if="child.parentCodeSetAt && !phoneOpen" class="card block" :aria-labelledby="`remote-${child.id}`">
       <div class="b-head">
@@ -272,6 +294,7 @@ async function relockNow() {
         </span>
       </div>
       <p class="intro">{{ t.parentCode.remoteText(child.firstName) }}</p>
+      <p class="duration"><AppIcon name="clock" :size="20" />{{ t.parentCode.duration }}</p>
       <p v-if="unlockedUntil" class="state pending" role="status">{{ t.parentCode.unlockedUntil(formatClock(unlockedUntil)) }}</p>
       <p v-if="unlockError" class="error" role="alert">{{ unlockError }}</p>
       <template v-if="canManage() && !editing">
@@ -293,6 +316,140 @@ async function relockNow() {
 </template>
 
 <style scoped>
+/* Canvas, boards 09 et 18 (NAR-302) : le coffre sombre. */
+.vault {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: var(--space-3);
+  padding: 24px 18px;
+  border-radius: 24px;
+  background: #1f2330;
+  color: #fff;
+  text-align: center;
+}
+.vault:first-child {
+  margin-top: 0;
+}
+.vault-lock {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: #2b3040;
+  box-shadow: 0 0 0 8px #262b38;
+}
+.vault-lock :deep(svg) {
+  color: #8fd3ad !important;
+}
+.vault-title {
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+.vault-sub {
+  color: #b9bfcc;
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.vault .code-dots {
+  display: flex;
+  gap: 10px;
+  padding: 0 !important;
+  background: none !important;
+}
+.vault .code-dots span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #8fd3ad;
+}
+.on-dark {
+  color: #d7dbe4 !important;
+}
+.vault .change-btn {
+  border-color: transparent;
+  background: #2b3040;
+  color: #fff;
+}
+.vault .change-btn :deep(svg) {
+  color: #fff;
+}
+.vault .saved {
+  color: #8fd3ad;
+}
+.new-code {
+  justify-items: stretch;
+}
+.new-code .vault-lock {
+  justify-self: center;
+}
+.new-code :deep(label),
+.new-code :deep(.label) {
+  color: #d7dbe4;
+}
+.new-code .tip {
+  padding: 0 !important;
+  background: none !important;
+  text-align: center;
+  margin: 0;
+  color: #b9bfcc;
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.fields {
+  display: grid;
+  gap: 12px;
+}
+/* Code refusé : secousse courte (canvas « Animations », 9). */
+.fields.shake {
+  animation: code-shake 300ms linear;
+}
+@keyframes code-shake {
+  20% { transform: translateX(-10px); }
+  40% { transform: translateX(10px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  justify-content: center;
+  gap: 12px 24px;
+}
+.key {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border: 0;
+  border-radius: 50%;
+  background: #2b3040;
+  color: #fff;
+  font: inherit;
+  font-size: 1.7rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.key.erase {
+  background: transparent;
+}
+.key.erase :deep(svg) {
+  color: #b9bfcc;
+}
+.duration {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 800;
+}
+.duration :deep(svg) {
+  color: inherit;
+}
 /* Maquette pages 23 et 45 (NAR-267). */
 .block,
 .open-card {
