@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useT } from '../../composables/useT'
 import { auth } from '../../store/auth'
@@ -36,6 +36,21 @@ const BY_DEPTH = TABS.flatMap((tab) => [router.resolve({ name: tab.name }).path,
   .sort((a, b) => b.path.length - a.path.length)
 const active = computed(() =>
   BY_DEPTH.find((tab) => route.path === tab.path || route.path.startsWith(`${tab.path}/`))?.name)
+
+// Pastille de l'onglet actif qui glisse d'un onglet à l'autre (canvas « Animations », 13) : la pastille
+// est redessinée sous le nouvel onglet puis part de l'ancienne position (--duree-petit). Rien avec
+// « animations réduites » ni sur ordinateur (pastille masquée, toute la ligne est teintée).
+let pill: HTMLElement | null = null
+const setPill = (el: unknown) => { pill = el instanceof HTMLElement ? el : null }
+watch(active, async () => {
+  const before = pill?.getBoundingClientRect()
+  await nextTick()
+  if (!before || !pill || typeof pill.animate !== 'function') return
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  const dx = before.left - pill.getBoundingClientRect().left
+  if (!dx || !before.width) return
+  pill.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+})
 </script>
 
 <template>
@@ -51,6 +66,7 @@ const active = computed(() =>
     <RouterLink v-for="tab in TABS" :key="tab.name" v-slot="{ href, navigate }" :to="{ name: tab.name }" custom>
       <a :href="href" class="tab" :aria-current="active === tab.name ? 'page' : undefined" @click="navigate">
         <span class="tab-icon">
+          <span v-if="active === tab.name" :ref="setPill" class="tab-pill" aria-hidden="true" />
           <AppIcon :name="tab.icon" />
           <!-- Pastille du Journal (maquette page 1) : nombre d'appels bloqués à traiter aujourd'hui. -->
           <span v-if="tab.key === 'log' && toHandle.items.length" class="tab-badge" aria-hidden="true">{{ toHandle.items.length }}</span>
@@ -116,7 +132,13 @@ const active = computed(() =>
     padding: 4px 18px;
     border-radius: var(--radius-pill);
   }
-  .tab[aria-current='page'] :deep(svg) {
+  .tab :deep(svg) {
+    position: relative;
+  }
+  .tab-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-pill);
     background: var(--accent-soft);
   }
 }
@@ -227,6 +249,12 @@ const active = computed(() =>
 .tab-icon {
   position: relative;
   display: inline-flex;
+}
+/* Pastille : barre du bas seulement (voir plus haut) ; sur ordinateur, la ligne entière est teintée. */
+@media (min-width: 1024px) {
+  .tab-pill {
+    display: none;
+  }
 }
 .tab-badge {
   position: absolute;
