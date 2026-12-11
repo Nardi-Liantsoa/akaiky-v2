@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import ChildAvatar from './ChildAvatar.vue'
+import { children } from '../../store/children'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { refreshChildStatus, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
-import { formatClock, formatDay, formatShortDay } from '../../lib/format'
+import { formatClock, formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import DayStrip from './DayStrip.vue'
 
@@ -55,106 +57,67 @@ const beats = 'M0 22' + Array.from({ length: 16 }, (_, i) => ` H${i * 75 + 20} l
 const battery = computed(() => props.status?.batteryPct ?? null)
 const network = computed(() => props.status?.network ?? 'unknown')
 const sim = computed(() => props.status?.simState ?? 'unknown')
+const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
+// Verdict (board 26) : « Tout va bien », sinon ce qui ne va pas, en pêche.
+const verdict = computed(() => {
+  if (!online.value) return p.value.silentFor(since.value.d ? `${since.value.d} ${p.value.d}` : since.value.h ? `${since.value.h} ${p.value.h}` : `${since.value.m} ${p.value.min}`)
+  if (battery.value !== null && battery.value < 15) return p.value.batteryLow
+  if (sim.value === 'absent') return p.value.noSim
+  return p.value.allGood
+})
+const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'))
 </script>
 
 <template>
+  <!-- Canvas, board 26 (NAR-304) : un verdict d'abord, le téléphone dessiné avec l'enfant, trois mesures,
+       « Toujours joignable ? » sur 12 jours, un seul bouton et le retrait en lien rouge. -->
   <div class="lp" :class="online ? 'is-on' : 'is-off'">
-  <section class="card phone" :class="online ? 'on' : 'off'">
-    <div class="head">
-      <span class="ring-icon" aria-hidden="true">
-        <span class="ring" />
-        <span class="tile">
-          <AppIcon v-if="online" name="smartphone" :size="24" />
-          <!-- Téléphone barré (maquette). -->
-          <svg v-else width="24" height="24" viewBox="0 0 24 24" class="phone-off"><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18h2M3 3l18 18" /></svg>
-        </span>
-      </span>
-      <span class="who">
-        <strong>{{ device.model || t.pairing.unknownModel }}</strong>
-        <span class="badge"><span class="dot" aria-hidden="true" />{{ online ? t.children.card.online : p.offline }}</span>
-        <span class="linked">{{ t.pairing.linkedOn(formatDay(device.createdAt, locale)) }}</span>
-      </span>
-    </div>
-
-    <div class="signal" :class="{ searching }" :role="online ? undefined : 'status'">
-      <template v-if="online">
-        <p class="sig-head"><span>{{ p.lastSignal }}</span></p>
-        <p class="big">{{ agoMin < 1 ? p.justNow : p.minutesAgo(agoMin) }}</p>
-      </template>
-      <template v-else>
-        <p class="sig-head"><span>{{ p.noSignSince }}</span></p>
-        <p class="big counter"><strong>{{ since.d }}</strong> {{ p.d }} <strong>{{ since.h }}</strong> {{ p.h }} <strong>{{ since.m }}</strong> {{ p.min }}</p>
-      </template>
-      <!-- Unités en pixels (pas de viewBox) : la ligne garde ses proportions quelle que soit la largeur de l'écran ;
-           en ligne, un motif de 75 px répété et décalé en boucle ; hors ligne, le pouls puis un trait plat jusqu'au bord. -->
-      <div class="pulse-box" aria-hidden="true">
-        <svg class="pulse" height="40">
-          <g v-if="online" class="scroll">
-            <path :d="beats" />
-          </g>
-          <template v-else>
-            <path d="M0 22 H14 l6 -12 l6 22 l6 -10 H60" />
-            <line x1="66" y1="22" x2="100%" y2="22" class="flat" />
-            <circle cx="62" cy="22" r="4" class="last" />
-          </template>
-        </svg>
-        <span v-if="!online && searching" class="sweep" />
-      </div>
-      <p class="sig-foot">
-        <span>{{ online ? p.liveSince(formatClock(new Date(lastSign))) : p.lastSeen(whenSpace(lastSign)) }}</span>
-        <span v-if="!online">{{ p.nowLabel }}</span>
-      </p>
-    </div>
-
-    <template v-if="!online">
-      <button type="button" class="retry" :disabled="searching" @click="retry">
-        <AppIcon name="refresh" :size="20" :class="{ spin: searching }" />{{ searching ? p.searching : p.retry }}
-      </button>
-      <p class="retry-note" role="status">{{ triedAt ? p.stillNothing(formatClock(new Date(triedAt))) : p.lastAnswer(when(lastSign)) }}</p>
-    </template>
+  <section class="card verdict" :class="tone" :role="online ? undefined : 'status'">
+    <span class="mini" aria-hidden="true">
+      <ChildAvatar :name="childName || '?'" :color="childColor" :size="36" />
+      <span class="sig" :class="{ live: online }" />
+    </span>
+    <span class="v-text">
+      <strong class="v-title">{{ verdict }}</strong>
+      <span class="v-sub">{{ online ? p.lastSignalAgo(agoMin < 1 ? p.justNow : p.minutesAgo(agoMin)) : p.lastSeen(whenSpace(lastSign)) }}</span>
+      <svg class="pulse" height="22" aria-hidden="true"><g v-if="online" class="scroll"><path :d="beats" /></g><path v-else d="M0 12 H200" /></svg>
+    </span>
   </section>
-
-  <section class="card state" :class="online ? 'on' : 'off'" :aria-label="online ? p.liveState : p.lastKnown">
-    <p class="state-head"><strong>{{ online ? p.liveState : p.lastKnown }}</strong><span>{{ online ? (agoMin < 1 ? p.justNow : p.minutesAgo(agoMin)) : when(lastSign) }}</span></p>
-    <dl class="tiles">
-      <div class="t">
-        <dt>{{ t.phoneState.battery }}</dt>
-        <dd>{{ battery === null ? t.phoneState.unknown : t.phoneState.percent(battery) }}</dd>
-        <dd class="gauge" aria-hidden="true"><span :style="{ width: `${battery ?? 0}%` }" /></dd>
-      </div>
-      <div class="t">
-        <dt>{{ t.phoneState.network }}</dt>
-        <dd>{{ network === 'unknown' ? t.phoneState.unknown : t.phoneState.networks[network] }}</dd>
-      </div>
-      <div class="t">
-        <dt>{{ p.sim }}</dt>
-        <dd>{{ p.simValue[sim] }}</dd>
-        <dd class="sub">{{ p.simSub[sim] }}</dd>
-      </div>
-    </dl>
-  </section>
-
-  <!-- 12 derniers jours : même bande que la carte de l'accueil (décision utilisateur du 11/12/2026). -->
-  <section class="card days" :aria-label="p.days">
+  <template v-if="!online">
+    <button type="button" class="retry" :disabled="searching" @click="retry">
+      <AppIcon name="refresh" :size="20" :class="{ spin: searching }" />{{ searching ? p.searching : p.retry }}
+    </button>
+    <p class="retry-note" role="status">{{ triedAt ? p.stillNothing(formatClock(new Date(triedAt))) : p.lastAnswer(when(lastSign)) }}</p>
+  </template>
+  <dl class="measures" :aria-label="online ? p.liveState : p.lastKnown">
+    <div class="m">
+      <dt class="visually-hidden">{{ t.phoneState.battery }}</dt>
+      <svg class="bat" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="18" class="ring-bg" />
+        <circle cx="22" cy="22" r="18" class="ring-fg" :class="{ low: (battery ?? 100) < 20 }" :stroke-dasharray="`${((battery ?? 0) / 100) * 113.1} 113.1`" transform="rotate(-90 22 22)" />
+        <text x="22" y="26" text-anchor="middle">{{ battery === null ? '?' : battery }}</text>
+      </svg>
+      <dd>{{ battery === null ? t.phoneState.unknown : t.phoneState.battery }}</dd>
+    </div>
+    <div class="m">
+      <dt class="visually-hidden">{{ t.phoneState.network }}</dt>
+      <span class="m-ic" aria-hidden="true"><AppIcon :name="network === 'wifi' ? 'wifi' : network === 'none' ? 'signal-off' : 'signal'" :size="26" /></span>
+      <dd>{{ network === 'unknown' ? t.phoneState.unknown : t.phoneState.networks[network] }}</dd>
+    </div>
+    <div class="m">
+      <dt class="visually-hidden">{{ p.sim }}</dt>
+      <span class="m-ic" aria-hidden="true"><AppIcon :name="sim === 'absent' ? 'sim-off' : 'sim'" :size="26" /></span>
+      <dd>{{ `${p.sim} ${p.simValue[sim]}` }}</dd>
+    </div>
+  </dl>
+  <section class="card days" :aria-label="p.alwaysReachable">
+    <p class="d-head"><strong>{{ p.alwaysReachable }}</strong><span>{{ t.children.card.lastDays(12) }}</span></p>
     <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" />
+    <p class="legend" aria-hidden="true"><span><span class="sq on" />{{ p.signalReceived }}</span><span><span class="sq before" />{{ p.legendBefore }}</span></p>
   </section>
-
-  <section class="card new-phone" :aria-labelledby="`new-${device.id}`">
-    <div class="new-head">
-      <span class="new-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" class="swap-ic"><rect x="3" y="4" width="7" height="13" rx="1.6" /><rect x="14" y="4" width="7" height="13" rx="1.6" /><path d="M10 20h4m-2-2v4" /></svg></span>
-      <span><h2 :id="`new-${device.id}`">{{ t.pairing.newTitle }}</h2><span class="sub">{{ p.newText }}</span></span>
-    </div>
-    <button type="button" class="new-btn" @click="emit('pairOther')"><AppIcon name="qr" :size="20" />{{ t.pairing.linkOther }}</button>
-  </section>
-
-  <!-- Verrou : hors ligne, le texte d'origine (on n'affirme pas qu'il est toujours verrouillé) ; en ligne, « Verrouillé »
-       et un cadenas coché (spécification). -->
-  <p v-if="online" class="lock on"><svg class="lock-ok" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3M9 16l2 2 4-4" /></svg><span><strong>{{ p.locked }}</strong>{{ p.lockedRest }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
-  <p v-else class="lock off"><AppIcon name="lock" :size="18" /><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
-
-  <button v-if="!confirmOpen" type="button" class="remove" :disabled="busy" @click="emit('ask', $event)">
-    <AppIcon name="trash" :size="19" />{{ t.pairing.revokeThis }}
-  </button>
+  <button type="button" class="np-btn" @click="emit('pairOther')">{{ t.pairing.newPhoneButton }}</button>
+  <button v-if="!confirmOpen" type="button" class="rm-link" :disabled="busy" @click="emit('ask', $event)">{{ t.pairing.revokeThis }}</button>
   <div v-else class="confirm-inline" role="group" :aria-label="t.pairing.revokeAsk">
     <p>{{ t.pairing.revokeAsk }}</p>
     <div class="confirm-actions">
@@ -166,6 +129,199 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 </template>
 
 <style scoped>
+/* Canvas, board 26 (NAR-304). */
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+  border-radius: 24px;
+}
+.verdict.warn {
+  background: #fbe3d2;
+}
+.mini {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 74px;
+  height: 124px;
+  border-radius: 16px;
+  background: #1f2330;
+  box-shadow: 0 0 0 4px #f3c6a6;
+}
+.sig {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #8a8478;
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.sig.live {
+  background: #2f9e64;
+  animation: sig-breathe 2s var(--courbe-entree, ease-out) infinite;
+}
+@keyframes sig-breathe {
+  0% { box-shadow: 0 0 0 4px var(--surface), 0 0 0 4px rgb(47 158 100 / 0.5); }
+  70%, 100% { box-shadow: 0 0 0 4px var(--surface), 0 0 0 14px rgb(47 158 100 / 0); }
+}
+.v-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.v-title {
+  color: #206b4a;
+  font-size: 20px;
+  font-weight: 900;
+}
+.warn .v-title {
+  color: #a3261b;
+}
+.v-sub {
+  color: #464a55;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pulse {
+  width: 100%;
+  overflow: hidden;
+  fill: none;
+  stroke: #2f9e64;
+  stroke-width: 2.5;
+}
+.warn .pulse {
+  stroke: #c2412c;
+}
+.measures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.m {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border-radius: 18px;
+  background: var(--surface);
+}
+.m dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+.m-ic {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  color: #206b4a;
+}
+.m-ic :deep(svg) {
+  color: inherit !important;
+}
+.ring-bg {
+  fill: none;
+  stroke: #efede6;
+  stroke-width: 5;
+}
+.ring-fg {
+  fill: none;
+  stroke: #2f9e64;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.ring-fg.low {
+  stroke: #c2412c;
+}
+.bat text {
+  fill: #1f2330;
+  font-size: 12px;
+  font-weight: 900;
+}
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 22px;
+}
+.d-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+.d-head strong {
+  font-size: 16px;
+  font-weight: 900;
+}
+.d-head span {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 800;
+}
+.days :deep(.head) {
+  display: none;
+}
+.legend {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  color: #464a55;
+  font-size: 12px;
+  font-weight: 800;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sq {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.sq.on {
+  background: #206b4a;
+}
+.sq.before {
+  background: #efede6;
+}
+.np-btn {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 0 !important;
+  border-radius: 16px;
+  background: #ece6df !important;
+  color: #1f2330 !important;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.rm-link {
+  display: block;
+  margin: 8px auto 0;
+  padding: 6px;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: none !important;
+  color: #a3261b;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
 /* Maquette : cartes séparées de 14 px, texte courant à 13–14 px. */
 .lp {
   --tone: var(--call);
@@ -443,7 +599,7 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
   background: color-mix(in srgb, var(--call) 14%, var(--surface));
   color: var(--accent-deep);
 }
-.new-btn {
+.np-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -485,7 +641,7 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
   box-sizing: border-box;
   width: 100%;
 }
-.remove {
+.rm-link {
   display: flex;
   align-items: center;
   justify-content: center;
