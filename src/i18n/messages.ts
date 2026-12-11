@@ -375,6 +375,18 @@ const fr = {
     days: (n: number) => `il y a ${n} jour${n > 1 ? 's' : ''}`
   },
   contacts: {
+    newTitle: 'Nouveau contact', newSubtitle: (child: string, place: number, max: number) => `Pour ${child} · ${place}e place sur ${max}`,
+    nameFor: (child: string) => `Son nom pour ${child}`, number: 'Numéro', alsoIs: 'C’est aussi…', nobody: 'Personne', itsColor: 'Sa couleur',
+    addNamed: (name: string) => `Ajouter ${name}`, rankShort: (n: number) => (n === 1 ? '1er' : `${n}e`), inSos: 'en cas de SOS',
+    callsWeek: (n: number): string => (n > 1 ? 'appels / 7 j' : 'appel / 7 j'), lastCall: 'dernier appel', sosOrder: 'Ordre en cas de SOS',
+    afterName: (name: string) => `après ${name}`, firstCalled: 'appelé en premier', removeFrom: (name: string, child: string) => `Retirer ${name} des contacts de ${child}`,
+    whoCanCall: 'Qui peut l’appeler', countOf: (n: number, max: number) => `${n} contact${n > 1 ? 's' : ''} sur ${max}`, parentPill: 'Parent',
+    addPerson: (free: number) => `+ Ajouter une personne · ${free} place${free > 1 ? 's' : ''}`,
+    talkedAt: (child: string, time: string, min: number) => `A parlé avec ${child} à ${time} · ${min} min`, missedAt: (time: string) => `Appel manqué à ${time}`,
+    lastCallDay: (day: string) => `Dernier appel : ${day}`, noCallYet: 'Pas encore d’appel', notDuringSchedules: 'Pas pendant les plages horaires',
+    // Canvas, boards 05 et 19 (NAR-297).
+    onPhoneOf: (child: string) => `Sur le téléphone de ${child}`, calling: (name: string) => `${name} appelle…`,
+    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Pas pendant les plages horaires (ce n’est pas un parent). '}Appelé en ${rank === 1 ? '1er' : `${rank}e`} en cas de SOS.`,
     // Formulaire (refonte NAR-268, PDF pages 4 et 21).
     editSubtitle: (child: string) => `Contact autorisé de ${child}`,
     addSubtitle: (n: number, child: string, max: number) => `${n}${n === 1 ? 'er' : 'e'} contact autorisé de ${child}, sur ${max}`,
@@ -1531,6 +1543,17 @@ const mg: Messages = {
     days: (n: number) => `${n} andro lasa izay`
   },
   contacts: {
+    newTitle: 'Olona vaovao', newSubtitle: (child: string, place: number, max: number) => `Ho an’i ${child} · toerana faha-${place} amin’ny ${max}`,
+    nameFor: (child: string) => `Ny anarany ho an’i ${child}`, number: 'Laharana', alsoIs: 'Izy koa dia…', nobody: 'Tsy misy', itsColor: 'Ny lokony',
+    addNamed: (name: string) => `Ampio i ${name}`, rankShort: (n: number) => `${n}`, inSos: 'raha misy SOS',
+    callsWeek: (_n: number): string => 'antso / 7 a', lastCall: 'antso farany', sosOrder: 'Filaharana raha misy SOS',
+    afterName: (name: string) => `aorian’i ${name}`, firstCalled: 'antsoina voalohany', removeFrom: (name: string, child: string) => `Esory amin’ny olon’i ${child} i ${name}`,
+    whoCanCall: 'Iza no afaka miantso azy', countOf: (n: number, max: number) => `${n} amin’ny ${max}`, parentPill: 'Ray aman-dreny',
+    addPerson: (free: number) => `+ Hanampy olona · toerana ${free}`,
+    talkedAt: (child: string, time: string, min: number) => `Niresaka tamin’i ${child} tamin’ny ${time} · ${min} min`, missedAt: (time: string) => `Antso tsy voaray tamin’ny ${time}`,
+    lastCallDay: (day: string) => `Antso farany : ${day}`, noCallYet: 'Mbola tsy nisy antso', notDuringSchedules: 'Tsy mandritra ny fotoana voafetra',
+    onPhoneOf: (child: string) => `Ao amin’ny findain’i ${child}`, calling: (name: string) => `Miantso i ${name}…`,
+    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Tsy mandritra ny fotoana voafetra (tsy ray aman-dreny). '}Antsoina faha-${rank} raha misy SOS.`,
     editSubtitle: (child: string) => `Olona nahazo alalana an’i ${child}`,
     addSubtitle: (n: number, child: string, max: number) => `Olona faha-${n} nahazo alalana an’i ${child}, amin’ny ${max}`,
     nameOnPhone: 'Anarana aseho amin’ny finday', nameHelp: (child: string) => `Izay ho hitan’i ${child} rehefa miantso ity laharana ity.`,
@@ -2629,6 +2652,17 @@ const en: Messages = {
     days: (n: number) => `${n} day${n > 1 ? 's' : ''} ago`
   },
   contacts: {
+    newTitle: 'New contact', newSubtitle: (child: string, place: number, max: number) => `For ${child} · place ${place} of ${max}`,
+    nameFor: (child: string) => `Their name for ${child}`, number: 'Number', alsoIs: 'This is also…', nobody: 'Nobody', itsColor: 'Their colour',
+    addNamed: (name: string) => `Add ${name}`, rankShort: (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`), inSos: 'in an SOS',
+    callsWeek: (n: number) => (n === 1 ? 'call / 7 d' : 'calls / 7 d'), lastCall: 'last call', sosOrder: 'Order in an SOS',
+    afterName: (name: string) => `after ${name}`, firstCalled: 'called first', removeFrom: (name: string, child: string) => `Remove ${name} from ${child}’s contacts`,
+    whoCanCall: 'Who can call', countOf: (n: number, max: number) => `${n} of ${max} contacts`, parentPill: 'Parent',
+    addPerson: (free: number) => `+ Add a person · ${free} place${free > 1 ? 's' : ''} left`,
+    talkedAt: (child: string, time: string, min: number) => `Talked with ${child} at ${time} · ${min} min`, missedAt: (time: string) => `Missed call at ${time}`,
+    lastCallDay: (day: string) => `Last call: ${day}`, noCallYet: 'No call yet', notDuringSchedules: 'Not during time slots',
+    onPhoneOf: (child: string) => `On ${child}’s phone`, calling: (name: string) => `${name} is calling…`,
+    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Not during time slots (not a parent). '}Called ${rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : `${rank}th`} in an SOS.`,
     editSubtitle: (child: string) => `${child}’s allowed contact`,
     addSubtitle: (n: number, child: string, max: number) => `${child}’s allowed contact ${n} of ${max}`,
     nameOnPhone: 'Name shown on the phone', nameHelp: (child: string) => `What ${child} sees when this number calls.`,

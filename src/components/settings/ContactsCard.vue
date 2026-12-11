@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { reorderContacts } from '../../api/contacts'
@@ -7,7 +7,9 @@ import ChildAvatar from '../parent/ChildAvatar.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
-import { useT } from '../../composables/useT'
+import { locale, useT } from '../../composables/useT'
+import { getJournal, type JournalItem } from '../../api/journal'
+import { contactExchange } from '../../lib/contactExchange'
 import { contactErrorText } from '../../lib/contactErrors'
 import { formatPhone } from '../../lib/phone'
 import { children } from '../../store/children'
@@ -17,9 +19,30 @@ import { canManage } from '../../store/family'
 const props = defineProps<{ childId: string }>()
 const t = useT()
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
-// Page de section sur téléphone : liste en carte, ajout sur toute la largeur (maquette page 20).
-const inHeader = inject<Ref<boolean> | null>('sectionTitleInHeader', null)
-const flatList = computed(() => !!inHeader?.value)
+// Dernier échange de chaque contact (canvas, board 05) : le dernier appel du journal, à la place du numéro.
+const lastCall = ref<Record<string, JournalItem>>({})
+let callsGen = 0
+watch(() => props.childId, async (id) => {
+  const mine = ++callsGen
+  lastCall.value = {}
+  const page = await getJournal(id, { kind: 'calls', limit: 50 }).catch(() => null)
+  if (mine !== callsGen || !page) return
+  const map: Record<string, JournalItem> = {}
+  for (const i of page.items) if ((i.kind === 'call_in' || i.kind === 'call_out') && i.contactId && !map[i.contactId]) map[i.contactId] = i
+  lastCall.value = map
+}, { immediate: true })
+const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+function lineOf(c: { id: string, memberRole: string | null }): string {
+  const call = lastCall.value[c.id]
+  if (call && (call.kind === 'call_in' || call.kind === 'call_out')) return contactExchange(call.at, call.durationS, childName.value, t.value, locale.value)
+  return isParent(c) ? t.value.contacts.noCallYet : t.value.contacts.notDuringSchedules
+}
+const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
+// Places autour de l'enfant (canvas, board 05) : une par contact possible, sur un cercle, la première en haut.
+const places = computed(() => Array.from({ length: contacts.max }, (_, i) => {
+  const a = (i / contacts.max) * 2 * Math.PI
+  return { x: 50 + 38 * Math.sin(a), y: 50 - 38 * Math.cos(a) }
+}))
 const busy = ref(false)
 const error = ref('')
 
@@ -127,280 +150,227 @@ async function save(ids: string[]): Promise<boolean> {
 </script>
 
 <template>
-  <SectionCard class="contacts" flat :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="childName ? t.contacts.intro(childName) : t.contacts.orderHint">
-    <!-- Remplissage (maquette page 20) : « 3 contacts » et « 6 maximum » au-dessus d'une barre. -->
-    <div class="fill">
-      <span class="fill-count">{{ t.contacts.fillCount(shown.length) }}</span>
-      <span class="fill-max">{{ t.contacts.fillMaxFree(contacts.max, Math.max(0, contacts.max - shown.length)) }}</span>
-      <!-- Une case par place (maquette « Réglages – version vivante », page 3). -->
-      <span class="bar" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)">
-        <span v-for="n in contacts.max" :key="n" class="seg" :class="{ on: n <= shown.length }" />
+  <SectionCard class="contacts" flat :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="t.contacts.countOf(shown.length, contacts.max)">
+    <!-- Canvas, board 05 (NAR-297) : l'enfant au centre de son cercle, ses contacts autour, places libres en pointillés. -->
+    <div class="circle" aria-hidden="true">
+      <span class="ring" />
+      <span class="center"><ChildAvatar :name="childName || '?'" :color="childColor" :size="64" /></span>
+      <span v-for="(p, i) in places" :key="i" class="spot" :class="{ empty: !ordered[i] }" :style="{ left: `${p.x}%`, top: `${p.y}%` }">
+        <template v-if="ordered[i]"><ChildAvatar :name="ordered[i].name" :color="ordered[i].avatarColor" :size="40" /><span class="spot-name" :data-name="ordered[i].name" /></template>
+        <span v-else class="free" />
       </span>
     </div>
+    <span class="visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging, card: flatList }">
-      <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" :class="{ held: dragging === c.id }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
-        <!-- Poignée ⠿ (doigt, souris) : cachée aux lecteurs d'écran, qui ont Monter / Descendre. -->
+    <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging }">
+      <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" class="row" :class="{ held: dragging === c.id }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
+        <!-- Rang SOS en carré (foncé : parent, sable : autre) ; glissé pour changer l'ordre. -->
         <span
-          v-if="canManage() && shown.length > 1" class="grip" aria-hidden="true"
-          @pointerdown="dragStart($event, c.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
-        ><AppIcon name="grip" :size="20" /></span>
-        <!-- Avatar avec son rang d'appel en pastille, nom, « Parent principal », numéro ; crayon à droite. -->
-        <span class="contact">
-          <span class="av-wrap">
-            <ChildAvatar :name="c.name" :color="c.avatarColor" :size="46" />
-            <span class="rank" aria-hidden="true">{{ i + 1 }}</span>
-          </span>
+          class="rank" :class="{ parent: isParent(c), grab: canManage() && shown.length > 1 }" aria-hidden="true"
+          @pointerdown="canManage() && shown.length > 1 && dragStart($event, c.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
+        >{{ i + 1 }}</span>
+        <component :is="canManage() ? RouterLink : 'span'" class="contact" :to="canManage() ? { name: 'contact', params: { childId, id: c.id } } : undefined" :aria-label="canManage() ? t.contacts.edit(c.name) : undefined">
+          <ChildAvatar :name="c.name" :color="c.avatarColor" :size="40" />
           <span class="who">
-            <span class="name-line">
-              <span class="name">{{ c.name }}</span>
-              <span v-if="c.memberRole" :id="`contact-role-${c.id}`" class="role">{{ t.family.roles[c.memberRole] }}</span>
-            </span>
-            <span :id="`contact-phone-${c.id}`" class="phone" data-selectable>{{ formatPhone(c.phone) }}</span>
+            <strong class="name">{{ c.name }}<span v-if="isParent(c)" :id="`contact-role-${c.id}`" class="role">{{ t.contacts.parentPill }}</span></strong>
+            <span class="line">{{ lineOf(c) }}</span>
+            <span :id="`contact-phone-${c.id}`" class="visually-hidden" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>
-        </span>
-        <span v-if="canManage()" class="actions sr-move">
-          <!-- Déplacement impossible (premier, dernier) : flèche absente plutôt que grisée (NAR-222) ;
-               une place vide garde les flèches alignées d'une ligne à l'autre. -->
+        </component>
+        <span v-if="canManage() && shown.length > 1" class="sr-move">
           <button v-if="i > 0" class="icon" type="button" :disabled="busy" :aria-label="t.contacts.moveUp(c.name)" @click="move(i, -1)"><AppIcon name="chevron-up" :size="22" /></button>
-          <span v-else class="icon-gap" aria-hidden="true" />
           <button v-if="i < shown.length - 1" class="icon" type="button" :disabled="busy" :aria-label="t.contacts.moveDown(c.name)" @click="move(i, 1)"><AppIcon name="chevron-down" :size="22" /></button>
-          <span v-else class="icon-gap" aria-hidden="true" />
         </span>
-        <RouterLink
-          v-if="canManage()" class="edit" :to="{ name: 'contact', params: { childId, id: c.id } }"
-          :aria-label="t.contacts.edit(c.name)"
-        >
-          <AppIcon name="edit" :size="20" />
-        </RouterLink>
       </li>
     </ol>
     <StatusBlock v-else state="empty" :text="t.contacts.empty" />
-    <p v-if="canManage() && shown.length > 1" class="drag-hint">{{ t.contacts.dragHintBefore }}<AppIcon name="grip" :size="16" />{{ t.contacts.dragHintAfter }}</p>
     <RouterLink v-if="canManage() && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
-      <AppIcon name="plus" :size="20" />{{ t.contacts.add }}
+      {{ t.contacts.addPerson(contacts.max - shown.length) }}
     </RouterLink>
   </SectionCard>
 </template>
 
 <style scoped>
-/* Maquette « Réglages – version vivante », page 3 (NAR-291). */
+/* Canvas, board 05 (NAR-297). */
 .stale {
   opacity: 0.45;
   pointer-events: none;
   transition: opacity 0.15s;
 }
-.fill {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: var(--space-3);
+.circle {
+  position: relative;
+  height: 230px;
+  margin-bottom: 12px;
+  border-radius: 24px;
+  background: var(--surface);
 }
-.fill-count {
-  font-size: 1rem;
+.ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 190px;
+  height: 190px;
+  transform: translate(-50%, -50%);
+  border: 2px dashed #e6dccf;
+  border-radius: 50%;
+}
+.center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px #f3c6a6;
+}
+.spot {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translate(-50%, -20px);
+  animation: spot-in var(--duree-feuille, 280ms) var(--courbe-entree, ease-out);
+}
+.spot.empty {
+  transform: translate(-50%, -16px);
+}
+@keyframes spot-in {
+  from { opacity: 0; }
+}
+.spot-name {
+  max-width: 72px;
+  overflow: hidden;
+  font-size: 11px;
   font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.fill-max {
-  color: var(--text-soft);
-  font-size: 0.85rem;
-  font-weight: 800;
+.spot-name::after {
+  content: attr(data-name);
 }
-.bar {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  grid-column: 1 / -1;
-  gap: 5px;
-}
-.seg {
-  height: 9px;
-  border-radius: 5px;
-  background: #e6e2da;
-}
-.seg.on {
-  background: var(--journal-green);
+.free {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border: 2px dashed #b9b2a6;
+  border-radius: 50%;
+  box-sizing: border-box;
 }
 .list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
-  padding: 4px 14px;
-  border-radius: 20px;
-  background: var(--surface);
+  padding: 0;
   list-style: none;
 }
-.list li {
+.row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: var(--surface);
 }
-.list li:last-child {
-  border-bottom: 0;
+.row.held {
+  z-index: 1;
+  box-shadow: 0 10px 24px rgb(31 35 48 / 0.18);
+}
+.list:not(.dragging) .row {
+  transition: transform var(--duree-petit, 200ms) var(--courbe-entree, ease-out);
+}
+.rank {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #ece6df;
+  color: #1f2330;
+  font-size: 13px;
+  font-weight: 900;
+  touch-action: none;
+}
+.rank.parent {
+  background: #1f2330;
+  color: #fff;
+}
+.rank.grab {
+  cursor: grab;
 }
 .contact {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   align-items: center;
   gap: 12px;
   min-width: 0;
-}
-.av-wrap {
-  position: relative;
-  flex: none;
-}
-.rank {
-  position: absolute;
-  top: -4px;
-  right: -6px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--ink, #1f2330);
-  color: #fff;
-  font-size: 0.7rem;
-  font-weight: 900;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
 }
 .who {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
 }
-.name-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
 .name {
-  font-size: 1.05rem;
+  font-size: 16px;
   font-weight: 900;
-  overflow-wrap: anywhere;
 }
 .role {
+  margin-left: 6px;
   padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--tint-peach);
-  color: #9a4a17;
-  font-size: 0.72rem;
-  font-weight: 800;
+  border-radius: 999px;
+  background: #ece6df;
+  color: #5b5f6b;
+  font-size: 11px;
+  font-weight: 900;
+  vertical-align: 2px;
 }
-/* Un numéro ne se coupe jamais au milieu. */
-.phone {
-  color: var(--text-soft);
-  font-size: 0.92rem;
+.line {
+  color: #464a55;
+  font-size: 13px;
   font-weight: 700;
-  white-space: nowrap;
 }
-.edit {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--tap);
-  height: var(--tap);
-  border-radius: 12px;
-  background: #eef2ff;
-  color: var(--navy);
-}
-.edit :deep(svg) {
-  color: inherit;
-}
-.actions {
+/* Clavier et lecteur d'écran : Monter / Descendre, visibles au focus seulement. */
+.sr-move {
+  position: absolute;
+  right: 8px;
   display: flex;
-  flex: none;
-  gap: 2px;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+.sr-move:focus-within {
+  opacity: 1;
+  pointer-events: auto;
 }
 .icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap);
-  height: var(--tap);
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-}
-.icon-gap {
-  width: var(--tap);
-  height: var(--tap);
-}
-.icon:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.icon:focus-visible,
-.edit:focus-visible,
-.add:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-/* Poignée ⠿ : 32 × 48 px, le doigt tient la ligne sans faire défiler la page. */
-.grip {
-  display: inline-grid;
-  flex: none;
+  display: grid;
   place-items: center;
-  width: 28px;
-  height: var(--tap);
-  margin: 0 -6px 0 -4px;
-  color: var(--text-mute);
-  cursor: grab;
-  touch-action: none;
-}
-.dragging .grip {
-  cursor: grabbing;
-}
-.list li.held {
-  position: relative;
-  z-index: 2;
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-float);
-}
-.dragging {
-  user-select: none;
-}
-/* Monter / Descendre : pour le clavier et les lecteurs d'écran ; visibles seulement avec le focus. */
-.sr-move:not(:focus-within) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.drag-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  margin: var(--space-3) 0 0;
-  color: var(--text-soft);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-.drag-hint :deep(svg) {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-muted);
   color: var(--text);
+  cursor: pointer;
 }
 .add {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 56px;
-  margin-top: var(--space-4);
-  border: 2px dashed color-mix(in srgb, var(--journal-green) 45%, transparent);
-  border-radius: 18px;
-  background: #e3f5ea;
-  color: var(--journal-green);
-  font-size: 1.05rem;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 2px dashed #8cbfa2;
+  border-radius: 16px;
+  background: #e3f2e8;
+  color: #206b4a;
+  font-size: 16px;
   font-weight: 900;
   text-decoration: none;
-}
-.add :deep(svg) {
-  color: inherit;
 }
 </style>
