@@ -47,8 +47,13 @@ test('téléphone : « En ligne · vu à », batterie en pile, ni relevés déta
   await home(page, () => ({ body: { devices: [device()] } }))
   await page.goto('/espace')
   await expectOnline(page)
-  await expect(page.getByRole('img', { name: 'Batterie 57 %' })).toBeVisible()
+  // La batterie et l'état ouvrent « Son téléphone » (décision du 11/12/2026, seul accès sur téléphone).
+  await expect(page.getByRole('link', { name: 'Batterie 57 % · Téléphone de Fy' })).toHaveAttribute('href', /\/espace\/enfant\/[^/]+\/telephone$/)
   await expect(page.locator('.child .pile')).not.toHaveClass(/\blow\b/)
+  const state = page.getByRole('link', { name: 'Téléphone de Fy : En ligne' })
+  await state.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Son téléphone' })).toBeVisible()
+  await page.goBack()
   await expect(page.getByRole('alert')).toHaveCount(0)
   // Les relevés détaillés et « Actualiser » sont réservés à l'ordinateur (board 01).
   await expect(stateRegion(page)).toHaveCount(0)
@@ -142,7 +147,7 @@ for (const c of CASES) {
     // Une alerte ouverte : plus « En ligne », la ligne d'état dit la dernière connexion.
     await expect(online(page)).toHaveCount(0)
     await expect(page.locator('.child .status')).toContainText(/vu à \d\d:\d\d$/)
-    if (c.kind === 'battery_low') await expect(page.getByRole('img', { name: 'Batterie 12 %' })).toHaveClass(/\blow\b/)
+    if (c.kind === 'battery_low') await expect(page.getByRole('link', { name: 'Batterie 12 % · Téléphone de Fy' })).toHaveClass(/\blow\b/)
     // Ordinateur : pastille « À vérifier » et relevé en défaut en tête de ligne.
     await page.setViewportSize(DESKTOP)
     await expectChip(page, c.pill, c.level)
@@ -162,7 +167,7 @@ for (const c of CASES) {
 test('sans téléphone : « Téléphone à relier · 5 min », sans heure, ni batterie ni relevés', async ({ page }) => {
   await home(page, () => ({ body: { devices: [] } }), { ...kid, phoneLastSeenAt: null })
   await page.goto('/espace')
-  const head = page.getByRole('link', { name: 'Modifier le profil de Fy' })
+  const head = page.locator('li.child .head')
   await expect(head).toContainText('Téléphone à relier · 5 min')
   await expect(head).not.toContainText('vu à')
   await expect(page.getByRole('link', { name: 'Relier le téléphone de Fy' })).toBeVisible()
@@ -184,7 +189,7 @@ test('la carte ne bouge pas quand l’état du téléphone arrive', async ({ pag
   const before = (await card.boundingBox())?.height
   release()
   await expectOnline(page)
-  await expect(page.getByRole('img', { name: 'Batterie 57 %' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Batterie 57 % · Téléphone de Fy' })).toBeVisible()
   const after = (await card.boundingBox())?.height
   expect(before).toBeGreaterThan(0)
   // À 2 px près (arrondis de la police entre la ligne d'attente et « En ligne · vu à »).
