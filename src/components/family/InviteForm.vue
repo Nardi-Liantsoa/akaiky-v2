@@ -65,7 +65,8 @@ async function submit() {
         <input v-model="role" class="visually-hidden" type="radio" name="invite-role" :value="r">
         <strong>{{ t.family.roles[r] }}</strong>
         <span class="perms">
-          <span v-for="p in t.family.rolePerms[r]" :key="p.text" :class="{ no: !p.yes }">{{ p.yes ? '✓' : '✕' }} {{ p.text }}</span>
+          <span v-for="p in t.family.rolePerms[r].yes" :key="p">{{ `✓ ${p}` }}</span>
+          <span v-for="p in t.family.rolePerms[r].no" :key="p" class="no">{{ `✕ ${p}` }}</span>
         </span>
       </label>
     </fieldset>
