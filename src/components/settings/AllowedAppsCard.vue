@@ -110,27 +110,29 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
       <section class="card group" :aria-labelledby="`apps-always-${childId}`">
         <h2 :id="`apps-always-${childId}`" class="kicker">{{ t.allowedApps.always }}</h2>
         <ul class="always">
-          <li><AppIcon name="phone" :size="14" />{{ t.allowedApps.alwaysItems.phone }}</li>
-          <li><AppIcon name="chat" :size="14" />{{ t.allowedApps.alwaysItems.messages }}</li>
-          <li><AppIcon name="warning" :size="14" />{{ t.allowedApps.alwaysItems.sos }}</li>
+          <li><AppIcon name="phone" :size="18" />{{ t.allowedApps.alwaysItems.phone }}</li>
+          <li><AppIcon name="chat" :size="18" />{{ t.allowedApps.alwaysItems.messages }}</li>
+          <li><AppIcon name="warning" :size="18" />{{ t.allowedApps.alwaysItems.sos }}</li>
         </ul>
       </section>
       <!-- Choisies par vous : une ligne par application, puis les emplacements libres. -->
       <section class="card group" :aria-labelledby="`apps-chosen-${childId}`">
         <div class="group-head">
           <h2 :id="`apps-chosen-${childId}`" ref="chosenTitle" class="kicker" tabindex="-1">{{ t.allowedApps.chosen }}</h2>
+          <!-- Une case par emplacement (maquette « Réglages – version vivante », page 5). -->
+          <span class="gauge" aria-hidden="true"><span v-for="n in max" :key="n" :class="{ on: n <= allowed.length }" /></span>
           <span class="count">{{ t.allowedApps.count(allowed.length, max) }}</span>
         </div>
         <p v-if="!allowed.length && data.inventory.length" class="state">{{ t.allowedApps.none }}</p>
         <ul class="chosen">
           <li v-for="a in allowed" :key="a.package" class="app" :class="{ blocked: a.blocked }">
-            <img v-if="icons.get(a.package)" class="app-icon" :src="`data:image/png;base64,${icons.get(a.package)}`" alt="" width="40" height="40">
+            <img v-if="icons.get(a.package)" class="app-icon" :src="`data:image/png;base64,${icons.get(a.package)}`" alt="" width="48" height="48">
             <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
             <span class="app-name">{{ a.blocked ? t.allowedApps.blocked(a.label) : a.label }}</span>
             <button v-if="canManage()" class="remove" type="button" :aria-label="t.allowedApps.remove(a.label)" :disabled="busy" @click="remove(a.package)">{{ t.allowedApps.removeShort }}</button>
           </li>
           <template v-if="canManage() && data.inventory.length">
-            <li v-for="n in free" :key="`free-${n}`">
+            <li v-if="free > 0">
               <button class="slot" type="button" aria-haspopup="dialog" :disabled="busy" @click="openPicker"><AppIcon name="plus" :size="20" />{{ t.allowedApps.freeSlot }}</button>
             </li>
           </template>
@@ -138,6 +140,8 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
         <p v-if="!allowed.length && !data.inventory.length" class="state">{{ t.allowedApps.noInventory }}</p>
         <p v-if="canManage() && full" class="state">{{ t.allowedApps.full(max) }}</p>
       </section>
+      <!-- Navigateurs (maquette page 5) : une note à part, sous les applications. -->
+      <p class="browsers"><span class="globe" aria-hidden="true"><AppIcon name="globe" :size="20" /></span>{{ t.allowedApps.browsersBlocked }}</p>
       <ChildSheet v-if="picking && canManage() && !full" :title="t.allowedApps.sheetTitle" :subtitle="t.allowedApps.freeCount(free, max)" :opener="opener" @close="picking = false">
         <div class="picker">
           <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -165,33 +169,51 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 </template>
 
 <style scoped>
-/* Maquette pages 22 et 34 (NAR-267). */
+/* Maquette « Réglages – version vivante », page 5 (NAR-291). */
 .group {
   margin-top: var(--space-3);
-  padding: var(--space-4);
+  padding: 16px;
+  border-radius: 20px;
 }
 .group-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--space-3);
+}
+.group-head .kicker {
+  flex: 1;
+  margin: 0;
 }
 .kicker {
   margin: 0 0 var(--space-3);
   color: var(--text-soft);
-  font-size: var(--fs-small);
+  font-size: 0.8rem;
   font-weight: 900;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.gauge {
+  display: inline-flex;
+  gap: 4px;
+}
+.gauge span {
+  width: 22px;
+  height: 8px;
+  border-radius: 4px;
+  background: #e6e2da;
+}
+.gauge span.on {
+  background: var(--settings-days);
+}
 .count {
-  color: var(--text-soft);
-  font-size: var(--fs-small);
-  font-weight: 800;
+  font-size: 0.88rem;
+  font-weight: 900;
 }
 .always {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -199,17 +221,18 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 .always li {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 14px;
   background: var(--surface-muted);
-  font-size: var(--fs-small);
+  font-size: 1rem;
   font-weight: 800;
 }
 .chosen,
 .choices {
   display: grid;
-  gap: var(--space-2);
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -218,7 +241,7 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 .choice {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 14px;
   min-height: var(--tap);
 }
 .app.blocked .app-name {
@@ -227,6 +250,12 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 .app-icon,
 .glyph {
   flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+.choice .app-icon,
+.choice .glyph {
   width: 40px;
   height: 40px;
   border-radius: 12px;
@@ -234,40 +263,51 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 .glyph {
   display: grid;
   place-items: center;
-  background: var(--tint-sky);
-  color: var(--accent-deep);
+  background: var(--settings-days);
+  color: #fff;
+  font-size: 1.1rem;
   font-weight: 900;
 }
 .app-name {
   flex: 1;
   min-width: 0;
-  font-weight: 800;
+  font-size: 1.1rem;
+  font-weight: 900;
   overflow-wrap: anywhere;
 }
+.choice .app-name {
+  font-size: 1rem;
+}
 .remove {
-  min-height: var(--tap);
-  padding: 0 var(--space-2);
+  min-height: 44px;
+  padding: 0 14px;
   border: 0;
-  background: none;
-  color: var(--danger);
+  border-radius: 12px;
+  background: #fde8e6;
+  color: #a3261b;
   font: inherit;
-  font-weight: 800;
+  font-weight: 900;
   cursor: pointer;
 }
 .slot {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--accent-deep);
+  min-height: 54px;
+  margin-top: 2px;
+  border: 2px dashed #a9b8ea;
+  border-radius: 16px;
+  background: #eef2ff;
+  color: var(--settings-days);
   font: inherit;
-  font-weight: 800;
+  font-size: 1rem;
+  font-weight: 900;
   cursor: pointer;
+}
+.slot :deep(svg) {
+  color: inherit;
 }
 .remove:disabled,
 .slot:disabled {
@@ -278,6 +318,29 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 .slot:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+.browsers {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: var(--space-3) 0 0;
+  padding: 14px;
+  border-radius: 18px;
+  background: #ece6df;
+  color: var(--text);
+  font-weight: 800;
+}
+.globe {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.globe :deep(svg) {
+  color: var(--text);
 }
 .state {
   margin: var(--space-2) 0 0;

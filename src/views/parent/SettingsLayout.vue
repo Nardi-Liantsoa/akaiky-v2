@@ -143,9 +143,10 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
 }
 .back-title h1 {
-  font-size: 1.6rem;
+  font-size: 1.55rem;
   line-height: 1.1;
-  overflow-wrap: anywhere;
+  hyphens: manual;
+  overflow-wrap: normal;
 }
 /* Un seul enfant : son nom à la place du sélecteur (Réglages dit toujours de qui il s'agit). */
 .head-switch {

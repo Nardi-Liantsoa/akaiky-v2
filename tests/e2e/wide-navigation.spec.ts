@@ -47,7 +47,7 @@ test('ordinateur (1280 px) : barre latérale pleine hauteur (nom de l’app, ong
   await expect(nav(page).getByRole('link', { name: 'Akaiky, accueil' })).toBeVisible()
   const account = (await nav(page).getByRole('link', { name: /Alice/ }).boundingBox())!
   expect(account.y + account.height).toBeGreaterThan(800 - 100)
-  const tops = await Promise.all(['Accueil', 'Journal', 'Famille'].map(async (n) => (await box(page, n)).y))
+  const tops = await Promise.all(['Accueil', 'Journal', 'Réglages', 'Famille'].map(async (n) => (await box(page, n)).y))
   expect(tops).toEqual([...tops].sort((a, b) => a - b))
   for (const n of ['Accueil', 'Famille']) expect((await box(page, n)).height).toBeGreaterThanOrEqual(48)
   const main = (await page.getByRole('main').boundingBox())!
