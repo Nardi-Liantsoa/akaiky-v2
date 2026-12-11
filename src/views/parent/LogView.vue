@@ -367,9 +367,12 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         <AppIcon name="chevron-right" :size="20" class="last-chev" />
       </button>
       <!-- Filtre sans résultat : pas de chronologie (retour utilisateur du 11/12/2026), « Tout afficher » pour en sortir. -->
-      <StatusBlock v-else-if="!items.length" state="empty" card class="empty-big" :text="t.parent.log.emptyDay">
-        <template #action><AppButton variant="ghost" @click="filter = 'all'">{{ t.parent.log.live.showAllButton }}</AppButton></template>
-      </StatusBlock>
+      <section v-else-if="!items.length" class="calm card" aria-labelledby="none-title">
+        <span class="none-icon" aria-hidden="true"><AppIcon name="sliders" :size="28" /></span>
+        <h2 id="none-title" class="calm-title">{{ t.parent.log.live.noneTitle }}</h2>
+        <p class="calm-text">{{ t.parent.log.live.noneText(t.parent.log.summary[filter as Exclude<JournalFilter, 'all'>]) }}</p>
+        <AppButton class="none-btn" @click="filter = 'all'">{{ t.parent.log.live.showAllButton }}</AppButton>
+      </section>
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
@@ -643,6 +646,21 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
   max-width: 30ch;
   margin: 0;
   color: var(--text-soft);
+}
+.none-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--journal-green);
+}
+.none-icon :deep(svg) {
+  color: inherit;
+}
+.none-btn {
+  margin-top: var(--space-2);
 }
 .calm-pill {
   color: var(--journal-green) !important;
