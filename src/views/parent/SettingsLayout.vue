@@ -18,7 +18,6 @@ import { getSchedules, type Schedule } from '../../api/schedules'
 import { activeWindow } from '../../lib/schedule'
 import { TZ } from '../../lib/format'
 import { plageTitle } from '../../lib/plageTitle'
-import { ref } from 'vue'
 import { canManage, family, loadFamily } from '../../store/family'
 import { useChildSlide } from '../../composables/useChildSlide'
 
