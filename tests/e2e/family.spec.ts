@@ -57,7 +57,7 @@ test('contact : pas de bouton pour renommer', async ({ page }) => {
   await page.goto('/espace/famille')
   await expect(page.getByRole('heading', { name: 'Famille Rabe' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Renommer' })).toHaveCount(0)
-  await expect(page.getByRole('listitem').nth(1)).toContainText('Alice (vous)Appelle et reçoit les SOS, sans rien modifierContact')
+  await expect(page.getByRole('listitem').nth(1)).toContainText('Alice (vous)Contact · appelle et reçoit les SOS')
 })
 
 test('serveur injoignable : erreur et « Réessayer », jamais l’écran de création', async ({ page }) => {
@@ -97,7 +97,7 @@ test('renommage refusé (rôle retiré ailleurs) : état rechargé, bouton retir
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByRole('button', { name: 'Renommer' })).toHaveCount(0)
   await expect(page.getByRole('listitem')).toHaveCount(1)
-  await expect(page.getByRole('listitem')).toContainText('Alice (vous)Appelle et reçoit les SOS, sans rien modifierContact')
+  await expect(page.getByRole('listitem')).toContainText('Alice (vous)Contact · appelle et reçoit les SOS')
   await expect(page.getByRole('alert')).toHaveText('Action non autorisée.')
 })
 

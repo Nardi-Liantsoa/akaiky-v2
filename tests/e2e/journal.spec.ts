@@ -346,7 +346,7 @@ test('carte semaine et calendrier : jour choisi, bornes, dernier SOS du mois, re
 
   // Calendrier, ouvert par la date de l'en-tête : novembre, jours actifs et SOS du mois, cases teintées ; jours
   // d'après aujourd'hui et d'avant 90 jours désactivés ; « Revenir à aujourd'hui ».
-  const opener = page.getByRole('button', { name: /^Hier, .*17.* · Calendrier$/ })
+  const opener = page.getByRole('button', { name: /^Mardi 17 novembre · Calendrier$/ })
   await expect(opener).toHaveAttribute('aria-haspopup', 'dialog')
   await opener.click()
   const cal = page.getByRole('dialog', { name: 'Choisir une date' })
@@ -389,7 +389,7 @@ test('carte semaine : minuit passé, aujourd’hui suit', async ({ page }) => {
   await page.clock.runFor(3 * 60_000)
   await expect(week.last()).toHaveAccessibleName(/19 novembre/)
   await expect(week.last()).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.head-day')).toHaveText('Aujourd’hui, 19 novembre')
+  await expect(page.locator('.head-day')).toHaveText('Jeudi 19 novembre')
   // Aujourd'hui relu au serveur (toujours « today »).
   await expect.poll(() => api.days.length).toBeGreaterThan(before)
   expect(api.days.at(-1)).toBe('today')

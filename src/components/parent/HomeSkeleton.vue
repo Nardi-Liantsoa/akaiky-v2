@@ -34,7 +34,6 @@ onBeforeUnmount(() => clearTimeout(timer))
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: pulse 1.4s ease-in-out infinite;
 }
 .card {
   display: flex;
@@ -43,6 +42,11 @@ onBeforeUnmount(() => clearTimeout(timer))
   padding: 16px;
   border-radius: 24px;
   background: var(--surface, #fff);
+  /* Canvas « Animations », 3 : formes qui respirent, 1,6 s, décalées. */
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.card:nth-child(2) {
+  animation-delay: 0.2s;
 }
 @keyframes pulse {
   0%, 100% { opacity: 1; }

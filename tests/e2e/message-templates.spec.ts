@@ -38,7 +38,7 @@ test('le gestionnaire modifie un texte, puis le remet par défaut ; seul ce qui 
   const api = templatesApi({ 3: 'Bus en retard' })
   await mockApi(page, api.handlers)
   await openSection(page, 'Messages rapides')
-  await expect(page.getByRole('heading', { name: 'Messages rapides' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ses messages' })).toBeVisible()
   // Bouton jamais grisé (NAR-222) : sans changement, il le dit et n'envoie rien.
   await pick(page, 1)
   await expect(saveBtn(page)).toBeEnabled()

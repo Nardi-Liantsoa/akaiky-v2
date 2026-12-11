@@ -53,7 +53,8 @@ const current = computed(selectedChild)
 const slide = useChildSlide(computed(() => current.value?.id))
 const bodyKey = computed(() => (!desktop.value && !section.value ? current.value?.id ?? '' : 'fixed'))
 const bodyTransition = ref<string>('')
-watch(() => current.value?.id, () => { bodyTransition.value = !desktop.value && !section.value ? slide.name.value : '' }, { flush: 'sync' })
+// Seulement quand on change d'enfant, jamais au premier affichage (sinon le contenu déborde à droite pendant 280 ms).
+watch(() => current.value?.id, (now, before) => { bodyTransition.value = now && before && !desktop.value && !section.value ? slide.name.value : '' }, { flush: 'sync' })
 const section = computed(() => route.meta.settingsSection)
 // Page d'une section : sa carte porte le h1. Tant qu'elle n'est pas affichée (chargement,
 // erreur, aucun enfant), le cadre le pose lui-même : un h1 par page, toujours.

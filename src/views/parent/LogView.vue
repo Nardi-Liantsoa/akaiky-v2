@@ -214,7 +214,7 @@ const chronology = computed(() => items.value)
 // de 200 ms (data-fade) pour l'enfant, sur place sinon.
 const childSlide = useChildSlide(computed(() => current.value?.id))
 const listTransition = ref('')
-watch(() => current.value?.id, () => { listTransition.value = childSlide.name.value }, { flush: 'sync' })
+watch(() => current.value?.id, (now, before) => { listTransition.value = now && before ? childSlide.name.value : '' }, { flush: 'sync' })
 watch(shownDay, () => { listTransition.value = 'day-fade' }, { flush: 'sync' })
 watch(filter, () => { listTransition.value = '' }, { flush: 'sync' })
 const canAllowItem = (i: JournalItem) => i.kind === 'call_blocked' && (fallbackAllow.value || toHandle.value.some((x) => x.id === i.id))

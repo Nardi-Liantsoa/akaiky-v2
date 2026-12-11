@@ -28,7 +28,7 @@ test.describe('animations réduites', () => {
   for (const [name, open] of [
     ['Réglages, section SOS', (page: Page) => openSection(page, 'SOS')],
     ['Journal', async (page: Page) => { await page.goto('/espace/journal'); await expect(page.getByRole('heading', { level: 1, name: 'Journal' })).toBeVisible() }],
-    ['Accueil', async (page: Page) => { await page.goto('/espace'); await expect(page.getByRole('heading', { level: 1, name: /^Bonjour/ })).toBeVisible() }]
+    ['Accueil', async (page: Page) => { await page.goto('/espace'); await expect(page.getByRole('heading', { level: 1, name: /^(Bonjour|Bonsoir)/ })).toBeVisible() }]
   ] as const) {
     test(`${name} : aucune animation en cours`, async ({ page }) => {
       await mockApi(page, base)

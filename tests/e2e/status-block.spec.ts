@@ -111,9 +111,9 @@ test('réglages : chaque section en échec propose « Réessayer », même prés
   })
   const looks: string[] = []
   for (const [path, title, text, ready] of [
-    ['applications', 'Applications', 'Applications indisponibles pour le moment.', 'Le téléphone n’a pas encore envoyé la liste de ses applications.'],
-    ['plages', 'Plages horaires', 'Impossible de charger les plages horaires.', 'L’école commence à quelle heure ?'],
-    ['messages', 'Messages rapides', 'Impossible de charger les messages rapides.', 'Touchez un bouton pour le changer']
+    ['applications', 'Ses applis', 'Applications indisponibles pour le moment.', 'Le téléphone n’a pas encore envoyé la liste de ses applications.'],
+    ['plages', 'Ses horaires', 'Impossible de charger les plages horaires.', 'L’école commence à quelle heure ?'],
+    ['messages', 'Ses messages', 'Impossible de charger les messages rapides.', 'Touchez un bouton pour le changer']
   ] as const) {
     fail = true
     await page.goto(`/espace/reglages/${path}`)
