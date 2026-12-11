@@ -673,7 +673,14 @@ const fr = {
     position: 'Position', positionText: 'En direct si le téléphone a Internet, sinon dans le SMS',
     loud: 'Très fort', silent: 'Même en silencieux', max2: '2 minutes au plus',
     smsToParents: 'SMS envoyés aux parents', smsToAll: 'SMS envoyés aux contacts',
-    live: 'En direct', liveSub: 'si le téléphone a Internet', inSms: 'Dans le SMS', inSmsSub: 'sinon'
+    live: 'En direct', liveSub: 'si le téléphone a Internet', inSms: 'Dans le SMS', inSmsSub: 'sinon',
+    // Canvas, board 04 (NAR-296) : le SOS en quatre étapes.
+    hero: (child: string) => `Appui de 3 secondes sur l’écran de ${child}`, heroSub: (child: string) => `${child} peut annuler pendant 5 s`,
+    stepsLabel: (child: string) => `Ce qui se passe si ${child} appuie sur SOS`,
+    step1: 'Sirène très forte', step2: 'Alerte avec sa position', chipNet: 'Notification · Internet', chipSms: 'SMS · sans Internet',
+    step3: (child: string) => `${child} appelle, dans l’ordre`, step3Sub: 'Jusqu’à ce que quelqu’un décroche',
+    step4: 'Personne ? Les secours', step4Sub: (child: string) => `Le 117 prérempli, ${child} n’a qu’à appuyer`,
+    changeOrder: 'Changer l’ordre des appels'
   },
   child: {
     apps: {
@@ -1802,7 +1809,13 @@ const mg: Messages = {
     position: 'Toerana', positionText: 'Mivantana raha misy Internet ny finday, raha tsy izany ao amin’ny SMS',
     loud: 'Mafy be', silent: 'Na dia mangina aza', max2: '2 minitra farafahabetsany',
     smsToParents: 'SMS alefa amin’ny ray aman-dreny', smsToAll: 'SMS alefa amin’ny olona',
-    live: 'Mivantana', liveSub: 'raha misy Internet ny finday', inSms: 'Ao amin’ny SMS', inSmsSub: 'raha tsy izany'
+    live: 'Mivantana', liveSub: 'raha misy Internet ny finday', inSms: 'Ao amin’ny SMS', inSmsSub: 'raha tsy izany',
+    hero: (child: string) => `Tsindriana 3 segondra eo amin’ny efijery an’i ${child}`, heroSub: (child: string) => `Afaka manafoana ao anatin’ny 5 segondra i ${child}`,
+    stepsLabel: (child: string) => `Ny mitranga raha manindry SOS i ${child}`,
+    step1: 'Feo mafy be', step2: 'Fampitandremana miaraka amin’ny toerana', chipNet: 'Fampandrenesana · Internet', chipSms: 'SMS · tsy misy Internet',
+    step3: (child: string) => `Miantso araka ny filaharana i ${child}`, step3Sub: 'Mandra-pisy mamaly',
+    step4: 'Tsy misy mamaly ? Ny vonjy maika', step4Sub: (child: string) => `Efa voasoratra ny 117, tsindrian’i ${child} fotsiny`,
+    changeOrder: 'Ovay ny filaharan’ny antso'
   },
   child: {
     apps: {
@@ -2893,7 +2906,13 @@ const en: Messages = {
     position: 'Location', positionText: 'Live if the phone has Internet, otherwise in the SMS',
     loud: 'Very loud', silent: 'Even on silent', max2: '2 minutes at most',
     smsToParents: 'Texts sent to the parents', smsToAll: 'Texts sent to the contacts',
-    live: 'Live', liveSub: 'if the phone has Internet', inSms: 'In the text', inSmsSub: 'otherwise'
+    live: 'Live', liveSub: 'if the phone has Internet', inSms: 'In the text', inSmsSub: 'otherwise',
+    hero: (child: string) => `A 3-second press on ${child}’s screen`, heroSub: (child: string) => `${child} can cancel within 5 s`,
+    stepsLabel: (child: string) => `What happens when ${child} presses SOS`,
+    step1: 'Very loud siren', step2: 'Alert with their location', chipNet: 'Notification · Internet', chipSms: 'Text · no Internet',
+    step3: (child: string) => `${child} calls, in order`, step3Sub: 'Until someone answers',
+    step4: 'Nobody? Emergency services', step4Sub: (child: string) => `117 is prefilled, ${child} just presses call`,
+    changeOrder: 'Change the call order'
   },
   child: {
     apps: {
