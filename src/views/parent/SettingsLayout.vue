@@ -50,7 +50,11 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
        tournée) ne recrée ni la liste ni la section ouverte, la saisie en cours reste. -->
   <section v-else class="settings" :class="{ desktop }">
     <!-- Plus d'onglet Réglages (11/12/2026) : « ‹ Accueil » en tête du résumé, téléphone et ordinateur. -->
-    <BackLink v-if="desktop || !section" class="home-link" :to="{ name: 'espace' }" :label="t.parent.home.title" :aria-label="t.parent.home.backLabel" />
+    <!-- Maquette « Réglages – version vivante » (NAR-291) : « ‹ Accueil » et l'enfant sur une ligne, puis le titre. -->
+    <div v-if="desktop || !section" class="home-row">
+      <BackLink class="home-link" :to="{ name: 'espace' }" :label="t.parent.home.title" :aria-label="t.parent.home.backLabel" />
+      <span v-if="!desktop && showsCard && current" class="head-switch"><ChildSwitcher /></span>
+    </div>
     <header v-if="desktop" class="head">
       <h1>{{ t.parent.settings.title }}</h1>
       <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
@@ -60,14 +64,13 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
     <template v-else>
       <div v-if="section" class="head back-row">
         <span class="back-title">
-          <BackLink :to="{ name: 'reglages' }" label="" :aria-label="t.parent.settings.backLabel" />
+          <BackLink class="round" :to="{ name: 'reglages' }" label="" :aria-label="t.parent.settings.backLabel" />
           <h1>{{ heading }}</h1>
         </span>
         <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
       </div>
       <div v-if="!section" class="head">
         <h1>{{ heading }}</h1>
-        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
       </div>
     </template>
     <StatusBlock v-if="family.status === 'ready' && children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
@@ -89,8 +92,15 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
 </template>
 
 <style scoped>
+.home-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
 .home-link {
-  margin: 0 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  margin: 0 0 0 calc(-1 * var(--space-2));
   color: var(--text-soft);
   font-weight: 700;
 }
@@ -121,8 +131,20 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   padding: 0;
   color: var(--text);
 }
+.back-title :deep(.back.round) {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0 var(--space-2) 0 0;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+}
 .back-title h1 {
-  font-size: 1.2rem;
+  font-size: 1.6rem;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 /* Un seul enfant : son nom à la place du sélecteur (Réglages dit toujours de qui il s'agit). */

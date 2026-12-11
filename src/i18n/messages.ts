@@ -957,6 +957,25 @@ const fr = {
         contactsOrder: (count: string) => `${count} · ordre d’appel SOS`,
         scheduleOn: 'Active',
         templatesCustom: (n: number, max: number) => `${n} sur ${max} ${n === 1 ? 'personnalisé' : 'personnalisés'}`
+      },
+      // Résumé vivant (maquette « Réglages Rasoa – version vivante », NAR-291).
+      live: {
+        atSchool: (name: string) => `${name} est à l’école`,
+        inWindow: (name: string, label: string) => `${name} : « ${label} »`,
+        windowOn: (label: string) => `Plage « ${label} » en cours`,
+        free: (name: string) => `${name} est libre`,
+        noWindow: 'Aucune plage en cours',
+        left: (h: number, m: number) => (h ? `encore ${h} h ${String(m).padStart(2, '0')}` : `encore ${m} min`),
+        contacts: (n: number): string => (n > 1 ? 'contacts' : 'contact'),
+        apps: (n: number): string => (n > 1 ? 'applis' : 'appli'),
+        sosWord: 'SOS',
+        sosReady: 'prêt',
+        sosTodo: 'à régler',
+        contactsLine: (n: number, max: number) => `${n} sur ${max} · ordre SOS`,
+        appsCount: (n: number, max: number) => `${n} sur ${max}`,
+        more: (n: number) => `+${n}`,
+        sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} en premier` : siren),
+        statusLabel: (name: string) => `État de ${name}`
       }
     },
     // backLabel : nom de la flèche de retour (PageHeader) de Mon compte (NAR-209, NAR-222).
@@ -1994,6 +2013,24 @@ const mg: Messages = {
         contactsOrder: (count: string) => `${count} · filaharan’ny antso SOS`,
         scheduleOn: 'Mandeha',
         templatesCustom: (n: number, max: number) => `${n} amin’ny ${max} novaina`
+      },
+      live: {
+        atSchool: (name: string) => `Any an-tsekoly i ${name}`,
+        inWindow: (name: string, label: string) => `${name} : « ${label} »`,
+        windowOn: (label: string) => `Fe-potoana « ${label} » mandeha`,
+        free: (name: string) => `Malalaka i ${name}`,
+        noWindow: 'Tsy misy fe-potoana mandeha',
+        left: (h: number, m: number) => (h ? `mbola ${h} ora ${String(m).padStart(2, '0')}` : `mbola ${m} min`),
+        contacts: (_n: number) => 'olona',
+        apps: (_n: number) => 'rindranasa',
+        sosWord: 'SOS',
+        sosReady: 'vonona',
+        sosTodo: 'mbola hamboarina',
+        contactsLine: (n: number, max: number) => `${n} amin’ny ${max} · filaharana SOS`,
+        appsCount: (n: number, max: number) => `${n} amin’ny ${max}`,
+        more: (n: number) => `+${n}`,
+        sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} voalohany` : siren),
+        statusLabel: (name: string) => `Toetran’i ${name}`
       }
     },
     family: { title: 'Fianakaviana', empty: 'Eto no hiseho ireo mpikambana ao amin’ny fianakavianao.', backLabel: 'Hiverina amin’ny fianakaviana' },
@@ -3018,6 +3055,24 @@ const en: Messages = {
         contactsOrder: (count: string) => `${count} · SOS call order`,
         scheduleOn: 'On',
         templatesCustom: (n: number, max: number) => `${n} of ${max} customised`
+      },
+      live: {
+        atSchool: (name: string) => `${name} is at school`,
+        inWindow: (name: string, label: string) => `${name}: “${label}”`,
+        windowOn: (label: string) => `“${label}” time slot on`,
+        free: (name: string) => `${name} is free`,
+        noWindow: 'No time slot on',
+        left: (h: number, m: number) => (h ? `${h} h ${String(m).padStart(2, '0')} left` : `${m} min left`),
+        contacts: (n: number) => (n > 1 ? 'contacts' : 'contact'),
+        apps: (n: number) => (n > 1 ? 'apps' : 'app'),
+        sosWord: 'SOS',
+        sosReady: 'ready',
+        sosTodo: 'to set up',
+        contactsLine: (n: number, max: number) => `${n} of ${max} · SOS order`,
+        appsCount: (n: number, max: number) => `${n} of ${max}`,
+        more: (n: number) => `+${n}`,
+        sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} first` : siren),
+        statusLabel: (name: string) => `${name}’s status`
       }
     },
     family: { title: 'Family', empty: 'Your family members will appear here.', backLabel: 'Back to the family' },

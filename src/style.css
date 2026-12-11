@@ -132,6 +132,9 @@
   --journal-sun: #f2c14e;
   --journal-door: #dc8250;
   --journal-online: #2f9e64;
+  /* Réglages (« Réglages Rasoa – version vivante », NAR-291). */
+  --settings-hero: #c4572c;
+  --settings-days: #2e46a8;
 }
 
 *,
