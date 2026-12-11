@@ -33,5 +33,7 @@ describe('moments', () => {
     expect(dayPart('2026-12-02T06:22:00Z')).toBe('morning')
     expect(dayPart('2026-12-02T09:00:00Z')).toBe('afternoon')
     expect(dayPart('2026-12-01T22:00:00Z')).toBe('night')
+    expect(dayPart('2026-12-02T14:45:00Z')).toBe('evening')
+    expect(dayPart('2026-12-02T13:59:00Z')).toBe('afternoon')
   })
 })

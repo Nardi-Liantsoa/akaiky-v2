@@ -72,9 +72,10 @@ export const shiftMonth = (month: string, by: number): string => {
 // Heure à Madagascar (UTC+3, sans heure d'été) d'un instant ISO.
 export const mgHour = (iso: string): number => (new Date(iso).getUTCHours() + 3) % 24
 
-// Moment de la journée d'un événement : nuit (0–5 h), matin (5–12 h), après-midi (12–18 h), soir (18–24 h).
+// Moment de la journée d'un événement : nuit (0–5 h), matin (5–12 h), après-midi (12–17 h), soir (17–24 h ; maquette :
+// 17:45 est le soir).
 export type DayPart = 'night' | 'morning' | 'afternoon' | 'evening'
 export function dayPart(iso: string): DayPart {
   const h = mgHour(iso)
-  return h < 5 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'
+  return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'
 }

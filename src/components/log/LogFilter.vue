@@ -71,7 +71,7 @@ function pick(key: JournalFilter) {
     <span v-if="hasAlerts" class="badge" aria-hidden="true">{{ alerts }}</span>
     <AppIcon name="chevron-down" :size="18" class="chevron" />
   </button>
-  <ChildSheet v-if="open" :title="t.parent.log.live.allFilters" :label="t.parent.log.filterSheetTitle" :subtitle="`${childName} · ${dayLabel}`" :opener="opener" @close="open = false">
+  <ChildSheet v-if="open" bold :title="t.parent.log.live.allFilters" :label="t.parent.log.filterSheetTitle" :subtitle="`${childName} · ${dayLabel}`" :opener="opener" @close="open = false">
     <label class="search">
       <AppIcon name="search" :size="18" />
       <input v-model="query" type="search" :placeholder="t.parent.log.live.search" :aria-label="t.parent.log.live.search">
@@ -159,6 +159,8 @@ function pick(key: JournalFilter) {
 }
 .note {
   margin: var(--space-2) var(--space-2) 0;
+  text-align: center;
+  font-weight: 700;
   color: var(--text-soft);
   font-size: var(--fs-small);
 }
@@ -173,6 +175,7 @@ function pick(key: JournalFilter) {
   list-style: none;
 }
 .option {
+  font-weight: 800 !important;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -210,10 +213,10 @@ function pick(key: JournalFilter) {
   border-radius: 50%;
   background: var(--surface);
 }
-.all .option-icon { background: var(--surface); }
-.all .option-icon .dot { background: var(--border); }
+.all .option-icon { background: var(--surface-muted); }
+.all .option-icon .dot { background: var(--surface); }
 .sos .option-icon { background: color-mix(in srgb, var(--sos) 14%, transparent); }
-.sos .option-icon .dot { background: var(--sos); }
+.sos .option-icon .dot { background: var(--journal-red); }
 .unlocks .option-icon { background: color-mix(in srgb, var(--accent-orange-deep) 16%, transparent); }
 .unlocks .option-icon .dot { background: var(--accent-orange-deep); }
 .calls .option-icon { background: var(--tint-sky); }

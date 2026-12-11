@@ -273,7 +273,7 @@ const fr = {
     // Menu « ⋯ » d'un enfant (02/12/2026) : libellé explicite et ce que fait chaque action.
     menu: { edit: 'Modifier le profil', editHint: 'Prénom, couleur, numéro', phone: (name: string) => `Téléphone de ${name}`, phoneHint: 'Relier ou retirer son téléphone', phoneLinked: (model: string) => `${model} · relié`, journal: (name: string) => `Journal de ${name}`, journalHint: 'Appels, messages, SOS' },
     // Feuille de choix de l'enfant (refonte NAR-267, maquette page 44).
-    switcher: { settings: 'Afficher les réglages de', log: 'Afficher le journal de', linked: 'Téléphone relié', settingsNote: 'Les réglages s’appliquent au téléphone de l’enfant choisi.' },
+    switcher: { settings: 'Afficher les réglages de', log: 'Afficher le journal de', linked: 'Téléphone relié', settingsNote: 'Les réglages s’appliquent au téléphone de l’enfant choisi.', phoneState: { on: 'téléphone en ligne', off: 'téléphone hors ligne', none: 'téléphone pas encore relié' } },
     // Ligne d'état de la carte de l'accueil (NAR-192) : pastille, puis le dernier passage.
     seenAt: (time: string) => `vu à ${time}`,
     seenAtOn: (day: string, time: string) => `vu le ${day} à ${time}`,
@@ -822,7 +822,14 @@ const fr = {
         groups: { overview: 'Vue d’ensemble', attention: 'Demande votre attention', activity: 'Activité' },
         handledIn: (m: number) => `Pris en charge en ${m} min`,
         legendSos: 'SOS',
-        legendActivity: 'Activité'
+        legendActivity: 'Activité',
+        callIn: 'Appel entrant',
+        callOut: 'Appel sortant',
+        msgIn: 'Message reçu',
+        callLen: (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`),
+        lastActive: 'Dernière journée active',
+        lastActiveSummary: (n: number, sos: number) => (sos ? `${n} événement${n > 1 ? 's' : ''} · dont ${sos} SOS` : `${n} événement${n > 1 ? 's' : ''}`),
+        lastActiveOpen: (day: string) => `Voir le ${day}`
       },
       title: 'Journal',
       empty: 'Les appels, messages et alertes apparaîtront ici.',
@@ -1358,7 +1365,7 @@ const mg: Messages = {
   },
   children: {
     menu: { edit: 'Ovay ny mombamomba azy', editHint: 'Anarana, loko, laharana', phone: (name: string) => `Findain’i ${name}`, phoneHint: 'Ampifandraisina na esorina ny findainy', phoneLinked: (model: string) => `${model} · mifandray`, journal: (name: string) => `Tantaran’i ${name}`, journalHint: 'Antso, hafatra, SOS' },
-    switcher: { settings: 'Asehoy ny fandrindran’i', log: 'Asehoy ny tantaran’i', linked: 'Mifandray ny finday', settingsNote: 'Ny fandrindrana dia mihatra amin’ny findain’ny zaza voafidy.' },
+    switcher: { settings: 'Asehoy ny fandrindran’i', log: 'Asehoy ny tantaran’i', linked: 'Mifandray ny finday', settingsNote: 'Ny fandrindrana dia mihatra amin’ny findain’ny zaza voafidy.', phoneState: { on: 'finday mifandray', off: 'finday tsy mifandray', none: 'finday mbola tsy nampifandraisina' } },
     seenAt: (time: string) => `hita tamin’ny ${time}`,
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
@@ -1857,7 +1864,14 @@ const mg: Messages = {
         groups: { overview: 'Topimaso ankapobeny', attention: 'Mila fiheveranao', activity: 'Hetsika' },
         handledIn: (m: number) => `Noraisina tao anatin’ny ${m} min`,
         legendSos: 'SOS',
-        legendActivity: 'Hetsika'
+        legendActivity: 'Hetsika',
+        callIn: 'Antso niditra',
+        callOut: 'Antso nivoaka',
+        msgIn: 'Hafatra voaray',
+        callLen: (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`),
+        lastActive: 'Andro farany nisy hetsika',
+        lastActiveSummary: (n: number, sos: number) => (sos ? `Hetsika ${n} · SOS ${sos} amin’izany` : `Hetsika ${n}`),
+        lastActiveOpen: (day: string) => `Hijery ny ${day}`
       },
       title: 'Tantara',
       empty: 'Eto no hiseho ny antso, ny hafatra ary ny fampitandremana.',
@@ -2373,7 +2387,7 @@ const en: Messages = {
   },
   children: {
     menu: { edit: 'Edit profile', editHint: 'First name, colour, number', phone: (name: string) => `${name}’s phone`, phoneHint: 'Link or remove their phone', phoneLinked: (model: string) => `${model} · linked`, journal: (name: string) => `${name}’s log`, journalHint: 'Calls, messages, SOS' },
-    switcher: { settings: 'Show settings for', log: 'Show the log for', linked: 'Phone linked', settingsNote: 'Settings apply to the chosen child’s phone.' },
+    switcher: { settings: 'Show settings for', log: 'Show the log for', linked: 'Phone linked', settingsNote: 'Settings apply to the chosen child’s phone.', phoneState: { on: 'phone online', off: 'phone offline', none: 'phone not linked yet' } },
     seenAt: (time: string) => `seen at ${time}`,
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
     levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
@@ -2871,7 +2885,14 @@ const en: Messages = {
         groups: { overview: 'Overview', attention: 'Needs your attention', activity: 'Activity' },
         handledIn: (m: number) => `Handled in ${m} min`,
         legendSos: 'SOS',
-        legendActivity: 'Activity'
+        legendActivity: 'Activity',
+        callIn: 'Incoming call',
+        callOut: 'Outgoing call',
+        msgIn: 'Message received',
+        callLen: (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`),
+        lastActive: 'Last active day',
+        lastActiveSummary: (n: number, sos: number) => (sos ? `${n} event${n > 1 ? 's' : ''} · including ${sos} SOS` : `${n} event${n > 1 ? 's' : ''}`),
+        lastActiveOpen: (day: string) => `Open ${day}`
       },
       title: 'Log',
       empty: 'Calls, messages and alerts will appear here.',

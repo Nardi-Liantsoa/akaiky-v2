@@ -349,6 +349,14 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   le jour (calendrier natif, sans flèches précédent / suivant) et le filtre, qui ouvre une feuille du bas (Tout, SOS, Appels,
   Bloqués, Messages, Sorties du verrou, avec le nombre du jour affiché ; « Tout » : le total ; bloqués et SOS en rouge dès 1,
   et un point rouge sur le bouton). OTA parent.
+  **Journal plus vivant (NAR-290, 11/12/2026)** : maquette « Journal plus vivant » (PDF, 4 pages). Haut fixe au défilement (date,
+  titre, enfant avec l'état du téléphone, carte semaine 7 jours + feuille « Choisir une date ») ; bandeau « N SOS ce jour-là »
+  et « Activité de la journée » (barres par heure, 6 h–21 h, part des SOS en rouge) qui défilent ; « Chronologie » et « Filtrer »
+  calés sous la semaine ; lignes par moment (nuit, matin, après-midi, soir dès 17 h). Feuille « Tous les filtres » (recherche,
+  trois groupes). Journée vide : « Journée calme », état du téléphone, « Dernière journée active ». Serveur :
+  `GET /api/children/:id/journal/days?from&to` (tout membre, 62 jours au plus, jours avec activité et `sos`, aucun détail ; autre
+  famille 404) et `hours` (par heure de Madagascar, toutes pages) dans la réponse `counts=1` du journal. Écart : filtre « Batterie
+  faible » absent (les alertes du téléphone ne sont pas au journal). OTA parent après le serveur.
 - **Applications autorisées (NAR-143, 19/11/2026)** : inventaire envoyé par le téléphone (`PUT /api/device/apps`,
   paquet, nom, icône PNG 48 px ≤ 4 Ko ; aucune donnée d'usage ; envoyé quand son empreinte change), 4 applications au
   plus choisies par un `owner`/`manager` parmi l'inventaire de l'enfant, reçues dans `allowedApps` de `/api/device/config`.

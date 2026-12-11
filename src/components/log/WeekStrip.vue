@@ -77,7 +77,7 @@ function choose(d: string) { pick(d); open.value = false }
       </li>
     </ul>
   </section>
-  <ChildSheet v-if="open" :title="t.parent.log.live.calendarTitle" :subtitle="t.parent.log.live.calendarSub(childName)" :opener="opener" @close="open = false">
+  <ChildSheet v-if="open" bold :title="t.parent.log.live.calendarTitle" :subtitle="t.parent.log.live.calendarSub(childName)" :opener="opener" @close="open = false">
     <div class="cal">
       <div class="cal-nav">
         <button type="button" class="nav-btn" :disabled="!canPrev" :aria-label="t.parent.log.live.prevMonth" @click="shownMonth = shiftMonth(shownMonth, -1)"><AppIcon name="chevron-left" :size="20" /></button>
@@ -103,21 +103,25 @@ function choose(d: string) { pick(d); open.value = false }
 
 <style scoped>
 .week {
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-3);
 }
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 .month {
   margin: 0;
   font-size: 1.1rem;
   font-weight: 900;
 }
+.cal-btn :deep(svg) {
+  color: inherit;
+}
 .cal-btn {
+  color: var(--journal-green) !important;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -143,13 +147,15 @@ function choose(d: string) { pick(d); open.value = false }
   min-height: 6px;
 }
 .day {
+  max-width: 48px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
-  min-height: 64px;
-  padding: 8px 0;
+  min-height: 60px;
+  padding: 6px 0;
   border: none;
   border-radius: 14px;
   background: none;
@@ -172,13 +178,15 @@ function choose(d: string) { pick(d); open.value = false }
   border-radius: 50%;
 }
 .mark.on {
-  background: color-mix(in srgb, var(--accent) 55%, var(--surface));
+  background: var(--journal-bar);
 }
 .mark.sos {
-  background: var(--sos);
+  background: var(--journal-red);
 }
 .day.on .mark.on,
-.cell.on .mark.on {
+.day.on .mark.sos,
+.cell.on .mark.on,
+.cell.on .mark.sos {
   background: var(--accent-ink, #fff);
 }
 .legend {
@@ -196,7 +204,7 @@ function choose(d: string) { pick(d); open.value = false }
   gap: 6px;
 }
 .day.on {
-  background: var(--accent);
+  background: var(--journal-green);
   color: var(--accent-ink, #fff);
 }
 .day.on .wd {
@@ -251,6 +259,9 @@ function choose(d: string) { pick(d); open.value = false }
   font-weight: 800;
 }
 .cell {
+  width: 100%;
+  max-width: 48px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -266,10 +277,10 @@ function choose(d: string) { pick(d); open.value = false }
   cursor: pointer;
 }
 .cell.today {
-  border-color: var(--accent);
+  border-color: var(--journal-green);
 }
 .cell.on {
-  background: var(--accent);
+  background: var(--journal-green);
   color: var(--accent-ink, #fff);
 }
 .cell:disabled {
@@ -281,8 +292,8 @@ function choose(d: string) { pick(d); open.value = false }
   width: 100%;
   min-height: 52px;
   border: none;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
+  border-radius: 16px;
+  background: var(--journal-green);
   color: var(--accent-ink, #fff);
   font: inherit;
   font-weight: 800;

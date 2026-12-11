@@ -213,6 +213,19 @@ export async function journalRoutes(app) {
        FROM day LEFT JOIN device_events e
          ON e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop`,
       [child.id, own.familyId, day, offline])
-    return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks + c.ongoing, sos: c.sos } }
+    // Activité par heure du même jour (« Journal plus vivant », NAR-290) : nombre d'événements et de SOS
+    // (non annulés) par heure de Madagascar, toutes pages confondues ; heures sans rien omises.
+    const { rows: hours } = await db.query(
+      `WITH d AS (SELECT COALESCE($3::date, (now() AT TIME ZONE 'Indian/Antananarivo')::date) AS v),
+       day AS (SELECT d.v::timestamp AT TIME ZONE 'Indian/Antananarivo' AS start, (d.v + 1)::timestamp AT TIME ZONE 'Indian/Antananarivo' AS stop FROM d),
+       ev AS (
+         SELECT e.started_at AS at, 0 AS sos FROM device_events e, day WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop
+         UNION ALL SELECT q.created_at, 0 FROM quick_messages q, day WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= day.start AND q.created_at < day.stop
+         UNION ALL SELECT a.started_at, 1 FROM sos_alerts a, day WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL AND a.started_at >= day.start AND a.started_at < day.stop
+         UNION ALL SELECT r.started_at, 1 FROM sos_runs r, day WHERE $4 AND r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND r.outcome <> 'cancelled'
+                     AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= day.start AND r.started_at < day.stop)
+       SELECT extract(hour FROM at AT TIME ZONE 'Indian/Antananarivo')::int AS h, count(*)::int AS n, sum(sos)::int AS sos FROM ev GROUP BY 1 ORDER BY 1`,
+      [child.id, own.familyId, day, offline])
+    return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks + c.ongoing, sos: c.sos }, hours }
   })
 }

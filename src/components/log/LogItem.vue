@@ -34,6 +34,15 @@ const handledIn = computed(() => {
 const view = computed(() => {
   const i = props.item
   const log = t.value.parent.log
+  // Chronologie (maquette « Journal plus vivant ») : « Appel entrant / LIANTSOA · 4 min », « Message reçu / « … » ».
+  if (props.rail && (i.kind === 'call_in' || i.kind === 'call_out') && !i.emergencyWindow) {
+    const who = i.name ?? (i.phone ? formatPhone(i.phone) : log.unknownContact)
+    const len = i.durationS === null ? '' : i.durationS === 0 ? (i.kind === 'call_out' ? log.row.noAnswer : log.row.missed) : log.live.callLen(i.durationS)
+    return { tone: 'call', title: i.kind === 'call_in' ? log.live.callIn : log.live.callOut, detail: [who, len].filter(Boolean).join(' · ') }
+  }
+  if (props.rail && i.kind === 'message') {
+    return { tone: 'message', title: log.live.msgIn, detail: log.row.quoted(quickText(i.slot, t.value.child.quick.texts, i.text)) + (i.readBy.length ? ` · ${log.row.seenBy(i.readBy.map((x) => x.name).join(', '))}` : '') }
+  }
   const r = log.row
   const call = (s: number | null, outgoing: boolean) => (s === null ? '' : s === 0 ? (outgoing ? r.noAnswer : r.missed) : r.answered(log.duration(Math.floor(s / 60), s % 60)))
   switch (i.kind) {
@@ -257,42 +266,60 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   color: var(--text-soft);
   font-size: var(--fs-small);
 }
-/* Chronologie (« Journal plus vivant », NAR-290). */
+/* Chronologie (« Journal plus vivant », NAR-290) : heure en haut, pastille centrée sur la ligne et reliée aux
+   autres par un trait continu (de la première à la dernière pastille). */
 .rail {
   position: relative;
-  align-items: flex-start;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14px;
   padding: 12px 0;
   border-bottom: none;
 }
 .rail .at {
-  width: 48px;
-  padding-top: 11px;
+  align-self: flex-start;
+  width: 46px;
+  padding-top: 2px;
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 .rail .icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
+  position: relative;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
 }
 .rail.call .icon { background: var(--tint-sky); color: var(--accent-blue, #2f6fd6); }
-.rail.msg .icon { background: var(--tint-mint); color: var(--accent); }
+.rail.msg .icon { background: var(--tint-mint); color: var(--journal-green); }
 .rail.unlock .icon { background: color-mix(in srgb, var(--accent-orange-deep) 14%, transparent); color: var(--accent-orange-deep); }
-.rail .body {
-  padding-top: 2px;
-}
+.rail.sos .icon { color: var(--journal-red); }
 .rail .title {
-  font-size: 1.02rem;
+  font-family: var(--font-display, inherit);
+  font-size: 1rem;
+  font-weight: 900;
 }
-.rail:not(:last-child)::before {
+.rail .detail {
+  order: 2;
+  font-size: 0.88rem;
+}
+.rail::before {
   position: absolute;
-  top: 60px;
-  bottom: -8px;
-  left: calc(48px + 12px + 21px);
+  top: 0;
+  bottom: 0;
+  left: calc(46px + 14px + 19px);
   width: 2px;
-  border-radius: 1px;
   background: var(--border);
   content: '';
+}
+.rail:first-child::before {
+  top: 50%;
+}
+.rail:last-child::before {
+  bottom: 50%;
+}
+.rail:only-child::before {
+  display: none;
 }
 .rail .side {
   align-self: center;
@@ -304,11 +331,8 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   padding: 2px 10px;
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: var(--accent-deep);
+  color: var(--journal-green);
   font-size: 0.82rem;
   font-weight: 800;
-}
-.rail .detail {
-  order: 2;
 }
 </style>

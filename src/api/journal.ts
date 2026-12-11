@@ -40,7 +40,9 @@ export function nextOngoingEnd(items: JournalItem[], now = Date.now()): number |
 }
 export interface JournalToday { calls: number, blocked: number, messages: number, unlocks: number, sos: number }
 // day : la date retenue par le serveur quand un jour est demandé (« today » compris, NAR-244).
-export interface JournalPage { items: JournalItem[], next: string | null, today?: JournalToday, day?: string }
+// hours (NAR-290) : activité par heure de Madagascar du jour, toutes pages confondues (sos : SOS non annulés).
+export interface JournalHour { h: number, n: number, sos: number }
+export interface JournalPage { items: JournalItem[], next: string | null, today?: JournalToday, day?: string, hours?: JournalHour[] }
 
 // counts : nombres du jour demandés (écran Journal, au premier chargement d'un enfant).
 // day : un seul jour « AAAA-MM-JJ » (heure de Madagascar, NAR-233), ou « today » (le jour du serveur,

@@ -18,7 +18,7 @@ import AppIcon from '../ui/AppIcon.vue'
 // au-dessus du titre ; Échap, retour Android et fond la ferment comme une feuille.
 // label : nom annoncé de la feuille s'il diffère du titre affiché (menu d'un enfant : « Fy » affiché,
 // « Actions pour Fy » annoncé).
-const props = defineProps<{ title: string, subtitle?: string, label?: string, opener?: HTMLElement | null, alert?: boolean, centered?: boolean, closeDisabled?: boolean }>()
+const props = defineProps<{ title: string, subtitle?: string, label?: string, opener?: HTMLElement | null, alert?: boolean, centered?: boolean, closeDisabled?: boolean, bold?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
 const sheet = ref<HTMLElement | null>(null)
@@ -50,7 +50,7 @@ function trap(e: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <div class="backdrop" :class="{ centered }" @click.self="requestClose">
-      <div ref="sheet" class="sheet" :class="{ centered }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="label ?? title" tabindex="-1" @keydown.tab="trap">
+      <div ref="sheet" class="sheet" :class="{ centered, bold }" :role="alert ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="label ?? title" tabindex="-1" @keydown.tab="trap">
         <template v-if="centered">
           <slot name="icon" />
           <h2 class="dialog-title">{{ title }}</h2>
@@ -158,6 +158,18 @@ h2 {
   background: none;
   color: var(--text);
   cursor: pointer;
+}
+/* Feuilles du journal (« Journal plus vivant », NAR-290) : titre appuyé, fermeture dans un rond gris. */
+.bold .head h2 {
+  font-size: 1.45rem;
+  font-weight: 900;
+}
+.bold .subtitle {
+  font-weight: 700;
+}
+.bold .close-icon {
+  border-radius: 50%;
+  background: var(--surface-muted);
 }
 .close-icon:disabled {
   opacity: 0.4;

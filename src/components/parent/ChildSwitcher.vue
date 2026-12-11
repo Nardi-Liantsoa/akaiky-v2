@@ -22,6 +22,7 @@ function show(e: MouseEvent) {
   open.value = true
 }
 const current = computed(selectedChild)
+const phoneState = computed(() => { const s = current.value?.phoneLastSeenAt; return !s ? 'none' : Date.now() - Date.parse(s) < 20 * 60_000 ? 'on' : 'off' })
 function pick(id: string) {
   selectChild(id)
   open.value = false
@@ -29,8 +30,13 @@ function pick(id: string) {
 </script>
 
 <template>
-  <button v-if="current" type="button" class="switch" :aria-label="t.children.switchLabel(current.firstName)" aria-haspopup="dialog" @click="show">
-    <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
+  <button v-if="current" type="button" class="switch" :class="{ log: props.context === 'log' }" :aria-label="t.children.switchLabel(current.firstName) + (props.context === 'log' ? ` (${t.children.switcher.phoneState[phoneState]})` : '')" aria-haspopup="dialog" @click="show">
+    <span class="av">
+      <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
+      <!-- Journal (« Journal plus vivant ») : état du téléphone sur l'avatar : vert s'il a été vu depuis moins de 20 min,
+           orange au-delà, gris s'il n'est pas relié (dit aussi dans le nom du bouton). -->
+      <span v-if="props.context === 'log'" class="online" :class="phoneState" aria-hidden="true" />
+    </span>
     <span class="name">{{ current.firstName }}</span>
     <AppIcon name="chevron-down" :size="18" />
   </button>
@@ -70,6 +76,30 @@ function pick(id: string) {
 }
 .name {
   font-weight: 900;
+}
+.switch.log {
+  margin-bottom: 0;
+  border: 2px solid var(--border);
+}
+.av {
+  position: relative;
+  display: inline-flex;
+}
+.online {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+  border: 2.5px solid var(--surface);
+  border-radius: 50%;
+  background: #2f9e64;
+}
+.online.off {
+  background: var(--accent-orange-deep);
+}
+.online.none {
+  background: var(--text-mute);
 }
 .list {
   display: grid;
