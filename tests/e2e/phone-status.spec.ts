@@ -113,9 +113,8 @@ for (const c of CASES) {
       // Annoncé (role=alert) avec ce qu'il faut faire, sans bandeau.
       await expect(page.getByRole('alert')).toHaveCount(1)
       await expect(page.getByRole('alert')).toContainText('Hors ligne depuis')
-      const box = page.getByRole('region', { name: 'État du téléphone de Fy' })
-      await expect(box.locator('.item.network')).toHaveClass(/\blow\b/)
-      await expect(box.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })).toHaveText('Réessayer de joindre')
+      // Plus d'encadré « Dernier état connu » sur la carte hors ligne (retour utilisateur du 11/12/2026).
+      await expect(page.getByRole('region', { name: 'État du téléphone de Fy' })).toHaveCount(0)
       await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
       await page.reload()
       await expect(page.locator('.child .state.offline')).toContainText('Tsy an-tserasera')

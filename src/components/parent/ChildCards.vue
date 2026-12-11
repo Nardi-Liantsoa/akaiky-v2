@@ -145,7 +145,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       <!-- Hors ligne (maquette « Carte Rasoa ») : les 12 derniers jours sous l'en-tête. -->
       <DayStrip v-if="c.phoneLastSeenAt && !sosOf(c) && silentOf(c)" :last-seen-at="c.phoneLastSeenAt" :now="now" />
       <PhoneStatus
-        v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : silentOf(c) ? 'offline' : 'tiles'"
+        v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : silentOf(c) ? 'none' : 'tiles'"
         :skip-silent="!sosOf(c) && silentOf(c)" @alerts="alertsFor[c.id] = $event"
       >
         <template #actions>

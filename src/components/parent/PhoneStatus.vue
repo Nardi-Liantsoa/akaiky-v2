@@ -23,7 +23,7 @@ import type { IconName } from '../ui/icons'
 // skipSilent : l'alerte « ne répond plus » est rendue par la fiche elle-même (avec ses actions).
 // layout (carte du téléphone, maquette « Carte Rasoa », NAR-289) : « tiles » = tuiles Batterie, Réseau, Carte SIM ;
 // « offline » = encadré « Dernier état connu · date » et « Réessayer de joindre ».
-const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' }>()
+const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' | 'none' }>()
 const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null] }>()
 const t = useT()
 const devices = ref<DeviceStatusInfo[]>([])
@@ -200,7 +200,9 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
       </ul>
     </div>
     <!-- Encadré : même boîte pendant le chargement (hauteur fixe), la carte ne bouge pas à l'arrivée. -->
-    <div v-if="status === 'loading' && boxed" class="tiles-region" aria-hidden="true">
+    <!-- « none » (carte hors ligne, retour utilisateur du 11/12/2026) : ni relevé ni bouton, seulement les alertes et les actions. -->
+    <template v-if="layout === 'none'" />
+    <div v-else-if="status === 'loading' && boxed" class="tiles-region" aria-hidden="true">
       <div class="device"><div class="line"><span class="box-label">{{ t.children.desktop.lastState }}</span><span class="placeholder">&nbsp;</span></div></div>
     </div>
     <!-- Tuiles : même hauteur pendant le chargement (la carte ne bouge pas à l'arrivée de l'état). -->
