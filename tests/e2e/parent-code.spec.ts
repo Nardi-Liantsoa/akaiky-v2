@@ -17,26 +17,33 @@ test('le gestionnaire définit le code parent : refus immédiats, puis « défin
   await openSection(page, 'Code parent')
   await expect(page.getByText('pas encore défini', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Définir le code' }).click()
-  const code = page.getByLabel('Nouveau code (6 chiffres)'), confirm = page.getByLabel('Confirmer le code')
-  // Seuls les chiffres passent, six au plus.
+  // Deux étapes (canvas, board 18) : « Étape 1 sur 2 », un seul champ à la fois.
+  await expect(page.getByText('Étape 1 sur 2')).toBeVisible()
+  const code = page.getByLabel('Nouveau code (6 chiffres)')
+  // Seuls les chiffres passent, six au plus ; un code faible est refusé dès le 6e chiffre, sans étape 2.
   await code.fill('12a3456789')
   await expect(code).toHaveValue('123456')
-  await confirm.fill('123456')
-  await page.getByRole('button', { name: 'Enregistrer le code' }).click()
-  // Erreur sous le champ fautif et focus dessus (NAR-222).
   await expect(page.locator('#parent-code-error')).toHaveText(/trop facile à deviner/)
-  await expect(code).toBeFocused()
+  await expect(page.getByLabel('Confirmer le code')).toHaveCount(0)
   await code.fill('482915')
-  await confirm.fill('482916')
-  await page.getByRole('button', { name: 'Enregistrer le code' }).click()
-  await expect(page.locator('#parent-code-confirm-error')).toHaveText('Les deux codes ne sont pas identiques.')
+  // La confirmation remplace l'écran, focus dessus.
+  await expect(page.getByText('Étape 2 sur 2')).toBeVisible()
+  await expect(page.getByText('Retapez le code')).toBeVisible()
+  const confirm = page.getByLabel('Confirmer le code')
   await expect(confirm).toBeFocused()
+  await expect(code).toHaveCount(0)
+  await confirm.fill('482916')
+  await expect(page.locator('#parent-code-confirm-error')).toHaveText('Les deux codes ne sont pas identiques.')
+  await expect(confirm).toHaveValue('')
   expect(calls.filter((r) => r.method() === 'PUT')).toHaveLength(0)
-
+  // « Retour » ramène à la première étape ; le code se retape.
+  await page.getByRole('button', { name: 'Retour' }).click()
+  await expect(page.getByText('Étape 1 sur 2')).toBeVisible()
+  await code.fill('482915')
+  // Le 6e chiffre identique enregistre, sans bouton.
   await confirm.fill('482915')
-  await page.getByRole('button', { name: 'Enregistrer le code' }).click()
   await expect(page.getByText('défini le 18 novembre')).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Code enregistré' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Code changé · il arrive sur le téléphone de Fy.' })).toBeVisible()
   await expect(page.getByLabel('Nouveau code (6 chiffres)')).toHaveCount(0)
   expect(calls.find((r) => r.method() === 'PUT')!.postDataJSON()).toEqual({ code: '482915' })
   await expect(page.getByRole('button', { name: 'Changer le code' })).toBeVisible()
@@ -53,8 +60,9 @@ test('refus du serveur traduit ; un contact voit l’état sans pouvoir changer 
   await page.getByRole('button', { name: 'Définir le code' }).click()
   await page.getByLabel('Nouveau code (6 chiffres)').fill('482915')
   await page.getByLabel('Confirmer le code').fill('482915')
-  await page.getByRole('button', { name: 'Enregistrer le code' }).click()
   await expect(page.getByRole('alert')).toHaveText(/trop facile à deviner/)
+  // Refusé par le serveur : retour à la première étape, champ vidé.
+  await expect(page.getByLabel('Nouveau code (6 chiffres)')).toHaveValue('')
 
   const asMember = { ...FAMILY, role: 'member', members: [{ userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -115,7 +123,6 @@ test('nouveau code demandé par l’équipe : bandeau pour le gestionnaire, effa
   await page.getByRole('button', { name: 'Changer le code' }).click()
   await page.getByLabel('Nouveau code (6 chiffres)').fill('305718')
   await page.getByLabel('Confirmer le code').fill('305718')
-  await page.getByRole('button', { name: 'Enregistrer le code' }).click()
   await expect(page.getByText('défini le 21 novembre')).toBeVisible()
   await expect(banner).toHaveCount(0)
 

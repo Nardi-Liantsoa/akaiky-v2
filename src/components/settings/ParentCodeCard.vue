@@ -2,7 +2,7 @@
 import { getJournal } from '../../api/journal'
 import { dayKey } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError } from '../../api/http'
 import { remoteRelock, remoteUnlock, setParentCode, type Child } from '../../api/children'
 import { locale, useT } from '../../composables/useT'
@@ -15,7 +15,6 @@ import { canManage } from '../../store/family'
 import AppButton from '../ui/AppButton.vue'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
 import FormField from '../ui/FormField.vue'
-import FormBar from '../ui/FormBar.vue'
 import CodeBoxes from '../ui/CodeBoxes.vue'
 import SectionCard from '../ui/SectionCard.vue'
 
@@ -34,21 +33,21 @@ const codeError = ref('')
 const confirmError = ref('')
 const form = ref<HTMLFormElement | null>(null)
 watch(code, () => { codeError.value = '' })
-watch(confirmation, () => { confirmError.value = '' })
+// Champ vidé après un refus : l'erreur reste jusqu'au chiffre suivant.
+watch(confirmation, (v) => { if (v) confirmError.value = '' })
 
 // Autre enfant choisi : formulaire refermé, rien de saisi ne passe d'un enfant à l'autre.
 watch(() => props.child.id, () => { close(); saved.value = false; busy.value = false; unlockBusy.value = false; unlockError.value = ''; relockOpen.value = false })
 
 // Pavé numérique (canvas, board 18, NAR-302) : tape dans le code, puis dans la confirmation une fois
 // les 6 chiffres saisis ; « Effacer » retire le dernier chiffre du champ en cours.
-const typing = computed(() => (code.value.length < 6 ? 'code' : 'confirmation'))
 function press(d: string) {
   if (busy.value) return
-  if (typing.value === 'code') code.value = (code.value + d).slice(0, 6)
+  if (step.value === 1) code.value = (code.value + d).slice(0, 6)
   else confirmation.value = (confirmation.value + d).slice(0, 6)
 }
 function erase() {
-  if (confirmation.value) confirmation.value = confirmation.value.slice(0, -1)
+  if (step.value === 2) confirmation.value = confirmation.value.slice(0, -1)
   else code.value = code.value.slice(0, -1)
 }
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
@@ -56,13 +55,36 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 const shake = ref(0)
 watch([codeError, confirmError], ([a, b]) => { if (a || b) shake.value++ })
 
+// Deux étapes (canvas, board 18) : taper le code, puis le retaper ; la confirmation remplace
+// l'écran. Un code faible est refusé dès le 6e chiffre, avant la seconde étape.
+const step = ref<1 | 2>(1)
+watch(code, (v) => {
+  if (step.value !== 1 || v.length < 6) return
+  codeError.value = problemText(parentCodeProblem(v)) ?? ''
+  if (!codeError.value) { step.value = 2; void focusField('parent-code-confirm') }
+})
+watch(confirmation, (v) => {
+  if (step.value === 2 && v.length === 6) void save()
+})
+async function focusField(id: string) {
+  await nextTick()
+  document.getElementById(id)?.focus()
+}
+function back() {
+  if (step.value === 2) { step.value = 1; confirmation.value = ''; confirmError.value = ''; code.value = ''; void focusField('parent-code'); return }
+  close()
+}
+
 function open() {
   editing.value = true
   saved.value = false
   error.value = ''
+  step.value = 1
+  void focusField('parent-code')
 }
 function close() {
   editing.value = false
+  step.value = 1
   code.value = ''
   confirmation.value = ''
   error.value = ''
@@ -81,8 +103,10 @@ async function save() {
   if (busy.value) return
   error.value = ''
   codeError.value = problemText(parentCodeProblem(code.value)) ?? ''
-  confirmError.value = !codeError.value && code.value !== confirmation.value ? t.value.parentCode.mismatch : ''
-  if (codeError.value || confirmError.value) { await focusFirstInvalid(form.value); return }
+  if (codeError.value) { step.value = 1; await focusField('parent-code'); return }
+  if (step.value === 1) { step.value = 2; await focusField('parent-code-confirm'); return }
+  confirmError.value = code.value !== confirmation.value ? t.value.parentCode.mismatch : ''
+  if (confirmError.value) { confirmation.value = ''; await focusFirstInvalid(form.value); return }
   const child = props.child
   busy.value = true
   error.value = ''
@@ -93,7 +117,12 @@ async function save() {
     if (current) upsertChild({ ...current, parentCodeSetAt: res.parentCodeSetAt, remoteUnlockUntil: null, parentCodeResetRequestedAt: null })
     if (child.id === props.child.id) { close(); saved.value = true }
   } catch (e) {
-    if (child.id === props.child.id) error.value = (e instanceof ApiError && problemText(e.code)) || errorText(e, t.value)
+    if (child.id === props.child.id) {
+      const refused = e instanceof ApiError ? problemText(e.code) : null
+      error.value = refused || errorText(e, t.value)
+      // Code refusé par le serveur : retour à la première étape, à retaper.
+      if (refused) { step.value = 1; code.value = ''; confirmation.value = '' }
+    }
   } finally {
     // Autre enfant choisi entre-temps : son formulaire est déjà libre.
     if (child.id === props.child.id) busy.value = false
@@ -265,29 +294,32 @@ const lastExit = computed(() => {
     <!-- Nouveau code (PDF page 24) : deux rangées de 6 cases, conseil, barre Annuler / Enregistrer le code. -->
     <!-- Canvas, board 18 (NAR-302) : le coffre sombre, six points par champ, pavé à gros chiffres. -->
     <form v-if="editing" id="parent-code-form" ref="form" class="vault new-code" novalidate @submit.prevent="save">
+      <div class="nc-head">
+        <button type="button" class="nc-back" :aria-label="t.parentCode.back" :disabled="busy" @click="back"><AppIcon name="chevron-left" :size="22" /></button>
+        <span class="nc-step">{{ t.parentCode.stepOf(step) }}</span>
+      </div>
       <span class="vault-lock" aria-hidden="true"><AppIcon name="lock" :size="30" /></span>
+      <strong class="vault-title" aria-live="polite">{{ step === 1 ? t.parentCode.newTitle(child.firstName) : t.parentCode.retypeTitle }}</strong>
       <p v-if="error" class="error on-dark" role="alert">{{ error }}</p>
       <div :key="`shake-${shake}`" class="fields" :class="{ shake: shake > 0 }">
-        <FormField id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
+        <FormField v-if="step === 1" id="parent-code" :label="t.parentCode.code" :error="codeError" v-slot="{ control }">
           <CodeBoxes v-bind="control" v-model="code" dots required />
         </FormField>
-        <FormField id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
+        <FormField v-else id="parent-code-confirm" :label="t.parentCode.confirm" :error="confirmError" v-slot="{ control }">
           <CodeBoxes v-bind="control" v-model="confirmation" dots required />
         </FormField>
       </div>
-      <p class="tip">{{ t.parentCode.avoidTip }}</p>
+      <p class="tip">{{ step === 1 ? t.parentCode.weakHint : t.parentCode.retypeHint }}</p>
       <!-- Pavé : raccourci visuel, le vrai champ reste celui au-dessus (clavier, lecteur d'écran). -->
       <div class="keypad" aria-hidden="true">
-        <button v-for="k in KEYS" :key="k" type="button" tabindex="-1" class="key" @click="press(k)">{{ k }}</button>
+        <button v-for="k in KEYS" :key="k" type="button" tabindex="-1" class="key" :disabled="busy" @click="press(k)">{{ k }}</button>
         <span />
-        <button type="button" tabindex="-1" class="key" @click="press('0')">0</button>
-        <button type="button" tabindex="-1" class="key erase" @click="erase"><AppIcon name="cross" :size="22" /></button>
+        <button type="button" tabindex="-1" class="key" :disabled="busy" @click="press('0')">0</button>
+        <button type="button" tabindex="-1" class="key erase" :disabled="busy" @click="erase">{{ t.parentCode.erase }}</button>
       </div>
-      <p class="intro on-dark">{{ t.parentCode.appliesSoon }}</p>
-      <FormBar>
-        <template #cancel><AppButton variant="ghost" :disabled="busy" @click="close">{{ t.parentCode.cancel }}</AppButton></template>
-        <AppButton type="submit" :disabled="busy">{{ t.parentCode.save }}</AppButton>
-      </FormBar>
+      <p class="intro on-dark">{{ step === 1 ? t.parentCode.thenRetype : t.parentCode.appliesSoon }}</p>
+      <!-- Entrée valide l'étape ; le 6e chiffre le fait seul. -->
+      <button type="submit" class="visually-hidden" tabindex="-1" :disabled="busy">{{ t.parentCode.save }}</button>
     </form>
     <template v-else>
     <!-- Canvas, board 09 (NAR-302) : coffre sombre, cadenas, six points allumés, date. -->
@@ -298,7 +330,7 @@ const lastExit = computed(() => {
       <span class="vault-sub" :class="{ missing: !child.parentCodeSetAt }">{{ child.parentCodeSetAt ? t.parentCode.setLong(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
       <p class="visually-hidden">{{ t.parentCode.codeUse(child.firstName) }}</p>
       <p v-if="!child.parentCodeSetAt" class="intro on-dark">{{ t.parentCode.notSet }}</p>
-      <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
+      <p v-if="saved" class="saved" role="status">{{ t.parentCode.savedFor(child.firstName) }}</p>
       <AppButton v-if="canManage()" variant="ghost" class="change-btn" @click="open">
         {{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
       </AppButton>
@@ -498,6 +530,35 @@ const lastExit = computed(() => {
 }
 .key.erase {
   background: transparent;
+  color: #b9bfcc;
+  font-size: 1rem;
+}
+/* En-tête des deux étapes (canvas, board 18). */
+.nc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: stretch;
+}
+.nc-back {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+  cursor: pointer;
+}
+.nc-back :deep(svg) {
+  color: inherit !important;
+}
+.nc-step {
+  color: #b9bfcc;
+  font-size: 14px;
+  font-weight: 800;
 }
 .key.erase :deep(svg) {
   color: #b9bfcc;

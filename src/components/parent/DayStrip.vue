@@ -7,8 +7,11 @@ import AppIcon from '../ui/AppIcon.vue'
 // Bande « 12 derniers jours » de la carte hors ligne (maquette « Carte Rasoa », NAR-289). L'app ne garde pas
 // l'historique des signes du téléphone (NAR-288) : vert = jour du dernier signe connu, hachuré = aucun signe
 // depuis (certain), gris = jour antérieur sans information (jamais présenté comme « actif »).
-const props = defineProps<{ lastSeenAt: string, now: Date }>()
+// activeDays (NAR-299, `GET /api/children/:id/usage`) : jours où le téléphone a envoyé une activité (appel,
+// message, SOS), donc certainement joignable ; comptés comme le jour du dernier signe.
+const props = defineProps<{ lastSeenAt: string, now: Date, activeDays?: string[] }>()
 const t = useT()
+const active = computed(() => new Set(props.activeDays ?? []))
 const days = computed(() => {
   const seen = dayKey(new Date(props.lastSeenAt))
   const today = dayKey(props.now)
@@ -16,7 +19,7 @@ const days = computed(() => {
   return Array.from({ length: 12 }, (_, i) => {
     const d = new Date(base - (11 - i) * 86_400_000)
     const key = d.toISOString().slice(0, 10)
-    const state = key === seen ? 'seen' : key > seen ? 'none' : 'unknown'
+    const state = key === seen || active.value.has(key) ? 'seen' : key > seen ? 'none' : 'unknown'
     return { key, state, letter: t.value.children.card.weekLetters[(d.getUTCDay() + 6) % 7] }
   })
 })
