@@ -4,6 +4,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.location.LocationManager
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
@@ -51,6 +56,7 @@ object BackgroundStatus {
     /** Marche et arrêt, dans l'ordre des appels de l'écran, hors du fil des greffons. */
     val control: ExecutorService = Executors.newSingleThreadExecutor()
     @Volatile private var receiver: BroadcastReceiver? = null
+    @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var sharedRunner: StatusRunner? = null
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -140,11 +146,12 @@ object BackgroundStatus {
 
     fun read(context: Context): StatusSnapshot {
         val battery = DeviceSignals.battery(context)
-        return BackgroundStatusPolicy.snapshot(battery.pct, battery.charging, DeviceSignals.network(context), DeviceSignals.simState(context))
+        return BackgroundStatusPolicy.snapshot(battery.pct, battery.charging, DeviceSignals.network(context), DeviceSignals.simState(context), DeviceSignals.details(context))
     }
 
     /**
-     * Diffusion reçue (batterie, carte SIM) : relevé comparé au dernier état connu ; un
+     * Diffusion reçue (batterie, carte SIM, et NAR-313 : sonnerie, avion, réseau, chargeur, économie
+     * de batterie, localisation) : relevé comparé au dernier état connu ; un
      * événement est noté et envoyé dès que le réseau le permet. Rien d'autre ne part.
      */
     fun onSignal(context: Context) {
@@ -152,7 +159,7 @@ object BackgroundStatus {
         val current = read(context)
         val pending = runner(context).observe(current, System.currentTimeMillis(), always = false)
         if (pending?.event == true) {
-            Log.i(TAG, "événement : batterie ${current.batteryPct} %, carte SIM ${current.simState}")
+            Log.i(TAG, "événement : batterie ${current.batteryPct} %, carte SIM ${current.simState}, réseau ${current.network}")
             enqueueNow(context)
         }
     }
@@ -190,12 +197,38 @@ object BackgroundStatus {
                 addAction(Intent.ACTION_BATTERY_LOW)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(SIM_STATE_CHANGED)
+                // NAR-313 : chaque changement part tout de suite (règle anti-rafale de 2 min).
+                addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
+                addAction(LocationManager.MODE_CHANGED_ACTION)
             }
             // Exportée : diffusions du système. Le contenu de l'intention n'est jamais lu,
             // seulement l'état réel relu aussitôt : une diffusion forgée ne fait rien de plus.
             ContextCompat.registerReceiver(context.applicationContext, r, filter, ContextCompat.RECEIVER_EXPORTED)
             receiver = r
+            // Wi-Fi perdu ou revenu (NAR-313) : réseau par défaut gagné ou perdu (CONNECTIVITY_ACTION
+            // est dépréciée). Seuls l'arrivée et la perte : pas les variations de qualité.
+            try {
+                val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                val app = context.applicationContext
+                val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = signal(app)
+                    override fun onLost(network: Network) = signal(app)
+                }
+                cm?.registerDefaultNetworkCallback(cb)
+                networkCallback = cb
+            } catch (e: Exception) {
+                Log.w(TAG, "écoute du réseau impossible", e)
+            }
         }
+    }
+
+    private fun signal(context: Context) {
+        try { onSignal(context) } catch (e: Exception) { Log.w(TAG, "relevé en échec", e) }
     }
 
     /** Corps de la tâche : envoi du relevé en attente (ou de l'actuel) s'il est dû. */

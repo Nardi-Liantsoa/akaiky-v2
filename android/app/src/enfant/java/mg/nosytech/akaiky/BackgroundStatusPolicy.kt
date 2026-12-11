@@ -2,8 +2,14 @@ package mg.nosytech.akaiky
 
 import org.json.JSONObject
 
-/** Relevé envoyé au serveur (vocabulaire de server/src/device-status.js). */
-data class StatusSnapshot(val batteryPct: Int?, val charging: Boolean?, val network: String, val simState: String)
+/** Relevé envoyé au serveur (vocabulaire de server/src/device-status.js) ; `details` : NAR-313. */
+data class StatusSnapshot(
+    val batteryPct: Int?,
+    val charging: Boolean?,
+    val network: String,
+    val simState: String,
+    val details: PhoneDetails = PhoneDetails()
+)
 
 /** Dernier signal accepté par le serveur. */
 data class SentStatus(val at: Long, val status: StatusSnapshot)
@@ -13,6 +19,12 @@ data class PendingStatus(val seq: Long, val status: StatusSnapshot, val event: B
 
 /** Changement d'état de la carte SIM noté comme événement, à l'heure `at`. */
 data class SimTransition(val from: String, val to: String, val at: Long)
+
+/** Changement d'un état surveillé (NAR-313 : sonnerie, avion, Wi-Fi, chargeur…) noté comme événement. */
+data class StateTransition(val key: String, val from: String, val to: String, val at: Long)
+
+/** Dernier état connu de chaque état surveillé (jamais inconnu) et événements récents (anti-rafale). */
+data class StateMemory(val known: Map<String, String> = emptyMap(), val recent: List<StateTransition> = emptyList())
 
 /**
  * Mémoire de la carte SIM : dernier état connu (jamais « unknown ») et événements récents,
@@ -40,12 +52,68 @@ object BackgroundStatusPolicy {
     private val SIM_STATES = setOf("ready", "absent", "locked", "unknown")
 
     /** Relevé natif → corps du serveur. « other » (Ethernet, VPN) compté avec le Wi-Fi, comme l'écran. */
-    fun snapshot(batteryPct: Int?, charging: Boolean?, network: String, simState: String) = StatusSnapshot(
+    fun snapshot(batteryPct: Int?, charging: Boolean?, network: String, simState: String, details: PhoneDetails = PhoneDetails()) = StatusSnapshot(
         batteryPct?.takeIf { it in 0..100 },
         charging,
         when (network) { "cellular" -> "mobile"; "none" -> "none"; "wifi", "other" -> "wifi"; else -> "unknown" },
-        if (simState in SIM_STATES) simState else "unknown"
+        if (simState in SIM_STATES) simState else "unknown",
+        details
     )
+
+    /**
+     * États dont chaque changement part tout de suite (NAR-313, décision du 11/12/2026) : mode de
+     * sonnerie, mode avion, Wi-Fi connecté ou non, chargeur branché, économie de batterie,
+     * localisation. Inconnu (null) : jamais comparé. La qualité du Wi-Fi, les barres et le stockage
+     * varient sans cesse : ils partent avec le relevé, sans envoi immédiat.
+     */
+    fun watchedStates(s: StatusSnapshot): Map<String, String?> = mapOf(
+        "ringer" to s.details.ringerMode,
+        "airplane" to s.details.airplaneMode?.toString(),
+        "wifi" to s.network.takeIf { it != "unknown" }?.let { (it == "wifi").toString() },
+        "plugged" to s.charging?.toString(),
+        "powerSaver" to s.details.powerSaver?.toString(),
+        "location" to s.details.locationEnabled?.toString()
+    )
+
+    /**
+     * Événement si un état surveillé change par rapport à son dernier état connu, et si ce même
+     * changement (même état, même sens) n'a pas déjà été noté il y a moins de 2 minutes (Wi-Fi qui
+     * décroche et raccroche, sonnerie basculée deux fois : un envoi immédiat par sens, le reste part
+     * à la période). Rend aussi la mémoire mise à jour (états connus suivis même sans événement).
+     */
+    fun stateEvent(memory: StateMemory, current: Map<String, String?>, now: Long): Pair<Boolean, StateMemory> {
+        var recent = memory.recent.filter { now >= it.at && now - it.at < SIM_DEBOUNCE_MS }
+        val known = memory.known.toMutableMap()
+        var event = false
+        for ((key, value) in current) {
+            if (value == null) continue
+            val before = known[key]
+            known[key] = value
+            if (before == null || before == value) continue
+            if (recent.any { it.key == key && it.from == before && it.to == value }) continue
+            event = true
+            recent = recent + StateTransition(key, before, value, now)
+        }
+        return event to StateMemory(known, recent)
+    }
+
+    fun encodeState(m: StateMemory): String = JSONObject()
+        .put("k", JSONObject(m.known as Map<*, *>))
+        .put("r", org.json.JSONArray(m.recent.map { JSONObject().put("y", it.key).put("f", it.from).put("t", it.to).put("a", it.at) }))
+        .toString()
+
+    fun decodeState(raw: String?): StateMemory = try {
+        if (raw == null) StateMemory() else JSONObject(raw).let { o ->
+            val k = o.getJSONObject("k")
+            val r = o.getJSONArray("r")
+            StateMemory(
+                k.keys().asSequence().associateWith { k.getString(it) },
+                (0 until r.length()).map { i -> r.getJSONObject(i).let { StateTransition(it.getString("y"), it.getString("f"), it.getString("t"), it.getLong("a")) } }
+            )
+        }
+    } catch (e: Exception) {
+        StateMemory()
+    }
 
     /** Batterie qui passe sous 15 %, par rapport au dernier état connu. */
     fun isBatteryEvent(previous: StatusSnapshot?, next: StatusSnapshot): Boolean {
@@ -80,12 +148,12 @@ object BackgroundStatusPolicy {
     fun shouldSend(last: SentStatus?, pending: PendingStatus, now: Long): Boolean =
         pending.event || due(last, pending.status, now)
 
-    /** Corps de POST /api/device/heartbeat : les quatre champs, et `background: true`. */
-    fun payload(s: StatusSnapshot): JSONObject = JSONObject()
+    /** Corps de POST /api/device/heartbeat : les quatre champs, les relevés détaillés (NAR-313) et `background: true`. */
+    fun payload(s: StatusSnapshot): JSONObject = PhoneDetailsPolicy.putInto(JSONObject()
         .put("batteryPct", s.batteryPct ?: JSONObject.NULL)
         .put("charging", s.charging ?: JSONObject.NULL)
         .put("network", if (s.network in NETWORKS) s.network else "unknown")
-        .put("simState", if (s.simState in SIM_STATES) s.simState else "unknown")
+        .put("simState", if (s.simState in SIM_STATES) s.simState else "unknown"), s.details)
         .put("background", true)
 
     fun encode(s: StatusSnapshot): String = JSONObject()
@@ -93,6 +161,7 @@ object BackgroundStatusPolicy {
         .put("c", s.charging ?: JSONObject.NULL)
         .put("n", s.network)
         .put("s", s.simState)
+        .put("x", PhoneDetailsPolicy.putInto(JSONObject(), s.details))
         .toString()
 
     fun encodeSim(m: SimMemory): String = JSONObject()
@@ -118,7 +187,9 @@ object BackgroundStatusPolicy {
                 if (o.isNull("b")) null else o.getInt("b"),
                 if (o.isNull("c")) null else o.getBoolean("c"),
                 o.getString("n"),
-                o.getString("s")
+                o.getString("s"),
+                // Relevé gardé par une version antérieure : sans détails.
+                PhoneDetailsPolicy.read(o.optJSONObject("x"))
             )
         }
     } catch (e: Exception) {

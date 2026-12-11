@@ -62,9 +62,12 @@ test('signal : relevés enregistrés sur CE téléphone, lus par les membres cha
   assert.equal(r.statusCode, 200, r.body)
   const { devices } = (await status(member, kid.id)).json()
   assert.equal(devices.length, 1)
-  assert.deepEqual(Object.keys(devices[0]).sort(), ['alerts', 'batteryPct', 'charging', 'id', 'model', 'network', 'simState', 'statusAt'])
+  // Relevés détaillés (NAR-313) : null tant que la coque ne les envoie pas.
+  const DETAIL = { chargingSource: null, batteryFull: null, wifiQuality: null, carrier: null, mobileGen: null, signalBars: null, ringerMode: null,
+    airplaneMode: null, airplaneSince: null, storageFreeBytes: null, storageTotalBytes: null, powerSaver: null, locationEnabled: null, appVersion: null, osVersion: null }
+  assert.deepEqual(Object.keys(devices[0]).sort(), ['alerts', 'batteryPct', 'charging', 'id', 'model', 'network', 'simState', 'statusAt', ...Object.keys(DETAIL)].sort())
   assert.deepEqual({ ...devices[0], statusAt: undefined, id: undefined },
-    { model: 'Pixel 3a', batteryPct: 57, charging: true, network: 'mobile', simState: 'ready', alerts: [], statusAt: undefined, id: undefined })
+    { model: 'Pixel 3a', batteryPct: 57, charging: true, network: 'mobile', simState: 'ready', alerts: [], statusAt: undefined, id: undefined, ...DETAIL })
   assert.ok(Math.abs(Date.parse(devices[0].statusAt) - Date.now()) < 60_000)
   // Batterie et charge inconnues (null), réseau inconnu acceptés (relevé natif en échec).
   assert.equal((await beat(device, { batteryPct: null, charging: null, network: 'unknown', simState: 'unknown' })).statusCode, 200)

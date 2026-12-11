@@ -116,5 +116,10 @@ GRANT UPDATE (cancelled_at, handled_by, handled_at) ON sos_alerts TO app_runtime
 -- « Me prévenir quand il revient » (042_back_online.sql) : demande posée, retirée ou consommée par le signal.
 GRANT INSERT, DELETE ON back_online_watches TO app_runtime;
 GRANT UPDATE (created_at) ON back_online_watches TO app_runtime;
+-- État détaillé du téléphone (043_phone_state.sql) : derniers relevés du signal ; événements en ajout seul.
+GRANT UPDATE (charging_source, battery_full, wifi_quality, carrier, mobile_gen, signal_bars, ringer_mode,
+              airplane_mode, airplane_since, storage_free_bytes, storage_total_bytes, power_saver,
+              location_enabled, app_version, os_version) ON child_devices TO app_runtime;
+GRANT INSERT ON device_status_events TO app_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
 COMMIT;

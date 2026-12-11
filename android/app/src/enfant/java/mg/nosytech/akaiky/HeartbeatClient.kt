@@ -59,9 +59,17 @@ class HeartbeatClient(
             else -> SendOutcome.RETRY
         }
 
-        /** Adresse de l'API admise : https seulement (comme vite.config.ts pour API_BASE). */
-        fun validBase(base: String?): String? =
-            base?.trim()?.trimEnd('/')?.takeIf { it.startsWith("https://") && it.length > "https://".length && !it.contains(' ') }
+        private val LOOPBACK_HTTP = Regex("^http://127\\.0\\.0\\.1:[0-9]{2,5}(/\\S*)?$")
+
+        /**
+         * Adresse de l'API admise : https seulement (comme vite.config.ts pour API_BASE). Coque debug seulement :
+         * aussi `http://127.0.0.1:<port>` (API locale par `adb reverse`, comme la configuration réseau debug et
+         * OtaIdentityTask) ; une release n'accepte jamais http.
+         */
+        fun validBase(base: String?, allowLoopbackHttp: Boolean = BuildConfig.DEBUG): String? =
+            base?.trim()?.trimEnd('/')?.takeIf {
+                !it.contains(' ') && ((it.startsWith("https://") && it.length > "https://".length) || (allowLoopbackHttp && LOOPBACK_HTTP.matches(it)))
+            }
 
         /** Jeton émis par le serveur : 256 bits en base64url, 43 caractères. */
         fun validToken(token: String?): String? = token?.takeIf { Regex("^[A-Za-z0-9_-]{43}$").matches(it) }

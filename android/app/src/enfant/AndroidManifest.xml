@@ -29,6 +29,8 @@
     <!-- Relevé écran éteint (NAR-258) : processeur tenu éveillé le temps du tour (30 s au plus). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Qualité du Wi-Fi sur Android 8–9 (RSSI seul, NAR-313) : permission normale, sans localisation. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

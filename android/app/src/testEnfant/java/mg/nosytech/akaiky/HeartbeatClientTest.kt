@@ -48,6 +48,11 @@ class HeartbeatClientTest {
         assertNull(HeartbeatClient.validBase("http://api.test/api"))
         assertNull(HeartbeatClient.validBase("https://"))
         assertNull(HeartbeatClient.validBase(null))
+        // API locale par adb reverse : coque debug seulement, jamais en release ni vers un autre hôte.
+        assertEquals("http://127.0.0.1:8787/api", HeartbeatClient.validBase("http://127.0.0.1:8787/api/", allowLoopbackHttp = true))
+        assertNull(HeartbeatClient.validBase("http://127.0.0.1:8787/api", allowLoopbackHttp = false))
+        assertNull(HeartbeatClient.validBase("http://10.0.2.2:8787/api", allowLoopbackHttp = true))
+        assertNull(HeartbeatClient.validBase("http://api.test/api", allowLoopbackHttp = true))
         assertEquals(token, HeartbeatClient.validToken(token))
         assertNull(HeartbeatClient.validToken("A".repeat(42)))
         assertNull(HeartbeatClient.validToken("A".repeat(42) + "="))
