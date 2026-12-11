@@ -19,6 +19,7 @@ import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
+import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import ConfirmSheet from '../../components/ui/ConfirmSheet.vue'
 import FormField from '../../components/ui/FormField.vue'
 import FormBar from '../../components/ui/FormBar.vue'
@@ -41,6 +42,8 @@ const color = ref<AvatarColor | null>(null)
 // sinon le serveur choisit sous son verrou, sur les contacts réels.
 const suggested = ref<AvatarColor | null>(null)
 const memberUserId = ref<string | null>(null)
+// Contact relié à un parent (owner, manager) : il peut appeler pendant une plage horaire (NAR-176).
+const linkedParent = computed(() => { const m = family.data?.members.find((x) => x.userId === memberUserId.value); return m?.role === 'owner' || m?.role === 'manager' })
 const busy = ref(false)
 const error = ref('')
 // Retrait confirmé par la feuille commune (NAR-184) : rien ne part avant « Confirmer ».
@@ -183,11 +186,20 @@ async function remove() {
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
     <p v-else-if="id && !existing" class="error" role="alert">{{ t.contacts.notFound }}</p>
     <template v-else>
+      <!-- Canvas, board 19 (NAR-297) : l'appel tel que l'enfant le verra, mis à jour pendant la saisie. -->
+      <section class="call-preview" aria-hidden="true">
+        <ChildAvatar :name="name.trim() || '?'" :color="color ?? 'orange'" :size="52" />
+        <span class="cp-text"><span class="cp-kicker">{{ t.contacts.onPhoneOf(child.firstName) }}</span><strong>{{ t.contacts.calling(name.trim() || t.contacts.namePlaceholder) }}</strong></span>
+        <span class="cp-call"><AppIcon name="phone" :size="20" /></span>
+      </section>
       <form id="contact-form" ref="form" class="card" novalidate @submit.prevent="save">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <FormField id="contact-name" :label="t.contacts.nameOnPhone" :help="!id && child ? t.contacts.nameHelp(child.firstName) : ''" :error="nameError" v-slot="{ control }">
           <input v-bind="control" v-model="name" class="input" autocomplete="off" required :placeholder="t.contacts.namePlaceholder" data-selectable />
         </FormField>
+        <div v-if="!id" class="name-chips">
+          <button v-for="n in t.contacts.namePresets" :key="n" type="button" class="name-chip" :class="{ on: name.trim() === n }" @click="name = n">{{ n }}</button>
+        </div>
         <FormField id="contact-phone" :label="t.contacts.phone" :error="phoneError" v-slot="{ control }">
           <PhoneField v-bind="control" v-model="phone" :country="contacts.country" required />
         </FormField>
@@ -199,6 +211,7 @@ async function remove() {
         </FormField>
         <ColorPicker v-model="color" name="contact-color" :legend="t.contacts.color" :avatar="name" />
       </form>
+      <p v-if="!id" class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent) }}</p>
       <!-- Ordre d'appel en cas de SOS (PDF page 4). -->
       <section v-if="existing" class="card order">
         <span class="order-text"><strong>{{ t.contacts.orderTitle }}</strong><span>{{ orderText }}</span></span>
@@ -219,6 +232,74 @@ async function remove() {
 </template>
 
 <style scoped>
+/* Canvas, board 19 (NAR-297). */
+.call-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: var(--space-3);
+  padding: 16px;
+  border-radius: 22px;
+  background: #1f2330;
+  color: #fff;
+}
+.cp-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cp-kicker {
+  color: #b9bfcc;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.cp-text strong {
+  overflow: hidden;
+  font-size: 1.15rem;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-call {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #2f9e64;
+}
+.cp-call :deep(svg) {
+  color: #fff !important;
+}
+.name-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 var(--space-3);
+}
+.name-chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.name-chip.on {
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.consequence {
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  text-align: center;
+}
 .over {
   /* Sous l'en-tête de page : à quel enfant appartient ce contact. */
   margin: calc(-1 * var(--space-3)) 0 var(--space-4);

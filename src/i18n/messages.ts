@@ -375,6 +375,10 @@ const fr = {
     days: (n: number) => `il y a ${n} jour${n > 1 ? 's' : ''}`
   },
   contacts: {
+    // Canvas, boards 05 et 19 (NAR-297).
+    onPhoneOf: (child: string) => `Sur le téléphone de ${child}`, calling: (name: string) => `${name} appelle…`,
+    namePresets: ['Mamie', 'Papy', 'Nounou', 'Tonton'],
+    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Pas pendant les plages horaires (ce n’est pas un parent). '}Appelé en ${rank === 1 ? '1er' : `${rank}e`} en cas de SOS.`,
     // Formulaire (refonte NAR-268, PDF pages 4 et 21).
     editSubtitle: (child: string) => `Contact autorisé de ${child}`,
     addSubtitle: (n: number, child: string, max: number) => `${n}${n === 1 ? 'er' : 'e'} contact autorisé de ${child}, sur ${max}`,
@@ -1531,6 +1535,9 @@ const mg: Messages = {
     days: (n: number) => `${n} andro lasa izay`
   },
   contacts: {
+    onPhoneOf: (child: string) => `Ao amin’ny findain’i ${child}`, calling: (name: string) => `Miantso i ${name}…`,
+    namePresets: ['Dadibe', 'Dadabe', 'Mpitaiza', 'Dadatoa'],
+    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Tsy mandritra ny fotoana voafetra (tsy ray aman-dreny). '}Antsoina faha-${rank} raha misy SOS.`,
     editSubtitle: (child: string) => `Olona nahazo alalana an’i ${child}`,
     addSubtitle: (n: number, child: string, max: number) => `Olona faha-${n} nahazo alalana an’i ${child}, amin’ny ${max}`,
     nameOnPhone: 'Anarana aseho amin’ny finday', nameHelp: (child: string) => `Izay ho hitan’i ${child} rehefa miantso ity laharana ity.`,
@@ -2629,6 +2636,9 @@ const en: Messages = {
     days: (n: number) => `${n} day${n > 1 ? 's' : ''} ago`
   },
   contacts: {
+    onPhoneOf: (child: string) => `On ${child}’s phone`, calling: (name: string) => `${name} is calling…`,
+    namePresets: ['Grandma', 'Grandpa', 'Nanny', 'Uncle'],
+    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Not during time slots (not a parent). '}Called ${rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : `${rank}th`} in an SOS.`,
     editSubtitle: (child: string) => `${child}’s allowed contact`,
     addSubtitle: (n: number, child: string, max: number) => `${child}’s allowed contact ${n} of ${max}`,
     nameOnPhone: 'Name shown on the phone', nameHelp: (child: string) => `What ${child} sees when this number calls.`,

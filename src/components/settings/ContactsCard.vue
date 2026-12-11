@@ -17,6 +17,12 @@ import { canManage } from '../../store/family'
 const props = defineProps<{ childId: string }>()
 const t = useT()
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
+const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
+// Places autour de l'enfant (canvas, board 05) : une par contact possible, sur un cercle, la première en haut.
+const places = computed(() => Array.from({ length: contacts.max }, (_, i) => {
+  const a = (i / contacts.max) * 2 * Math.PI
+  return { x: 50 + 38 * Math.sin(a), y: 50 - 38 * Math.cos(a) }
+}))
 // Page de section sur téléphone : liste en carte, ajout sur toute la largeur (maquette page 20).
 const inHeader = inject<Ref<boolean> | null>('sectionTitleInHeader', null)
 const flatList = computed(() => !!inHeader?.value)
@@ -133,8 +139,17 @@ async function save(ids: string[]): Promise<boolean> {
       <span class="fill-count">{{ t.contacts.fillCount(shown.length) }}</span>
       <span class="fill-max">{{ t.contacts.fillMaxFree(contacts.max, Math.max(0, contacts.max - shown.length)) }}</span>
       <!-- Une case par place (maquette « Réglages – version vivante », page 3). -->
-      <span class="bar" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)">
+      <span class="bar visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)">
         <span v-for="n in contacts.max" :key="n" class="seg" :class="{ on: n <= shown.length }" />
+      </span>
+    </div>
+    <!-- Canvas, board 05 (NAR-297) : l'enfant au centre de son cercle, ses contacts autour, places libres en pointillés. -->
+    <div class="circle" aria-hidden="true">
+      <span class="ring" />
+      <span class="center"><ChildAvatar :name="childName || '?'" :color="childColor" :size="60" /></span>
+      <span v-for="(p, i) in places" :key="i" class="spot" :style="{ left: `${p.x}%`, top: `${p.y}%` }">
+        <template v-if="ordered[i]"><ChildAvatar :name="ordered[i].name" :color="ordered[i].avatarColor" :size="38" /><span class="spot-name" :data-name="ordered[i].name" /></template>
+        <span v-else class="free" />
       </span>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -149,7 +164,7 @@ async function save(ids: string[]): Promise<boolean> {
         <span class="contact">
           <span class="av-wrap">
             <ChildAvatar :name="c.name" :color="c.avatarColor" :size="46" />
-            <span class="rank" aria-hidden="true">{{ i + 1 }}</span>
+            <span class="rank" :class="{ parent: c.memberRole === 'owner' || c.memberRole === 'manager' }" aria-hidden="true">{{ i + 1 }}</span>
           </span>
           <span class="who">
             <span class="name-line">
@@ -184,6 +199,65 @@ async function save(ids: string[]): Promise<boolean> {
 </template>
 
 <style scoped>
+/* Canvas, board 05 (NAR-297) : cercle de confiance. */
+.circle {
+  position: relative;
+  height: 240px;
+  margin-bottom: var(--space-3);
+  border-radius: 24px;
+  background: var(--surface);
+}
+.ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 182px;
+  height: 182px;
+  transform: translate(-50%, -50%);
+  border: 2px dashed var(--border-strong);
+  border-radius: 50%;
+}
+.center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px color-mix(in srgb, var(--accent) 25%, var(--surface));
+}
+.spot {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translate(-50%, -19px);
+  animation: spot-in var(--duree-feuille, 280ms) var(--courbe-entree, ease-out);
+}
+@keyframes spot-in {
+  from { transform: translate(-50%, -19px) scale(0.4); opacity: 0; }
+}
+.spot-name::after {
+  content: attr(data-name);
+}
+.spot-name {
+  max-width: 72px;
+  overflow: hidden;
+  font-size: 0.7rem;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.free {
+  width: 32px;
+  height: 32px;
+  margin-top: 3px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 50%;
+}
+.rank.parent {
+  border-radius: 6px;
+}
 /* Maquette « Réglages – version vivante », page 3 (NAR-291). */
 .stale {
   opacity: 0.45;
@@ -282,8 +356,8 @@ async function save(ids: string[]): Promise<boolean> {
 .role {
   padding: 2px 8px;
   border-radius: 6px;
-  background: var(--tint-peach);
-  color: #9a4a17;
+  background: var(--surface-muted);
+  color: var(--text-soft);
   font-size: 0.72rem;
   font-weight: 800;
 }
