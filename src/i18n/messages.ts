@@ -611,6 +611,7 @@ const fr = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    pressed: (child: string) => `${child} appuie 3 s`, smsWithPosition: 'SMS avec sa position', callTo: (who: string) => `Appel à ${who}`, picked: 'Décroché', noAnswerIn: (s: number) => `Pas de réponse en ${s} s`, callFailed: 'Appel impossible', afterPress: (d: string, child: string) => `${d} après l’appui de ${child}`, noInternet: (child: string) => `Le téléphone de ${child} n’avait pas Internet : sa position n’est partie que dans les SMS.`,
     // Refonte (NAR-270, PDF page 29).
     whatHappened: 'Ce qui s’est passé',
     back: 'Journal',
@@ -1818,6 +1819,7 @@ const mg: Messages = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    pressed: (child: string) => `Nanindry 3 s i ${child}`, smsWithPosition: 'SMS miaraka amin’ny toerana', callTo: (who: string) => `Antso ho an’i ${who}`, picked: 'Namaly', noAnswerIn: (s: number) => `Tsy namaly tao anatin’ny ${s} s`, callFailed: 'Tsy azo natao ny antso', afterPress: (d: string, child: string) => `${d} taorian’ny nanindrian’i ${child}`, noInternet: (child: string) => `Tsy nisy Internet ny findain’i ${child} : tao amin’ny SMS ihany no nandehanan’ny toerana.`,
     whatHappened: 'Ny zava-nitranga',
     back: 'Tantara',
     title: 'SOS tsy nisy Internet',
@@ -2978,6 +2980,7 @@ const en: Messages = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    pressed: (child: string) => `${child} presses for 3 s`, smsWithPosition: 'Text with their location', callTo: (who: string) => `Call to ${who}`, picked: 'Answered', noAnswerIn: (s: number) => `No answer in ${s} s`, callFailed: 'Call failed', afterPress: (d: string, child: string) => `${d} after ${child} pressed`, noInternet: (child: string) => `${child}’s phone had no Internet: their location only went out in the texts.`,
     whatHappened: 'What happened',
     back: 'Log',
     title: 'SOS without Internet',
