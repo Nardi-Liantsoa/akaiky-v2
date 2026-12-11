@@ -234,7 +234,8 @@ watch(childId, () => {
       </div>
       </div>
 
-      <p class="lock-box"><span class="lock-chip" aria-hidden="true"><AppIcon name="lock" :size="20" /></span><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
+      <!-- Même note que l'écran du téléphone relié (retour utilisateur du 11/12/2026). -->
+      <p class="lock-box same"><AppIcon name="lock" :size="18" class="lock-ic" /><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
 
       <h2 class="devices-title">{{ t.pairing.devices }}</h2>
       <StatusBlock v-if="devicesStatus === 'error'" state="error" :text="t.pairing.loadError" @retry="refreshDevices()" />
@@ -248,7 +249,7 @@ watch(childId, () => {
             <strong>{{ d.model || t.pairing.unknownModel }}</strong>
             <span class="meta">{{ t.pairing.since(formatDay(d.createdAt, locale)) }}</span>
           </div>
-          <AppButton variant="ghost" :disabled="busy" @click="confirming.ask(d, $event)"><AppIcon name="cross" :size="18" />{{ t.pairing.revoke }}</AppButton>
+          <button type="button" class="remove-sm" :disabled="busy" @click="confirming.ask(d, $event)"><AppIcon name="trash" :size="18" />{{ t.pairing.revoke }}</button>
         </li>
       </ul>
       <ConfirmSheet
@@ -929,5 +930,40 @@ h2 {
   width: 40px;
   height: 40px;
   background: var(--surface);
+}
+.lock-box.same {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent-orange-deep) 12%, var(--surface));
+  color: color-mix(in srgb, var(--accent-orange-deep) 55%, var(--text));
+  font-size: 0.875rem;
+}
+.lock-box.same .lock-ic {
+  flex: none;
+  margin-top: 2px;
+}
+/* Retirer : bouton rouge en contour, comme « Retirer ce téléphone ». */
+.remove-sm {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 1.5px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--danger);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.remove-sm :deep(svg) {
+  color: var(--danger) !important;
+}
+.remove-sm:focus-visible {
+  outline: var(--focus-ring);
 }
 </style>
