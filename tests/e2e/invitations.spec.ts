@@ -108,7 +108,8 @@ test('lien d’invitation sans session : jeton retiré de l’adresse, connexion
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await expect(page).toHaveURL(/\/invitation$/)
   // Qui invite, dans quelle famille, comme quoi (NAR-230).
-  await expect(page.getByText('Hanta vous invite dans « Famille Rabe » comme Contact.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hanta vous invite dans « Famille Rabe »' })).toBeVisible()
+  await expect(page.getByText('Rôle : Contact')).toBeVisible()
   await page.getByRole('button', { name: 'Rejoindre la famille' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
@@ -150,7 +151,7 @@ test('quitter la famille : retour à l’accueil, qui propose d’en créer une'
   await page.getByRole('dialog').getByRole('button', { name: 'Quitter la famille' }).click()
   await page.getByRole('button', { name: 'Confirmer : quitter la famille' }).click()
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
 })
 
 test('changement de rôle refusé : erreur, la ligne garde le rôle réel', async ({ page }) => {

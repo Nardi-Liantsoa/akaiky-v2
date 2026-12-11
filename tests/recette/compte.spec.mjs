@@ -5,7 +5,7 @@ import { test, expect, uniqueEmail, PASSWORD, mailFor, linkIn, newClient } from 
 test('inscription, confirmation par email, puis espace @C01 @C90', async ({ page }) => {
   const email = uniqueEmail()
   await page.goto('/connexion')
-  await page.getByRole('button', { name: 'Pas encore de compte ? S’inscrire' }).click()
+  await page.getByRole('button', { name: 'Créer un compte' }).click()
   await page.locator('#name').fill('Camille Recette')
   await page.locator('#email').fill(email)
   await page.locator('#password').fill(PASSWORD)
@@ -32,9 +32,9 @@ test('mauvais mot de passe refusé, déconnexion @C02 @C90', async ({ page }) =>
   await page.locator('#password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await expect(page).toHaveURL(/\/espace$/)
-  // Pas d'en-tête dans l'espace parent ; sans famille encore, l'accueil propose de la créer, avec
-  // « Mon compte » et « Déconnexion » en pied de page.
-  await expect(page.getByRole('banner')).toHaveCount(0)
+  // Sans famille encore, l'accueil propose de la créer ; l'initiale du compte mène à « Mon compte »,
+  // qui porte la déconnexion (refonte NAR-269, PDF page 10).
+  await page.getByRole('link', { name: 'Mon compte' }).click()
   await page.getByRole('button', { name: 'Déconnexion' }).click()
   await expect(page).toHaveURL(/\/$/)
   await page.goto('/espace')

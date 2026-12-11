@@ -25,7 +25,7 @@ test('le parent principal supprime sa famille : le téléphone est déconnecté 
   await page.getByLabel('Votre mot de passe').fill(PASSWORD)
   await page.getByRole('button', { name: 'Supprimer définitivement la famille' }).click()
   await expect(page.getByText('La famille a été supprimée. Vous pouvez en créer une nouvelle.')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
 
   expect((await device(page, 'GET', '/me', { token: accessToken })).status()).toBe(401)
   expect((await api(page, 'GET', '/families/me')).status()).toBe(404)

@@ -6,7 +6,6 @@ import { formatClock, formatLongDate } from '../../lib/format'
 import { auth } from '../../store/auth'
 import { RouterLink } from 'vue-router'
 import CreateFamily from '../../components/family/CreateFamily.vue'
-import AccountSection from '../../components/parent/AccountSection.vue'
 import LoadError from '../../components/family/LoadError.vue'
 import ChildCards from '../../components/parent/ChildCards.vue'
 import TodayLog from '../../components/parent/TodayLog.vue'
@@ -26,6 +25,8 @@ const t = useT()
 const desktop = useMediaQuery(DESKTOP)
 const aside = computed(() => (desktop.value ? selectedChild() ?? null : null))
 // Prénom du compte (premier mot du nom) et date du jour, majuscule initiale (maquettes 01 et 02).
+// Nom de l'app, le même dans les trois langues (comme la barre latérale).
+const APP_NAME = 'Akaiky'
 const firstName = computed(() => auth.user?.name.trim().split(/\s+/)[0] ?? '')
 // Date relue chaque minute : elle change à minuit sur une page restée ouverte.
 const now = ref(new Date())
@@ -51,9 +52,16 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
   <!-- Sans famille, l'accueil est l'étape de création (NAR-133). -->
   <!-- Seul écran parent sans onglets : « Mon compte » y reste atteignable (NAR-156), en lien discret à
        côté de la langue et de « Déconnexion » (NAR-228). -->
+  <!-- Sans famille (refonte NAR-269, PDF page 10) : logo à gauche, initiale du compte à droite (vers Mon
+       compte : langue, sécurité, déconnexion), puis la création. -->
   <template v-if="family.status === 'none'">
+    <div class="onboard-head">
+      <span class="brand"><span class="logo" aria-hidden="true">{{ APP_NAME[0] }}</span>{{ APP_NAME }}</span>
+      <RouterLink v-if="auth.user" class="me" :to="{ name: 'securite' }" :aria-label="t.parent.account.title">
+        <ChildAvatar :name="auth.user.name" color="blue" :size="40" />
+      </RouterLink>
+    </div>
     <CreateFamily />
-    <AccountSection class="account" onboarding />
   </template>
   <LoadError v-else-if="family.status === 'error'" />
   <!-- Un seul bloc de chargement pour la famille puis les enfants : annoncé une fois. -->
@@ -148,9 +156,6 @@ h1 {
 .aside > :deep(*) {
   margin-top: 0;
 }
-.account {
-  margin-top: 28px;
-}
 .todo {
   display: flex;
   align-items: center;
@@ -196,5 +201,28 @@ h1 {
 .todo-sub {
   color: var(--text-soft);
   font-size: var(--fs-small);
+}
+.onboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+.logo {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-color);
+  font-size: 1rem;
 }
 </style>

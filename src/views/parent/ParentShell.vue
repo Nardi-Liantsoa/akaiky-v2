@@ -38,7 +38,7 @@ watch(() => auth.user, (user) => {
     <SosBanner edge />
     <RouterView />
   </main>
-  <main v-else class="shell" :class="{ 'with-tabs': showTabs, 'form-mode': !tabsVisible && showTabs, wide }">
+  <main v-else class="shell" :class="{ 'with-tabs': showTabs, 'form-mode': formBars > 0 && !desktopWide, wide }">
     <!-- Alertes SOS en cours de la famille, en tête de chaque onglet (NAR-249). -->
     <SosBanner v-if="family.status === 'ready' || family.status === 'error'" />
     <RouterView />

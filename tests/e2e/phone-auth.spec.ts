@@ -23,7 +23,7 @@ test('inscription par téléphone : code SMS, confirmation, puis connexion par n
     'GET /api/families/me': () => ({ body: FAMILY })
   })
   await page.goto('/connexion')
-  await page.getByRole('button', { name: 'Pas encore de compte ? S’inscrire' }).click()
+  await page.getByRole('button', { name: 'Créer un compte' }).click()
   await choosePhone(page)
   await expect(page.getByRole('button', { name: 'Téléphone' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#email')).toHaveCount(0)
@@ -70,7 +70,7 @@ test('code SMS en attente : le rechargement ramène à la saisie du code', async
   await mockApi(page, { ...anonymous, 'POST /api/auth/phone/register': () => ({ status: 202, body: { codeRequired: true } }) })
   // Inscription ouverte par le bouton (sans ?mode=register à l'arrivée) : l'écran l'écrit dans l'adresse.
   await page.goto('/connexion')
-  await page.getByRole('button', { name: 'Pas encore de compte ? S’inscrire' }).click()
+  await page.getByRole('button', { name: 'Créer un compte' }).click()
   await choosePhone(page)
   await page.fill('#name', 'Fy')
   await page.fill('#phone', '0341234567')
@@ -82,12 +82,12 @@ test('code SMS en attente : le rechargement ramène à la saisie du code', async
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Confirmer votre numéro' })).toBeVisible()
   // Retour à la connexion : l'adresse redevient /connexion, l'écran du code n'est plus imposé.
-  await page.getByRole('button', { name: 'Déjà un compte ? Se connecter' }).click()
+  await page.getByRole('button', { name: /^(Retour à la connexion|Déjà un compte \? Se connecter)$/ }).click()
   await expect(page).toHaveURL(/\/connexion$/)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Content de vous revoir' })).toBeVisible()
   // Attente abandonnée : une nouvelle inscription n'est plus détournée vers l'ancien code.
-  await page.getByRole('button', { name: 'Pas encore de compte ? S’inscrire' }).click()
+  await page.getByRole('button', { name: 'Créer un compte' }).click()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Créer un compte' })).toBeVisible()
 })
@@ -148,7 +148,7 @@ test('numéro non confirmé à la connexion : message clair, nouveau code envoy�
   await expect(page.getByRole('status')).toContainText('un code vient de lui être envoyé par SMS')
   expect(calls.find((r) => r.url().endsWith('/api/auth/phone/resend'))!.postDataJSON()).toEqual({ phone: '034 12 345 67', lang: 'fr' })
   // Le mot de passe refusé à la connexion n'est repris par aucun autre écran.
-  await page.getByRole('button', { name: 'Déjà un compte ? Se connecter' }).click()
+  await page.getByRole('button', { name: /^(Retour à la connexion|Déjà un compte \? Se connecter)$/ }).click()
   await expect(page.locator('#password')).toHaveValue('')
 })
 
@@ -178,14 +178,14 @@ test('SMS indisponibles (503) et trop de SMS (429) : messages clairs', async ({ 
   await page.getByRole('button', { name: 'Créer le compte' }).click()
   await expect(page.getByRole('alert')).toHaveText('Les SMS sont indisponibles pour le moment. Utilisez une adresse email.')
 
-  await page.getByRole('button', { name: 'Déjà un compte ? Se connecter' }).click()
+  await page.getByRole('button', { name: /^(Retour à la connexion|Déjà un compte \? Se connecter)$/ }).click()
   await page.getByRole('button', { name: 'Mot de passe oublié ?' }).click()
   await expect(page.locator('#phone')).toBeVisible()
   await page.fill('#phone', '034 12 345 67')
   await page.getByRole('button', { name: 'Recevoir le code' }).click()
   await expect(page.getByRole('alert')).toHaveText('Trop de SMS demandés. Réessayez plus tard.')
 
-  await page.getByRole('button', { name: 'Déjà un compte ? Se connecter' }).click()
+  await page.getByRole('button', { name: /^(Retour à la connexion|Déjà un compte \? Se connecter)$/ }).click()
   await page.fill('#phone', '034 12 345 67')
   await page.fill('#password', PASSWORD)
   await page.getByRole('button', { name: 'Se connecter' }).click()
@@ -248,7 +248,7 @@ test('numéro non confirmé, SMS indisponibles : on reste sur la connexion, sans
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await page.getByRole('button', { name: 'Recevoir un code de confirmation' }).click()
   await expect(page.getByRole('alert')).toHaveText('Les SMS sont indisponibles pour le moment. Utilisez une adresse email.')
-  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Content de vous revoir' })).toBeVisible()
   await expect(page.locator('#sms-code')).toHaveCount(0)
 })
 
