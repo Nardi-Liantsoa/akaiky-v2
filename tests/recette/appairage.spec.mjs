@@ -9,8 +9,9 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
   await page.getByRole('button', { name: 'Créer ma famille' }).click()
   await page.getByRole('link', { name: 'Ajouter un enfant' }).click()
   await page.getByLabel('Prénom').fill('Fy')
-  await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
-  await page.locator('.form-bar').getByRole('button').last().click()
+  // Formulaire « Nouvel enfant » (board 25, NAR-305) : consentement nommé, bouton « Ajouter Fy ».
+  await page.getByRole('checkbox', { name: /autorité parentale sur Fy / }).check()
+  await page.getByRole('button', { name: 'Ajouter Fy' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   // Pas encore de téléphone : « Relier le téléphone de Fy » sur la carte (NAR-193). Ordinateur : le
   // menu « ⋯ » ne propose « Téléphone » qu'une fois un téléphone relié (NAR-195) ; téléphone : plus
@@ -21,7 +22,10 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
     await page.getByRole('button', { name: 'Fermer' }).click()
   }
   await page.getByRole(isDesktop(page) ? 'button' : 'link', { name: 'Relier le téléphone de Fy' }).click()
-  await expect(page.getByRole('heading', { name: 'Configurer le téléphone de Fy' })).toBeVisible()
+  // « Relier son téléphone » (board 28, NAR-305) : un écran par étape, le QR code à la troisième.
+  await expect(page.getByRole('heading', { name: 'Relier son téléphone' })).toBeVisible()
+  await page.getByRole('button', { name: 'C’est fait, étape suivante' }).click()
+  await page.getByRole('button', { name: 'C’est fait, étape suivante' }).click()
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toBeVisible()
   await expect(page.getByText('Valable 15 minutes · usage unique')).toBeVisible()

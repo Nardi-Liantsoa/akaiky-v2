@@ -158,7 +158,8 @@ async function save(stay = false): Promise<boolean> {
   if (busy.value) return false
   nameError.value = valid.value ? '' : length(name.value) ? t.value.forms.tooLong(40) : t.value.forms.firstName
   consentError.value = !id.value && !consent.value ? t.value.consent.required : ''
-  if (nameError.value || consentError.value) { await focusFirstInvalid(form.value); return false }
+  // Consentement dans sa propre carte, hors du <form> (board 25) : la recherche part de la page.
+  if (nameError.value || consentError.value) { await focusFirstInvalid(form.value?.parentElement); return false }
   busy.value = true
   error.value = ''
   try {

@@ -1,9 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { FAMILY, mockApi, USER } from './mock'
 
 const me = { 'GET /api/auth/me': () => ({ body: { user: USER } }), 'GET /api/auth/mfa/status': () => ({ body: { challenge: null } }) }
 const FY = { id: '6f1c2b1e-0000-4000-8000-000000000101', firstName: 'Fy', avatarColor: 'orange', createdAt: '2026-11-11T10:00:00Z', parentCodeSetAt: null, remoteUnlockUntil: null, phoneLastSeenAt: null, sosSiren: false }
 const PHONE = { id: '6f1c2b1e-0000-4000-8000-0000000000d1', model: 'Pixel 3a', osVersion: '14', appVersion: '1.0', createdAt: '2026-11-18T10:00:00Z', lastSeenAt: '2026-11-18T10:00:00Z' }
+// Board 28 (NAR-305) : un écran par étape ; le QR code n'est proposé qu'à l'étape 3.
+const next = (page: Page) => page.getByRole('button', { name: 'C’est fait, étape suivante' })
+async function toQrStep(page: Page) {
+  await next(page).click()
+  await next(page).click()
+}
 const provisioning = {
   'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': 'mg.nosytech.akaiky.enfant/mg.nosytech.akaiky.AkaikyDeviceAdminReceiver',
   'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': { 'akaiky.pairing': 'x'.repeat(43), 'akaiky.api': 'https://akaiky.test' }
@@ -22,8 +28,9 @@ test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, 
   // Fy n'a pas de téléphone : la carte de l'accueil propose de le relier (NAR-193, NAR-195).
   await page.goto('/espace')
   await page.getByRole('link', { name: 'Relier le téléphone de Fy' }).click()
-  await expect(page.getByRole('heading', { name: 'Configurer le téléphone de Fy' })).toBeVisible()
-  await expect(page.getByText('Étape 3 sur 3')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Relier son téléphone' })).toBeVisible()
+  await toQrStep(page)
+  await expect(page.getByRole('heading', { name: 'Scannez le QR code' })).toBeVisible()
   await expect(page.getByText('Aucun téléphone appairé pour l’instant.')).toBeVisible()
 
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
@@ -60,6 +67,7 @@ test('QR expiré : retiré, proposition d’un nouveau', async ({ page }) => {
     [`POST /api/children/${FY.id}/pairing`]: () => ({ status: 201, body: { expiresAt: new Date(Date.now() + 2000).toISOString(), provisioning } })
   })
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
+  await toQrStep(page)
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toBeVisible()
   await expect(page.getByText('Ce QR code a expiré.')).toBeVisible({ timeout: 6000 })
@@ -76,6 +84,7 @@ test('serveur sans APK configuré : message clair', async ({ page }) => {
     [`POST /api/children/${FY.id}/pairing`]: () => ({ status: 503, body: { error: 'x', code: 'pairing_unavailable' } })
   })
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
+  await toQrStep(page)
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('alert')).toHaveText('La configuration des téléphones n’est pas encore disponible sur ce serveur.')
 })
@@ -90,7 +99,7 @@ test('un contact (member) est renvoyé à l’accueil', async ({ page }) => {
   await expect(page).toHaveURL(/\/espace$/)
 })
 
-// NAR-229 : étapes en pastilles numérotées avec icône, QR sans clic sur ordinateur.
+// Board 28 (NAR-305) : barre en trois segments nommés, un écran par étape, le QR seulement au geste.
 const pairingApi = (onPairing: () => void = () => {}) => ({
   ...me,
   'GET /api/families/me': () => ({ body: FAMILY }),
@@ -99,34 +108,59 @@ const pairingApi = (onPairing: () => void = () => {}) => ({
   [`POST /api/children/${FY.id}/pairing`]: () => { onPairing(); return { status: 201, body: { expiresAt: new Date(Date.now() + 15 * 60000).toISOString(), provisioning } } }
 })
 
-test('360 px : trois étapes numérotées avec icône, lisibles sans défilement horizontal ; QR au toucher', async ({ page }) => {
+test('360 px : trois segments, un écran par étape, retour possible, sans défilement horizontal ; QR au toucher', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   let created = 0
   await mockApi(page, pairingApi(() => { created++ }))
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
-  const steps = page.locator('.steps li')
-  await expect(steps).toHaveCount(3)
-  await expect(steps.locator('.num')).toHaveText(['1', '2', '3'])
-  await expect(steps.locator('.step-icon svg')).toHaveCount(3)
+  await expect(page.getByRole('heading', { level: 1, name: 'Relier son téléphone' })).toBeVisible()
+  await expect(page.getByText('Environ 5 minutes')).toBeVisible()
+  const segs = page.locator('ol.segs li')
+  await expect(segs).toHaveText(['1 · Réinitialiser', '2 · Six touches', '3 · Scanner'])
+  const current = page.locator('ol.segs li[aria-current="step"]')
+  const prev = page.getByRole('button', { name: '‹ Étape précédente' })
+
+  // Étape 1 : réinitialiser, avec la note sur le verrou ; pas de retour possible.
+  await expect(current).toHaveText('1 · Réinitialiser')
+  await expect(page.getByRole('heading', { level: 2, name: 'Réinitialisez le téléphone' })).toBeVisible()
+  await expect(page.getByText('Ensuite, il sera verrouillé : on n’en sort qu’avec votre code parent à 6 chiffres.')).toBeVisible()
+  await expect(prev).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Afficher le QR code' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  // Téléphone : rien n'est créé sans geste.
+
+  // Étape 2 : six touches ; la note n'est plus là ; « Étape précédente » ramène à la 1.
+  await next(page).click()
+  await expect(current).toHaveText('2 · Six touches')
+  await expect(page.getByRole('heading', { level: 2, name: 'Touchez 6 fois l’écran' })).toBeVisible()
+  await expect(page.getByText('Ensuite, il sera verrouillé', { exact: false })).toHaveCount(0)
+  await prev.click()
+  await expect(current).toHaveText('1 · Réinitialiser')
+  await expect(page.getByRole('heading', { level: 2, name: 'Réinitialisez le téléphone' })).toBeVisible()
+
+  // Étape 3 : le QR et les téléphones ; rien n'est créé sans geste.
+  await toQrStep(page)
+  await expect(current).toHaveText('3 · Scanner')
+  await expect(page.getByRole('heading', { level: 2, name: 'Scannez le QR code' })).toBeVisible()
+  await expect(next(page)).toHaveCount(0)
+  await expect(prev).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(created).toBe(0)
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: /QR/ })).toBeVisible()
+  expect(created).toBe(1)
+  // QR affiché : plus de retour en arrière (le jeton reste valable pendant le scan).
+  await expect(prev).toHaveCount(0)
 })
 
-test('ordinateur : le QR s’affiche à droite des étapes, au clic (un nouveau jeton annulerait un QR déjà affiché ailleurs)', async ({ page }) => {
+test('ordinateur : QR au clic seulement, à l’étape 3 (un nouveau jeton annulerait un QR déjà affiché ailleurs)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   let created = 0
   await mockApi(page, pairingApi(() => { created++ }))
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
-  await expect(page.locator('.steps li')).toHaveCount(3)
+  await expect(page.locator('ol.segs li')).toHaveCount(3)
+  await toQrStep(page)
   expect(created).toBe(0)
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
-  const qr = page.getByRole('img', { name: /QR/ })
-  await expect(qr).toBeVisible()
-  const steps = (await page.locator('.steps').boundingBox())!
-  const code = (await qr.boundingBox())!
-  expect(code.x).toBeGreaterThan(steps.x + steps.width)
+  await expect(page.getByRole('img', { name: /QR/ })).toBeVisible()
   expect(created).toBe(1)
 })

@@ -58,8 +58,8 @@ for (const path of PAGES) {
 
 test('formulaires enfant et contact : lien retour en tête et jamais « Annuler » (docs/DESIGN.md), pastilles sur une ligne', async ({ page }) => {
   await mockApi(page, api)
-  // Contact : nouveau contact (canvas, board 19), couleurs dans le groupe « Sa couleur ».
-  for (const [path, back, submit, group] of [[`/espace/enfant/${FY.id}`, 'Retour à l’accueil', 'Enregistrer', 'Couleur'], [`/espace/reglages/enfant/${FY.id}/contact/nouveau`, 'Retour aux contacts autorisés', /^Ajouter /, 'Sa couleur']] as const) {
+  // Contact (canvas, board 19) et enfant (board 21, NAR-305) : couleurs dans le groupe « Sa couleur ».
+  for (const [path, back, submit, group] of [[`/espace/enfant/${FY.id}`, 'Retour à l’accueil', 'Enregistrer', 'Sa couleur'], [`/espace/reglages/enfant/${FY.id}/contact/nouveau`, 'Retour aux contacts autorisés', /^Ajouter /, 'Sa couleur']] as const) {
     await page.goto(path)
     await expect(page.getByRole('link', { name: back })).toBeVisible()
     await expect(page.getByRole('button', { name: submit })).toBeVisible()

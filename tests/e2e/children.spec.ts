@@ -34,14 +34,15 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
   await expect(page.getByText('Ajoutez votre premier enfant pour configurer son téléphone.')).toBeVisible()
   await page.getByRole('link', { name: 'Ajouter un enfant' }).click()
   await page.getByLabel('Prénom').fill('Fy')
+  // Bouton plein unique nommé d'après le prénom (board 25, NAR-305).
   // Sans la case de consentement : message, rien n'est envoyé (NAR-178).
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await page.getByRole('button', { name: 'Ajouter Fy' }).click()
   await expect(page.getByRole('alert')).toHaveText('Cochez cette case pour continuer.')
   expect(calls.some((r) => r.method() === 'POST' && r.url().endsWith('/api/children'))).toBe(false)
   // Toute la ligne est cliquable : le texte coche la case.
-  await page.getByText('Je suis titulaire de l’autorité parentale sur cet enfant').click()
-  await expect(page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ })).toBeChecked()
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await page.getByText('J’ai l’autorité parentale sur Fy et j’accepte').click()
+  await expect(page.getByRole('checkbox', { name: /autorité parentale sur Fy / })).toBeChecked()
+  await page.getByRole('button', { name: 'Ajouter Fy' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(cardLink(page, 'Fy')).toBeVisible()
   await expect(cardLink(page, 'Fy')).toContainText('Téléphone à relier · 5 min')
@@ -51,9 +52,10 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
 
   await page.getByRole('link', { name: 'Ajouter un enfant', exact: true }).click()
   await page.getByLabel('Prénom').fill('Tiana')
-  await page.getByLabel('Violet').check()
-  await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
-  await page.locator('.form-bar').getByRole('button').last().click()
+  // Couleur : boutons radio nommés dans le groupe « Sa couleur ».
+  await page.getByRole('group', { name: 'Sa couleur' }).getByRole('radio', { name: 'Violet' }).check()
+  await page.getByRole('checkbox', { name: /autorité parentale sur Tiana / }).check()
+  await page.getByRole('button', { name: 'Ajouter Tiana' }).click()
   await expect(cardNames(page)).toHaveText(['Fy', 'Tiana'])
   // L'enfant tout juste ajouté est sélectionné.
   await expect(cardLink(page, 'Tiana')).toHaveAttribute('aria-current', 'true')
@@ -87,13 +89,13 @@ test('renommer puis retirer un enfant par l’en-tête de la carte (feuille de c
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByLabel('Prénom')).toHaveValue('Fy')
   await page.getByLabel('Prénom').fill('Fyfy')
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect(cardLink(page, 'Fyfy')).toBeVisible()
 
   await page.getByRole('link', { name: 'Modifier le profil de Fyfy' }).click()
   const isDelete = (r: import('@playwright/test').Request) => r.method() === 'DELETE'
-  // Annuler, Échap, fond : rien n'est retiré, le focus revient sur « Retirer cet enfant ».
-  const remove = page.getByRole('button', { name: 'Retirer Fyfy' })
+  // Annuler, Échap, fond : rien n'est retiré, le focus revient sur le lien rouge « Retirer Fyfy de la famille » (board 21).
+  const remove = page.getByRole('button', { name: 'Retirer Fyfy de la famille' })
   await cancelEveryWay(page, remove, calls, isDelete)
   await remove.click()
   const sheet = confirmSheet(page, 'Retirer Fyfy ?')
@@ -134,8 +136,8 @@ test('plafond atteint : message traduit', async ({ page }) => {
   })
   await page.goto('/espace/enfant/nouveau')
   await page.getByLabel('Prénom').fill('Encore')
-  await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await page.getByRole('checkbox', { name: /autorité parentale sur Encore / }).check()
+  await page.getByRole('button', { name: 'Ajouter Encore' }).click()
   await expect(page.getByRole('alert')).toHaveText('Nombre maximal d’enfants atteint.')
 })
 
@@ -166,7 +168,7 @@ test('rôle retiré pendant la modification : famille relue, retour à l’accue
   })
   await page.goto(`/espace/enfant/${fy.id}`)
   await page.getByLabel('Prénom').fill('Autre')
-  await page.locator('.form-bar').getByRole('button').last().click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(page.getByRole('link', { name: 'Modifier' })).toHaveCount(0)
 })
