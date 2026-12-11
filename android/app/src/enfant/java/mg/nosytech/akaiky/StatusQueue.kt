@@ -71,10 +71,19 @@ class StatusQueue(private val store: KeyValueStore) {
         store.put(K_SIM, BackgroundStatusPolicy.encodeSim(m))
     }
 
+    /** Mémoire des états surveillés (NAR-313, BackgroundStatusPolicy.stateEvent). */
+    @Synchronized
+    fun stateMemory(): StateMemory = BackgroundStatusPolicy.decodeState(store.get(K_STATE))
+
+    @Synchronized
+    fun saveStateMemory(m: StateMemory) {
+        store.put(K_STATE, BackgroundStatusPolicy.encodeState(m))
+    }
+
     /** Tout oublier (arrêt de la surveillance), sauf la séquence : un envoi encore en cours ne videra jamais un relevé arrivé après. */
     @Synchronized
     fun clear() {
-        for (k in listOf(K_PENDING, K_EVENT, K_SENT, K_SENT_AT, K_SIM)) store.remove(k)
+        for (k in listOf(K_PENDING, K_EVENT, K_SENT, K_SENT_AT, K_SIM, K_STATE)) store.remove(k)
     }
 
     private companion object {
@@ -84,5 +93,6 @@ class StatusQueue(private val store: KeyValueStore) {
         const val K_SENT = "sent"
         const val K_SENT_AT = "sent_at"
         const val K_SIM = "sim_memory"
+        const val K_STATE = "state_memory"
     }
 }

@@ -1,4 +1,4 @@
-import type { DeviceStatus } from '../native/akaikyDevice'
+import type { DeviceDetails, DeviceStatus } from '../native/akaikyDevice'
 
 // Signal de vie du téléphone de l'enfant (NAR-147) : batterie, réseau, carte SIM, envoyés
 // à POST /api/device/heartbeat tant que l'app est au premier plan. Le serveur en tire les
@@ -19,12 +19,53 @@ export const HEARTBEAT_TIMEOUT_MS = 20_000
 export const BATTERY_LOW = 15
 
 export type SimState = 'ready' | 'absent' | 'locked' | 'unknown'
-export interface HeartbeatBody {
+export interface HeartbeatBody extends DeviceDetails {
   batteryPct: number | null
   charging: boolean | null
   network: 'wifi' | 'mobile' | 'none' | 'unknown'
   simState: SimState
 }
+
+// Relevés détaillés (NAR-313) : seulement ceux que la coque donne (clé absente = coque antérieure :
+// le serveur garde la valeur connue), chacun vérifié ; une valeur hors vocabulaire part à null
+// (indisponible) plutôt que de faire refuser tout le signal.
+const ONE_OF: Partial<Record<keyof DeviceDetails, readonly unknown[]>> = {
+  chargingSource: ['ac', 'usb', 'wireless'],
+  wifiQuality: ['good', 'fair', 'weak'],
+  mobileGen: ['2G', '3G', '4G', '5G'],
+  ringerMode: ['normal', 'vibrate', 'silent']
+}
+const BOOLS: (keyof DeviceDetails)[] = ['batteryFull', 'airplaneMode', 'powerSaver', 'locationEnabled']
+const DETAIL_KEYS: (keyof DeviceDetails)[] = ['chargingSource', 'batteryFull', 'wifiQuality', 'carrier', 'mobileGen', 'signalBars',
+  'ringerMode', 'airplaneMode', 'storageFreeBytes', 'storageTotalBytes', 'powerSaver', 'locationEnabled', 'appVersion', 'osVersion']
+const STORAGE_MAX = 2 ** 50
+function detailsOf(s: DeviceStatus): DeviceDetails {
+  const out: Record<string, unknown> = {}
+  for (const k of DETAIL_KEYS) {
+    if (!(k in s)) continue
+    const v = s[k]
+    const list = ONE_OF[k]
+    let ok: boolean
+    if (v === null) ok = true
+    else if (list) ok = list.includes(v)
+    else if (BOOLS.includes(k)) ok = typeof v === 'boolean'
+    else if (k === 'signalBars') ok = Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 4
+    else if (k === 'storageFreeBytes') ok = Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= STORAGE_MAX
+    else if (k === 'storageTotalBytes') ok = Number.isSafeInteger(v) && (v as number) > 0 && (v as number) <= STORAGE_MAX
+    else ok = typeof v === 'string' && v.length <= 64
+    out[k] = ok ? v : null
+  }
+  const d = out as DeviceDetails
+  if (typeof d.storageFreeBytes === 'number' && typeof d.storageTotalBytes === 'number' && d.storageFreeBytes > d.storageTotalBytes) {
+    d.storageFreeBytes = null
+    d.storageTotalBytes = null
+  }
+  return d
+}
+
+// États dont un changement part tout de suite (NAR-313, comme le natif) : sonnerie, mode avion,
+// économie de batterie, localisation (le Wi-Fi et le chargeur : réseau et charge, ci-dessous).
+const WATCHED: (keyof DeviceDetails)[] = ['ringerMode', 'airplaneMode', 'powerSaver', 'locationEnabled']
 
 const SIM_STATES: SimState[] = ['ready', 'absent', 'locked', 'unknown']
 
@@ -38,7 +79,8 @@ export function heartbeatBody(s: DeviceStatus | null, online?: boolean): Heartbe
     batteryPct: pct,
     charging: typeof s.charging === 'boolean' ? s.charging : null,
     network: s.network === 'cellular' ? 'mobile' : s.network === 'none' ? 'none' : 'wifi',
-    simState: s.simState && SIM_STATES.includes(s.simState) ? s.simState : 'unknown'
+    simState: s.simState && SIM_STATES.includes(s.simState) ? s.simState : 'unknown',
+    ...detailsOf(s)
   }
 }
 
@@ -48,6 +90,13 @@ export function heartbeatDue(last: LastBeat | null, next: HeartbeatBody, now: nu
   if (!last) return true
   if (now - last.at >= HEARTBEAT_EVERY_MS || now < last.at) return true
   if (next.simState !== last.body.simState) return true
+  // NAR-313 : Wi-Fi perdu ou revenu, chargeur branché ou débranché, et les états surveillés ; une
+  // valeur inconnue n'est jamais un changement.
+  const known = (v: unknown) => v !== null && v !== undefined && v !== 'unknown'
+  const changed = (a: unknown, b: unknown) => known(a) && known(b) && a !== b
+  if (changed(last.body.network === 'wifi' ? 'wifi' : last.body.network === 'unknown' ? 'unknown' : 'off', next.network === 'wifi' ? 'wifi' : next.network === 'unknown' ? 'unknown' : 'off')) return true
+  if (changed(last.body.charging, next.charging)) return true
+  if (WATCHED.some((k) => changed(last.body[k], next[k]))) return true
   const wasLow = last.body.batteryPct !== null && last.body.batteryPct < BATTERY_LOW
   const isLow = next.batteryPct !== null && next.batteryPct < BATTERY_LOW
   return isLow && !wasLow

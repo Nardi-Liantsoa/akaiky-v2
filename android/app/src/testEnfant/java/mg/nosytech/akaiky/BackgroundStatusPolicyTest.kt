@@ -82,7 +82,10 @@ class BackgroundStatusPolicyTest {
 
     @Test fun corpsDuSignal() {
         val p = BackgroundStatusPolicy.payload(StatusSnapshot(14, null, "mobile", "absent"))
-        assertEquals(setOf("batteryPct", "charging", "network", "simState", "background"), p.keys().asSequence().toSet())
+        assertEquals(setOf("batteryPct", "charging", "network", "simState", "background") + DETAIL_KEYS, p.keys().asSequence().toSet())
+        // Relevés détaillés inconnus (NAR-313) : null explicite, jamais un nom de Wi-Fi.
+        assertTrue(DETAIL_KEYS.all { p.isNull(it) })
+        assertFalse(p.has("ssid"))
         assertEquals(14, p.getInt("batteryPct"))
         assertTrue(p.isNull("charging"))
         assertEquals("mobile", p.getString("network"))
@@ -113,6 +116,10 @@ class BackgroundStatusPolicyTest {
     @Test fun encodageAllerRetour() {
         val s = StatusSnapshot(null, true, "none", "locked")
         assertEquals(s, BackgroundStatusPolicy.decode(BackgroundStatusPolicy.encode(s)))
+        val full = StatusSnapshot(40, true, "wifi", "ready", DETAILS)
+        assertEquals(full, BackgroundStatusPolicy.decode(BackgroundStatusPolicy.encode(full)))
+        // Relevé gardé par la version antérieure (sans « x ») : relu sans détails.
+        assertEquals(StatusSnapshot(40, true, "wifi", "ready"), BackgroundStatusPolicy.decode("{\"b\":40,\"c\":true,\"n\":\"wifi\",\"s\":\"ready\"}"))
         assertNull(BackgroundStatusPolicy.decode("pas du json"))
         assertNull(BackgroundStatusPolicy.decode(null))
     }
@@ -131,5 +138,73 @@ class BackgroundStatusPolicyTest {
         assertEquals(100, DeviceSignals.batteryPct(255, 255))
         assertNull(DeviceSignals.batteryPct(-1, 100))
         assertNull(DeviceSignals.batteryPct(10, 0))
+    }
+
+    @Test fun corpsDuSignalAvecDetails() {
+        val p = JSONObject(BackgroundStatusPolicy.payload(StatusSnapshot(40, true, "wifi", "ready", DETAILS)).toString())
+        assertEquals("ac", p.getString("chargingSource"))
+        assertEquals("good", p.getString("wifiQuality"))
+        assertEquals("Telma", p.getString("carrier"))
+        assertEquals(3, p.getInt("signalBars"))
+        assertEquals(3_000_000_000L, p.getLong("storageFreeBytes"))
+        assertFalse(p.getBoolean("airplaneMode"))
+        assertTrue(p.getBoolean("background"))
+    }
+
+    private fun states(s: StatusSnapshot) = BackgroundStatusPolicy.watchedStates(s)
+    private val base = StatusSnapshot(80, false, "wifi", "ready", DETAILS.copy(ringerMode = "normal"))
+
+    @Test fun changementDEtatSurveilleEstUnEvenement() {
+        val (first, mem) = BackgroundStatusPolicy.stateEvent(StateMemory(), states(base), 0)
+        assertFalse("rien de connu avant", first)
+        for (next in listOf(
+            base.copy(details = base.details.copy(ringerMode = "silent")),
+            base.copy(details = base.details.copy(airplaneMode = true)),
+            base.copy(network = "mobile"),
+            base.copy(charging = true),
+            base.copy(details = base.details.copy(powerSaver = true)),
+            base.copy(details = base.details.copy(locationEnabled = false))
+        )) {
+            assertTrue(next.toString(), BackgroundStatusPolicy.stateEvent(mem, states(next), 1000).first)
+        }
+        // Qualité du Wi-Fi, barres, stockage, opérateur : jamais d'envoi immédiat.
+        val noisy = base.copy(batteryPct = 79, details = base.details.copy(wifiQuality = "weak", signalBars = 1, storageFreeBytes = 1L, carrier = "Orange MG"))
+        assertFalse(BackgroundStatusPolicy.stateEvent(mem, states(noisy), 1000).first)
+    }
+
+    @Test fun etatInconnuJamaisCompareEtRafaleRetenue() {
+        val (_, mem) = BackgroundStatusPolicy.stateEvent(StateMemory(), states(base), 0)
+        // Inconnu (null, réseau « unknown ») : pas un changement ; l'état connu reste.
+        val unknown = base.copy(network = "unknown", details = base.details.copy(ringerMode = null, airplaneMode = null))
+        val (none, kept) = BackgroundStatusPolicy.stateEvent(mem, states(unknown), 10)
+        assertFalse(none)
+        assertEquals("normal", kept.known["ringer"])
+        // Sonnerie coupée, remise, recoupée en moins de 2 min : deux envois (un par sens), pas trois.
+        val silent = states(base.copy(details = base.details.copy(ringerMode = "silent")))
+        val sound = states(base)
+        val (a, m1) = BackgroundStatusPolicy.stateEvent(kept, silent, 20_000)
+        val (b, m2) = BackgroundStatusPolicy.stateEvent(m1, sound, 30_000)
+        val (c, m3) = BackgroundStatusPolicy.stateEvent(m2, silent, 40_000)
+        assertTrue(a)
+        assertTrue(b)
+        assertFalse("même changement en moins de 2 min", c)
+        assertEquals("silent", m3.known["ringer"])
+        // Après 2 minutes, de nouveau un événement.
+        val (_, m4) = BackgroundStatusPolicy.stateEvent(m3, sound, 50_000)
+        assertTrue(BackgroundStatusPolicy.stateEvent(m4, silent, 20_000 + 2 * min).first)
+        // Mémoire gardée dans les préférences : aller-retour, illisible → vide.
+        assertEquals(m3, BackgroundStatusPolicy.decodeState(BackgroundStatusPolicy.encodeState(m3)))
+        assertEquals(StateMemory(), BackgroundStatusPolicy.decodeState("{"))
+        assertEquals(StateMemory(), BackgroundStatusPolicy.decodeState(null))
+    }
+
+    private companion object {
+        val DETAIL_KEYS = setOf("chargingSource", "batteryFull", "wifiQuality", "carrier", "mobileGen", "signalBars", "ringerMode",
+            "airplaneMode", "storageFreeBytes", "storageTotalBytes", "powerSaver", "locationEnabled", "appVersion", "osVersion")
+        val DETAILS = PhoneDetails(
+            chargingSource = "ac", batteryFull = false, wifiQuality = "good", carrier = "Telma", mobileGen = "4G", signalBars = 3,
+            ringerMode = "vibrate", airplaneMode = false, storageFreeBytes = 3_000_000_000L, storageTotalBytes = 32_000_000_000L,
+            powerSaver = false, locationEnabled = true, appVersion = "1.4.2", osVersion = "14"
+        )
     }
 }

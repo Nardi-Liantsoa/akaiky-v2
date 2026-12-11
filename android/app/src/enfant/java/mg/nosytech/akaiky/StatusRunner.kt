@@ -31,14 +31,18 @@ class StatusRunner(
     fun <T> locked(block: () -> T): T = lock.withLock(block)
 
     /**
-     * Relevé comparé au dernier état connu : événement batterie ou carte SIM (mémoire de la
-     * carte tenue à jour). Noté dans la file si événement, ou toujours si `always`.
+     * Relevé comparé au dernier état connu : événement batterie, carte SIM ou état surveillé
+     * (NAR-313 : sonnerie, avion, Wi-Fi, chargeur, économie de batterie, localisation ; mémoires
+     * tenues à jour). Noté dans la file si événement, ou toujours si `always`.
      */
     fun observe(current: StatusSnapshot, now: Long, always: Boolean): PendingStatus? = synchronized(queue) {
         val memory = queue.simMemory()
         val (sim, next) = BackgroundStatusPolicy.simEvent(memory, current.simState, now)
         if (next != memory) queue.saveSimMemory(next)
-        val event = sim || BackgroundStatusPolicy.isBatteryEvent(queue.latestKnown(), current)
+        val states = queue.stateMemory()
+        val (changed, nextStates) = BackgroundStatusPolicy.stateEvent(states, BackgroundStatusPolicy.watchedStates(current), now)
+        if (nextStates != states) queue.saveStateMemory(nextStates)
+        val event = sim || changed || BackgroundStatusPolicy.isBatteryEvent(queue.latestKnown(), current)
         if (event || always) queue.offer(current, event) else null
     }
 

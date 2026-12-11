@@ -152,3 +152,42 @@ describe('createHeartbeat', () => {
     }
   })
 })
+
+describe('relevés détaillés (NAR-313)', () => {
+  const full = (over: Partial<DeviceStatus> = {}): DeviceStatus => ({
+    ...status(), simState: 'ready', chargingSource: null, batteryFull: false, wifiQuality: 'good', carrier: 'Telma', mobileGen: '4G',
+    signalBars: 3, ringerMode: 'normal', airplaneMode: false, storageFreeBytes: 3e9, storageTotalBytes: 32e9, powerSaver: false,
+    locationEnabled: true, appVersion: '1.4.2', osVersion: '14', ...over
+  })
+
+  it('passés au serveur tels quels ; valeur hors vocabulaire → null ; coque antérieure : aucune clé', () => {
+    const body = heartbeatBody(full())
+    expect(body).toMatchObject({ wifiQuality: 'good', carrier: 'Telma', signalBars: 3, storageFreeBytes: 3e9, ringerMode: 'normal' })
+    expect('ssid' in body).toBe(false)
+    const bad = heartbeatBody(full({ wifiQuality: 'excellent' as never, signalBars: 9, ringerMode: 'loud' as never, airplaneMode: 'yes' as never, carrier: 'x'.repeat(80) }))
+    expect([bad.wifiQuality, bad.signalBars, bad.ringerMode, bad.airplaneMode, bad.carrier]).toEqual([null, null, null, null, null])
+    const inverted = heartbeatBody(full({ storageFreeBytes: 10, storageTotalBytes: 5 }))
+    expect([inverted.storageFreeBytes, inverted.storageTotalBytes]).toEqual([null, null])
+    expect(Object.keys(heartbeatBody(status())).sort()).toEqual(['batteryPct', 'charging', 'network', 'simState'])
+  })
+
+  it('tout de suite : sonnerie, mode avion, Wi-Fi perdu, chargeur, économie de batterie, localisation ; pas la qualité ni le stockage', async () => {
+    const changes: Partial<DeviceStatus>[] = [
+      { ringerMode: 'silent' }, { airplaneMode: true }, { network: 'cellular' }, { charging: true }, { powerSaver: true }, { locationEnabled: false }
+    ]
+    for (const change of changes) {
+      let clock = 0
+      const hb = createHeartbeat({ post: vi.fn(async () => ({})), now: () => clock })
+      await hb.tick(full())
+      clock += 60_000
+      expect(await hb.tick(full({ wifiQuality: 'weak', signalBars: 1, storageFreeBytes: 1e9 }))).toBe(false)
+      expect(await hb.tick(full(change)), JSON.stringify(change)).toBe(true)
+    }
+    // Inconnu : jamais un changement.
+    let clock = 0
+    const hb = createHeartbeat({ post: vi.fn(async () => ({})), now: () => clock })
+    await hb.tick(full())
+    clock += 60_000
+    expect(await hb.tick(full({ ringerMode: null, airplaneMode: null }))).toBe(false)
+  })
+})
