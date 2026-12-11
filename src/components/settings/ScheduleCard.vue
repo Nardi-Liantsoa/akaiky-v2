@@ -8,12 +8,13 @@ import { createSchedule, reorderSchedules, deleteSchedule, getSchedules, updateS
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
-import { activeWindow, clock, daysSummary, fromTimeInput, toTimeInput } from '../../lib/schedule'
+import { activeWindow, clock, daysSummary, fromTimeInput, toTimeInput, weekMinute } from '../../lib/schedule'
 import { children } from '../../store/children'
 import { formatClock, minuteOfDay, TZ } from '../../lib/format'
 import { canManage } from '../../store/family'
 import { contacts } from '../../store/contacts'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
+import ChildSheet from '../parent/ChildSheet.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 import ToggleSwitch from '../ui/ToggleSwitch.vue'
@@ -32,6 +33,9 @@ const saving = ref(new Set<string>())
 const busy = computed(() => saving.value.has(props.childId))
 // Formulaire : null fermé, 'new' pour une création, sinon l'identifiant modifié.
 const editing = ref<string | null>(null)
+// Canvas, boards 08 et 17 (NAR-301) : la liste d'abord ; ajout et modification dans une feuille du bas.
+const sheetOpen = ref(false)
+const sheetOpener = ref<HTMLElement | null>(null)
 const label = ref('')
 const days = ref(0)
 const start = ref('')
@@ -66,13 +70,15 @@ const confirming = useConfirm<Schedule>()
 watch(() => props.childId, (id) => { close(); confirming.close(); void load(id) }, { immediate: true })
 
 // idea : plage proposée (maquette page 25, « Idées : Nuit 21:00 → 06:30, Devoirs »), formulaire prérempli.
-function open(s?: Schedule, idea?: { label: string, days: number, startMin: number, endMin: number }) {
+function open(s?: Schedule, idea?: { label: string, days: number, startMin: number, endMin: number }, e?: Event) {
+  sheetOpener.value = (e?.currentTarget as HTMLElement | undefined) ?? null
+  sheetOpen.value = true
   editing.value = s?.id ?? 'new'
   icon.value = (s?.icon as ScheduleIcon | null | undefined) ?? (idea ? 'moon' : 'school')
   iconPicked.value = !!s?.icon
   focusEnd.value = 'start'
   // Modifier une plage de la liste : le formulaire en haut de la page la reprend.
-  if (s) void nextTick(() => { document.getElementById('schedule-form')?.scrollIntoView({ block: 'start' }); document.getElementById('schedule-label')?.focus() })
+  if (s) void nextTick(() => document.getElementById('schedule-label')?.focus())
   label.value = s?.label ?? idea?.label ?? t.value.schedules.defaultLabel
   days.value = s?.days ?? idea?.days ?? 0b0011111
   start.value = toTimeInput(s?.startMin ?? idea?.startMin ?? 8 * 60)
@@ -82,6 +88,7 @@ function open(s?: Schedule, idea?: { label: string, days: number, startMin: numb
 // Focus : sur le nom à l'ouverture, rendu au bouton qui a ouvert le formulaire à la fermeture.
 // Le formulaire reste ouvert (maquette) : fermer, c'est revenir à « Ajouter une plage » vierge.
 function close() {
+  sheetOpen.value = false
   editing.value = 'new'
   label.value = t.value.schedules.defaultLabel
   days.value = 0b0011111
@@ -117,7 +124,7 @@ async function run(childId: string, action: () => Promise<void>) {
   try {
     await action()
   } catch (e) {
-    if (childId === props.childId) { if (editing.value) formError.value = errorText(e, t.value); else error.value = errorText(e, t.value) }
+    if (childId === props.childId) { if (sheetOpen.value) formError.value = errorText(e, t.value); else error.value = errorText(e, t.value) }
   } finally {
     saving.value.delete(childId)
   }
@@ -299,6 +306,39 @@ const daysText = computed(() => (days.value ? daysSummary(days.value, t.value.sc
 const nowClock = computed(() => clock(nowMin.value))
 const activeCount = computed(() => items.value.filter((s) => s.enabled).length)
 const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t.value.schedules.days, t.value.schedules.everyDay), hhmm(s.startMin), hhmm(s.endMin), s.endMin < s.startMin)
+
+// Horloge de 24 h (canvas, board 08) : un arc par plage active aujourd'hui (et la fin d'une plage de nuit
+// commencée la veille), à la couleur de sa place dans la liste ; aiguille à l'heure de Madagascar.
+const ARC_COLORS = ['#206b4a', '#2e46a8', '#c4572c', '#7a5bd1', '#b38300']
+const RING = 2 * Math.PI * 80
+const todayIdx = computed(() => Math.floor(weekMinute(now.value, TZ) / 1440) % 7)
+const arcs = computed(() => {
+  const d = todayIdx.value, prev = (d + 6) % 7
+  const out: { key: string, color: string, dash: string, offset: number }[] = []
+  sorted.value.forEach((s, i) => {
+    if (!s.enabled) return
+    const color = ARC_COLORS[i % ARC_COLORS.length]
+    const arc = (from: number, to: number, k: string) => {
+      const len = ((to - from) / 1440) * RING
+      out.push({ key: `${s.id}-${k}`, color, dash: `${len} ${RING - len}`, offset: -(from / 1440) * RING })
+    }
+    if (s.days & (1 << d)) arc(s.startMin, s.endMin > s.startMin ? s.endMin : 1440, 'a')
+    if (s.endMin < s.startMin && s.days & (1 << prev)) arc(0, s.endMin, 'b')
+  })
+  return out
+})
+const hand = computed(() => {
+  const a = (nowMin.value / 1440) * 2 * Math.PI
+  return { x: 100 + 62 * Math.sin(a), y: 100 - 62 * Math.cos(a) }
+})
+const nowActive = computed(() => sorted.value.find((s) => activeUntil(s)) ?? null)
+const nextToday = computed(() => sorted.value
+  .filter((s) => s.enabled && s.days & (1 << todayIdx.value) && s.startMin > nowMin.value)
+  .sort((a, b) => a.startMin - b.startMin)[0] ?? null)
+const colorOf = (s: Schedule) => ARC_COLORS[sorted.value.indexOf(s) % ARC_COLORS.length]
+// Noms proposés (canvas, board 17) : le nom et son icône d'un toucher.
+const NAME_CHIPS = ['school', 'pencil', 'moon', 'food'] as const
+const pickName = (ic: (typeof NAME_CHIPS)[number]) => { label.value = t.value.schedules.icons[ic]; icon.value = ic; iconPicked.value = true }
 </script>
 
 <template>
@@ -309,73 +349,21 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
     <template v-else>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="noParent" class="warning" role="status">{{ t.schedules.noParent }}</p>
-      <form v-if="canManage()" id="schedule-form" class="card form" @submit.prevent="save">
-        <h2 class="form-title">{{ editing === 'new' ? t.schedules.add : t.schedules.editTitle }}</h2>
-        <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-        <label for="schedule-label" class="f-label">{{ t.schedules.label }}</label>
-        <span class="name-field">
-          <span class="name-icon" aria-hidden="true"><AppIcon :name="ICON_NAME[icon]" :size="20" /></span>
-          <input id="schedule-label" v-model="label" class="input" type="text" autocomplete="off" />
+      <!-- Horloge de 24 h (canvas, board 08). -->
+      <section v-if="items.length" class="card clock-card" :aria-label="t.schedules.clockLabel">
+        <svg width="168" height="168" viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="80" fill="none" stroke="var(--surface-muted)" stroke-width="22" />
+          <circle v-for="a in arcs" :key="a.key" class="arc" cx="100" cy="100" r="80" fill="none" :stroke="a.color" stroke-width="22" :stroke-dasharray="a.dash" :stroke-dashoffset="a.offset" transform="rotate(-90 100 100)" />
+          <line x1="100" y1="100" :x2="hand.x" :y2="hand.y" stroke="var(--journal-red, #c2412c)" stroke-width="4" stroke-linecap="round" />
+          <circle cx="100" cy="100" r="7" fill="var(--journal-red, #c2412c)" />
+        </svg>
+        <span class="clock-text">
+          <span class="clock-kicker">{{ t.schedules.now }}</span>
+          <strong class="clock-title">{{ nowActive ? nowActive.label : t.schedules.clockFree }}</strong>
+          <span v-if="nowActive" class="clock-sub">{{ activeUntil(nowActive) }}</span>
+          <span class="clock-next">{{ nextToday ? t.schedules.clockNext(nextToday.label, hhmm(nextToday.startMin)) : t.schedules.clockNoMore }}</span>
         </span>
-        <div class="f-row"><p class="f-label">{{ t.schedules.iconLabel }}</p><span class="f-side">{{ t.schedules.icons[icon] }}</span></div>
-        <div class="icons" role="radiogroup" :aria-label="t.schedules.iconLabel">
-          <button
-            v-for="ic in SCHEDULE_ICONS" :key="ic" type="button" role="radio" class="ic" :class="{ on: icon === ic }"
-            :aria-checked="icon === ic" :aria-label="t.schedules.icons[ic]" @click="pickIcon(ic)"
-          ><AppIcon :name="ICON_NAME[ic]" :size="22" /></button>
-        </div>
-        <fieldset class="days">
-          <legend class="f-label">{{ t.schedules.daysLabel }}</legend>
-          <div class="day-row">
-            <button
-              v-for="(letter, d) in t.schedules.dayLetters" :key="d" type="button" class="day"
-              :aria-pressed="!!(days & (1 << d))" :aria-label="t.schedules.dayNames[d]" @click="toggleDay(d)"
-            >{{ letter }}</button>
-          </div>
-          <div class="day-presets">
-            <button type="button" class="dp" :class="{ on: days === 31 }" @click="setDays(31)">{{ t.schedules.week }}</button>
-            <button type="button" class="dp" :class="{ on: days === 96 }" @click="setDays(96)">{{ t.schedules.weekend }}</button>
-            <button type="button" class="dp" :class="{ on: days === 127 }" @click="setDays(127)">{{ t.schedules.everyDay }}</button>
-          </div>
-        </fieldset>
-        <div class="times">
-          <div v-for="w in (['start', 'end'] as const)" :key="w" class="time" :class="{ on: focusEnd === w }" @click="focusEnd = w">
-            <span class="t-label"><AppIcon name="sun" :size="14" />{{ w === 'start' ? t.schedules.start : t.schedules.end }}</span>
-            <!-- Heure en 24 h (le champ du navigateur peut afficher AM/PM) ; le champ reste là pour le clavier. -->
-            <strong class="t-value" aria-hidden="true">{{ w === 'start' ? start : end }}</strong>
-            <input
-              :id="`schedule-${w}`" :value="w === 'start' ? start : end" class="t-input visually-hidden" type="time" step="900" required
-              :aria-label="w === 'start' ? t.schedules.start : t.schedules.end" @focus="focusEnd = w"
-              @input="(e) => { const v = (e.target as HTMLInputElement).value; if (w === 'start') start = v; else end = v }"
-            />
-            <span class="t-steps">
-              <button type="button" :aria-label="t.schedules.minus15(w === 'start' ? t.schedules.start : t.schedules.end)" @click.stop="nudge(w, -15)">{{ t.schedules.m15 }}</button>
-              <button type="button" :aria-label="t.schedules.plus15(w === 'start' ? t.schedules.start : t.schedules.end)" @click.stop="nudge(w, 15)">{{ t.schedules.p15 }}</button>
-            </span>
-          </div>
-        </div>
-        <!-- Frise de 24 h : poignées de début et de fin, trait orange = maintenant. -->
-        <div ref="track" class="slider" aria-hidden="true" @pointermove="slide" @pointerup="release" @pointercancel="release">
-          <span class="s-night left" /><span class="s-night right" />
-          <template v-if="endMin > startMin"><span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${pct(endMin - startMin)}%` }" /></template>
-          <template v-else>
-            <span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${100 - pct(startMin)}%` }" />
-            <span class="s-range" :style="{ left: '0%', width: `${pct(endMin)}%` }" />
-          </template>
-          <span class="s-now" :style="{ left: `${pct(nowMin)}%` }" />
-          <span class="s-handle" :class="{ on: focusEnd === 'start' }" :style="{ left: `${pct(startMin)}%` }" @pointerdown="grab('start', $event)"><span class="s-tip">{{ start }}</span></span>
-          <span class="s-handle" :class="{ on: focusEnd === 'end' }" :style="{ left: `${pct(endMin)}%` }" @pointerdown="grab('end', $event)"><span class="s-tip">{{ end }}</span></span>
-        </div>
-        <div class="s-axis" aria-hidden="true"><span v-for="h in [0, 6, 12, 18, 24]" :key="h">{{ t.schedules.hourMark(h) }}</span></div>
-        <p class="s-hint">{{ t.schedules.sliderHint }}</p>
-        <div class="presets">
-          <button v-for="p in PRESETS" :key="p.key" type="button" class="preset" :class="{ on: presetOn(p) }" @click="applyPreset(p)">{{ t.schedules.presetLabel(p.label, hhmm(p.startMin), hhmm(p.endMin)) }}</button>
-        </div>
-        <p v-if="days && span" class="total"><strong>{{ t.schedules.hoursShort(weekly.h, weekly.m) }}</strong>{{ t.schedules.totalLine(daysText, weekly.wh, weekly.wm) }}</p>
-        <p v-if="crossesMidnight" class="note">{{ t.schedules.overnight }}</p>
-        <button type="submit" class="submit" :disabled="busy"><AppIcon :name="editing === 'new' ? 'plus' : 'check'" :size="20" />{{ editing === 'new' ? t.schedules.addNamed(label.trim() || t.schedules.defaultLabel) : t.schedules.saveNamed(label.trim() || t.schedules.defaultLabel) }}</button>
-        <button v-if="editing !== 'new'" type="button" class="cancel" :disabled="busy" @click="close">{{ t.schedules.cancel }}</button>
-      </form>
+      </section>
       <!-- Plages de l'enfant : icône, nom, jours et heures, interrupteur, retrait ; toucher pour modifier. -->
       <div class="list-head"><h2 class="list-title">{{ t.schedules.listTitle(childName) }}</h2><span v-if="items.length" class="list-count">{{ t.schedules.activeCount(activeCount, items.length) }}</span></div>
       <ul v-if="sorted.length" ref="listEl" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
@@ -387,8 +375,9 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
             v-if="canManage() && sorted.length > 1" class="grip" aria-hidden="true"
             @pointerdown="dragStart($event, s.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
           ><AppIcon name="grip" :size="18" /></span>
-          <span class="r-icon" aria-hidden="true"><AppIcon :name="iconOfSchedule(s)" :size="22" /></span>
-          <component :is="canManage() ? 'button' : 'span'" :type="canManage() ? 'button' : undefined" class="r-text" :aria-label="canManage() ? t.schedules.editOne(s.label) : undefined" @click="canManage() && open(s)">
+          <span class="r-bar" :style="{ background: colorOf(s) }" aria-hidden="true" />
+          <span class="r-icon" :style="{ color: colorOf(s) }" aria-hidden="true"><AppIcon :name="iconOfSchedule(s)" :size="22" /></span>
+          <component :is="canManage() ? 'button' : 'span'" :type="canManage() ? 'button' : undefined" class="r-text" :aria-label="canManage() ? t.schedules.editOne(s.label) : undefined" @click="canManage() && open(s, undefined, $event)">
             <span class="name">{{ s.label }}</span>
             <span class="r-line">{{ rowLine(s) }}</span>
             <span v-if="activeUntil(s)" class="active"><span class="a-dot" aria-hidden="true" />{{ activeUntil(s) }}</span>
@@ -403,6 +392,78 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
         </li>
       </ul>
       <StatusBlock v-else-if="status === 'ready'" state="empty" :text="t.schedules.empty" />
+      <button v-if="canManage()" type="button" class="add-btn" aria-haspopup="dialog" :disabled="busy" @click="open(undefined, undefined, $event)"><AppIcon name="plus" :size="20" />{{ t.schedules.add }}</button>
+      <ChildSheet v-if="sheetOpen && canManage()" :title="editing === 'new' ? t.schedules.add : t.schedules.editTitle" :opener="sheetOpener" :close-disabled="busy" @close="close">
+        <form id="schedule-form" class="form" @submit.prevent="save">
+          <div class="name-chips">
+            <button v-for="ic in NAME_CHIPS" :key="ic" type="button" class="name-chip" :class="{ on: label.trim() === t.schedules.icons[ic] }" @click="pickName(ic)"><AppIcon :name="ICON_NAME[ic]" :size="16" />{{ t.schedules.icons[ic] }}</button>
+          </div>
+          <p v-if="formError" class="error" role="alert">{{ formError }}</p>
+          <label for="schedule-label" class="f-label">{{ t.schedules.label }}</label>
+          <span class="name-field">
+            <span class="name-icon" aria-hidden="true"><AppIcon :name="ICON_NAME[icon]" :size="20" /></span>
+            <input id="schedule-label" v-model="label" class="input" type="text" autocomplete="off" />
+          </span>
+          <div class="f-row"><p class="f-label">{{ t.schedules.iconLabel }}</p><span class="f-side">{{ t.schedules.icons[icon] }}</span></div>
+          <div class="icons" role="radiogroup" :aria-label="t.schedules.iconLabel">
+            <button
+              v-for="ic in SCHEDULE_ICONS" :key="ic" type="button" role="radio" class="ic" :class="{ on: icon === ic }"
+              :aria-checked="icon === ic" :aria-label="t.schedules.icons[ic]" @click="pickIcon(ic)"
+            ><AppIcon :name="ICON_NAME[ic]" :size="22" /></button>
+          </div>
+          <fieldset class="days">
+            <legend class="f-label">{{ t.schedules.daysLabel }}</legend>
+            <div class="day-row">
+              <button
+                v-for="(letter, d) in t.schedules.dayLetters" :key="d" type="button" class="day"
+                :aria-pressed="!!(days & (1 << d))" :aria-label="t.schedules.dayNames[d]" @click="toggleDay(d)"
+              >{{ letter }}</button>
+            </div>
+            <div class="day-presets">
+              <button type="button" class="dp" :class="{ on: days === 31 }" @click="setDays(31)">{{ t.schedules.week }}</button>
+              <button type="button" class="dp" :class="{ on: days === 96 }" @click="setDays(96)">{{ t.schedules.weekend }}</button>
+              <button type="button" class="dp" :class="{ on: days === 127 }" @click="setDays(127)">{{ t.schedules.everyDay }}</button>
+            </div>
+          </fieldset>
+          <div class="times">
+            <div v-for="w in (['start', 'end'] as const)" :key="w" class="time" :class="{ on: focusEnd === w }" @click="focusEnd = w">
+              <span class="t-label"><AppIcon name="sun" :size="14" />{{ w === 'start' ? t.schedules.start : t.schedules.end }}</span>
+              <!-- Heure en 24 h (le champ du navigateur peut afficher AM/PM) ; le champ reste là pour le clavier. -->
+              <strong class="t-value" aria-hidden="true">{{ w === 'start' ? start : end }}</strong>
+              <input
+                :id="`schedule-${w}`" :value="w === 'start' ? start : end" class="t-input visually-hidden" type="time" step="900" required
+                :aria-label="w === 'start' ? t.schedules.start : t.schedules.end" @focus="focusEnd = w"
+                @input="(e) => { const v = (e.target as HTMLInputElement).value; if (w === 'start') start = v; else end = v }"
+              />
+              <span class="t-steps">
+                <button type="button" :aria-label="t.schedules.minus15(w === 'start' ? t.schedules.start : t.schedules.end)" @click.stop="nudge(w, -15)">{{ t.schedules.m15 }}</button>
+                <button type="button" :aria-label="t.schedules.plus15(w === 'start' ? t.schedules.start : t.schedules.end)" @click.stop="nudge(w, 15)">{{ t.schedules.p15 }}</button>
+              </span>
+            </div>
+          </div>
+          <!-- Frise de 24 h : poignées de début et de fin, trait orange = maintenant. -->
+          <div ref="track" class="slider" aria-hidden="true" @pointermove="slide" @pointerup="release" @pointercancel="release">
+            <span class="s-night left" /><span class="s-night right" />
+            <template v-if="endMin > startMin"><span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${pct(endMin - startMin)}%` }" /></template>
+            <template v-else>
+              <span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${100 - pct(startMin)}%` }" />
+              <span class="s-range" :style="{ left: '0%', width: `${pct(endMin)}%` }" />
+            </template>
+            <span class="s-now" :style="{ left: `${pct(nowMin)}%` }" />
+            <span class="s-handle" :class="{ on: focusEnd === 'start' }" :style="{ left: `${pct(startMin)}%` }" @pointerdown="grab('start', $event)"><span class="s-tip">{{ start }}</span></span>
+            <span class="s-handle" :class="{ on: focusEnd === 'end' }" :style="{ left: `${pct(endMin)}%` }" @pointerdown="grab('end', $event)"><span class="s-tip">{{ end }}</span></span>
+          </div>
+          <div class="s-axis" aria-hidden="true"><span v-for="h in [0, 6, 12, 18, 24]" :key="h">{{ t.schedules.hourMark(h) }}</span></div>
+          <p class="s-hint">{{ t.schedules.sliderHint }}</p>
+          <div class="presets">
+            <button v-for="p in PRESETS" :key="p.key" type="button" class="preset" :class="{ on: presetOn(p) }" @click="applyPreset(p)">{{ t.schedules.presetLabel(p.label, hhmm(p.startMin), hhmm(p.endMin)) }}</button>
+          </div>
+          <p v-if="days && span" class="total"><strong>{{ t.schedules.hoursShort(weekly.h, weekly.m) }}</strong>{{ t.schedules.totalLine(daysText, weekly.wh, weekly.wm) }}</p>
+          <p v-if="crossesMidnight" class="note">{{ t.schedules.overnight }}</p>
+          <button type="submit" class="submit" :disabled="busy"><AppIcon :name="editing === 'new' ? 'plus' : 'check'" :size="20" />{{ editing === 'new' ? t.schedules.addNamed(label.trim() || t.schedules.defaultLabel) : t.schedules.saveNamed(label.trim() || t.schedules.defaultLabel) }}</button>
+          <p class="effect">{{ t.schedules.effect(childName) }}</p>
+        </form>
+      </ChildSheet>
       <p v-if="sorted.length > 1 && canManage()" class="drag-hint">{{ t.contacts.dragHintBefore }}<AppIcon name="grip" :size="16" />{{ t.contacts.dragHintAfter }}</p>
       <ConfirmSheet
         v-if="confirming.target.value" id="schedule-remove" confirm-icon="trash" :title="t.schedules.removeTitle(confirming.target.value.label)"
@@ -414,6 +475,112 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
 </template>
 
 <style scoped>
+/* Canvas, boards 08 et 17 (NAR-301). Horaires et « En cours » sur une ligne. */
+.r-line,
+.active {
+  white-space: nowrap;
+}
+.clock-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 24px;
+}
+.clock-card svg {
+  flex: none;
+}
+.arc {
+  animation: arc-in var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
+}
+@keyframes arc-in {
+  from { opacity: 0; }
+}
+.clock-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.clock-kicker {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.clock-title {
+  font-size: 1.2rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.clock-sub,
+.clock-next {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.r-bar {
+  flex: none;
+  align-self: stretch;
+  width: 6px;
+  border-radius: var(--radius-pill);
+}
+.add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--surface));
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}
+.add-btn :deep(svg) {
+  color: inherit;
+}
+.name-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.name-chip.on {
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.name-chip :deep(svg) {
+  color: inherit;
+}
+.effect {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
 /* Maquette « Plages horaires » (NAR-291). */
 .intro {
   margin: 0 0 var(--space-4);
