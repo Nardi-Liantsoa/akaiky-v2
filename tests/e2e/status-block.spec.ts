@@ -113,7 +113,7 @@ test('réglages : chaque section en échec propose « Réessayer », même prés
   for (const [path, title, text, ready] of [
     ['applications', 'Applications', 'Applications indisponibles pour le moment.', 'Le téléphone n’a pas encore envoyé la liste de ses applications.'],
     ['plages', 'Plages horaires', 'Impossible de charger les plages horaires.', 'Aucune plage pour l’instant.'],
-    ['messages', 'Messages rapides', 'Impossible de charger les messages rapides.', 'Message 1']
+    ['messages', 'Messages rapides', 'Impossible de charger les messages rapides.', 'Touchez pour modifier']
   ] as const) {
     fail = true
     await page.goto(`/espace/reglages/${path}`)
