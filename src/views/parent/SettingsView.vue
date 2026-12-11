@@ -7,7 +7,7 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
 import { locale, useT } from '../../composables/useT'
 import { formatDay, TZ } from '../../lib/format'
-import { activeWindow, clock, weekMinute } from '../../lib/schedule'
+import { activeWindow, clock, daysSummary, toTimeInput, weekMinute } from '../../lib/schedule'
 import { QUICK_SLOTS, quickText } from '../../lib/quickMessages'
 import { accentToken, initial } from '../../lib/avatar'
 import { appsSummary, schedulesSummary, sectionTitle, SETTINGS_SECTIONS, sosSummary, templatesSummary, type SettingsSection } from '../../lib/settingsSections'
@@ -89,16 +89,21 @@ const appIcons = computed(() => new Map((appsData.value?.inventory ?? []).map((a
 const templateTexts = computed(() => (state.templates.status === 'ready'
   ? QUICK_SLOTS.map((slot) => quickText(slot, t.value.child.quick.texts, state.templates.data?.find((x) => x.slot === slot)?.text ?? null))
   : []))
-const firstSchedule = computed(() => [...enabledSchedules.value].sort((a, b) => a.startMin - b.startMin)[0] ?? null)
-const scheduleDays = computed(() => firstSchedule.value?.days ?? 0)
-const todayIndex = computed(() => (Math.floor(weekMinute(new Date(now.value), TZ) / 1440)) % 7)
-const dayLetters = computed(() => t.value.schedules.dayLetters)
+// Couleurs des plages dans la frise et la légende (maquette : vert, puis bleu nuit).
+const PALETTE = ['var(--journal-green)', 'var(--settings-days)', 'var(--accent-orange-deep)', 'var(--accent-violet)']
+const hhmm = toTimeInput
+const nowMinute = computed(() => weekMinute(new Date(now.value), TZ) % 1440)
+const nowPct = computed(() => (nowMinute.value / 1440) * 100)
+const scheduleSegments = computed(() => enabledSchedules.value.flatMap((s, k) => {
+  const color = PALETTE[k % PALETTE.length]
+  const parts = s.endMin > s.startMin ? [[s.startMin, s.endMin]] : [[s.startMin, 1440], [0, s.endMin]]
+  return parts.filter(([a, b]) => b > a).map(([a, b]) => ({ left: (a / 1440) * 100, width: ((b - a) / 1440) * 100, color }))
+}))
 // Premier appelé d'un SOS : les contacts reliés à un parent d'abord (même ordre que la cascade, SosCard).
 const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
 const sosFirst = computed(() => (contactList.value.find(isParent) ?? contactList.value[0])?.name ?? null)
 // Nombres de la carte d'état : « — » tant que la lecture n'est pas faite (jamais un 0 faux).
 const contactsReady = computed(() => contacts.childId === props.child.id && contacts.status === 'ready')
-const otherSchedules = computed(() => Math.max(0, enabledSchedules.value.length - 1))
 
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
 const failed = computed(() => rows.value.filter((r) => r.line.status === 'error'))
@@ -146,13 +151,13 @@ function retryAll() {
       <h2 :id="`group-${g.key}`" class="group-title">{{ g.title }}</h2>
       <ul class="rows">
         <li v-for="r in g.rows" :key="r.key">
-          <RouterLink class="row card" :class="`row-${r.key}`" :to="{ name: r.route }">
+          <RouterLink class="row card" :class="[`row-${r.key}`, { none: r.key === 'schedules' && r.line.status === 'ready' && !enabledSchedules.length }]" :to="{ name: r.route }">
             <span class="icon" aria-hidden="true"><AppIcon :name="r.icon" /></span>
             <span class="text">
               <span class="title-line">
                 <span class="title">{{ r.title }}</span>
                 <span v-if="r.key === 'apps' && appsData" class="title-count">{{ live.appsCount(appsData.allowed.length, appsData.max) }}</span>
-                <span v-if="r.line.status === 'ready' && r.line.badge" class="badge"><span class="badge-dot" aria-hidden="true" />{{ r.line.badge }}</span>
+                <span v-if="r.line.status === 'ready' && r.line.badge && r.key !== 'schedules'" class="badge"><span class="badge-dot" aria-hidden="true" />{{ r.line.badge }}</span>
               </span>
               <span v-if="r.line.status === 'error'" class="summary warn">{{ t.parent.settings.unavailable }}</span>
               <span v-else-if="r.line.status !== 'ready'" class="summary pending">{{ t.status.loading }}</span>
@@ -176,10 +181,9 @@ function retryAll() {
                 </span>
               </span>
               <!-- Plages : première plage active, puis ses jours (aujourd'hui entouré). -->
-              <span v-else-if="r.key === 'schedules'" class="summary">
-                <span aria-hidden="true">{{ firstSchedule ? live.scheduleShort(firstSchedule.label, clock(firstSchedule.startMin), clock(firstSchedule.endMin), otherSchedules) : r.line.text }}</span>
-                <!-- Résumé complet (jours compris) pour les lecteurs d'écran. -->
-                <span class="visually-hidden">{{ r.line.text }}</span>
+              <!-- Plages (maquette « Carte Plages horaires ») : pastille d'état sous le titre ; frise et légende dessous. -->
+              <span v-else-if="r.key === 'schedules'" class="pill" :class="current ? 'on' : 'idle'">
+                <span class="pill-dot" aria-hidden="true" />{{ current ? live.windowUntil(current.label, current.end) : enabledSchedules.length ? live.noWindowNow : live.noSchedule }}
               </span>
               <!-- Code parent : points, puis la date. -->
               <span v-else-if="r.key === 'parentCode'" class="preview">
@@ -189,11 +193,27 @@ function retryAll() {
               <span v-else-if="r.key === 'sos'" class="summary">{{ live.sosLine(r.line.text, sosFirst) }}</span>
               <span v-else class="summary" :class="{ warn: r.line.warn }">{{ r.line.text }}</span>
             </span>
-            <AppIcon v-if="r.key !== 'schedules' || !firstSchedule" class="chevron" name="chevron-right" :size="20" />
-            <!-- Plages : les jours de la première plage active, sur toute la largeur (aujourd'hui entouré). -->
-            <span v-if="r.key === 'schedules' && firstSchedule" class="days" aria-hidden="true">
-              <span v-for="(d, i) in dayLetters" :key="i" class="day" :class="{ on: (scheduleDays & (1 << i)) !== 0, today: i === todayIndex }">{{ d }}</span>
-            </span>
+            <AppIcon class="chevron" name="chevron-right" :size="20" />
+            <template v-if="r.key === 'schedules' && r.line.status === 'ready'">
+              <!-- Frise de 24 h : chaque plage active dans sa couleur, l'heure actuelle en trait. -->
+              <span v-if="enabledSchedules.length" class="sched-block">
+                <span class="frise" aria-hidden="true">
+                  <span v-for="(seg, k) in scheduleSegments" :key="k" class="seg" :style="{ left: `${seg.left}%`, width: `${seg.width}%`, background: seg.color }" />
+                  <span v-if="current" class="now" :style="{ left: `${nowPct}%` }" />
+                </span>
+                <span class="legend">
+                  <span v-for="(s, k) in enabledSchedules" :key="s.id" class="leg">
+                    <span class="leg-sq" :style="{ background: PALETTE[k % PALETTE.length] }" aria-hidden="true" />
+                    <strong>{{ s.label }}</strong>{{ live.scheduleLine(hhmm(s.startMin), hhmm(s.endMin), daysSummary(s.days, t.schedules.days, t.schedules.everyDay).toLocaleLowerCase()) }}
+                  </span>
+                </span>
+              </span>
+              <!-- Aucune plage : le téléphone reste accessible, « + Ajouter » (la carte ouvre la page). -->
+              <span v-else class="sched-empty">
+                <span>{{ live.alwaysOpen }}</span>
+                <span class="sched-add"><AppIcon name="plus" :size="16" />{{ live.add }}</span>
+              </span>
+            </template>
           </RouterLink>
         </li>
       </ul>
@@ -367,7 +387,8 @@ function retryAll() {
 .row-contacts .icon { background: var(--tint-lilac); color: var(--accent-violet); }
 .row-templates .icon { background: var(--tint-mint); color: var(--journal-green); }
 .row-apps .icon { background: #e5ecff; color: var(--navy); }
-.row-schedules .icon { background: #dde8fd; color: var(--navy); }
+.row-schedules .icon { background: var(--tint-mint); color: var(--journal-green); }
+.row-schedules.none .icon { background: var(--surface-muted); color: var(--text-soft); }
 .row-parentCode .icon { background: var(--tint-peach); color: var(--accent-orange-deep); }
 .row-sos { background: #fde7e5; box-shadow: inset 0 0 0 1.5px #f6c3bd; }
 .row-sos .icon { background: var(--journal-red); color: #fff; box-shadow: 0 0 0 4px rgb(210 58 42 / 15%); }
@@ -482,28 +503,107 @@ function retryAll() {
 .row-schedules {
   flex-wrap: wrap;
 }
-.days {
-  display: grid;
-  flex: 1 0 100%;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
   gap: 8px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 800;
 }
-.day {
-  display: grid;
-  place-items: center;
-  height: 36px;
-  border-radius: 10px;
+.pill.on {
+  background: var(--tint-mint);
+  color: var(--journal-green);
+}
+.pill.idle {
   background: var(--surface-muted);
   color: var(--text-soft);
-  font-size: 0.82rem;
+}
+.pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pill.on .pill-dot {
+  background: var(--journal-online);
+}
+.pill.idle .pill-dot {
+  background: var(--text-mute);
+}
+.sched-block {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 10px;
+}
+.frise {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: #ebe8e1;
+}
+.seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+}
+.now {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.legend {
+  display: grid;
+  gap: 6px;
+}
+.leg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.leg strong {
+  color: var(--text);
   font-weight: 900;
 }
-.day.on {
-  background: var(--settings-days);
-  color: #fff;
+.leg-sq {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
-.day.today {
-  box-shadow: 0 0 0 2.5px var(--journal-sun);
+.sched-empty {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--journal-green) 40%, transparent);
+  border-radius: 14px;
+  background: #f1f7f2;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.sched-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--journal-green);
+  font-weight: 900;
+}
+.sched-add :deep(svg) {
+  color: inherit;
 }
 .dots {
   display: inline-flex;

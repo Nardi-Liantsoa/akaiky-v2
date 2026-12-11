@@ -40,7 +40,7 @@ test('le résumé montre l’état réel de chaque section, en trois groupes, li
     // Résumé vivant (NAR-291) : messages en pastilles, applications par nom, plage sans les jours (en cases dessous).
     ['Messages rapides', 'Viens me chercher'],
     ['Applications', '2 sur 4'],
-    ['Plages horaires', 'École · 8:00–16:00'],
+    ['Plages horaires', 'École 08:00 → 16:00 · lun–ven'],
     ['Code parent', 'Défini le 12 novembre'],
     ['SOS', 'Sirène désactivée']
   ]
@@ -86,7 +86,7 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
   fail = false
   await alert.getByRole('button', { name: 'Réessayer' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(row(page, 'Plages horaires')).toContainText('École · 8:00–16:00')
+  await expect(row(page, 'Plages horaires')).toContainText('École 08:00 → 16:00 · lun–ven')
   await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher')
 })
 
@@ -130,7 +130,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
   await expect(page.getByRole('button', { name: /Enfant affiché : Fy/ })).toBeVisible()
-  await expect(row(page, 'Plages horaires')).toContainText('École · 8:00–16:00')
+  await expect(row(page, 'Plages horaires')).toContainText('École 08:00 → 16:00 · lun–ven')
 })
 
 test('une section ouverte par son adresse : le retour mène au résumé, sans quitter Réglages', async ({ page }) => {

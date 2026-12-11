@@ -984,6 +984,12 @@ const fr = {
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} en premier` : siren),
         statusLabel: (name: string) => `État de ${name}`,
         schoolNames: ['école', 'ecole'],
+        windowUntil: (label: string, end: string) => `En cours · ${label} jusqu’à ${end}`,
+        noWindowNow: 'Aucune plage en cours',
+        noSchedule: 'Aucune plage définie',
+        scheduleLine: (start: string, end: string, days: string) => ` ${start} → ${end} · ${days}`,
+        alwaysOpen: 'Le téléphone reste accessible à toute heure.',
+        add: 'Ajouter',
         scheduleShort: (label: string, start: string, end: string, more: number) => `${label} · ${start}–${end}${more ? ` · +${more}` : ''}`
       }
     },
@@ -2048,6 +2054,12 @@ const mg: Messages = {
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} voalohany` : siren),
         statusLabel: (name: string) => `Toetran’i ${name}`,
         schoolNames: ['sekoly', 'école', 'ecole'],
+        windowUntil: (label: string, end: string) => `Mandeha · ${label} hatramin’ny ${end}`,
+        noWindowNow: 'Tsy misy fe-potoana mandeha',
+        noSchedule: 'Tsy misy fe-potoana voafaritra',
+        scheduleLine: (start: string, end: string, days: string) => ` ${start} → ${end} · ${days}`,
+        alwaysOpen: 'Azo idirana amin’ny ora rehetra ny finday.',
+        add: 'Hanampy',
         scheduleShort: (label: string, start: string, end: string, more: number) => `${label} · ${start}–${end}${more ? ` · +${more}` : ''}`
       }
     },
@@ -3099,6 +3111,12 @@ const en: Messages = {
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} first` : siren),
         statusLabel: (name: string) => `${name}’s status`,
         schoolNames: ['school', 'école', 'ecole'],
+        windowUntil: (label: string, end: string) => `On · ${label} until ${end}`,
+        noWindowNow: 'No time slot on',
+        noSchedule: 'No time slot set',
+        scheduleLine: (start: string, end: string, days: string) => ` ${start} → ${end} · ${days}`,
+        alwaysOpen: 'The phone stays available at any time.',
+        add: 'Add',
         scheduleShort: (label: string, start: string, end: string, more: number) => `${label} · ${start}–${end}${more ? ` · +${more}` : ''}`
       }
     },
