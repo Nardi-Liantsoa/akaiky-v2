@@ -37,6 +37,12 @@ const fr = {
   // Bloc d'état commun (NAR-183).
   status: { loading: 'Chargement…' },
   auth: {
+    // Refonte (NAR-269, PDF pages 7 à 9).
+    welcomeBack: 'Content de vous revoir', welcomeLead: 'Suivez vos enfants et recevez leurs alertes, où que vous soyez.',
+    noAccount: 'Pas encore de compte ?', createAccount: 'Créer un compte', backToLogin: 'Retour à la connexion',
+    forgotLead: 'Indiquez l’email de votre compte. Nous vous envoyons un lien pour choisir un nouveau mot de passe.',
+    spamNote: 'Lien envoyé ? Pensez à regarder dans les courriers indésirables.',
+    ruleLength: (left: number) => (left > 0 ? `12 caractères minimum (encore ${left})` : '12 caractères minimum'), ruleTip: 'Astuce : une phrase facile à retenir',
     loginTitle: 'Connexion',
     registerTitle: 'Créer un compte',
     forgotTitle: 'Mot de passe oublié',
@@ -55,7 +61,6 @@ const fr = {
     submitForgot: 'Recevoir le lien',
     submitReset: 'Enregistrer le mot de passe',
     wait: 'Un instant…',
-    toRegister: 'Pas encore de compte ? S’inscrire',
     toLogin: 'Déjà un compte ? Se connecter',
     toForgot: 'Mot de passe oublié ?',
     badCredentials: 'Email ou mot de passe incorrect.',
@@ -125,6 +130,9 @@ const fr = {
   },
   family: {
     createTitle: 'Bienvenue sur Akaiky',
+    // Refonte (NAR-269, PDF page 10).
+    welcomeName: (name: string) => (name ? `Bienvenue, ${name}` : 'Bienvenue sur Akaiky'), createLeadShort: 'Donnez un nom à votre famille. Vous ajouterez ensuite vos enfants et pourrez inviter vos proches.',
+    nameExample: 'Par exemple : Famille Rakoto', invitedQ: 'Un proche vous a invité ?', openInvite: 'Ouvrir mon invitation', openInviteMail: 'Ouvrez le lien de l’invitation reçu par email.',
     createLead: 'Commencez par donner un nom à votre famille. Vous pourrez ensuite ajouter vos enfants et inviter vos proches.',
     nameLabel: 'Nom de la famille',
     namePlaceholder: 'Famille Rakoto',
@@ -202,9 +210,12 @@ const fr = {
   },
   invite: {
     title: 'Invitation',
+    // Refonte (NAR-269, PDF page 11).
+    titleBy: (inviter: string, family: string) => `${inviter} vous invite dans « ${family} »`, titleNoBy: (family: string) => `Invitation dans « ${family} »`,
+    roleBadge: (role: string) => `Rôle : ${role}`, canDo: (role: string) => `En tant que ${role}, vous pourrez :`,
+    abilities: { call: 'appeler les enfants', sos: 'recevoir leurs alertes SOS', settings: 'modifier leurs réglages' },
+    signedAs: (who: string) => `Connecté en tant que ${who}`,
     // Qui invite, dans quelle famille, comme quoi (NAR-230) ; noms vus du seul compte invité.
-    joinBy: (inviter: string, family: string, role: string) => `${inviter} vous invite dans « ${family} » comme ${role}.`,
-    join: (family: string, role: string) => `Vous êtes invité à rejoindre « ${family} » comme ${role}.`,
     accept: 'Rejoindre la famille',
     signedOut: 'Pour accepter, connectez-vous ou créez votre compte avec l’adresse qui a reçu l’invitation. Nouveau compte : après avoir confirmé votre adresse, rouvrez le lien de l’invitation.',
     login: 'Se connecter',
@@ -1084,6 +1095,11 @@ const mg: Messages = {
   },
   status: { loading: 'Eo am-pakana…' },
   auth: {
+    welcomeBack: 'Faly mahita anao indray', welcomeLead: 'Arahinao ny zanakao ary raiso ny fampitandremany, na aiza na aiza misy anao.',
+    noAccount: 'Mbola tsy manana kaonty ?', createAccount: 'Hamorona kaonty', backToLogin: 'Hiverina amin’ny fidirana',
+    forgotLead: 'Ampidiro ny mailaky ny kaontinao. Handefa rohy hisafidianana tenimiafina vaovao izahay.',
+    spamNote: 'Lasa ny rohy ? Jereo koa ny mailaka tsy ilaina.',
+    ruleLength: (left: number) => (left > 0 ? `Litera 12 farafahakeliny (${left} sisa)` : 'Litera 12 farafahakeliny'), ruleTip: 'Torohevitra : fehezanteny mora tadidiana',
     loginTitle: 'Hiditra',
     registerTitle: 'Hamorona kaonty',
     forgotTitle: 'Adino ny tenimiafina',
@@ -1102,7 +1118,6 @@ const mg: Messages = {
     submitForgot: 'Handray ny rohy',
     submitReset: 'Hitahiry ny tenimiafina',
     wait: 'Miandrasa kely…',
-    toRegister: 'Mbola tsy manana kaonty? Hisoratra anarana',
     toLogin: 'Efa manana kaonty? Hiditra',
     toForgot: 'Adinonao ve ny tenimiafina?',
     badCredentials: 'Diso ny mailaka na ny tenimiafina.',
@@ -1171,6 +1186,8 @@ const mg: Messages = {
   },
   family: {
     createTitle: 'Tongasoa eto amin’i Akaiky',
+    welcomeName: (name: string) => (name ? `Tongasoa, ${name}` : 'Tongasoa eto amin’i Akaiky'), createLeadShort: 'Omeo anarana ny fianakavianao. Hanampy ny zanakao ianao avy eo ary afaka manasa ny havanao.',
+    nameExample: 'Ohatra : Fianakaviana Rakoto', invitedQ: 'Nasain’ny havanao ve ianao ?', openInvite: 'Sokafy ny fanasana', openInviteMail: 'Sokafy ny rohy amin’ny fanasana voaraisinao tamin’ny mailaka.',
     createLead: 'Omeo anarana aloha ny fianakavianao. Afaka manampy ny zanakao sy manasa ny havanao ianao avy eo.',
     nameLabel: 'Anaran’ny fianakaviana',
     namePlaceholder: 'Fianakaviana Rakoto',
@@ -1245,8 +1262,10 @@ const mg: Messages = {
   },
   invite: {
     title: 'Fanasana',
-    joinBy: (inviter: string, family: string, role: string) => `Asain’i ${inviter} hiditra ao amin’ny « ${family} » ho ${role} ianao.`,
-    join: (family: string, role: string) => `Asaina hiditra ao amin’ny « ${family} » ho ${role} ianao.`,
+    titleBy: (inviter: string, family: string) => `Manasa anao ho ao amin’ny « ${family} » i ${inviter}`, titleNoBy: (family: string) => `Fanasana ho ao amin’ny « ${family} »`,
+    roleBadge: (role: string) => `Andraikitra : ${role}`, canDo: (role: string) => `Amin’ny maha ${role} anao, afaka :`,
+    abilities: { call: 'miantso ny ankizy', sos: 'mahazo ny SOS-ny', settings: 'manova ny fandrindrana' },
+    signedAs: (who: string) => `Tafiditra amin’ny anarana ${who}`,
     accept: 'Hiditra ao amin’ny fianakaviana',
     signedOut: 'Mba hanekena, midira na mamorona kaonty amin’ny adiresy nahazo ny fanasana. Kaonty vaovao: rehefa voamarina ny adiresinao, sokafy indray ny rohin’ny fanasana.',
     login: 'Hiditra',
@@ -2055,6 +2074,11 @@ const en: Messages = {
   },
   status: { loading: 'Loading…' },
   auth: {
+    welcomeBack: 'Welcome back', welcomeLead: 'Follow your children and get their alerts, wherever you are.',
+    noAccount: 'No account yet?', createAccount: 'Create an account', backToLogin: 'Back to sign in',
+    forgotLead: 'Enter your account email. We will send you a link to choose a new password.',
+    spamNote: 'Link sent? Check your spam folder too.',
+    ruleLength: (left: number) => (left > 0 ? `12 characters minimum (${left} to go)` : '12 characters minimum'), ruleTip: 'Tip: a phrase that is easy to remember',
     loginTitle: 'Sign in',
     registerTitle: 'Create an account',
     forgotTitle: 'Forgot password',
@@ -2073,7 +2097,6 @@ const en: Messages = {
     submitForgot: 'Send me the link',
     submitReset: 'Save the password',
     wait: 'One moment…',
-    toRegister: 'No account yet? Sign up',
     toLogin: 'Already have an account? Sign in',
     toForgot: 'Forgot your password?',
     badCredentials: 'Incorrect email or password.',
@@ -2142,6 +2165,8 @@ const en: Messages = {
   },
   family: {
     createTitle: 'Welcome to Akaiky',
+    welcomeName: (name: string) => (name ? `Welcome, ${name}` : 'Welcome to Akaiky'), createLeadShort: 'Name your family. You will then add your children and can invite your loved ones.',
+    nameExample: 'For example: Rakoto family', invitedQ: 'Invited by a loved one?', openInvite: 'Open my invitation', openInviteMail: 'Open the invitation link from your email.',
     createLead: 'Start by naming your family. You can then add your children and invite your loved ones.',
     nameLabel: 'Family name',
     namePlaceholder: 'The Rakoto family',
@@ -2216,8 +2241,10 @@ const en: Messages = {
   },
   invite: {
     title: 'Invitation',
-    joinBy: (inviter: string, family: string, role: string) => `${inviter} invites you to join “${family}” as ${role}.`,
-    join: (family: string, role: string) => `You are invited to join “${family}” as ${role}.`,
+    titleBy: (inviter: string, family: string) => `${inviter} invites you to “${family}”`, titleNoBy: (family: string) => `Invitation to “${family}”`,
+    roleBadge: (role: string) => `Role: ${role}`, canDo: (role: string) => `As a ${role}, you will be able to:`,
+    abilities: { call: 'call the children', sos: 'get their SOS alerts', settings: 'change their settings' },
+    signedAs: (who: string) => `Signed in as ${who}`,
     accept: 'Join the family',
     signedOut: 'To accept, sign in or create your account with the address that received the invitation. New account: once your address is confirmed, open the invitation link again.',
     login: 'Sign in',

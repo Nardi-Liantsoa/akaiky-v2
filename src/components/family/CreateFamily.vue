@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { createFamily } from '../../api/families'
 import { ApiError } from '../../api/http'
 import { useT } from '../../composables/useT'
@@ -11,8 +11,15 @@ import { loadFamily } from '../../store/family'
 import { takeNotice } from '../../store/notice'
 import AppButton from '../ui/AppButton.vue'
 import FormField from '../ui/FormField.vue'
+import FormBar from '../ui/FormBar.vue'
+import { RouterLink } from 'vue-router'
+import { auth } from '../../store/auth'
+import { hasSavedInvite } from '../../lib/inviteToken'
 
 const t = useT()
+// Invitation ouverte plus tôt dans cet onglet : « Ouvrir mon invitation » y mène ; sinon, rouvrir le lien du courriel.
+const savedInvite = hasSavedInvite()
+const firstName = computed(() => auth.user?.name.trim().split(/\s+/)[0] ?? '')
 const name = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -46,16 +53,26 @@ async function submit() {
 </script>
 
 <template>
+  <!-- Création de la famille (refonte NAR-269, PDF page 10) : « Bienvenue, Hanta », le nom en carte avec un
+       exemple, « Ouvrir mon invitation » pour qui a été invité, « + Créer ma famille » en bas. -->
   <section class="create">
     <p v-if="deleted" class="notice" role="status">{{ t.deletion.familyDeleted }}</p>
-    <h1>{{ t.family.createTitle }}</h1>
-    <p class="lead">{{ t.family.createLead }}</p>
-    <form ref="form" class="card" novalidate @submit.prevent="submit">
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <FormField id="family-name" :label="t.family.nameLabel" :error="nameError" v-slot="{ control }">
-        <input v-bind="control" v-model="name" class="input" required :placeholder="t.family.namePlaceholder" autocomplete="off" data-selectable />
-      </FormField>
-      <AppButton block type="submit" :disabled="busy"><AppIcon name="plus" :size="20" />{{ t.family.create }}</AppButton>
+    <h1>{{ t.family.welcomeName(firstName) }}</h1>
+    <p class="lead">{{ t.family.createLeadShort }}</p>
+    <form id="create-family" ref="form" novalidate @submit.prevent="submit">
+      <div class="card">
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <FormField id="family-name" :label="t.family.nameLabel" :help="t.family.nameExample" :error="nameError" v-slot="{ control }">
+          <input v-bind="control" v-model="name" class="input" required autocomplete="off" data-selectable />
+        </FormField>
+      </div>
+      <p class="invited">{{ t.family.invitedQ }}<br>
+        <RouterLink v-if="savedInvite" :to="{ name: 'invitation' }">{{ t.family.openInvite }}</RouterLink>
+        <span v-else>{{ t.family.openInviteMail }}</span>
+      </p>
+      <FormBar>
+        <AppButton type="submit" :disabled="busy"><AppIcon name="plus" :size="20" />{{ t.family.create }}</AppButton>
+      </FormBar>
     </form>
   </section>
 </template>
@@ -73,5 +90,13 @@ h1 {
 .lead {
   margin: 0 0 20px;
   color: var(--text-soft);
+}
+.invited {
+  margin: var(--space-6) 0 0;
+  text-align: center;
+  color: var(--text-soft);
+}
+.invited a {
+  font-weight: 800;
 }
 </style>

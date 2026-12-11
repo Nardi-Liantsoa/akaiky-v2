@@ -21,3 +21,11 @@ export function takeInviteToken(): string | null {
 export function forgetInviteToken() {
   try { sessionStorage.removeItem(KEY) } catch { /* rien à effacer */ }
 }
+
+// Invitation gardée pour l'onglet, sans la consommer (lien « Ouvrir mon invitation », NAR-269).
+export function hasSavedInvite(): boolean {
+  try {
+    const saved = sessionStorage.getItem(KEY)
+    return !!saved && TOKEN.test(saved)
+  } catch { return false }
+}

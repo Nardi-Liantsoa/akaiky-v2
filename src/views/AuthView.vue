@@ -17,6 +17,8 @@ import { PHONE_AUTH } from '../lib/features'
 import MfaQr from '../components/MfaQr.vue'
 import AppButton from '../components/ui/AppButton.vue'
 import FormField from '../components/ui/FormField.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
+import PasswordRules from '../components/account/PasswordRules.vue'
 
 // phoneCode : code SMS de confirmation du numéro ; phoneReset : code SMS et nouveau mot de passe.
 type Mode = 'login' | 'register' | 'forgot' | 'reset' | 'confirm' | 'sent' | 'phoneCode' | 'phoneReset' | 'mfa' | 'enroll' | 'recovery'
@@ -356,8 +358,12 @@ onMounted(async () => {
       <AppButton variant="link" :disabled="busy" @click="retryOffline">{{ t.errors.retry }}</AppButton>
     </div>
 
-    <form v-if="mode === 'login'" class="card" @submit.prevent="submitLogin">
-      <h1>{{ t.auth.loginTitle }}</h1>
+    <!-- Connexion (refonte NAR-269, PDF page 7) : titre d'accueil hors de la carte, « Mot de passe oublié ? »
+         sous le mot de passe, « Créer un compte » en bas. -->
+    <template v-if="mode === 'login'">
+    <h1 class="hero">{{ t.auth.welcomeBack }}</h1>
+    <p class="hero-lead">{{ t.auth.welcomeLead }}</p>
+    <form class="card" @submit.prevent="submitLogin">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="errorCode === 'phone_unverified'" class="links">
         <AppButton variant="link" :disabled="busy" @click="confirmPhone">{{ t.auth.toPhoneCode }}</AppButton>
@@ -372,16 +378,23 @@ onMounted(async () => {
       <FormField id="password" :label="t.auth.password" v-slot="{ control }">
         <PasswordInput v-bind="control" v-model="password" autocomplete="current-password" />
       </FormField>
-      <label v-if="!native" class="check"><input v-model="remember" type="checkbox" /> {{ t.auth.rememberDevice }}</label>
+      <p class="forgot"><AppButton variant="link" @click="go('forgot')">{{ t.auth.toForgot }}</AppButton></p>
+      <label v-if="!native" class="check boxed"><input v-model="remember" type="checkbox" /> {{ t.auth.rememberDevice }}</label>
       <AppButton block type="submit" :disabled="busy">{{ busy ? t.auth.wait : t.auth.submitLogin }}</AppButton>
-      <p class="links">
-        <AppButton variant="link" @click="go('forgot')">{{ t.auth.toForgot }}</AppButton>
-        <AppButton variant="link" @click="go('register')">{{ t.auth.toRegister }}</AppButton>
-      </p>
     </form>
+    <div class="signup">
+      <p>{{ t.auth.noAccount }}</p>
+      <AppButton block variant="ghost" @click="go('register')">{{ t.auth.createAccount }}</AppButton>
+    </div>
+    </template>
 
-    <form v-else-if="mode === 'register'" class="card" @submit.prevent="submitRegister">
-      <h1>{{ t.auth.registerTitle }}</h1>
+    <!-- Inscription (PDF page 8) : « ‹ Créer un compte », règles du mot de passe en direct, consentement hors carte. -->
+    <form v-else-if="mode === 'register'" class="flow" @submit.prevent="submitRegister">
+      <div class="auth-head">
+        <button type="button" class="back" :aria-label="t.auth.backToLogin" @click="go('login')"><AppIcon name="chevron-left" :size="24" /></button>
+        <h1>{{ t.auth.registerTitle }}</h1>
+      </div>
+      <div class="card">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <FormField id="name" :label="t.auth.name" v-slot="{ control }">
         <input v-bind="control" v-model="name" class="input" autocomplete="name" maxlength="80" required />
@@ -393,12 +406,13 @@ onMounted(async () => {
       <FormField v-else id="email" :label="t.auth.email" v-slot="{ control }">
         <input v-bind="control" v-model="email" class="input" type="email" autocomplete="email" required />
       </FormField>
-      <FormField id="password" :label="t.auth.password" :help="t.auth.passwordHint" v-slot="{ control }">
-        <PasswordInput v-bind="control" v-model="password" autocomplete="new-password" />
+      <FormField id="password" :label="t.auth.password" v-slot="{ control }">
+        <PasswordInput v-bind="control" v-model="password" autocomplete="new-password" aria-describedby="password-rules" />
       </FormField>
+      <PasswordRules id="password-rules" :password="password" />
+      </div>
       <ConsentCheckbox id="signup-consent" v-model="consent" :label="t.consent.signup" v-model:error="consentError" />
       <AppButton block type="submit" :disabled="busy">{{ busy ? t.auth.wait : t.auth.submitRegister }}</AppButton>
-      <p class="links"><AppButton variant="link" @click="go('login')">{{ t.auth.toLogin }}</AppButton></p>
     </form>
 
     <div v-else-if="mode === 'sent'" class="card">
@@ -409,8 +423,15 @@ onMounted(async () => {
       <p class="links"><AppButton variant="link" @click="go('login')">{{ t.auth.toLogin }}</AppButton></p>
     </div>
 
-    <form v-else-if="mode === 'forgot'" class="card" @submit.prevent="submitForgot">
-      <h1>{{ t.auth.forgotTitle }}</h1>
+    <!-- Mot de passe oublié (PDF page 9) : « ‹ Mot de passe oublié », pastille courrier, carte, rappel des indésirables. -->
+    <form v-else-if="mode === 'forgot'" class="flow" @submit.prevent="submitForgot">
+      <div class="auth-head">
+        <button type="button" class="back" :aria-label="t.auth.backToLogin" @click="go('login')"><AppIcon name="chevron-left" :size="24" /></button>
+        <h1>{{ t.auth.forgotTitle }}</h1>
+      </div>
+      <span class="mail-chip" aria-hidden="true"><AppIcon name="mail" :size="24" /></span>
+      <p class="hero-lead">{{ t.auth.forgotLead }}</p>
+      <div class="card">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <LoginMethodSwitch v-if="PHONE_AUTH" :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
       <FormField v-if="method === 'phone'" id="phone" :label="t.auth.phone" :help="t.auth.phoneHelp" v-slot="{ control }">
@@ -420,7 +441,9 @@ onMounted(async () => {
         <input v-bind="control" v-model="email" class="input" type="email" autocomplete="email" required />
       </FormField>
       <AppButton block type="submit" :disabled="busy">{{ busy ? t.auth.wait : method === 'phone' ? t.auth.submitForgotPhone : t.auth.submitForgot }}</AppButton>
-      <p class="links"><AppButton variant="link" @click="go('login')">{{ t.auth.toLogin }}</AppButton></p>
+      </div>
+      <p class="note"><AppIcon name="info" :size="18" />{{ t.auth.spamNote }}</p>
+      <p class="bottom-link"><AppButton variant="link" @click="go('login')">{{ t.auth.backToLogin }}</AppButton></p>
     </form>
 
     <form v-else-if="mode === 'phoneCode'" class="card" @submit.prevent="submitPhoneCode">
@@ -500,6 +523,89 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* Refonte (NAR-269, PDF pages 7 à 9). */
+.hero {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 1.7rem;
+}
+.hero-lead {
+  margin: 0 0 var(--space-4);
+  color: var(--text-soft);
+}
+.forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+}
+.check.boxed {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.signup {
+  margin-top: var(--space-6);
+  text-align: center;
+  color: var(--text-soft);
+}
+.signup p {
+  margin: 0 0 var(--space-2);
+}
+.flow {
+  display: grid;
+  gap: var(--space-3);
+}
+.auth-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+.auth-head h1 {
+  margin: 0;
+  font-size: var(--fs-page-title);
+}
+.back {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.back:focus-visible {
+  outline: var(--focus-ring);
+}
+.mail-chip {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--tint-mint);
+  color: var(--call);
+}
+.flow .hero-lead {
+  margin: 0;
+}
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.bottom-link {
+  margin: var(--space-4) 0 0;
+  text-align: center;
+}
+
 .narrow {
   max-width: 440px;
 }

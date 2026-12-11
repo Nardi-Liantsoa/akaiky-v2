@@ -18,7 +18,7 @@ test('sans famille : création depuis l’accueil, puis onglets et famille affic
   // Un autre onglet renvoie vers l'accueil, qui présente la création.
   await page.goto('/espace/famille')
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
 
   await page.getByLabel('Nom de la famille').fill('  Famille Rakoto ')
@@ -64,7 +64,7 @@ test('serveur injoignable : erreur et « Réessayer », jamais l’écran de cr�
   await expect(page).toHaveURL(/\/espace\/journal$/)
   await page.goto('/espace')
   await expect(page.getByRole('alert')).toContainText('Impossible de charger votre famille.')
-  await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toHaveCount(0)
   down = false
   await page.getByRole('button', { name: 'Réessayer' }).click()
   await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
@@ -78,7 +78,7 @@ test('rechargement qui révèle « pas de famille » : retour à la création, j
   state = 'none'
   await page.getByRole('button', { name: 'Réessayer' }).click()
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
 })
 
 test('renommage refusé (rôle retiré ailleurs) : état rechargé, bouton retiré', async ({ page }) => {

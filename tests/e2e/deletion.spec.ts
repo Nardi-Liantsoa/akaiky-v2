@@ -49,7 +49,7 @@ test('owner : la zone sensible demande le mot de passe, envoie DELETE puis montr
   await sheet.getByLabel('Votre mot de passe').press('Enter')
   await expect(page).toHaveURL(/\/espace$/)
   await expect(page.getByRole('status')).toHaveText('La famille a été supprimée. Vous pouvez en créer une nouvelle.')
-  await expect(page.getByRole('heading', { name: 'Bienvenue sur Akaiky' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
   const del = calls.filter((r) => r.method() === 'DELETE' && r.url().endsWith('/api/families/me'))
   expect(del).toHaveLength(2)
   expect(del[1].postDataJSON()).toEqual({ password: 'cheval batterie agrafe' })

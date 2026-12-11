@@ -479,3 +479,17 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   Écart : « Pendant la plage, Fy peut joindre » demande une règle serveur nouvelle (NAR-264).
 - **Sortie avec changements** (fiche enfant) : « Enregistrer avant de quitter ? », « Enregistrer et quitter », « Quitter sans
   enregistrer », « Continuer la modification ».
+
+**Tranche 6 (NAR-269) : connexion, inscription, mot de passe oublié, création de la famille, invitation (pages 7 à 11).**
+- **Connexion** : « Content de vous revoir » et une phrase hors de la carte ; « Mot de passe oublié ? » sous le mot de passe ;
+  « Se souvenir de cet appareil » dans un encadré ; « Pas encore de compte ? » puis « Créer un compte » bordé en bas.
+- **Inscription** : « ‹ Créer un compte », règles du mot de passe en direct (✗ 12 caractères minimum (encore N), ✓ astuce),
+  consentement hors de la carte, « Créer le compte ».
+- **Mot de passe oublié** : « ‹ Mot de passe oublié », pastille courrier, texte, carte, rappel des courriers indésirables,
+  « Retour à la connexion ».
+- **Création de la famille** : logo et initiale du compte (vers Mon compte, qui porte langue et déconnexion), « Bienvenue,
+  Hanta », exemple sous le champ, « Un proche vous a invité ? Ouvrir mon invitation », « + Créer ma famille » en bas.
+- **Invitation reçue** : titre « Rado vous invite dans « Famille Rabe » », « Rôle : Contact », ce que le rôle permet (✓ / ✗),
+  « Rejoindre la famille », « Connecté en tant que … ».
+- Écarts (NAR-264) : barre d'étapes, « Refuser », « Changer de compte », « 60 secondes » ; l'en-tête du site (logo, langue)
+  reste au-dessus des écrans d'inscription et d'invitation.

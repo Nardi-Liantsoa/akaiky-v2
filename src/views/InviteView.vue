@@ -74,9 +74,12 @@ async function accept() {
          invite, dans quelle famille et comme quoi, puis les actions avec leur icône. -->
     <section class="card invite">
       <span class="badge-icon icon-chip" aria-hidden="true"><AppIcon name="mail" :size="28" /></span>
-      <h1>{{ t.invite.title }}</h1>
+      <h1>{{ state === 'ready' ? (invitedBy ? t.invite.titleBy(invitedBy, familyName) : t.invite.titleNoBy(familyName)) : t.invite.title }}</h1>
       <StatusBlock v-if="state === 'loading'" state="loading" />
-      <p v-else-if="state === 'missing'">{{ t.invite.missing }}</p>
+      <template v-else-if="state === 'missing'">
+        <p>{{ t.invite.missing }}</p>
+        <RouterLink v-if="auth.user" class="btn btn-ghost" :to="{ name: 'espace' }"><AppIcon name="home" :size="20" />{{ t.invite.goHome }}</RouterLink>
+      </template>
       <template v-else-if="state === 'signedOut'">
         <p>{{ t.invite.signedOut }}</p>
         <div class="actions">
@@ -85,8 +88,18 @@ async function accept() {
         </div>
       </template>
       <p v-else-if="state === 'other'" class="error" role="alert">{{ t.invite.otherAccount }}</p>
+      <!-- Invitation prête (refonte NAR-269, PDF page 11) : qui invite et où en titre, le rôle en pastille, ce
+           qu'il permet (✓ / ✗), « Rejoindre la famille », puis le compte connecté. -->
       <template v-else-if="state === 'ready'">
-        <p class="join">{{ invitedBy ? t.invite.joinBy(invitedBy, familyName, t.family.roles[role]) : t.invite.join(familyName, t.family.roles[role]) }}</p>
+        <span class="role-badge">{{ t.invite.roleBadge(t.family.roles[role]) }}</span>
+        <div class="can">
+          <p>{{ t.invite.canDo(t.family.roles[role]) }}</p>
+          <ul>
+            <li class="yes"><AppIcon name="check" :size="16" />{{ t.invite.abilities.call }}</li>
+            <li class="yes"><AppIcon name="check" :size="16" />{{ t.invite.abilities.sos }}</li>
+            <li :class="role === 'manager' ? 'yes' : 'no'"><AppIcon :name="role === 'manager' ? 'check' : 'cross'" :size="16" />{{ t.invite.abilities.settings }}</li>
+          </ul>
+        </div>
         <AppButton block :disabled="busy" @click="accept"><AppIcon name="check" :size="20" />{{ t.invite.accept }}</AppButton>
       </template>
       <template v-else>
@@ -94,14 +107,22 @@ async function accept() {
         <RouterLink v-if="auth.user" class="btn btn-ghost" :to="{ name: 'espace' }"><AppIcon name="home" :size="20" />{{ t.invite.goHome }}</RouterLink>
       </template>
     </section>
+    <p v-if="state === 'ready' && auth.user" class="signed">{{ t.invite.signedAs(auth.user.email ?? auth.user.phone ?? auth.user.name) }}</p>
   </main>
 </template>
 
 <style scoped>
 .invite {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
   max-width: 520px;
   margin: 0 auto;
   text-align: center;
+}
+.invite h1 {
+  margin: 0;
+  font-size: 1.3rem;
 }
 .badge-icon {
   display: inline-grid;
@@ -124,5 +145,48 @@ async function accept() {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+.role-badge {
+  justify-self: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 800;
+}
+.can {
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  text-align: left;
+}
+.can p {
+  margin: 0 0 var(--space-1);
+  font-weight: 800;
+}
+.can ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.can li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-small);
+}
+.can .yes {
+  color: var(--call);
+}
+.can .no {
+  color: var(--text-soft);
+}
+.signed {
+  margin-top: var(--space-5);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  text-align: center;
 }
 </style>
