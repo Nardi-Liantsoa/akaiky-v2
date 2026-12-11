@@ -23,7 +23,9 @@ test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, 
     'GET /api/children': () => ({ body: [FY] }),
     [`GET /api/children/${FY.id}/devices`]: () => ({ body: phones }),
     [`POST /api/children/${FY.id}/pairing`]: () => ({ status: 201, body: { expiresAt: new Date(Date.now() + 15 * 60000).toISOString(), provisioning } }),
-    [`POST /api/devices/${PHONE.id}/revoke`]: () => { phones = []; return { body: { ok: true } } }
+    [`POST /api/devices/${PHONE.id}/revoke`]: () => { phones = []; return { body: { ok: true } } },
+    // Jours actifs (NAR-299) : il y a 3 et 5 jours, à l'heure de Madagascar.
+    [`GET /api/children/${FY.id}/usage`]: () => ({ body: { messages: {}, calls: [], activeDays: [3, 5].map((n) => new Date(Date.now() + 3 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10)) } })
   })
   // Fy n'a pas de téléphone : la carte de l'accueil propose de le relier (NAR-193, NAR-195).
   await page.goto('/espace')
@@ -43,6 +45,8 @@ test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, 
   await expect(page.getByText('Téléphone appairé.')).toBeVisible({ timeout: 10000 })
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toHaveCount(0)
   await expect(page.getByText('Pixel 3a')).toBeVisible()
+  // « Toujours joignable ? » : les jours actifs en vert, en plus du jour du dernier signe (hors des 12 jours ici).
+  await expect(page.locator('.days li.seen')).toHaveCount(2)
 
   // Retrait confirmé sur place (maquette « Téléphone de Rasoa — mobile », 11/12/2026) : « Annuler » ne retire rien.
   const remove = page.getByRole('button', { name: 'Retirer ce téléphone' })

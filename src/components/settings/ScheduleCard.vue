@@ -173,8 +173,10 @@ async function remove() {
   // entre-temps, pour un autre enfant).
   if (confirming.target.value === s) confirming.close()
 }
-// Ordre choisi par le parent (NAR-291), celui du serveur ; au clavier : Monter / Descendre, visibles au focus.
+// Ordre choisi par le parent (NAR-291), celui du serveur. Canvas, board 08 : ni poubelle ni poignée sur
+// la ligne ; la place se change dans la feuille de la plage (Monter / Descendre).
 const sorted = computed(() => items.value)
+const editIndex = computed(() => items.value.findIndex((x) => x.id === editing.value))
 async function moveSchedule(index: number, delta: number) {
   const target = index + delta
   if (busy.value || target < 0 || target >= items.value.length) return
@@ -325,7 +327,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
         </span>
       </section>
       <ul v-if="sorted.length" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
-        <li v-for="(s, i) in sorted" :key="s.id" :data-id="s.id" class="row" :class="{ off: !s.enabled }">
+        <li v-for="s in sorted" :key="s.id" :data-id="s.id" class="row" :class="{ off: !s.enabled }">
           <span class="r-bar" :style="{ background: colorOf(s) }" aria-hidden="true" />
           <component :is="canManage() ? 'button' : 'span'" :type="canManage() ? 'button' : undefined" class="r-text" :aria-label="canManage() ? t.schedules.editOne(s.label) : undefined" @click="canManage() && open(s, undefined, $event)">
             <span class="r-icon" :style="{ background: tint(s), color: colorOf(s) }" aria-hidden="true"><AppIcon :name="iconOfSchedule(s)" :size="22" /></span>
@@ -336,10 +338,6 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
           </component>
           <ToggleSwitch v-if="canManage()" class="toggle" :model-value="s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy" @update:model-value="toggle(s)" />
           <span v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</span>
-          <span v-if="canManage() && sorted.length > 1" class="sr-move">
-            <button v-if="i > 0" type="button" :disabled="busy" :aria-label="t.schedules.moveUp(s.label)" @click="moveSchedule(i, -1)"><AppIcon name="chevron-up" :size="22" /></button>
-            <button v-if="i < sorted.length - 1" type="button" :disabled="busy" :aria-label="t.schedules.moveDown(s.label)" @click="moveSchedule(i, 1)"><AppIcon name="chevron-down" :size="22" /></button>
-          </span>
         </li>
       </ul>
       <StatusBlock v-else-if="status === 'ready'" state="empty" :text="t.schedules.empty" />
@@ -387,6 +385,11 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
             <span v-if="crossesMidnight" class="s-others">{{ t.schedules.overnight }}</span>
           </div>
           <p v-if="days" class="effect">{{ effect }}</p>
+          <div v-if="editIndex >= 0 && sorted.length > 1" class="place-row">
+            <span class="pl-text">{{ t.schedules.placeOf(editIndex + 1, sorted.length) }}</span>
+            <button type="button" class="pl-btn" :disabled="busy || editIndex === 0" :aria-label="t.schedules.moveUp(sorted[editIndex].label)" @click="moveSchedule(editIndex, -1)"><AppIcon name="chevron-up" :size="22" /></button>
+            <button type="button" class="pl-btn" :disabled="busy || editIndex === sorted.length - 1" :aria-label="t.schedules.moveDown(sorted[editIndex].label)" @click="moveSchedule(editIndex, 1)"><AppIcon name="chevron-down" :size="22" /></button>
+          </div>
           <button type="submit" class="submit" :disabled="busy">{{ editing === 'new' ? t.schedules.addNamed(label.trim() || t.schedules.defaultLabel) : t.schedules.saveNamed(label.trim() || t.schedules.defaultLabel) }}</button>
           <button v-if="editing !== 'new'" type="button" class="delete-link" :disabled="busy" @click="askRemove($event)">{{ t.schedules.deleteThis }}</button>
         </form>
@@ -547,6 +550,35 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
 }
 .toggle {
   flex: none;
+}
+/* Place dans la liste, dans la feuille de la plage (canvas, board 08). */
+.place-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #f6f3ee;
+}
+.pl-text {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 800;
+}
+.pl-btn {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1f2330;
+  cursor: pointer;
+}
+.pl-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .sr-move {
   position: absolute;

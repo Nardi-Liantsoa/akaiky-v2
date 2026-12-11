@@ -15,6 +15,7 @@ import { formatPhone } from '../../lib/phone'
 import { children } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
 import { canManage } from '../../store/family'
+import { isJustAdded } from '../../lib/contactPop'
 
 const props = defineProps<{ childId: string }>()
 const t = useT()
@@ -155,7 +156,7 @@ async function save(ids: string[]): Promise<boolean> {
     <div class="circle" aria-hidden="true">
       <span class="ring" />
       <span class="center"><ChildAvatar :name="childName || '?'" :color="childColor" :size="64" /></span>
-      <span v-for="(p, i) in places" :key="i" class="spot" :class="{ empty: !ordered[i] }" :style="{ left: `${p.x}%`, top: `${p.y}%` }">
+      <span v-for="(p, i) in places" :key="i" class="spot" :class="{ empty: !ordered[i], pop: ordered[i] && isJustAdded(ordered[i].id) }" :style="{ left: `${p.x}%`, top: `${p.y}%` }">
         <template v-if="ordered[i]"><ChildAvatar :name="ordered[i].name" :color="ordered[i].avatarColor" :size="40" /><span class="spot-name" :data-name="ordered[i].name" /></template>
         <span v-else class="free" />
       </span>
@@ -233,6 +234,30 @@ async function save(ids: string[]): Promise<boolean> {
 }
 .spot.empty {
   transform: translate(-50%, -16px);
+}
+/* Animation 20 (canvas) : le contact ajouté grandit dans sa place en pointillés, 280 ms ; fondu seul si réduit. */
+
+.spot.pop > :first-child {
+  animation: spot-grow var(--duree-feuille, 280ms) var(--courbe-entree, ease-out) both;
+}
+.spot.pop::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border: 2px dashed #b9b2a6;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  animation: spot-ring var(--duree-feuille, 280ms) var(--courbe-sortie, ease-in) both;
+  pointer-events: none;
+}
+@keyframes spot-grow {
+  from { opacity: 0; transform: scale(0.4); }
+}
+@keyframes spot-ring {
+  to { opacity: 0; transform: translateX(-50%) scale(1.2); }
 }
 @keyframes spot-in {
   from { opacity: 0; }

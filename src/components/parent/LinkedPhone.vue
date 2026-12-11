@@ -7,6 +7,7 @@ import { locale, useT } from '../../composables/useT'
 import { formatClock, formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import DayStrip from './DayStrip.vue'
+import { getUsage } from '../../api/journal'
 
 // « Téléphone de … » (maquette « refonte vivante » et sa spécification, 11/12/2026). L'écran n'affiche que ce que le
 // téléphone a réellement signalé : toute valeur qui n'est pas en direct porte sa date et son heure. Deux états sur la
@@ -66,6 +67,13 @@ const verdict = computed(() => {
   if (sim.value === 'absent') return p.value.noSim
   return p.value.allGood
 })
+// Jours actifs des 12 derniers (NAR-299) : la bande « Toujours joignable ? » ne se limite plus au dernier signe.
+const activeDays = ref<string[]>([])
+watch(() => props.childId, async (id) => {
+  activeDays.value = []
+  const usage = await getUsage(id).catch(() => null)
+  if (usage && id === props.childId) activeDays.value = usage.activeDays
+}, { immediate: true })
 const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'))
 </script>
 
@@ -113,7 +121,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   </dl>
   <section class="card days" :aria-label="p.alwaysReachable">
     <p class="d-head"><strong>{{ p.alwaysReachable }}</strong><span>{{ t.children.card.lastDays(12) }}</span></p>
-    <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" />
+    <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" :active-days="activeDays" />
     <p class="legend" aria-hidden="true"><span><span class="sq on" />{{ p.signalReceived }}</span><span><span class="sq before" />{{ p.legendBefore }}</span></p>
   </section>
   <button type="button" class="np-btn" @click="emit('pairOther')">{{ t.pairing.newPhoneButton }}</button>

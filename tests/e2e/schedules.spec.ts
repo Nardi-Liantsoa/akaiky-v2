@@ -170,8 +170,8 @@ test('aucun contact relié à un parent : la carte prévient que personne ne pou
   await expect(page.locator('#plages').getByText('Aucun contact n’est relié à un parent')).toHaveCount(0)
 })
 
-// NAR-291 : ordre des plages, comme les contacts (poignée au doigt, Monter / Descendre au clavier).
-test('ordre des plages : « Descendre » envoie le nouvel ordre, la liste le suit', async ({ page }) => {
+// NAR-291 : ordre des plages. Canvas, board 08 : rien sur la ligne, Monter / Descendre dans la feuille de la plage.
+test('ordre des plages : « Descendre » dans la feuille envoie le nouvel ordre, la liste le suit', async ({ page }) => {
   const api = schedulesApi([
     { id: sid(1), label: 'École', days: 31, startMin: 480, endMin: 960, enabled: true },
     { id: sid(2), label: 'Nuit', days: 127, startMin: 1260, endMin: 390, enabled: true }
@@ -180,8 +180,13 @@ test('ordre des plages : « Descendre » envoie le nouvel ordre, la liste le sui
   await openSection(page, 'Plages horaires')
   const names = page.locator('.row .name')
   await expect(names).toHaveText(['École', 'Nuit'])
-  await page.getByRole('button', { name: 'Descendre École' }).focus()
-  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Descendre École' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Modifier École' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('1re place sur 2 dans la liste')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Monter École' })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Descendre École' }).click()
+  await expect(sheet.getByText('2e place sur 2 dans la liste')).toBeVisible()
   await expect(names).toHaveText(['Nuit', 'École'])
   expect(api.sent.filter((x) => x.method === 'ORDER').map((x) => x.body)).toEqual([[sid(2), sid(1)]])
 })

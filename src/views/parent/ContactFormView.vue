@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
@@ -156,7 +157,8 @@ async function save() {
       editingField.value = null
       return
     }
-    await addContact(childId.value, input as ContactInput)
+    const created = await addContact(childId.value, input as ContactInput)
+    markAdded(created.id)
     // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
     void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
