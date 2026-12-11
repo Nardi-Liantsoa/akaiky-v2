@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../ui/AppIcon.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { getJournal, type JournalItem, type JournalToday } from '../../api/journal'
@@ -40,7 +41,7 @@ onBeforeUnmount(() => clearInterval(timer))
         <span v-if="today.sos" class="chip sos">{{ t.children.card.sosChip(today.sos) }}</span>
         <span v-if="today.blocked" class="chip blocked">{{ t.children.card.blockedChip(today.blocked) }}</span>
       </span>
-      <RouterLink class="all" :to="{ name: 'journal' }" @click="selectChild(childId)">{{ t.parent.log.seeAllShort }}</RouterLink>
+      <RouterLink class="all" :to="{ name: 'journal' }" @click="selectChild(childId)"><AppIcon name="history" :size="18" />{{ t.parent.log.seeAllShort }}</RouterLink>
     </header>
     <ul class="list">
       <li class="tl" :class="offline ? 'sos' : ''">
@@ -73,10 +74,14 @@ h3 {
 .all {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   min-height: var(--tap);
   color: var(--accent-deep);
   font-weight: 800;
   text-decoration: none;
+}
+.all :deep(svg) {
+  color: inherit;
 }
 .list {
   margin: 0;
