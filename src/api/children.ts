@@ -24,6 +24,13 @@ export interface Child {
   phoneLastSeenAt: string | null
   // Sirène pendant un SOS (NAR-151), appliquée hors ligne par le téléphone de l'enfant.
   sosSiren: boolean
+  // Synchro des réglages (NAR-311) : version de la configuration, version dont le réveil est parti,
+  // version relue par le téléphone actif (null : sans téléphone ou rien relu encore) et heure de cette
+  // lecture. Facultatifs : absents d'une réponse plus ancienne (l'état n'est alors pas affiché).
+  configVersion?: number
+  configSentVersion?: number | null
+  configAppliedVersion?: number | null
+  configAppliedAt?: string | null
 }
 
 export const listChildren = () => api.get<Child[]>('/children')

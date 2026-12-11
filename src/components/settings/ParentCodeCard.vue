@@ -5,6 +5,7 @@ import AppIcon from '../ui/AppIcon.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError } from '../../api/http'
 import { remoteRelock, remoteUnlock, setParentCode, type Child } from '../../api/children'
+import { afterSave } from '../../composables/useConfigSync'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { focusFirstInvalid } from '../../lib/formErrors'
@@ -115,6 +116,7 @@ async function save() {
     // Appliqué à la liste des enfants (s'il y est encore) : « défini le … » suit sans relecture.
     const current = children.items.find((c) => c.id === child.id)
     if (current) upsertChild({ ...current, parentCodeSetAt: res.parentCodeSetAt, remoteUnlockUntil: null, parentCodeResetRequestedAt: null })
+    afterSave(child.id)
     if (child.id === props.child.id) { close(); saved.value = true }
   } catch (e) {
     if (child.id === props.child.id) {

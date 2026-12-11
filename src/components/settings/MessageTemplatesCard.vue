@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { summaryChanged } from '../../store/settingsSummary'
+import { afterSave } from '../../composables/useConfigSync'
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/http'
 import { getUsage } from '../../api/journal'
@@ -139,6 +140,7 @@ async function save() {
   try {
     for (const { slot, body } of todo) await putTemplate(childId, slot, body)
     summaryChanged()
+    afterSave(childId)
     if (childId === props.childId) { await load(childId); if (childId === props.childId) { done.value = true; editing.value = false } }
   } catch (e) {
     if (childId === props.childId) { error.value = errorText(e, t.value); void load(childId) }

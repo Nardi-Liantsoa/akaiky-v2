@@ -9,6 +9,8 @@ import { RouterLink } from 'vue-router'
 import CreateFamily from '../../components/family/CreateFamily.vue'
 import LoadError from '../../components/family/LoadError.vue'
 import ChildCards from '../../components/parent/ChildCards.vue'
+import WeekCard from '../../components/parent/WeekCard.vue'
+import { weekCardVisible } from '../../lib/weekSummary'
 import DesktopHome from '../../components/parent/DesktopHome.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { LOCALE_LIST, locale, useT } from '../../composables/useT'
@@ -31,6 +33,8 @@ const firstName = computed(() => auth.user?.name.trim().split(/\s+/)[0] ?? '')
 const now = ref(new Date())
 const clock = setInterval(() => { now.value = new Date() }, 60_000)
 onBeforeUnmount(() => clearInterval(clock))
+// « La semaine de … » (NAR-311, board F) : en tête de l'accueil le dimanche soir et le lundi matin, puis rangée.
+const weekShown = computed(() => weekCardVisible(now.value))
 const night = computed(() => { const h = Math.floor(minuteOfDay(now.value) / 60); return h < 6 || h >= 18 })
 // Ordinateur (canvas « Encore plus loin », board H, NAR-311) : le jour et la date (« Vendredi 11 décembre · 13:25 »).
 const greetLine = computed(() => {
@@ -115,6 +119,7 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         </span>
         <span class="todo-see">{{ t.parent.log.homeTodo.see }}</span>
       </RouterLink>
+      <template v-if="weekShown"><WeekCard v-for="c in children.items" :key="c.id" :child="c" /></template>
       <!-- Ordinateur (refonte web NAR-285) : enfants par urgence, fiche, dernière activité. -->
       <DesktopHome v-if="children.items.length && desktop" />
       <ChildCards v-else-if="children.items.length" />

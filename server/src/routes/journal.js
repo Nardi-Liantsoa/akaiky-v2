@@ -2,6 +2,7 @@
 // (device_events) et messages rapides (quick_messages), du plus récent au plus ancien.
 //   GET /children/:id/journal/days?from=&to= : jours avec activité (NAR-290, voir plus bas).
 //   GET /children/:id/usage : comptes d'usage sur 7 et 12 jours (NAR-299, voir plus bas).
+//   GET /children/:id/week?end=AAAA-MM-JJ : bilan d'une semaine du lundi au dimanche (NAR-311, voir plus bas).
 //   GET /children/:id/journal?kind=all|calls|blocked|messages|unlocks|sos&before=<curseur>&limit=&counts=1&day=AAAA-MM-JJ|today
 // day (NAR-233) : un seul jour, à l'heure de Madagascar, comme les nombres du jour ; « today » : le
 // jour du serveur (NAR-244). La réponse rend alors `day`, la date retenue, que l'app renvoie pour les
@@ -127,6 +128,77 @@ export async function journalRoutes(app) {
       messages: Object.fromEntries(messages.rows.map((r) => [String(r.slot), r.n])),
       calls: calls.rows.map((r) => ({ contactId: r.contact_id, count: r.n, lastAt: new Date(r.last_at).toISOString() })),
       activeDays: days.rows.map((r) => r.day)
+    }
+  })
+
+  // « La semaine de Rasoa » (NAR-311, canvas « Encore plus loin », board F) : bilan d'une semaine du lundi au
+  // dimanche, jour de Madagascar, tiré du journal déjà gardé 90 jours. GET /children/:id/week?end=AAAA-MM-JJ —
+  // tous les membres ; autre famille ou inconnu : 404 ; tout autre paramètre : 400. end : un jour de la semaine
+  // voulue ; sans lui, la semaine qui finit le dimanche le plus récent (aujourd'hui si c'est dimanche).
+  // Rend des nombres seulement : activité par jour (7 barres, SOS non annulés à part), totaux, jours des SOS,
+  // jour le plus actif, emplacement du message le plus envoyé, sorties du verrou et leurs minutes. Ni position,
+  // ni numéro, ni nom, ni texte. Une sortie du verrou encore ouverte n'est pas comptée (pas de durée).
+  app.get('/children/:id/week', async (req) => {
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!child) throw childNotFound()
+    const unknown = Object.keys(req.query).filter((k) => k !== 'end')
+    const end = req.query.end === undefined ? null : parseDay(req.query.end)
+    if (unknown.length || (req.query.end !== undefined && !end)) throw new HttpError(400, 'Requête invalide.', 'invalid_week')
+    const shift = (key, n) => new Date(Date.parse(`${key}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+    let ref = end
+    if (!ref) {
+      const { rows: [r] } = await db.query("SELECT to_char(now() AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS d")
+      ref = r.d
+    }
+    const dow = new Date(`${ref}T00:00:00Z`).getUTCDay() // 0 = dimanche
+    const monday = end ? shift(ref, -((dow + 6) % 7)) : shift(ref, -dow - 6)
+    const keys = Array.from({ length: 7 }, (_, i) => shift(monday, i))
+    const { rows } = await db.query(
+      `WITH span AS (SELECT $3::date::timestamp AT TIME ZONE 'Indian/Antananarivo' AS start,
+                            ($3::date + 7)::timestamp AT TIME ZONE 'Indian/Antananarivo' AS stop),
+       ev AS (
+         SELECT e.started_at AS at, CASE WHEN e.kind IN ('call_out', 'call_in') THEN 'call' WHEN e.kind = 'call_blocked' THEN 'blocked' ELSE 'unlock' END AS type,
+                e.duration_s AS dur, NULL::smallint AS slot, false AS handled
+           FROM device_events e, span WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= span.start AND e.started_at < span.stop
+         UNION ALL SELECT q.created_at, 'message', NULL, q.slot, false
+           FROM quick_messages q, span WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= span.start AND q.created_at < span.stop
+         UNION ALL SELECT a.started_at, 'sos', NULL, NULL, a.handled_by IS NOT NULL
+           FROM sos_alerts a, span WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL AND a.started_at >= span.start AND a.started_at < span.stop
+         UNION ALL SELECT r.started_at, 'sos', NULL, NULL, r.outcome IN ('answered', 'handled')
+           FROM sos_runs r, span WHERE r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND r.outcome <> 'cancelled'
+            AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= span.start AND r.started_at < span.stop)
+       SELECT to_char(at AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS day, type, slot,
+              count(*)::int AS n, COALESCE(sum(dur), 0)::int AS dur, count(*) FILTER (WHERE handled)::int AS handled
+         FROM ev GROUP BY 1, 2, 3`,
+      [child.id, own.familyId, monday])
+    const days = keys.map((day) => ({ day, count: 0, sos: 0 }))
+    const totals = { calls: 0, messages: 0, sos: 0, sosHandled: 0, blocked: 0, unlocks: 0 }
+    const slots = new Map()
+    let unlockS = 0
+    for (const r of rows) {
+      const d = days.find((x) => x.day === r.day)
+      if (!d) continue
+      d.count += r.n
+      if (r.type === 'call') totals.calls += r.n
+      else if (r.type === 'blocked') totals.blocked += r.n
+      else if (r.type === 'unlock') { totals.unlocks += r.n; unlockS += r.dur }
+      else if (r.type === 'message') { totals.messages += r.n; slots.set(r.slot, (slots.get(r.slot) ?? 0) + r.n) }
+      else { totals.sos += r.n; totals.sosHandled += r.handled; d.sos += r.n }
+    }
+    // À égalité : le premier jour de la semaine, le plus petit emplacement.
+    const busiest = days.reduce((best, d) => (d.count > (best?.count ?? 0) ? d : best), null)
+    const favourite = [...slots.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]
+    return {
+      start: monday,
+      end: keys[6],
+      days,
+      totals,
+      sosDays: days.filter((d) => d.sos > 0).map((d) => d.day),
+      busiestDay: busiest?.day ?? null,
+      favouriteSlot: favourite ? favourite[0] : null,
+      unlockMinutes: Math.round(unlockS / 60)
     }
   })
 

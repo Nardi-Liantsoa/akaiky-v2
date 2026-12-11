@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
+import { afterSave } from '../../composables/useConfigSync'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
@@ -153,7 +154,12 @@ async function save() {
   }
   try {
     if (id.value) {
-      if (Object.keys(input).length) await updateContact(id.value, input)
+      if (Object.keys(input).length) {
+        await updateContact(id.value, input)
+        // Ligne modifiée dans Contacts : liseré vert et « Nom modifié à l'instant » (NAR-311).
+        const keys = Object.keys(input)
+        afterSave(childId.value, { id: id.value, change: keys.length === 1 && keys[0] === 'name' ? 'name' : keys.length === 1 && keys[0] === 'phone' ? 'phone' : 'other' })
+      }
       void loadToHandle()
       // Fiche : on y reste, la feuille se referme sur la valeur enregistrée.
       await loadContacts(childId.value, true)
@@ -162,6 +168,7 @@ async function save() {
     }
     const created = await addContact(childId.value, input as ContactInput)
     markAdded(created.id)
+    afterSave(childId.value, { id: created.id, change: 'added' })
     // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
     void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
@@ -184,6 +191,7 @@ async function remove() {
   error.value = ''
   try {
     await removeContact(target)
+    afterSave(childId.value)
     await back()
   } catch (e) {
     error.value = contactErrorText(e, t.value)

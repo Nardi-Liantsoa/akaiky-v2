@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { contacts } from '../../store/contacts'
 import { setSosSiren, type Child } from '../../api/children'
+import { afterSave } from '../../composables/useConfigSync'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { children, upsertChild } from '../../store/children'
@@ -50,6 +51,7 @@ async function toggle() {
     const res = await setSosSiren(child.id, !child.sosSiren)
     const current = children.items.find((c) => c.id === child.id)
     if (current) upsertChild({ ...current, sosSiren: res.sosSiren })
+    afterSave(child.id)
   } catch (e) {
     if (child.id === props.child.id) error.value = errorText(e, t.value)
   } finally {

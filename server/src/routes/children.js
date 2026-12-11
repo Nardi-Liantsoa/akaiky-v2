@@ -58,7 +58,12 @@ const LAST_SEEN_SQL = `(SELECT max(d.last_seen_at) FROM child_devices d
 const PHONE_LOCK_SQL = `(SELECT json_build_object('until', d.unlocked_until, 'source', d.unlock_source, 'startedAt', d.unlock_started_at)
   FROM child_devices d WHERE d.child_id = children.id AND d.family_id = children.family_id AND d.revoked_at IS NULL
    AND d.unlocked_until > now() ORDER BY d.unlocked_until DESC, d.id LIMIT 1) AS phone_lock`
-const COLUMNS = `id, first_name_enc, phone_enc, avatar_color, created_at, parent_code_set_at, parent_code_reset_requested_at, sos_siren, relock_requested_at, ${REMOTE_UNLOCK_SQL}, ${LAST_SEEN_SQL}, ${PHONE_LOCK_SQL}`
+// « Arrivé sur son téléphone » (NAR-311) : version de la configuration relue par le téléphone actif
+// (un seul par enfant) et l'heure de cette lecture ; null sans téléphone ou avant sa première lecture.
+const PHONE_CONFIG_SQL = `(SELECT json_build_object('version', d.config_applied_version, 'at', d.config_applied_at)
+  FROM child_devices d WHERE d.child_id = children.id AND d.family_id = children.family_id AND d.revoked_at IS NULL
+   AND d.config_applied_version IS NOT NULL ORDER BY d.created_at DESC, d.id LIMIT 1) AS phone_config`
+const COLUMNS = `id, first_name_enc, phone_enc, avatar_color, created_at, parent_code_set_at, parent_code_reset_requested_at, sos_siren, relock_requested_at, config_version, config_notified_version, ${REMOTE_UNLOCK_SQL}, ${LAST_SEEN_SQL}, ${PHONE_LOCK_SQL}, ${PHONE_CONFIG_SQL}`
 const iso = (v) => new Date(v).toISOString()
 const firstName = (v) => text(v, { min: 1, max: 40, field: 'Prénom' })
 const notFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
@@ -87,7 +92,13 @@ export default async function childrenRoutes(app) {
     phoneUnlock: r.phone_lock ? { until: iso(r.phone_lock.until), source: r.phone_lock.source, startedAt: iso(r.phone_lock.startedAt) } : null,
     relockRequestedAt: r.relock_requested_at ?? null,
     sosSiren: r.sos_siren,
-    phoneLastSeenAt: r.phone_last_seen_at ?? null
+    phoneLastSeenAt: r.phone_last_seen_at ?? null,
+    // Synchro des réglages (NAR-311) : version actuelle, version dont le réveil est parti (NAR-218), version
+    // relue par le téléphone actif et heure de cette lecture. Des nombres et une heure, rien d'autre.
+    configVersion: Number(r.config_version),
+    configSentVersion: r.config_notified_version === null ? null : Number(r.config_notified_version),
+    configAppliedVersion: r.phone_config ? Number(r.phone_config.version) : null,
+    configAppliedAt: r.phone_config ? iso(r.phone_config.at) : null
   })
   const childId = (req) => { if (!isUuid(req.params.id)) throw notFound(); return req.params.id }
 

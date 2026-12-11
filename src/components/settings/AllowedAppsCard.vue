@@ -3,6 +3,7 @@ import { getSchedules, type Schedule } from '../../api/schedules'
 import { toTimeInput } from '../../lib/schedule'
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
+import { afterSave } from '../../composables/useConfigSync'
 import { computed, nextTick, ref, watch } from 'vue'
 import { getApps, setAllowedApps, type ChildApps } from '../../api/apps'
 import { ApiError } from '../../api/http'
@@ -93,6 +94,7 @@ async function save(packages: string[]) {
   try {
     await setAllowedApps(childId, packages)
     summaryChanged()
+    afterSave(childId)
     if (childId !== props.childId) return
     picking.value = false
     // Relu : drapeaux « autorisée » de l'inventaire et liste à jour, en une seule source.

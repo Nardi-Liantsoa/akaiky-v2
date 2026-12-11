@@ -54,6 +54,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'enfant/:id', name: 'enfant', component: () => import('./views/parent/ChildFormView.vue'), meta: { requiresFamily: true } },
       // Position à la demande (NAR-205) : tout membre.
       { path: 'enfant/:id/position', name: 'position', component: () => import('./views/parent/LocateView.vue'), meta: { requiresFamily: true } },
+      // « Sa semaine » (NAR-311, canvas « Encore plus loin », board F) : tout membre ; ?end= un jour de la semaine voulue.
+      { path: 'enfant/:id/semaine', name: 'semaine', component: () => import('./views/parent/WeekView.vue'), meta: { requiresFamily: true } },
       { path: 'enfant/:id/telephone', name: 'telephone', component: () => import('./views/parent/PairingView.vue'), meta: { requiresFamily: true, wide: true } },
       // Fiche contact : hors du cadre de Réglages, son retour mène à la section Contacts.
       { path: 'reglages/enfant/:childId/contact/nouveau', name: 'contact-nouveau', component: () => import('./views/parent/ContactFormView.vue'), meta: { requiresFamily: true } },

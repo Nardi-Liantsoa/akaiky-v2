@@ -4,6 +4,7 @@ import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 import { SCHEDULE_ICON_NAME, iconForName, scheduleIcon, type ScheduleIcon } from '../../lib/scheduleIcons'
 import { summaryChanged } from '../../store/settingsSummary'
+import { afterSave } from '../../composables/useConfigSync'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { createSchedule, reorderSchedules, deleteSchedule, getSchedules, updateSchedule, type Schedule, type ScheduleInput } from '../../api/schedules'
 import { useConfirm } from '../../composables/useConfirm'
@@ -139,6 +140,7 @@ function save() {
   void run(childId, async () => {
     const saved = id === 'new' ? await createSchedule(childId, data) : await updateSchedule(childId, id!, data)
     summaryChanged()
+    afterSave(childId)
     if (childId !== props.childId) return
     items.value = id === 'new' ? [...items.value, saved] : items.value.map((s) => (s.id === saved.id ? saved : s))
     close()
@@ -149,6 +151,7 @@ function toggle(s: Schedule) {
   void run(childId, async () => {
     const saved = await updateSchedule(childId, s.id, { label: s.label, days: s.days, startMin: s.startMin, endMin: s.endMin, enabled: !s.enabled, icon: (s.icon as ScheduleIcon | null | undefined) ?? null })
     summaryChanged()
+    afterSave(childId)
     if (childId === props.childId) items.value = items.value.map((x) => (x.id === saved.id ? saved : x))
   })
 }
@@ -168,6 +171,7 @@ async function remove() {
   await run(childId, async () => {
     await deleteSchedule(childId, s.id)
     summaryChanged()
+    afterSave(childId)
     if (childId === props.childId) items.value = items.value.filter((x) => x.id !== s.id)
   })
   // Erreur montrée dans la carte, feuille refermée (sauf si une autre a été ouverte

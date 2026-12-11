@@ -308,15 +308,23 @@ export async function deviceSessionRoutes(app) {
     const apk = app.childApkUpdate ?? null
     const apkTag = apk ? `.${apk.versionCode}.${apk.sha256.slice(0, 16)}` : ''
     const tagOf = (version) => `"${req.device.childId}.${version}.${config.phoneCountry}${apkTag}"`
+    // « Arrivé sur son téléphone » (NAR-311) : version servie à CE téléphone (réponse complète ou 304),
+    // notée seulement quand elle avance ; une écriture manquée ne fait jamais échouer la lecture.
+    const noteApplied = (version) => db.query(
+      `UPDATE child_devices SET config_applied_version = $2, config_applied_at = now()
+        WHERE id = $1 AND revoked_at IS NULL AND (config_applied_version IS NULL OR config_applied_version < $2)`,
+      [req.device.id, version]).catch((e) => req.log.warn({ err: e }, 'config_applied'))
     if (req.headers['if-none-match']) {
       const { rows: [current] } = await db.query(
         'SELECT config_version FROM children WHERE id = $1 AND family_id = $2', [req.device.childId, req.device.familyId])
       if (!current) throw new HttpError(401, 'Session de l’appareil expirée.')
       if (matches(req.headers['if-none-match'], tagOf(current.config_version))) {
+        await noteApplied(current.config_version)
         return reply.header('etag', tagOf(current.config_version)).code(304).send()
       }
     }
-    return withTransaction(db, async (conn) => {
+    let served = null
+    const body = await withTransaction(db, async (conn) => {
       await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
       const { rows: [child] } = await conn.query(
         `SELECT config_version, parent_code_hash, sos_siren, relock_requested_at,
@@ -324,6 +332,7 @@ export async function deviceSessionRoutes(app) {
            FROM children WHERE id = $1 AND family_id = $2`, [req.device.childId, req.device.familyId])
       if (!child) throw new HttpError(401, 'Session de l’appareil expirée.')
       reply.header('etag', tagOf(child.config_version))
+      served = child.config_version
       // Textes modifiés des messages rapides (NAR-173) ; un emplacement absent = défaut.
       const { rows: tpl } = await conn.query(
         'SELECT slot, text_enc FROM quick_message_templates WHERE child_id = $1 AND family_id = $2', [req.device.childId, req.device.familyId])
@@ -394,6 +403,8 @@ export async function deviceSessionRoutes(app) {
         }))
       }
     })
+    if (served !== null) await noteApplied(served)
+    return body
   })
 
   // Événements du téléphone (NAR-166). L'enfant vient de la session. Un contact
