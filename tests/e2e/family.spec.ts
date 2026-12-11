@@ -21,8 +21,10 @@ test('sans famille : création depuis l’accueil, puis onglets et famille affic
   await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
 
+  // Nom pré-rempli d'après le nom du compte (canvas, board 32), remplacé par la saisie.
+  await expect(page.getByLabel('Nom de la famille')).toHaveValue('Famille Alice')
   await page.getByLabel('Nom de la famille').fill('  Famille Rakoto ')
-  await page.getByRole('button', { name: 'Créer ma famille' }).click()
+  await page.getByRole('button', { name: 'Continuer' }).click()
   await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
   const post = calls.find((r) => r.method() === 'POST' && r.url().endsWith('/api/families'))!
   expect(post.postDataJSON()).toEqual({ name: 'Famille Rakoto' })

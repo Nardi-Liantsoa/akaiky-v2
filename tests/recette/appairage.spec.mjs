@@ -6,7 +6,7 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
   await newClient(page)
   await page.goto('/espace')
   await page.getByLabel('Nom de la famille').fill('Famille Recette')
-  await page.getByRole('button', { name: 'Créer ma famille' }).click()
+  await page.getByRole('button', { name: 'Continuer' }).click()
   await page.getByRole('link', { name: 'Ajouter un enfant' }).click()
   await page.getByLabel('Prénom').fill('Fy')
   await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()

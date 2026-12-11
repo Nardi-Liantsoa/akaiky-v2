@@ -32,7 +32,7 @@ test('inscription par téléphone : code SMS, confirmation, puis connexion par n
   await page.fill('#name', 'Fy')
   await page.fill('#phone', '034 12 345 67')
   await page.fill('#password', PASSWORD)
-  await page.getByRole('checkbox', { name: /majeur·e et titulaire de l’autorité parentale/ }).check()
+  await page.getByRole('checkbox', { name: /majeur·e et j’ai l’autorité parentale/ }).check()
   await page.getByRole('button', { name: 'Créer le compte' }).click()
 
   await expect(page.getByRole('heading', { name: 'Confirmer votre numéro' })).toBeVisible()
@@ -89,7 +89,7 @@ test('code SMS en attente : le rechargement ramène à la saisie du code', async
   // Attente abandonnée : une nouvelle inscription n'est plus détournée vers l'ancien code.
   await page.getByRole('button', { name: 'Créer un compte' }).click()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Créer un compte' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Créer votre compte' })).toBeVisible()
 })
 
 test('code collé avec une espace : chiffres seuls envoyés', async ({ page }) => {
