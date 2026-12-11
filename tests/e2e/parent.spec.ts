@@ -180,7 +180,9 @@ test('parent sans famille : logo et initiale du compte vers « Mon compte » (re
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
   // Seul accès au compte sans famille (langue, sécurité, déconnexion, suppression du compte).
   await expect(page.getByRole('link', { name: 'Mon compte' })).toHaveAttribute('href', '/espace/compte/securite')
-  await expect(page.getByRole('link', { name: 'Ouvrir mon invitation' })).toHaveAttribute('href', '/invitation')
+  // Langue à portée sur ce premier écran ; sans invitation gardée, le lien est remplacé par une consigne.
+  await expect(page.getByLabel('Langue')).toBeVisible()
+  await expect(page.getByText('Ouvrez le lien de l’invitation reçu par email.')).toBeVisible()
 })
 
 // NAR-192 : cibles tactiles de la carte d'un enfant, « ⋯ » en icône nommée.

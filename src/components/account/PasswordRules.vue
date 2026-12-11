@@ -4,17 +4,19 @@ import { useT } from '../../composables/useT'
 import AppIcon from '../ui/AppIcon.vue'
 
 // Règles du mot de passe vérifiées pendant la frappe (refonte NAR-269, PDF page 8) : la longueur (12
-// caractères, le reste à taper), puis le conseil d'une phrase facile à retenir. Le serveur reste juge
-// (mots de passe courants, adresse dedans).
+// caractères, le reste à taper), puis le conseil d'une phrase facile à retenir (neutre : un conseil, pas
+// une règle). Le serveur reste juge (mots de passe courants, adresse dedans). Liée au champ par
+// aria-describedby, sans zone d'annonce (pas de relecture à chaque frappe).
 const props = defineProps<{ password: string, id?: string }>()
 const t = useT()
-const left = computed(() => Math.max(0, 12 - [...props.password].length))
+// Même compte que le serveur (unités UTF-16, server/src/security.js).
+const left = computed(() => Math.max(0, 12 - props.password.length))
 </script>
 
 <template>
-  <ul :id="id" class="rules" aria-live="polite">
+  <ul :id="id" class="rules">
     <li :class="left ? 'ko' : 'ok'"><AppIcon :name="left ? 'cross' : 'check'" :size="16" />{{ t.auth.ruleLength(left) }}</li>
-    <li class="ok"><AppIcon name="check" :size="16" />{{ t.auth.ruleTip }}</li>
+    <li class="tip"><AppIcon name="info" :size="16" />{{ t.auth.ruleTip }}</li>
   </ul>
 </template>
 
@@ -38,5 +40,8 @@ const left = computed(() => Math.max(0, 12 - [...props.password].length))
 }
 .ko {
   color: var(--danger);
+}
+.tip {
+  color: var(--text-soft);
 }
 </style>

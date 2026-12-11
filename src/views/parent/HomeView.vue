@@ -10,7 +10,7 @@ import LoadError from '../../components/family/LoadError.vue'
 import ChildCards from '../../components/parent/ChildCards.vue'
 import TodayLog from '../../components/parent/TodayLog.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
-import { locale, useT } from '../../composables/useT'
+import { LOCALE_LIST, locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { children, loadChildren, selectChild, selectedChild } from '../../store/children'
 import { loadToHandle, toHandle } from '../../store/toHandle'
@@ -57,6 +57,13 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
   <template v-if="family.status === 'none'">
     <div class="onboard-head">
       <span class="brand"><span class="logo" aria-hidden="true">{{ APP_NAME[0] }}</span>{{ APP_NAME }}</span>
+      <!-- Langue toujours à portée sur le premier écran (le malgache est la langue par défaut). -->
+      <label class="lang">
+        <AppIcon name="globe" :size="18" />
+        <select v-model="locale" :aria-label="t.parent.account.language">
+          <option v-for="l in LOCALE_LIST" :key="l" :value="l">{{ t.lang[l] }}</option>
+        </select>
+      </label>
       <RouterLink v-if="auth.user" class="me" :to="{ name: 'securite' }" :aria-label="t.parent.account.title">
         <ChildAvatar :name="auth.user.name" color="blue" :size="40" />
       </RouterLink>
@@ -201,6 +208,24 @@ h1 {
 .todo-sub {
   color: var(--text-soft);
   font-size: var(--fs-small);
+}
+.lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  min-height: 40px;
+}
+.lang select {
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
 }
 .onboard-head {
   display: flex;

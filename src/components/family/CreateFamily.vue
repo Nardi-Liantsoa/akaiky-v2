@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { createFamily } from '../../api/families'
 import { ApiError } from '../../api/http'
 import { useT } from '../../composables/useT'
@@ -13,10 +13,12 @@ import AppButton from '../ui/AppButton.vue'
 import FormField from '../ui/FormField.vue'
 import FormBar from '../ui/FormBar.vue'
 import { RouterLink } from 'vue-router'
-import { computed } from 'vue'
 import { auth } from '../../store/auth'
+import { hasSavedInvite } from '../../lib/inviteToken'
 
 const t = useT()
+// Invitation ouverte plus tôt dans cet onglet : « Ouvrir mon invitation » y mène ; sinon, rouvrir le lien du courriel.
+const savedInvite = hasSavedInvite()
 const firstName = computed(() => auth.user?.name.trim().split(/\s+/)[0] ?? '')
 const name = ref('')
 const busy = ref(false)
@@ -64,7 +66,10 @@ async function submit() {
           <input v-bind="control" v-model="name" class="input" required autocomplete="off" data-selectable />
         </FormField>
       </div>
-      <p class="invited">{{ t.family.invitedQ }}<br><RouterLink :to="{ name: 'invitation' }">{{ t.family.openInvite }}</RouterLink></p>
+      <p class="invited">{{ t.family.invitedQ }}<br>
+        <RouterLink v-if="savedInvite" :to="{ name: 'invitation' }">{{ t.family.openInvite }}</RouterLink>
+        <span v-else>{{ t.family.openInviteMail }}</span>
+      </p>
       <FormBar>
         <AppButton type="submit" :disabled="busy"><AppIcon name="plus" :size="20" />{{ t.family.create }}</AppButton>
       </FormBar>

@@ -76,7 +76,10 @@ async function accept() {
       <span class="badge-icon icon-chip" aria-hidden="true"><AppIcon name="mail" :size="28" /></span>
       <h1>{{ state === 'ready' ? (invitedBy ? t.invite.titleBy(invitedBy, familyName) : t.invite.titleNoBy(familyName)) : t.invite.title }}</h1>
       <StatusBlock v-if="state === 'loading'" state="loading" />
-      <p v-else-if="state === 'missing'">{{ t.invite.missing }}</p>
+      <template v-else-if="state === 'missing'">
+        <p>{{ t.invite.missing }}</p>
+        <RouterLink v-if="auth.user" class="btn btn-ghost" :to="{ name: 'espace' }"><AppIcon name="home" :size="20" />{{ t.invite.goHome }}</RouterLink>
+      </template>
       <template v-else-if="state === 'signedOut'">
         <p>{{ t.invite.signedOut }}</p>
         <div class="actions">
@@ -142,12 +145,6 @@ async function accept() {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-}
-.who {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 900;
-  text-align: center;
 }
 .role-badge {
   justify-self: center;
