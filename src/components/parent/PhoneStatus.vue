@@ -19,7 +19,9 @@ import type { IconName } from '../ui/icons'
 // n'est pas lu, après un échec (jamais un « Tout va bien » périmé) et sans aucun relevé
 // (« Pas encore de nouvelles » ne vaut pas « Tout va bien »). Pendant le premier
 // chargement, la hauteur de la ligne d'état est réservée : la carte ne saute pas.
-const props = defineProps<{ childId: string, name: string }>()
+// boxed : ligne d'état en encadré pointillé « Dernier état connu » (accueil ordinateur, maquette web page 1) ;
+// skipSilent : l'alerte « ne répond plus » est rendue par la fiche elle-même (avec ses actions).
+const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean }>()
 const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null] }>()
 const t = useT()
 const devices = ref<DeviceStatusInfo[]>([])
@@ -113,7 +115,7 @@ const BANNER: Record<AlertKind, { icon: IconName, tone: 'alert' | 'warn' }> = {
 }
 const alerts = computed(() => devices.value
   .flatMap((d) => d.alerts.map((a) => ({ ...a, deviceId: d.id })))
-  .filter((a) => ORDER.includes(a.kind))
+  .filter((a) => ORDER.includes(a.kind) && !(props.skipSilent && a.kind === 'silent'))
   .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)))
 // Autres alertes repliées par défaut ; repliées aussi pour un autre enfant ou s'il n'en reste qu'une.
 const showAll = ref(false)
@@ -164,7 +166,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   <!-- Bandeau d'alerte, actions de la carte (slot, hors de la région d'état : Appeler et Message
        ne sont pas lus comme « état du téléphone »), puis la région des pastilles (maquette 01,
        NAR-227). Même gabarit pendant le premier chargement : la carte ne bouge pas. -->
-  <div v-if="status === 'loading' || devices.length || status === 'error'" class="phone-state" :class="{ stale }">
+  <div v-if="status === 'loading' || devices.length || status === 'error'" class="phone-state" :class="{ stale, boxed }">
     <!-- NAR-193 : un seul bandeau, l'alerte la plus grave ; « +N » déplie les autres. -->
     <div v-if="alerts.length" class="alerts">
       <div class="top">
@@ -195,7 +197,11 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
         </li>
       </ul>
     </div>
-    <div v-if="status === 'loading'" class="device" aria-hidden="true">
+    <!-- Encadré : même boîte pendant le chargement (hauteur fixe), la carte ne bouge pas à l'arrivée. -->
+    <div v-if="status === 'loading' && boxed" class="tiles-region" aria-hidden="true">
+      <div class="device"><div class="line"><span class="box-label">{{ t.children.desktop.lastState }}</span><span class="placeholder">&nbsp;</span></div></div>
+    </div>
+    <div v-else-if="status === 'loading'" class="device" aria-hidden="true">
       <p class="line placeholder">&nbsp;</p>
     </div>
     <section v-else class="tiles-region" :aria-busy="reloading" :aria-label="t.phoneState.label(name)">
@@ -207,6 +213,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
                le libellé reste lu (dt). Valeur en défaut : en tête, en rouge, encadrée, « en défaut » lu ;
                le bandeau d'alerte au-dessus la nomme en toutes lettres : jamais la couleur seule. -->
           <div class="line">
+            <span v-if="boxed" class="box-label">{{ t.children.desktop.lastState }}</span>
             <dl class="items">
               <div v-for="it in items(d)" :key="it.key" class="item" :class="[it.key, { low: it.low }]">
                 <dt class="visually-hidden">{{ it.label }}</dt>
@@ -490,5 +497,36 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   color: var(--warning-ink);
   font-size: 0.85rem;
   font-weight: 700;
+}
+.boxed .tiles-region {
+  box-sizing: border-box;
+  padding: 6px var(--space-3);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.box-label {
+  display: none;
+  margin-right: var(--space-2);
+  font-weight: 800;
+}
+/* Téléphone : encadré seul (place comptée à 360 × 640) ; ordinateur : libellé « Dernier état connu »
+   et hauteur fixe pendant le chargement. */
+@media (min-width: 1024px) {
+  .box-label {
+    display: inline;
+  }
+  .boxed .tiles-region {
+    min-height: 84px;
+  }
+  .boxed .line {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-height: 0;
+  }
+  .boxed .meta {
+    margin-left: auto;
+  }
 }
 </style>

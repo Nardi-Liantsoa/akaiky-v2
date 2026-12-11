@@ -15,7 +15,7 @@ import StatusBlock from '../ui/StatusBlock.vue'
 // bare : sans cadre de carte (affiché dans la carte dépliée de l'enfant, NAR-174).
 // untitled : sans titre, posé sous le bouton « Aujourd'hui » qui le déplie (NAR-193).
 // heading : autre titre (« Aujourd'hui · Fy », colonne de droite de l'ordinateur, NAR-271).
-const props = defineProps<{ childId: string, bare?: boolean, untitled?: boolean, heading?: string }>()
+const props = defineProps<{ childId: string, bare?: boolean, untitled?: boolean, heading?: string, linkText?: string }>()
 const t = useT()
 const items = ref<JournalItem[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -67,7 +67,7 @@ onBeforeUnmount(() => { clearInterval(timer); generation++ })
     <header>
       <h2 v-if="!untitled">{{ heading ?? t.parent.log.todayTitle }}</h2>
       <!-- Plusieurs « Aujourd'hui » ouverts : le journal ouvert est celui de CET enfant. -->
-      <RouterLink class="all" :to="{ name: 'journal' }" @click="selectChild(childId)">{{ t.parent.log.allLog }}</RouterLink>
+      <RouterLink class="all" :to="{ name: 'journal' }" @click="selectChild(childId)">{{ linkText ?? t.parent.log.allLog }}</RouterLink>
     </header>
     <StatusBlock v-if="status === 'error'" state="error" :text="t.parent.log.loadError" @retry="load" />
     <ul v-else-if="items.length" class="list">

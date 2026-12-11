@@ -46,7 +46,10 @@ test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; ligne 
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
   const top = page.locator('li.child').first()
   await expect(top.getByRole('alert')).toContainText('Le téléphone ne répond plus')
-  await expect(top).toBeInViewport({ ratio: 1 })
+  // L'alerte et « Appeler » visibles sans défiler ; depuis l'encadré pointillé de l'état (11/12/2026), le bas
+  // de la carte (raccourcis, déjà sous la barre d'onglets) peut dépasser de quelques pixels à 360 × 640.
+  await expect(top.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(top.getByRole('link', { name: /^Appeler/ })).toBeInViewport({ ratio: 1 })
   // Maquette 01 (NAR-227) : une ligne « Aujourd'hui · N appels, N bloqués › » par carte reliée,
   // aucune sur la carte sans téléphone ; elle ouvre le journal de CET enfant.
   const lines = page.getByRole('link', { name: /^Aujourd’hui/ })

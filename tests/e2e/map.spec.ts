@@ -45,14 +45,15 @@ async function locate(page: Page, position: object | null | (() => object), map:
 const outside: string[] = []
 test.beforeEach(({ page }) => { outside.length = 0; page.on('request', (r: Request) => { if (!r.url().startsWith('http://127.0.0.1:4173')) outside.push(r.url()) }) })
 
-test('« Où est Fy ? » : un contact la demande depuis le menu, la carte la montre avec sa précision et son heure ; aucun tiers', async ({ page }) => {
+test('« Où est Fy ? » : un contact la demande depuis la carte, la carte la montre avec sa précision et son heure ; aucun tiers', async ({ page }) => {
   // Relevé pris 1 s avant la lecture : toujours après la demande (2 s avant), même sur une CI lente.
   const t = await locate(page, () => ({ ...POS, recordedAt: new Date(Date.now() - 1000).toISOString() }))
   await page.goto('/espace')
   await page.getByRole('button', { name: /Actions pour Fy/ }).click()
-  // Un contact ne voit que « Où est Fy ? » (pas Modifier ni le code parent).
+  // Un contact : ni Modifier ni le code parent dans le menu ; « Où est Fy ? » est sur la carte (11/12/2026).
   await expect(page.getByRole('link', { name: 'Modifier' })).toHaveCount(0)
-  await page.getByRole('dialog').getByRole('link', { name: 'Où est Fy ?' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Où est Fy ?' }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Où est Fy ?' })).toBeVisible()
   await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()
   await expect(page.getByRole('status')).toContainText(/Relevée il y a \d+ s · ±15 m/)

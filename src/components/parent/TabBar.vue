@@ -143,6 +143,8 @@ const active = computed(() =>
 @media (min-width: 1024px) {
   .tabbar {
     inset: 0 auto 0 0;
+    /* Marges comprises : la barre fait exactement --rail-width, la page commence juste après. */
+    box-sizing: border-box;
     width: calc(var(--rail-width) + var(--safe-left));
     /* inset 0 étire déjà la barre ; auto remplace la hauteur de la barre du bas (WebView sans dvh). */
     height: auto;

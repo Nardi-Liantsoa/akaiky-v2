@@ -516,3 +516,23 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   « Déverrouiller 15 min » ouvre la page du code parent (pas d'action directe depuis l'accueil).
 - **Réglages** : barre latérale et deux colonnes (sections, puis la section ouverte) déjà en place. Écart : le panneau
   d'édition en troisième colonne (« Modifier Maman ») reste une feuille.
+
+## Refonte web (maquette du 11/12/2026, NAR-284) — ordinateur ≥ 1024 px
+
+Référence : `~/Downloads/Akaiky – refonte web.pdf`, dessinée pour 1440 px (comparer une capture à 1440 × 1080 réduite
+à 1200). Barre latérale de 220 px (`--rail-width`, boîte comprise). Téléphone et tablette en portrait : PDF du 10/12.
+
+**Accueil (NAR-285, page 1)** : « VOS ENFANTS · N · LES PLUS URGENTS D'ABORD » et une puce par enfant (état en couleur :
+hors ligne depuis N jours en rouge, téléphone à relier en ambre), la fiche affichée est celle cliquée, sinon la plus
+urgente. Fiche : en-tête, bandeau rouge « Le téléphone de … ne répond plus depuis … » avec Appeler, Envoyer un message,
+Dernière position connue (sinon Appeler, Message, Où est … ?), « Dernier état connu » en encadré pointillé, « PROTECTION
+ACTIVE » (plages horaires, contacts, applications, sirène), « Déverrouiller 15 min » et « Tous les réglages de … ».
+Carte « N téléphones à relier ». À droite : « Dernière activité · … » (lien « Journal → ») et, pour une famille d'un
+seul membre, « Vous êtes seul·e à recevoir les SOS » avec « Inviter un proche ». Écarts : « Dernière journée active »
+(NAR-288) ; le dernier état connu donne l'âge du relevé plutôt que sa date.
+
+**Téléphone (11/12/2026, demande utilisateur)** : la carte d'un enfant dont le téléphone ne répond plus n'a plus de
+bordure rouge (pastille et anneau rouges gardés) ; la bordure rouge reste pour un SOS en cours.
+Toujours sur téléphone (11/12/2026) : l'état du téléphone de la carte est dans un encadré pointillé (sans libellé, place
+comptée à 360 × 640 ; « Dernier état connu » sur ordinateur) ; le menu « ⋯ » de l'enfant n'a plus « Où est … ? » ni
+« Code parent » (la carte les offre) : Journal, Téléphone, Modifier le profil.

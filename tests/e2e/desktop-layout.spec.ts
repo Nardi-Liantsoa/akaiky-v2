@@ -21,11 +21,13 @@ test.use({ viewport: { width: 1280, height: 800 } })
 // NAR223_SHOTS=<dossier> : captures de l'accueil et de Réglages écrites dans ce dossier.
 const SHOTS = process.env.NAR223_SHOTS
 
-test('accueil : cartes à gauche, journal du jour de l’enfant à droite', async ({ page }) => {
+// Refonte web (NAR-285) : rangée des enfants, fiche de l'enfant à gauche, dernière activité à droite.
+test('accueil : fiche de l’enfant à gauche, dernière activité à droite', async ({ page }) => {
   await mockApi(page, api)
   await page.goto('/espace')
   const main = page.getByRole('main')
-  const card = (await main.locator('ul.cards').boundingBox())!
+  await expect(main.getByRole('button', { name: /^Fy/, pressed: true })).toBeVisible()
+  const card = (await main.locator('article.fiche').boundingBox())!
   const aside = (await main.getByRole('complementary').boundingBox())!
   expect(aside.x).toBeGreaterThan(card.x + card.width)
   expect(Math.abs(aside.y - card.y)).toBeLessThan(80)

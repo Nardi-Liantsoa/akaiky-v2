@@ -8,11 +8,11 @@ import { RouterLink } from 'vue-router'
 import CreateFamily from '../../components/family/CreateFamily.vue'
 import LoadError from '../../components/family/LoadError.vue'
 import ChildCards from '../../components/parent/ChildCards.vue'
-import TodayLog from '../../components/parent/TodayLog.vue'
+import DesktopHome from '../../components/parent/DesktopHome.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { LOCALE_LIST, locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
-import { children, loadChildren, selectChild, selectedChild } from '../../store/children'
+import { children, loadChildren, selectChild } from '../../store/children'
 import { loadToHandle, toHandle } from '../../store/toHandle'
 import { sosAlerts } from '../../store/sosAlerts'
 import { formatPhone } from '../../lib/phone'
@@ -23,7 +23,6 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 const t = useT()
 // Ordinateur (NAR-223, maquette 02) : cartes à gauche, journal du jour de l'enfant choisi à droite.
 const desktop = useMediaQuery(DESKTOP)
-const aside = computed(() => (desktop.value ? selectedChild() ?? null : null))
 // Prénom du compte (premier mot du nom) et date du jour, majuscule initiale (maquettes 01 et 02).
 // Nom de l'app, le même dans les trois langues (comme la barre latérale).
 const APP_NAME = 'Akaiky'
@@ -103,13 +102,9 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         </span>
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
-      <div v-if="children.items.length" class="grid" :class="{ split: aside?.phoneLastSeenAt }">
-        <ChildCards :add-in-header="desktop" :aside-id="aside?.phoneLastSeenAt ? aside.id : null" />
-        <aside v-if="aside?.phoneLastSeenAt" class="aside">
-          <!-- « Aujourd'hui · Fy » et « Tout le journal » en tête (NAR-271, PDF page 5). -->
-          <TodayLog :key="aside.id" :child-id="aside.id" :heading="`${t.parent.log.todayTitle} · ${aside.firstName}`" />
-        </aside>
-      </div>
+      <!-- Ordinateur (refonte web NAR-285) : enfants par urgence, fiche, dernière activité. -->
+      <DesktopHome v-if="children.items.length && desktop" />
+      <ChildCards v-else-if="children.items.length" />
       <StatusBlock v-else state="empty" card :text="canManage() ? t.children.emptyManager : t.children.emptyMember">
         <template v-if="canManage()" #action>
           <RouterLink class="btn" :to="{ name: 'enfant-nouveau' }">{{ t.children.add }}</RouterLink>
@@ -144,27 +139,6 @@ h1 {
 .me:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-}
-/* Ordinateur : deux colonnes, le journal reste à l'écran pendant le défilement des cartes. */
-/* Sans journal à côté (enfant sans téléphone) : cartes à largeur de lecture, pas étirées. */
-.grid:not(.split) {
-  max-width: 720px;
-}
-.grid.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
-  align-items: start;
-  gap: var(--space-5);
-}
-.aside {
-  position: sticky;
-  /* Tablette native : sous la barre d'état. */
-  top: calc(var(--space-5) + var(--safe-top));
-}
-.aside > :deep(*),
-/* « .today:not(.bare) » du journal pose 16 px plus spécifiques : haut aligné sur la première carte. */
-.aside > :deep(.today.today) {
-  margin-top: 0;
 }
 .todo {
   display: flex;
