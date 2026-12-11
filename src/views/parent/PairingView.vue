@@ -182,7 +182,7 @@ watch(childId, () => {
 <template>
   <section>
     <!-- Retour en tête (NAR-195) : on arrive ici depuis la carte de l'accueil. -->
-    <PageHeader :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.title(child.firstName)) : undefined" />
+    <PageHeader class="round-back" :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.title(child.firstName)) : undefined" />
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else-if="family.status !== 'ready' || children.status !== 'ready'" state="loading" fill />
@@ -924,5 +924,10 @@ h2 {
   .ping {
     opacity: 0;
   }
+}
+.round-back :deep(.back) {
+  width: 40px;
+  height: 40px;
+  background: var(--surface);
 }
 </style>

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { refreshChildStatus, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
-import { dayKey, formatClock, formatDay } from '../../lib/format'
+import { dayKey, formatClock, formatDay, formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 
 // « Téléphone de … » (maquette « refonte vivante » et sa spécification, 11/12/2026). L'écran n'affiche que ce que le
@@ -20,7 +20,9 @@ const now = ref(Date.now())
 const tick = setInterval(() => { now.value = Date.now() }, 20_000)
 const lastSign = computed(() => Math.max(Date.parse(props.status?.statusAt ?? '') || 0, Date.parse(props.device.lastSeenAt) || 0))
 const online = computed(() => now.value - lastSign.value < 20 * 60_000)
-const when = (ms: number) => `${formatDay(new Date(ms).toISOString(), locale.value)} · ${formatClock(new Date(ms))}`
+// Maquette : « 2 déc. · 18:24 » (jour court) ; « 2 déc. 18:24 » dans le pied de l'encadré du signal.
+const when = (ms: number) => `${formatShortDay(new Date(ms).toISOString(), locale.value)} · ${formatClock(new Date(ms))}`
+const whenSpace = (ms: number) => `${formatShortDay(new Date(ms).toISOString(), locale.value)} ${formatClock(new Date(ms))}`
 const since = computed(() => {
   const m = Math.max(0, Math.floor((now.value - lastSign.value) / 60_000))
   return { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60), m: m % 60 }
@@ -59,15 +61,20 @@ const days = computed(() => {
     const d = new Date(base - (11 - i) * 86_400_000)
     const key = d.toISOString().slice(0, 10)
     const state = key < linked ? 'before' : key === seen || (online.value && key === today) ? 'on' : key > seen ? 'none' : 'unknown'
-    return { key, state, today: key === today, letter: t.value.children.card.weekLetters[(d.getUTCDay() + 6) % 7] }
+    // Jour de la liaison : à moitié vert (le téléphone n'est relié que depuis ce jour-là).
+    return { key, state, half: state === 'on' && key === linked, today: key === today, letter: t.value.children.card.weekLetters[(d.getUTCDay() + 6) % 7] }
   })
 })
+const hasUnknown = computed(() => days.value.some((d) => d.state === 'unknown'))
+// Pouls en ligne : un battement tous les 75 px, assez long pour les écrans larges (décalé de 75 px en boucle).
+const beats = 'M0 22' + Array.from({ length: 16 }, (_, i) => ` H${i * 75 + 20} l6 -12 l6 22 l6 -10`).join('') + ' H1200'
 const battery = computed(() => props.status?.batteryPct ?? null)
 const network = computed(() => props.status?.network ?? 'unknown')
 const sim = computed(() => props.status?.simState ?? 'unknown')
 </script>
 
 <template>
+  <div class="lp" :class="online ? 'is-on' : 'is-off'">
   <section class="card phone" :class="online ? 'on' : 'off'">
     <div class="head">
       <span class="ring-icon" aria-hidden="true">
@@ -94,19 +101,23 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
         <p class="sig-head"><span>{{ p.noSignSince }}</span></p>
         <p class="big counter"><strong>{{ since.d }}</strong> {{ p.d }} <strong>{{ since.h }}</strong> {{ p.h }} <strong>{{ since.m }}</strong> {{ p.min }}</p>
       </template>
-      <svg class="pulse" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
-        <g v-if="online" class="scroll">
-          <path d="M0 22 H20 l6 -12 l6 22 l6 -10 H75 H95 l6 -12 l6 22 l6 -10 H150 H170 l6 -12 l6 22 l6 -10 H225 H245 l6 -12 l6 22 l6 -10 H300 H320 l6 -12 l6 22 l6 -10 H375 H395 l6 -12 l6 22 l6 -10 H450" />
-        </g>
-        <template v-else>
-          <path d="M0 22 H14 l6 -12 l6 22 l6 -10 H60" />
-          <path d="M66 22 H300" class="flat" />
-          <circle cx="62" cy="22" r="4" class="last" />
-          <circle v-if="searching" cx="62" cy="22" r="4" class="sweep" />
-        </template>
-      </svg>
+      <!-- Unités en pixels (pas de viewBox) : la ligne garde ses proportions quelle que soit la largeur de l'écran ;
+           en ligne, un motif de 75 px répété et décalé en boucle ; hors ligne, le pouls puis un trait plat jusqu'au bord. -->
+      <div class="pulse-box" aria-hidden="true">
+        <svg class="pulse" height="40">
+          <g v-if="online" class="scroll">
+            <path :d="beats" />
+          </g>
+          <template v-else>
+            <path d="M0 22 H14 l6 -12 l6 22 l6 -10 H60" />
+            <line x1="66" y1="22" x2="100%" y2="22" class="flat" />
+            <circle cx="62" cy="22" r="4" class="last" />
+          </template>
+        </svg>
+        <span v-if="!online && searching" class="sweep" />
+      </div>
       <p class="sig-foot">
-        <span>{{ online ? p.liveSince(formatClock(new Date(lastSign))) : p.lastSeen(when(lastSign)) }}</span>
+        <span>{{ online ? p.liveSince(formatClock(new Date(lastSign))) : p.lastSeen(whenSpace(lastSign)) }}</span>
         <span v-if="!online">{{ p.nowLabel }}</span>
       </p>
     </div>
@@ -133,7 +144,8 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
       </div>
       <div class="t">
         <dt>{{ p.sim }}</dt>
-        <dd>{{ t.phoneState.simChip[sim] }}</dd>
+        <dd>{{ p.simValue[sim] }}</dd>
+        <dd class="sub">{{ p.simSub[sim] }}</dd>
       </div>
     </dl>
   </section>
@@ -141,25 +153,28 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
   <section class="card days" :aria-label="p.days">
     <p class="days-head">{{ p.days }}</p>
     <ol aria-hidden="true">
-      <li v-for="d in days" :key="d.key" :class="[d.state, { today: d.today }]"><span class="box" /><span class="letter">{{ d.letter }}</span></li>
+      <li v-for="d in days" :key="d.key" :class="[d.state, { today: d.today, half: d.half }]"><span class="box" /><span class="letter">{{ d.letter }}</span></li>
     </ol>
     <ul class="legend">
       <li class="before"><span class="box" />{{ p.legendBefore }}</li>
       <li class="on"><span class="box" />{{ p.legendOn }}</li>
       <li class="none"><span class="box" />{{ p.legendNone }}</li>
-      <li class="unknown"><span class="box" />{{ p.legendUnknown }}</li>
+      <li v-if="hasUnknown" class="unknown"><span class="box" />{{ p.legendUnknown }}</li>
     </ul>
   </section>
 
   <section class="card new-phone" :aria-labelledby="`new-${device.id}`">
     <div class="new-head">
-      <span class="new-icon" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>
-      <span><h2 :id="`new-${device.id}`">{{ t.pairing.newTitle }}</h2><span class="sub">{{ t.pairing.newText }}</span></span>
+      <span class="new-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" class="swap-ic"><rect x="3" y="4" width="7" height="13" rx="1.6" /><rect x="14" y="4" width="7" height="13" rx="1.6" /><path d="M10 20h4m-2-2v4" /></svg></span>
+      <span><h2 :id="`new-${device.id}`">{{ t.pairing.newTitle }}</h2><span class="sub">{{ p.newText }}</span></span>
     </div>
     <button type="button" class="new-btn" @click="emit('pairOther')"><AppIcon name="qr" :size="20" />{{ t.pairing.linkOther }}</button>
   </section>
 
-  <p class="lock" :class="online ? 'on' : 'off'"><AppIcon name="lock" :size="18" /><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
+  <!-- Verrou : hors ligne, le texte d'origine (on n'affirme pas qu'il est toujours verrouillé) ; en ligne, « Verrouillé »
+       et un cadenas coché (spécification). -->
+  <p v-if="online" class="lock on"><svg class="lock-ok" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3M9 16l2 2 4-4" /></svg><span><strong>{{ p.locked }}</strong>{{ p.lockedRest }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
+  <p v-else class="lock off"><AppIcon name="lock" :size="18" /><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
 
   <button v-if="!confirmOpen" type="button" class="remove" :disabled="busy" @click="emit('ask', $event)">
     <AppIcon name="trash" :size="19" />{{ t.pairing.revokeThis }}
@@ -171,23 +186,33 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
       <button type="button" class="c-ok" :disabled="busy" @click="emit('confirm')">{{ t.pairing.revokeYes }}</button>
     </div>
   </div>
+  </div>
 </template>
 
 <style scoped>
+/* Maquette : cartes séparées de 14 px, texte courant à 13–14 px. */
+.lp {
+  --tone: var(--call);
+  --tone-ink: var(--accent-deep);
+  display: grid;
+  gap: 14px;
+  font-size: 0.875rem;
+}
+.lp.is-off {
+  --tone: var(--accent-orange-deep);
+  --tone-ink: color-mix(in srgb, var(--accent-orange-deep) 75%, var(--text));
+}
+.lp .card {
+  margin: 0;
+}
 .phone,
 .state,
 .days,
 .new-phone {
-  --tone: var(--call);
-  --tone-ink: var(--accent-deep);
   display: grid;
   gap: 12px;
   padding: 16px;
   border-radius: 22px;
-}
-.off {
-  --tone: var(--accent-orange-deep);
-  --tone-ink: color-mix(in srgb, var(--accent-orange-deep) 75%, var(--text));
 }
 .head {
   display: flex;
@@ -225,6 +250,7 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
   min-width: 0;
 }
 .who strong {
+  font-size: 0.95rem;
   overflow-wrap: anywhere;
 }
 .badge {
@@ -275,22 +301,36 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 .big {
   margin: 0;
   color: var(--tone-ink);
-  font-size: 1.5rem;
+  font-size: 1.6rem;
   font-weight: 900;
+}
+.counter {
+  font-size: 0.85rem;
 }
 .counter strong {
   font-size: 1.9rem;
 }
-.pulse {
-  width: 100%;
+.pulse-box {
+  position: relative;
   height: 40px;
   overflow: hidden;
+}
+.pulse {
+  display: block;
+  width: 100%;
+  height: 40px;
 }
 .pulse path {
   fill: none;
   stroke: var(--tone);
   stroke-width: 2.2;
   stroke-linejoin: round;
+}
+.is-off .pulse path:not(.flat) {
+  stroke: var(--accent-deep);
+}
+.is-off .pulse .last {
+  fill: var(--accent-deep);
 }
 .pulse .flat {
   stroke: color-mix(in srgb, var(--tone) 45%, transparent);
@@ -303,7 +343,13 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
   animation: scroll 2.4s linear infinite;
 }
 .sweep {
-  fill: var(--accent-orange-deep);
+  position: absolute;
+  top: 18px;
+  left: 58px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-orange-deep);
   animation: sweep 1.6s ease-in-out infinite;
 }
 .retry {
@@ -364,13 +410,13 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 }
 .t dt {
   color: var(--text-soft);
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 700;
 }
 .t dd {
   margin: 0;
   color: var(--tone-ink);
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 900;
 }
 .off .t dd {
@@ -446,7 +492,7 @@ li.on .box {
   margin: 0;
   padding: 0;
   color: var(--text-soft);
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   list-style: none;
 }
 .legend li {
@@ -466,7 +512,7 @@ li.on .box {
 }
 .new-head h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 .new-head .sub {
   color: var(--text-soft);
@@ -580,12 +626,37 @@ li.on .box {
 @keyframes breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.08); opacity: 0.45; } }
 @keyframes blink { 50% { opacity: 0.2; } }
 @keyframes scroll { to { transform: translateX(-75px); } }
-@keyframes sweep { from { transform: translateX(0); } to { transform: translateX(238px); } }
+@keyframes sweep { from { left: 58px; } to { left: calc(100% - 8px); } }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes today { 50% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) {
   .ring, .on .badge .dot, .scroll, .sweep, .retry .spin, .days li.today .box {
     animation: none;
   }
+}
+.t dd.sub {
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.days li.half .box {
+  background: linear-gradient(90deg, var(--surface-muted) 50%, var(--call) 50%);
+}
+.days li.today .letter {
+  color: var(--tone);
+}
+.lock-ok {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.swap-ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 </style>
