@@ -21,6 +21,9 @@ export const ICONS = {
   // Barre d'onglets parent.
   home: { shapes: [path('M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z')] },
   list: { shapes: [path('M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01')] },
+  // Plages (NAR-291) : livre ouvert (une plage), lune (idée « Nuit »).
+  book: { shapes: [path('M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z'), path('M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z')] },
+  moon: { shapes: [path('M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z')] },
   // Volume (SOS, « Très fort », NAR-291).
   volume: { shapes: [path('M11 5 6 9H2v6h4l5 4V5z'), path('M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14')] },
   // Historique (« Tout voir » de la dernière activité, 11/12/2026) : horloge et flèche qui remonte le temps.

@@ -169,6 +169,18 @@ const activeUntil = (s: Schedule): string | null => {
   if (!w) return null
   return w.until ? t.value.schedules.activeUntil(formatClock(w.until)) : t.value.schedules.activeAlways
 }
+// Frise de 24 h : la plage (deux morceaux si elle passe minuit), foncée jusqu'à maintenant quand elle est en cours.
+const nowMin = computed(() => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now.value); return Number(p.find((x) => x.type === 'hour')?.value) * 60 + Number(p.find((x) => x.type === 'minute')?.value) })
+const nowPct = computed(() => (nowMin.value / 1440) * 100)
+function segments(s: Schedule): { left: number, width: number, done: number }[] {
+  const parts = s.endMin > s.startMin ? [[s.startMin, s.endMin]] : [[s.startMin, 1440], [0, s.endMin]]
+  const on = !!activeUntil(s)
+  return parts.filter(([a, b]) => b > a).map(([a, b]) => ({
+    left: (a / 1440) * 100,
+    width: ((b - a) / 1440) * 100,
+    done: on ? Math.min(100, Math.max(0, ((nowMin.value - a) / (b - a)) * 100)) : 0
+  }))
+}
 const IDEAS = computed(() => [
   { label: t.value.schedules.ideaNight, days: 0b1111111, startMin: 21 * 60, endMin: 6 * 60 + 30, withTime: true },
   { label: t.value.schedules.ideaHomework, days: 0b0011111, startMin: 17 * 60, endMin: 19 * 60, withTime: false }
@@ -188,16 +200,26 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
       <!-- Une carte par plage (maquette page 25) : nom, « En cours », interrupteur ; heures ; jours ; actions. -->
       <ul v-if="sorted.length && !editing" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
         <li v-for="s in sorted" :key="s.id" class="item card" :class="{ off: !s.enabled }">
+          <!-- Maquette « Réglages – version vivante », page 6 : icône, nom et « En cours jusqu'à », interrupteur ;
+               heures et « parents + SOS » ; frise de 24 h avec l'heure ; jours ; Modifier / Retirer. -->
           <div class="item-head">
-            <p class="name">{{ s.label }}</p>
-            <span v-if="activeUntil(s)" class="active">{{ activeUntil(s) }}</span>
+            <span class="s-icon" aria-hidden="true"><AppIcon name="book" :size="22" /></span>
+            <span class="s-titles">
+              <p class="name">{{ s.label }}</p>
+              <span v-if="activeUntil(s)" class="active"><span class="a-dot" aria-hidden="true" />{{ activeUntil(s) }}</span>
+            </span>
             <ToggleSwitch
               v-if="canManage()" class="toggle" :model-value="s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy"
               @update:model-value="toggle(s)"
             />
             <span v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</span>
           </div>
-          <p class="when">{{ t.schedules.line(hhmm(s.startMin), hhmm(s.endMin)) }}<span class="visually-hidden"> · {{ summary(s) }}</span></p>
+          <p class="when"><strong>{{ t.schedules.span(hhmm(s.startMin), hhmm(s.endMin)) }}</strong><span class="who">{{ t.schedules.who }}</span><span class="visually-hidden"> · {{ summary(s) }}</span></p>
+          <div class="frise" aria-hidden="true">
+            <span v-for="(seg, k) in segments(s)" :key="k" class="seg" :style="{ left: `${seg.left}%`, width: `${seg.width}%`, '--done': `${seg.done}%` }" />
+            <span v-if="activeUntil(s)" class="now" :style="{ left: `${nowPct}%` }" />
+          </div>
+          <div class="frise-labels" aria-hidden="true"><span v-for="h in [0, 6, 12, 18, 24]" :key="h">{{ `${h}h` }}</span></div>
           <ul class="day-dots" aria-hidden="true">
             <li v-for="(letter, d) in t.schedules.dayLetters" :key="d" :class="{ on: !!(s.days & (1 << d)) }">{{ letter }}</li>
           </ul>
@@ -246,10 +268,10 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
         </FormBar>
       </form>
       <template v-else-if="canManage() && status === 'ready'">
-        <AppButton variant="ghost" block class="btn-tinted add" @click="open()"><AppIcon name="plus" :size="20" />{{ t.schedules.add }}</AppButton>
+        <button type="button" class="add" @click="open()"><AppIcon name="plus" :size="22" />{{ t.schedules.add }}</button>
+        <p class="ideas-title">{{ t.schedules.ideasTitle }}</p>
         <p class="ideas">
-          <span>{{ t.schedules.ideas }}</span>
-          <button v-for="i in IDEAS" :key="i.label" type="button" class="idea" @click="open(undefined, i)">{{ i.withTime ? t.schedules.idea(i.label, hhmm(i.startMin), hhmm(i.endMin)) : i.label }}</button>
+          <button v-for="(i, k) in IDEAS" :key="i.label" type="button" class="idea" :class="k === 0 ? 'night' : 'homework'" @click="open(undefined, i)"><AppIcon :name="k === 0 ? 'moon' : 'book'" :size="18" />{{ i.withTime ? t.schedules.idea(i.label, hhmm(i.startMin), hhmm(i.endMin)) : i.label }}</button>
         </p>
       </template>
     </template>
@@ -375,15 +397,37 @@ h3 {
 }
 .item.card {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-4);
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
   border-bottom: 0;
 }
 .item-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 14px;
+}
+.s-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--tint-mint);
+  color: var(--journal-green);
+}
+.s-icon :deep(svg),
+.idea :deep(svg),
+.add :deep(svg) {
+  color: inherit;
+}
+.s-titles {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
 }
 .item-head .name {
   margin: 0;
@@ -395,72 +439,164 @@ h3 {
   margin-left: auto;
 }
 .active {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 2px 10px;
   border-radius: var(--radius-pill);
   background: var(--tint-mint);
-  color: var(--call);
-  font-size: var(--fs-small);
+  color: var(--journal-green);
+  font-size: 0.8rem;
   font-weight: 800;
 }
+.a-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--journal-online);
+}
 .when {
-  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 4px 0 0;
+}
+.when strong {
+  font-size: 1rem;
+  font-weight: 900;
+}
+.who {
   color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+.frise {
+  position: relative;
+  height: 18px;
+  border-radius: 9px;
+  background: #e9e6e0;
+}
+.seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 9px;
+  background: linear-gradient(90deg, var(--journal-green) var(--done), #7fc7a0 var(--done));
+}
+.now {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.frise-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
 }
 .day-dots {
-  display: flex;
-  gap: 6px;
-  margin: var(--space-1) 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0;
   padding: 0;
   list-style: none;
 }
 .day-dots li {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  height: 36px;
+  border-radius: 10px;
   background: var(--surface-muted);
   color: var(--text-soft);
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 900;
 }
 .day-dots li.on {
-  background: var(--accent);
-  color: var(--on-color);
+  background: var(--journal-green);
+  color: #fff;
 }
 .item.card .row-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
+  gap: 10px;
 }
-.row-actions .danger {
-  color: var(--danger);
+.item.card .row-actions :deep(button) {
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: #e7edff;
+  color: var(--settings-days);
+  font-weight: 900;
+}
+.item.card .row-actions :deep(button.danger) {
+  background: #fde8e6;
+  color: #a3261b;
+}
+.item.card .row-actions :deep(svg) {
+  color: inherit;
 }
 .add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
   margin-top: var(--space-3);
+  border: 2px dashed color-mix(in srgb, var(--journal-green) 45%, transparent);
+  border-radius: 18px;
+  background: #e3f5ea;
+  color: var(--journal-green);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.add:focus-visible,
+.idea:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.ideas-title {
+  margin: var(--space-4) var(--space-1) var(--space-2);
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .ideas {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-3) 0 0;
-  color: var(--text-soft);
-  font-size: var(--fs-small);
+  gap: 8px;
+  margin: 0;
 }
 .idea {
-  min-height: 32px;
-  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  color: var(--text);
+  border-radius: 14px;
   font: inherit;
-  font-weight: 800;
+  font-weight: 900;
   cursor: pointer;
 }
-.idea:focus-visible {
-  outline: var(--focus-ring);
+.idea.night {
+  background: #e2e8fb;
+  color: var(--settings-days);
+}
+.idea.homework {
+  background: var(--tint-butter);
+  color: #6b4a00;
 }
 .form-card {
   display: grid;
