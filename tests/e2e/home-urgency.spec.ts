@@ -39,7 +39,7 @@ async function home(page: Page, kids: ReturnType<typeof kid>[], status: Record<s
 }
 const names = (page: Page) => page.locator('li.child .name')
 
-test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; ligne « Aujourd’hui » vers le journal de sa carte', async ({ page }) => {
+test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; « Où est … ? » sur chaque carte reliée', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await home(page, MIXED, MIXED_STATUS)
   await page.goto('/espace')
@@ -49,15 +49,10 @@ test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; ligne 
   await expect(top.locator('.state.offline')).toContainText('Hors ligne depuis')
   await expect(top.locator('.state.offline')).toBeInViewport({ ratio: 1 })
   await expect(top.getByRole('link', { name: /^Appeler/ })).toBeInViewport({ ratio: 1 })
-  // Frise de chaque carte reliée (NAR-289), aucune sur la carte sans téléphone ; « Tout voir » ouvre le journal de CET enfant.
-  const lines = page.getByRole('link', { name: 'Tout voir' })
-  await expect(lines).toHaveCount(2)
-  const line = top.getByRole('link', { name: 'Tout voir' })
-  expect((await line.boundingBox())?.height).toBeGreaterThanOrEqual(48)
-  await line.click()
-  await expect(page).toHaveURL(/\/espace\/journal$/)
-  await page.goBack()
-  await expect(page.locator('li.child').first().getByRole('button', { name: /^Fy / })).toHaveAttribute('aria-current', 'true')
+  // Canvas, board 01 (NAR-293) : « Appeler » et « Où est … ? » sur chaque carte reliée, rien sur celle à relier.
+  await expect(page.getByRole('link', { name: /^Où est / })).toHaveCount(2)
+  const where = top.getByRole('link', { name: 'Où est Fy ?' })
+  expect((await where.boundingBox())?.height).toBeGreaterThanOrEqual(48)
 })
 
 test('relecture aux mêmes états, ou en échec : l’ordre ne bouge pas', async ({ page }) => {
@@ -75,10 +70,10 @@ test('relecture aux mêmes états, ou en échec : l’ordre ne bouge pas', async
   }
 })
 
-test('un seul enfant : ligne « Aujourd’hui » vers son journal, sans rien à déplier', async ({ page }) => {
+test('un seul enfant : « Où est Fy ? », sans rien à déplier', async ({ page }) => {
   await home(page, [kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3) }) })
   await page.goto('/espace')
-  await expect(page.getByRole('link', { name: 'Tout voir' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Où est Fy ?' })).toBeVisible()
   await expect(page.locator('[aria-expanded]')).toHaveCount(0)
 })
 
@@ -86,9 +81,9 @@ test('sans téléphone : un gestionnaire relie le téléphone en un toucher, san
   await page.setViewportSize({ width: 360, height: 640 })
   await home(page, [kid(1, 'Andry', false)])
   await page.goto('/espace')
-  await expect(page.locator('.pair-lead')).toHaveText('Reliez son téléphone pour l’appeler et recevoir ses alertes.')
-  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toHaveCount(0)
-  const pair = page.getByRole('button', { name: 'Relier le téléphone' })
+  // Canvas, board 01 : avatar en pointillés, 3 segments, « Téléphone à relier · 5 min », « Relier ».
+  await expect(page.locator('li.child').getByText('Téléphone à relier · 5 min')).toBeVisible()
+  const pair = page.getByRole('link', { name: 'Relier le téléphone de Andry' })
   const box = await pair.boundingBox()
   expect(box?.height).toBeGreaterThanOrEqual(48)
   await pair.click()
@@ -99,14 +94,14 @@ test('sans téléphone, en malgache : « Ampifandraiso ny finday »', async ({ p
   await page.addInitScript(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
   await home(page, [kid(1, 'Andry', false)])
   await page.goto('/espace')
-  await expect(page.getByRole('button', { name: 'Ampifandraiso ny findain’i' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ampifandraiso ny findain’i Andry' })).toBeVisible()
 })
 
 test('sans téléphone : un contact (member) ne voit que le texte', async ({ page }) => {
   await home(page, [kid(1, 'Andry', false), kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3) }) }, 'member')
   await page.goto('/espace')
-  await expect(page.locator('.pair-lead')).toHaveText('Reliez son téléphone pour l’appeler et recevoir ses alertes.')
-  await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toHaveCount(0)
+  await expect(page.locator('li.child').getByText('Téléphone à relier · 5 min')).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Relier le téléphone/ })).toHaveCount(0)
 })
 
 test('alertes regroupées : un seul bandeau, le plus grave ; « +1 » déplie l’autre', async ({ page }) => {
@@ -141,15 +136,12 @@ test('une seule alerte : pas de « +N »', async ({ page }) => {
   await expect(page.locator('.more-alerts')).toHaveCount(0)
 })
 
-test('ligne « Aujourd’hui » de la deuxième carte : le journal ouvert est celui de cet enfant', async ({ page }) => {
+test('« Où est … ? » de la deuxième carte : la position ouverte est celle de cet enfant', async ({ page }) => {
   await home(page, MIXED, MIXED_STATUS)
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
-  const tiana = page.locator('li.child').nth(1)
-  await tiana.getByRole('link', { name: 'Tout voir' }).click()
-  await expect(page).toHaveURL(/\/espace\/journal$/)
-  await page.goBack()
-  await expect(page.locator('li.child', { hasText: 'Tiana' }).getByRole('button', { name: /^Tiana / })).toHaveAttribute('aria-current', 'true')
+  await page.locator('li.child').nth(1).getByRole('link', { name: 'Où est Tiana ?' }).click()
+  await expect(page).toHaveURL(new RegExp(`/espace/enfant/${id(2)}/position$`))
 })
 
 test('focus clavier dans la liste : l’ordre attend que le focus en sorte', async ({ page }) => {
@@ -158,7 +150,7 @@ test('focus clavier dans la liste : l’ordre attend que le focus en sorte', asy
   const calls = await home(page, MIXED, status)
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
-  const toggle = page.locator('li.child').nth(1).getByRole('link', { name: 'Tout voir' })
+  const toggle = page.locator('li.child').nth(1).getByRole('link', { name: /^Où est / })
   await toggle.focus()
   calm = true
   const before = calls.filter((r) => r.url().endsWith('/status')).length

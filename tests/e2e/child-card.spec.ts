@@ -19,7 +19,7 @@ const api = (family = FAMILY) => ({
 
 test.use({ viewport: { width: 360, height: 800 } })
 
-test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; Message : journal filtré sur les messages', async ({ page }) => {
+test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; « Où est … ? » ouvre sa position', async ({ page }) => {
   await mockApi(page, api())
   await page.goto('/espace')
   await expect(page.getByRole('link', { name: 'Appeler Fy' })).toHaveAttribute('href', 'tel:+261340000001')
@@ -28,19 +28,11 @@ test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; Mess
   await expect(page).toHaveURL(new RegExp(`/espace/enfant/${TIANA.id}\\?focus=phone$`))
   await expect(page.getByLabel('Numéro de l’enfant (facultatif)')).toBeFocused()
   await page.goto('/espace')
-  // Téléphone pas encore relié : « Relier le téléphone » seul, ni Appeler ni Message (maquette 01).
-  // Seul lien vers Noé : le crayon « Modifier le profil » (NAR-289).
-  await expect(page.getByRole('link', { name: /^(Appeler|Messages de) Noé/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toBeVisible()
-  await page.getByRole('link', { name: 'Messages de Fy' }).click()
-  // Filtre appliqué et annoncé, puis retiré de l'adresse : « Tout » choisi puis un rechargement ne le remettent pas.
-  await expect(page.getByRole('status').filter({ hasText: 'Messages' })).toBeAttached()
-  await expect(page).toHaveURL(/\/espace\/journal$/)
-  // Journée sans aucun événement : la journée calme, sans chronologie ni filtre (NAR-290).
-  await expect(page.getByRole('heading', { name: 'Journée calme pour Fy' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Chronologie' })).toHaveCount(0)
-  await page.reload()
-  await expect(page.getByRole('status').filter({ hasText: 'Messages' })).toHaveCount(0)
+  // Téléphone pas encore relié (canvas, board 01) : « Relier » seul, ni Appeler ni « Où est … ? ».
+  await expect(page.getByRole('link', { name: /^(Appeler|Où est) Noé/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Relier le téléphone de Noé' })).toBeVisible()
+  await page.getByRole('link', { name: 'Où est Fy ?' }).click()
+  await expect(page).toHaveURL(new RegExp(`/espace/enfant/${FY.id}/position$`))
 })
 
 test('contact (member) sans numéro : aucun bouton Appeler sans effet', async ({ page }) => {

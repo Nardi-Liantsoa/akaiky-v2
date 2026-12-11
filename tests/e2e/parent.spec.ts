@@ -190,8 +190,8 @@ test('parent sans famille : logo et initiale du compte vers « Mon compte » (re
   await expect(page.getByText('Ouvrez le lien de l’invitation reçu par email.')).toBeVisible()
 })
 
-// NAR-192 : cibles tactiles de la carte d'un enfant, « ⋯ » en icône nommée.
-test('accueil : ligne « Aujourd’hui », « ⋯ » et l’en-tête de la carte font au moins 48 px', async ({ page }) => {
+// NAR-192 : cibles tactiles de la carte d'un enfant (canvas, board 01, NAR-293 : en-tête, Appeler, Où est).
+test('accueil : l’en-tête de la carte, « Appeler » et « Où est … ? » font au moins 48 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   const FY = '6f1c2b1e-0000-4000-8000-000000000101'
   await mockApi(page, {
@@ -201,13 +201,13 @@ test('accueil : ligne « Aujourd’hui », « ⋯ » et l’en-tête de la carte
     [`GET /api/children/${FY}/journal`]: () => ({ body: { items: [], next: null } })
   })
   await page.goto('/espace')
-  // Crayon « Modifier le profil » (le menu « ⋯ » est retiré du téléphone, 11/12/2026).
-  const more = page.getByRole('link', { name: 'Modifier le profil de Fy' })
-  await expect(more).toBeVisible()
-  // Icône du jeu commun, sans texte ; le nom vient d'aria-label.
-  await expect(more.locator('svg')).toHaveCount(1)
-  await expect(more).toHaveText('')
-  for (const target of [page.getByRole('link', { name: 'Tout voir' }), more, page.getByRole('button', { name: /^Fy / })]) {
+  // En-tête « Modifier le profil » : avatar et prénom (crayon et menu « ⋯ » retirés du téléphone, board 01).
+  const head = page.getByRole('link', { name: 'Modifier le profil de Fy' })
+  await expect(head).toBeVisible()
+  await expect(head).toContainText('Fy')
+  const call = page.getByRole('link', { name: 'Appeler Fy : ajouter son numéro' })
+  const locate = page.getByRole('link', { name: 'Où est Fy ?' })
+  for (const target of [head, call, locate]) {
     const box = await target.boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(48)
     expect(box?.width).toBeGreaterThanOrEqual(48)

@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
-import { formatClock, formatLongDate } from '../../lib/format'
+import { formatClock, minuteOfDay, TZ } from '../../lib/format'
+import { weekMinute } from '../../lib/schedule'
 import { auth } from '../../store/auth'
 import { RouterLink } from 'vue-router'
 import CreateFamily from '../../components/family/CreateFamily.vue'
@@ -15,7 +16,6 @@ import { errorText } from '../../lib/errors'
 import { children, loadChildren, selectChild } from '../../store/children'
 import { loadToHandle, toHandle } from '../../store/toHandle'
 import { sosAlerts } from '../../store/sosAlerts'
-import { formatPhone } from '../../lib/phone'
 
 import { canManage, family, loadFamily } from '../../store/family'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
@@ -31,7 +31,8 @@ const firstName = computed(() => auth.user?.name.trim().split(/\s+/)[0] ?? '')
 const now = ref(new Date())
 const clock = setInterval(() => { now.value = new Date() }, 60_000)
 onBeforeUnmount(() => clearInterval(clock))
-const today = computed(() => { const d = formatLongDate(now.value, locale.value); return d.charAt(0).toLocaleUpperCase() + d.slice(1) })
+const night = computed(() => { const h = Math.floor(minuteOfDay(now.value) / 60); return h < 6 || h >= 18 })
+const greetLine = computed(() => `${t.value.schedules.dayNames[Math.floor(weekMinute(now.value, TZ) / 1440) % 7]} · ${formatClock(now.value)}`)
 onMounted(() => { void loadFamily() })
 // Liste relue à chaque arrivée sur l'accueil (un autre parent a pu ajouter ou
 // retirer un enfant) ; la liste connue reste affichée pendant l'appel.
@@ -76,7 +77,8 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
          l'initiale du compte à droite (vers Mon compte), sur ordinateur « Ajouter un enfant ». -->
     <header class="head">
       <div>
-        <p class="over">{{ today }}</p>
+        <!-- Canvas, board 01 (NAR-293) : soleil le jour, lune le soir, et l'heure de Madagascar. -->
+        <p class="over"><AppIcon :name="night ? 'moon' : 'sun'" :size="16" class="sky" />{{ greetLine }}</p>
         <h1>{{ t.parent.home.hello(firstName) }}</h1>
       </div>
       <RouterLink v-if="desktop && family.status === 'ready' && canManage() && children.items.length" class="btn btn-ghost" :to="{ name: 'enfant-nouveau' }">
@@ -93,14 +95,14 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
     <template v-else-if="family.status === 'ready' && children.status === 'ready'">
       <!-- « N À TRAITER » (maquette page 1) : le dernier appel bloqué à autoriser ; ouvre le journal de l'enfant. -->
       <!-- Ouvre le journal d'aujourd'hui de l'enfant, filtré sur les appels bloqués. -->
+      <!-- Canvas, board 01 : l'alerte parle de l'enfant (« Un inconnu a appelé Rasoa »). -->
       <RouterLink v-if="todo" class="todo" :to="{ name: 'journal', query: { kind: 'blocked' } }" @click="selectChild(todo.childId)">
-        <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="20" /></span>
+        <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="18" /></span>
         <span class="todo-text">
-          <span class="todo-kicker">{{ t.parent.log.homeTodo.kicker(toHandle.items.length) }}</span>
-          <strong>{{ t.parent.log.homeTodo.title(todo.childName, formatClock(new Date(todo.at))) }}</strong>
-          <span class="todo-sub">{{ t.parent.log.homeTodo.sub(formatPhone(todo.phone ?? '')) }}</span>
+          <strong>{{ t.parent.log.homeTodo.unknownCalled(todo.childName) }}</strong>
+          <span class="todo-sub">{{ t.parent.log.homeTodo.didntRing(formatClock(new Date(todo.at))) }}</span>
         </span>
-        <AppIcon name="chevron-right" :size="20" />
+        <span class="todo-see">{{ t.parent.log.homeTodo.see }}</span>
       </RouterLink>
       <!-- Ordinateur (refonte web NAR-285) : enfants par urgence, fiche, dernière activité. -->
       <DesktopHome v-if="children.items.length && desktop" />
@@ -124,13 +126,21 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
   margin: var(--space-2) 0 var(--space-4);
 }
 .over {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  color: var(--text-soft);
-  font-size: 1.1rem;
-  font-weight: 700;
+  color: #8a5a00;
+  font-size: 14px;
+  font-weight: 800;
+}
+.sky {
+  color: inherit !important;
 }
 h1 {
   margin: 0;
+  font-size: 28px;
+  font-weight: 900;
 }
 .me {
   flex: none;
@@ -143,13 +153,12 @@ h1 {
 .todo {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--accent-orange-deep) 30%, transparent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--tint-peach) 45%, var(--surface-card));
-  color: var(--text);
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #fbe3d2;
+  color: #1f2330;
   text-decoration: none;
 }
 .todo:focus-visible {
@@ -160,14 +169,13 @@ h1 {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background: var(--accent-orange-deep);
-  color: var(--on-color);
+  background: #c2412c;
 }
 .todo-icon :deep(svg) {
-  color: var(--on-color) !important;
+  color: #fff !important;
 }
 .todo-text {
   display: flex;
@@ -175,16 +183,23 @@ h1 {
   flex-direction: column;
   min-width: 0;
 }
-.todo-kicker {
-  color: var(--accent-orange-deep);
-  font-size: var(--fs-small);
+.todo-text strong {
+  font-size: 15px;
   font-weight: 900;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .todo-sub {
-  color: var(--text-soft);
-  font-size: var(--fs-small);
+  color: #6b4a3a;
+  font-size: 13px;
+  font-weight: 700;
+}
+.todo-see {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: #a3261b;
+  font-size: 13px;
+  font-weight: 900;
 }
 .lang {
   display: inline-flex;

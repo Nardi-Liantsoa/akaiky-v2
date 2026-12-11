@@ -1,6 +1,6 @@
 // Appairage du téléphone de l'enfant (NAR-138). Le scan par un vrai téléphone
 // relève de C04 (natif) ; ici, le parent obtient le QR sur le vrai serveur.
-import { test, expect, newClient } from './support.mjs'
+import { test, expect, newClient, isDesktop } from './support.mjs'
 
 test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairage @C03 @C90', async ({ page }) => {
   await newClient(page)
@@ -12,12 +12,15 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
   await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
   await page.locator('.form-bar').getByRole('button').last().click()
   await expect(page).toHaveURL(/\/espace$/)
-  // Pas encore de téléphone : « Relier le téléphone » sur la carte (NAR-193) ; le menu « ⋯ »
-  // ne propose « Téléphone » qu'une fois un téléphone relié (NAR-195).
-  await page.getByRole('button', { name: 'Actions pour Fy' }).click()
-  await expect(page.getByRole('dialog', { name: 'Actions pour Fy' }).getByRole('link', { name: 'Téléphone' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Fermer' }).click()
-  await page.getByRole('button', { name: 'Relier le téléphone' }).click()
+  // Pas encore de téléphone : « Relier le téléphone de Fy » sur la carte (NAR-193). Ordinateur : le
+  // menu « ⋯ » ne propose « Téléphone » qu'une fois un téléphone relié (NAR-195) ; téléphone : plus
+  // de menu, la carte propose seulement « Relier » (canvas, board 01, NAR-293).
+  if (isDesktop(page)) {
+    await page.getByRole('button', { name: 'Actions pour Fy' }).click()
+    await expect(page.getByRole('dialog', { name: 'Actions pour Fy' }).getByRole('link', { name: 'Téléphone' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Fermer' }).click()
+  }
+  await page.getByRole(isDesktop(page) ? 'button' : 'link', { name: 'Relier le téléphone de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Configurer le téléphone de Fy' })).toBeVisible()
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toBeVisible()

@@ -17,15 +17,15 @@ test('« Où est Fy ? » : la position arrive sur la carte en moins de 30 s, fon
   const paired = await device(page, 'POST', '/pair', { data: { token: qr.provisioning['android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE']['akaiky.pairing'], model: 'Recette' } })
   expect(paired.status()).toBe(201)
   const { accessToken } = await paired.json()
-  // Un premier passage du téléphone : la carte de Fy dit « relié », son menu propose « Où est Fy ? ».
+  // Un premier passage du téléphone : la carte de Fy dit « relié » et propose « Où est Fy ? »
+  // (téléphone : sur la carte, canvas board 01 ; ordinateur : dans la fiche de l'enfant).
   expect((await device(page, 'GET', '/me', { token: accessToken })).ok()).toBe(true)
 
   const tiles = []
   page.on('request', (r) => { if (r.url().includes('/api/map/')) tiles.push(r.url()) })
   const t0 = Date.now()
   await page.goto('/espace')
-  await page.getByRole('button', { name: /Actions pour Fy/ }).click()
-  await page.getByRole('dialog').getByRole('link', { name: 'Où est Fy ?' }).click()
+  await page.getByRole('link', { name: 'Où est Fy ?' }).click()
   await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()
 
   // Le téléphone voit la demande (son relevé de 15 s), puis envoie un relevé pris après elle.
