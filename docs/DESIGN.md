@@ -554,3 +554,5 @@ dans la famille), « SÉCURITÉ » (double authentification sans « Activer » p
 « PRÉFÉRENCES » (langue en menu, application mobile) ; à droite « Session » et la suppression en carte grise. Écarts :
 « Céder mon rôle » (NAR-280) ; Mon compte et Données de la famille en deux cartes ; fil « ‹ Famille » remplacé par la flèche
 de retour habituelle.
+Journal vide (téléphone et ordinateur, retour utilisateur du 11/12/2026) : pas de résumé, une grande carte blanche qui occupe
+la place restante, « Les appels, messages et alertes apparaîtront ici » au centre.
