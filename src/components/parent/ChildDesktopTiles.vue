@@ -19,15 +19,20 @@ const t = useT()
 const schedules = ref<Schedule[] | null>(null)
 const contacts = ref<ContactList | null>(null)
 const apps = ref<ChildApps | null>(null)
-watch(() => props.child.id, (id) => {
-  schedules.value = contacts.value = apps.value = null
+// Relues chaque minute (page visible) et au retour sur la page, comme les cartes : un réglage changé
+// par un autre parent apparaît, une lecture en échec est retentée.
+function load(id: string) {
   void getSchedules(id).then((r) => { if (id === props.child.id) schedules.value = r }).catch(() => {})
   void listContacts(id).then((r) => { if (id === props.child.id) contacts.value = r }).catch(() => {})
   void getApps(id).then((r) => { if (id === props.child.id) apps.value = r }).catch(() => {})
-}, { immediate: true })
+}
+watch(() => props.child.id, (id) => { schedules.value = contacts.value = apps.value = null; load(id) }, { immediate: true })
+const visible = () => document.visibilityState === 'visible'
 const now = ref(new Date())
-const tick = setInterval(() => { now.value = new Date() }, 60_000)
-onBeforeUnmount(() => clearInterval(tick))
+const tick = setInterval(() => { now.value = new Date(); if (visible()) load(props.child.id) }, 60_000)
+const onVisible = () => { if (visible()) { now.value = new Date(); load(props.child.id) } }
+document.addEventListener('visibilitychange', onVisible)
+onBeforeUnmount(() => { clearInterval(tick); document.removeEventListener('visibilitychange', onVisible) })
 const d = computed(() => t.value.children.desktop)
 const plage = computed(() => {
   if (!schedules.value) return null
@@ -43,7 +48,7 @@ const contactTile = computed(() => {
 const appTile = computed(() => {
   const a = apps.value
   if (!a) return null
-  return { value: t.value.allowedApps.count(a.allowed.length, a.max), sub: a.allowed.map((x) => x.label).join(', ') }
+  return { value: t.value.allowedApps.count(a.allowed.length, a.max), sub: a.allowed.filter((x) => !x.blocked).map((x) => x.label).join(', ') }
 })
 </script>
 
@@ -57,7 +62,8 @@ const appTile = computed(() => {
     </dl>
     <nav class="chips" :aria-label="t.children.card.shortcuts(child.firstName)">
       <RouterLink class="chip" :to="{ name: 'position', params: { id: child.id } }">{{ t.locate.menu(child.firstName) }}</RouterLink>
-      <RouterLink v-if="canManage() && child.parentCodeSetAt" class="chip" :to="{ name: 'reglages-code-parent' }" @click="selectChild(child.id)">{{ t.parentCode.unlock }}</RouterLink>
+      <!-- Code posé : « Déverrouiller 15 min » ; sinon « Code parent » pour le poser (gestionnaires). -->
+      <RouterLink v-if="canManage()" class="chip" :to="{ name: 'reglages-code-parent' }" @click="selectChild(child.id)">{{ child.parentCodeSetAt ? t.parentCode.unlock : t.children.parentCode }}</RouterLink>
       <RouterLink class="chip" :to="{ name: 'reglages' }" @click="selectChild(child.id)">{{ d.allSettings(child.firstName) }}</RouterLink>
     </nav>
   </div>

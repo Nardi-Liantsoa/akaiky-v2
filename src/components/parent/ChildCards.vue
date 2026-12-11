@@ -25,7 +25,8 @@ import AppIcon from '../ui/AppIcon.vue'
 // téléphone propose de le relier (gestionnaires) et n'a pas de journal.
 // addInHeader : « + Ajouter un enfant » est dans l'en-tête de la page (ordinateur, maquette 02) ;
 // la tuile en pointillés de fin de liste n'est pas répétée.
-defineProps<{ addInHeader?: boolean }>()
+// asideId : enfant dont le journal du jour est dans la colonne de droite (ordinateur) ; sa ligne « Aujourd'hui » est masquée.
+defineProps<{ addInHeader?: boolean, asideId?: string | null }>()
 const t = useT()
 const router = useRouter()
 // Alertes ouvertes lues par PhoneStatus, par enfant (NAR-192) : la pastille en dépend, sans
@@ -166,7 +167,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
         </template>
       </PhoneStatus>
       <!-- Ordinateur : l'enfant affiché a son journal du jour dans la colonne de droite (PDF page 5). -->
-      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c) && !(addInHeader && c.id === children.selectedId)" :child-id="c.id" />
+      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c) && c.id !== asideId" :child-id="c.id" />
       <!-- Aucun téléphone (NAR-193, maquette 01) : texte pour tous, « Relier le téléphone » pour les gestionnaires. -->
       <div v-if="!c.phoneLastSeenAt" class="no-phone">
         <p>{{ t.children.noPhoneYet(c.firstName) }}</p>

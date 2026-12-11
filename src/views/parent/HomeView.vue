@@ -104,7 +104,7 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
       <div v-if="children.items.length" class="grid" :class="{ split: aside?.phoneLastSeenAt }">
-        <ChildCards :add-in-header="desktop" />
+        <ChildCards :add-in-header="desktop" :aside-id="aside?.phoneLastSeenAt ? aside.id : null" />
         <aside v-if="aside?.phoneLastSeenAt" class="aside">
           <!-- « Aujourd'hui · Fy » et « Tout le journal » en tête (NAR-271, PDF page 5). -->
           <TodayLog :key="aside.id" :child-id="aside.id" :heading="`${t.parent.log.todayTitle} · ${aside.firstName}`" />
