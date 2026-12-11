@@ -110,6 +110,10 @@ nav {
   color: var(--text-soft);
   font-weight: 800;
 }
+/* Globe de la couleur du texte (retour utilisateur du 11/12/2026), pas la teinte « lieu » des icônes. */
+.lang :deep(svg) {
+  color: currentColor;
+}
 .lang select {
   position: absolute;
   inset: 0;

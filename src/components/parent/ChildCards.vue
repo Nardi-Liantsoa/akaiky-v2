@@ -419,6 +419,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .title {
   flex: 1;
+  /* Peut rétrécir (360 px, polices Linux plus larges) : le crayon reste dans la carte. */
+  min-width: 0;
   margin: 0;
   font: inherit;
 }
@@ -426,6 +428,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   width: 100%;
 }
 .who {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
