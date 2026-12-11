@@ -8,6 +8,7 @@ import { TZ } from '../../lib/format'
 import { activeWindow, clock, weekMinute } from '../../lib/schedule'
 import { selectChild } from '../../store/children'
 import AppIcon from '../ui/AppIcon.vue'
+import { scheduleIcon } from '../../lib/scheduleIcons'
 
 // Activités en cours sur la carte de l'enfant (retour utilisateur du 11/12/2026) : les plages horaires actives
 // maintenant (heure de Madagascar), la première en tête avec le temps restant, les autres nommées dessous ; le
@@ -42,7 +43,7 @@ const s = computed(() => t.value.children.card.activity)
 <template>
   <RouterLink v-if="running.length" class="strip" :class="{ off: !online }" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
     <span class="stack" aria-hidden="true">
-      <span v-for="(r, i) in running.slice(0, 2)" :key="r.id" class="bubble" :class="`b${i}`"><AppIcon name="book" :size="16" /></span>
+      <span v-for="(r, i) in running.slice(0, 2)" :key="r.id" class="bubble" :class="`b${i}`"><AppIcon :name="scheduleIcon(r.icon)" :size="16" /></span>
       <span v-if="running.length > 2" class="bubble more">{{ `+${running.length - 2}` }}</span>
     </span>
     <span class="txt">

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
 import type { Schedule } from '../../api/schedules'
+import { scheduleIcon } from '../../lib/scheduleIcons'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
@@ -96,7 +97,7 @@ const todayOthers = computed(() => {
       const on = !!activeWindow(at, [r], TZ)
       const span = (r.endMin - r.startMin + 1440) % 1440 || 1440
       const state: 'on' | 'next' | 'done' = on ? 'on' : r.startMin > m ? 'next' : 'done'
-      return { id: r.id, label: r.label, state, start: clock(r.startMin), end: clock(r.endMin), pct: on ? Math.min(100, (((m - r.startMin + 1440) % 1440) / span) * 100) : 0 }
+      return { id: r.id, label: r.label, icon: scheduleIcon(r.icon), state, start: clock(r.startMin), end: clock(r.endMin), pct: on ? Math.min(100, (((m - r.startMin + 1440) % 1440) / span) * 100) : 0 }
     })
 })
 const heroTitle = computed(() => {
@@ -171,7 +172,7 @@ function retryAll() {
     <!-- Les autres activités du jour : en cours (progression, fin), à venir (début), terminées (estompées). -->
     <ul v-if="todayOthers.length" class="hero-others">
       <li v-for="o in todayOthers" :key="o.id" :class="o.state">
-        <AppIcon name="book" :size="18" />
+        <AppIcon :name="o.icon" :size="18" />
         <span class="o-label">{{ o.label }}</span>
         <span v-if="o.state === 'on'" class="o-bar" aria-hidden="true"><span :style="{ width: `${o.pct}%` }" /></span>
         <span class="o-end">{{ o.state === 'on' ? o.end : o.state === 'next' ? live.from(o.start) : live.ended(o.end) }}</span>

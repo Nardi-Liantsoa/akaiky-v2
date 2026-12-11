@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
+import { SCHEDULE_ICONS, SCHEDULE_ICON_NAME, iconForName, scheduleIcon, type ScheduleIcon } from '../../lib/scheduleIcons'
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { createSchedule, reorderSchedules, deleteSchedule, getSchedules, updateSchedule, type Schedule, type ScheduleInput } from '../../api/schedules'
@@ -39,6 +40,8 @@ const formError = ref('')
 // Icône de la plage (maquette « Plages horaires ») et heure choisie pour ±15 et la frise.
 const icon = ref<ScheduleIcon>('school')
 const focusEnd = ref<'start' | 'end'>('start')
+// Déclaré avant le premier close() (lancé au montage par le watch de l'enfant).
+const iconPicked = ref(false)
 
 let loadId = 0
 async function load(childId: string) {
@@ -66,6 +69,7 @@ watch(() => props.childId, (id) => { close(); confirming.close(); void load(id) 
 function open(s?: Schedule, idea?: { label: string, days: number, startMin: number, endMin: number }) {
   editing.value = s?.id ?? 'new'
   icon.value = (s?.icon as ScheduleIcon | null | undefined) ?? (idea ? 'moon' : 'school')
+  iconPicked.value = !!s?.icon
   focusEnd.value = 'start'
   // Modifier une plage de la liste : le formulaire en haut de la page la reprend.
   if (s) void nextTick(() => { document.getElementById('schedule-form')?.scrollIntoView({ block: 'start' }); document.getElementById('schedule-label')?.focus() })
@@ -84,6 +88,7 @@ function close() {
   start.value = toTimeInput(8 * 60)
   end.value = toTimeInput(16 * 60)
   icon.value = 'school'
+  iconPicked.value = false
   focusEnd.value = 'start'
   formError.value = ''
 }
@@ -244,10 +249,11 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
   && !contacts.items.some((c) => c.memberRole === 'owner' || c.memberRole === 'manager'))
 
 // --- Formulaire « Ajouter une plage » (maquette « Plages horaires », NAR-291) ---
-const SCHEDULE_ICONS = ['school', 'pencil', 'moon', 'food', 'ball', 'book', 'game', 'heart'] as const
-type ScheduleIcon = (typeof SCHEDULE_ICONS)[number]
-const ICON_NAME: Record<ScheduleIcon, IconName> = { school: 'cap', pencil: 'edit', moon: 'moon', food: 'food', ball: 'ball', book: 'book', game: 'gamepad', heart: 'heart' }
-const iconOfSchedule = (s: Schedule): IconName => ICON_NAME[(s.icon as ScheduleIcon) ?? 'book'] ?? 'book'
+const ICON_NAME = SCHEDULE_ICON_NAME
+// L'icône suit le nom tapé (« Nuit » → lune) tant que le parent n'en a pas choisi une lui-même (iconPicked, plus haut).
+watch(label, (name) => { if (iconPicked.value) return; const ic = iconForName(name); if (ic) icon.value = ic })
+const pickIcon = (ic: ScheduleIcon) => { icon.value = ic; iconPicked.value = true }
+const iconOfSchedule = (s: Schedule): IconName => scheduleIcon(s.icon)
 const startMin = computed(() => fromTimeInput(start.value) ?? 8 * 60)
 const endMin = computed(() => fromTimeInput(end.value) ?? 16 * 60)
 // ±15 min sur l'heure choisie (début ou fin), dans la journée.
@@ -315,7 +321,7 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
         <div class="icons" role="radiogroup" :aria-label="t.schedules.iconLabel">
           <button
             v-for="ic in SCHEDULE_ICONS" :key="ic" type="button" role="radio" class="ic" :class="{ on: icon === ic }"
-            :aria-checked="icon === ic" :aria-label="t.schedules.icons[ic]" @click="icon = ic"
+            :aria-checked="icon === ic" :aria-label="t.schedules.icons[ic]" @click="pickIcon(ic)"
           ><AppIcon :name="ICON_NAME[ic]" :size="22" /></button>
         </div>
         <fieldset class="days">
