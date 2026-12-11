@@ -62,31 +62,50 @@ function journalApi(role = 'owner') {
         const kept = [...ITEMS, YESTERDAY].filter((i) => (wanted ? dayOf(i.at) === wanted : true))
         const items = kind === 'blocked' ? kept.filter((i) => i.kind === 'call_blocked') : kind === 'calls' ? kept.filter((i) => i.kind === 'call_in') : kept
         const counts = new URL(req.url()).searchParams.get('counts') === '1'
-        return { body: { items, next: null, ...(counts ? { today: { calls: 0, blocked: 2, messages: 0, unlocks: 0 } } : {}) } }
+        return { body: { items, next: null, ...(counts ? { today: { calls: 0, blocked: 2, messages: 0, unlocks: 0, sos: 0 } } : {}) } }
       }
     }
   }
 }
 
-test('journal : un jour, compteur « Bloqués », filtres, « À traiter » et « Autoriser ce numéro ? »', async ({ page }) => {
+test('journal : un jour, résumé et compteur « Bloqués », filtres, « Autoriser » dans la ligne et « Autoriser ce numéro ? »', async ({ page }) => {
   await page.clock.setFixedTime(NOW)
   const api = journalApi()
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
   // Un seul jour (NAR-233) : aujourd'hui à l'ouverture, nommé par le sélecteur et la liste.
-  // Carte semaine (« Journal plus vivant », NAR-290) : le jour affiché pressé ; chronologie par moments.
+  // Carte semaine (« Journal plus vivant », NAR-290) : le jour affiché pressé ; chronologie racontée en une seule
+  // liste, nommée par le jour (canvas, board 02, NAR-294).
   await expect(page.getByRole('list', { name: 'Jours de la semaine' }).getByRole('button', { pressed: true })).toHaveAccessibleName(/18 novembre/)
-  await expect(page.getByRole('region', { name: /· Aujourd’hui$/ }).first()).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Aujourd’hui', exact: true })).toBeVisible()
   // Aujourd'hui : « today », décidé par le serveur (horloge du téléphone jamais crue) ; hier n'y est
   // jamais (NAR-244).
   expect(api.days.every((d) => d === 'today')).toBe(true)
-  await expect(page.getByText(/^Mamie ·/)).toHaveCount(0)
-  await expect(page.getByText('numéro masqué · n’a pas sonné')).toBeVisible()
-  await expect(page.getByText(/^Maman ·/)).toBeVisible()
-  await expect(page.getByText('Maman · 2 min')).toBeVisible()
+  await expect(page.getByText('Mamie a appelé Fy')).toHaveCount(0)
+  // Lignes racontées : « Maman a appelé Fy · 2 min de discussion » ; numéro masqué bloqué, sans « Autoriser ».
+  const maman = page.getByText('Maman a appelé Fy')
+  await expect(maman).toBeVisible()
+  await expect(page.locator('li.story').filter({ has: maman })).toContainText('2 min de discussion')
+  const hidden = page.locator('li.story').filter({ hasText: 'numéro masqué' })
+  await expect(hidden).toContainText('Numéro inconnu bloqué')
+  await expect(hidden.getByRole('button')).toHaveCount(0)
 
-  // Plus de tuiles (02/12/2026) : les nombres du jour sont dans la feuille du filtre.
-  await expect(page.locator('.summary')).toHaveCount(0)
+  // Résumé du jour (board 02) : une phrase tirée des nombres, trois compteurs qui filtrent la chronologie.
+  const summary = page.getByRole('region', { name: 'Une journée calme, 2 appels inconnus bloqués' })
+  await expect(summary).toBeVisible()
+  const blockedCounter = summary.getByRole('button', { name: /^2 bloqués · / })
+  await expect(summary.getByRole('button')).toHaveCount(3)
+  await expect(blockedCounter).toHaveAttribute('aria-pressed', 'false')
+  await blockedCounter.click()
+  await expect(blockedCounter).toHaveAttribute('aria-pressed', 'true')
+  await expect(maman).toHaveCount(0)
+  expect(api.queries).toContain('blocked')
+  await expect(page.getByRole('button', { name: /^Afficher : Appels bloqués\. Changer le filtre/ })).toBeVisible()
+  // Second toucher : retour à « Tout ».
+  await blockedCounter.click()
+  await expect(blockedCounter).toHaveAttribute('aria-pressed', 'false')
+  await expect(maman).toBeVisible()
+  api.queries.length = 0
   // Filtre (02/12/2026) : « Afficher : Tout ▾ » ouvre une feuille de choix, avec le nombre du jour.
   const pick = page.getByRole('button', { name: /^Afficher : Tout\. Changer le filtre/ })
   await expect(pick).toHaveAttribute('aria-haspopup', 'dialog')
@@ -106,7 +125,7 @@ test('journal : un jour, compteur « Bloqués », filtres, « À traiter » et �
   await sheet.getByRole('button', { name: /^Appels bloqués/ }).click()
   await expect(sheet).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Afficher : Appels bloqués\. Changer le filtre/ })).toBeFocused()
-  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
+  await expect(maman).toHaveCount(0)
   expect(api.queries).toContain('blocked')
   // Nombres gardés après le filtre (pas redemandés) ; filtre annoncé.
   expect(await counts(page)).toContain('Appels bloqués 2')
@@ -115,21 +134,20 @@ test('journal : un jour, compteur « Bloqués », filtres, « À traiter » et �
   await page.getByRole('button', { name: /^Afficher : Appels bloqués/ }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
+  await expect(maman).toHaveCount(0)
   await filterTo(page, 'Tout')
-  await expect(page.getByText(/^Maman ·/)).toBeVisible()
+  await expect(maman).toBeVisible()
   await filterTo(page, 'Appels bloqués')
-  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
+  await expect(maman).toHaveCount(0)
 
-  // « À traiter » (NAR-266) : le numéro complet bloqué, hors de la chronologie ; le numéro masqué
-  // reste dans la chronologie, sans « Autoriser ».
+  // Board 02 : plus de bloc « À traiter » ; le numéro complet bloqué reste dans la chronologie, à son heure,
+  // avec « Autoriser » dans sa ligne ; le numéro masqué n'en a pas.
   await filterTo(page, 'Tout')
-  const todo = page.getByRole('region', { name: 'À traiter · 1' })
-  await expect(todo).toContainText('Appel bloqué · 11:54')
-  await expect(todo).toContainText('+261 32 98 765 43 n’est pas dans les contacts.')
-  await expect(page.locator('.part').first()).not.toContainText('+261 32 98 765 43')
+  const blockedRow = page.locator('li.story').filter({ hasText: '+261 32 98 765 43' })
+  await expect(blockedRow).toContainText('Numéro inconnu bloqué')
+  await expect(blockedRow.locator('time')).toHaveText('11:54')
   await expect(page.getByRole('button', { name: /^Autoriser/ })).toHaveCount(1)
-  await todo.getByRole('button', { name: 'Autoriser +261 32 98 765 43' }).click()
+  await blockedRow.getByRole('button', { name: 'Autoriser +261 32 98 765 43' }).click()
   const allow = page.getByRole('dialog', { name: 'Autoriser ce numéro ?' })
   await expect(allow).toContainText('+261 32 98 765 43 a essayé d’appeler Fy à 11:54.')
   await expect(allow).toContainText('Il deviendra le 1er contact autorisé sur 6, appelé en dernier en cas de SOS.')
@@ -141,8 +159,10 @@ test('journal : un jour, compteur « Bloqués », filtres, « À traiter » et �
   await allow.getByRole('button', { name: 'Autoriser' }).click()
   await expect(allow).toHaveCount(0)
   expect(api.added).toEqual([{ name: 'Tonton', phone: '+261329876543' }])
-  // Devenu un contact : sa carte disparaît, c'est annoncé ; le focus passe au titre « Chronologie ».
-  await expect(todo).toHaveCount(0)
+  // Devenu un contact : la ligne reste (c'est l'historique) mais perd « Autoriser », c'est annoncé ; le focus
+  // passe au titre « Chronologie ».
+  await expect(blockedRow).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Autoriser/ })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Chronologie' })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: '+261 32 98 765 43 est autorisé.' })).toHaveCount(1)
 })
@@ -151,8 +171,8 @@ test('journal : un contact (member) ne voit pas « Autoriser »', async ({ page 
   await page.clock.setFixedTime(NOW)
   await mockApi(page, journalApi('member').handlers)
   await page.goto('/espace/journal')
-  await expect(page.getByText('numéro masqué · n’a pas sonné')).toBeVisible()
-  // Pas de « À traiter » : le numéro reste dans la chronologie.
+  await expect(page.getByText('numéro masqué', { exact: true })).toBeVisible()
+  // Le numéro bloqué est dans la chronologie, sans « Autoriser » dans sa ligne.
   await expect(page.getByText('+261 32 98 765 43')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Autoriser/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Autoriser ce numéro' })).toHaveCount(0)
@@ -181,22 +201,27 @@ test('filtre : bouton et feuille de choix sans rien de coupé sur un petit écra
   expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= document.scrollingElement!.clientWidth)).toBe(true)
 })
 
-// NAR-231, refonte NAR-266 : à 360 px (et 320), le numéro d'un appel bloqué « À traiter » tient sur
-// une ligne ; « Autoriser » passe dessous, sur toute la largeur.
+// NAR-231, refonte NAR-294 (board 02) : à 360 px (et 320), le numéro d'un appel bloqué tient sur une ligne
+// dans sa ligne de chronologie ; « Autoriser » reste dans l'écran, sans recouvrir le numéro.
 for (const width of [360, 320]) {
-  test(`appel bloqué à ${width} px : numéro sur une seule ligne, « Autoriser » dessous`, async ({ page }) => {
+  test(`appel bloqué à ${width} px : numéro sur une seule ligne, « Autoriser » dans la ligne`, async ({ page }) => {
     await page.clock.setFixedTime(NOW)
     await page.setViewportSize({ width, height: 800 })
     await mockApi(page, journalApi().handlers)
     await page.goto('/espace/journal')
-    const number = page.locator('.todo-card .number', { hasText: '+261 32 98 765 43' })
+    const row = page.locator('li.story').filter({ hasText: '+261 32 98 765 43' })
+    const number = row.getByText('+261 32 98 765 43', { exact: true })
     await expect(number).toBeVisible()
+    // Mesures après l'entrée animée des lignes (léger zoom).
+    await row.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
     const lineHeight = await number.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
-    expect((await number.boundingBox())!.height).toBeLessThan(lineHeight * 1.5)
     const nb = (await number.boundingBox())!
+    expect(nb.height).toBeLessThan(lineHeight * 1.5)
     expect(nb.x + nb.width).toBeLessThanOrEqual(width - 16)
-    const allow = (await page.getByRole('button', { name: /^Autoriser/ }).boundingBox())!
-    expect(allow.y).toBeGreaterThan(nb.y)
+    const allow = (await row.getByRole('button', { name: /^Autoriser/ }).boundingBox())!
+    expect(allow.x + allow.width).toBeLessThanOrEqual(width - 16)
+    // Ni recouvrement : à droite du numéro, ou dessous.
+    expect(allow.x >= nb.x + nb.width || allow.y >= nb.y + nb.height).toBe(true)
     expect(allow.height).toBeGreaterThanOrEqual(48)
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= document.scrollingElement!.clientWidth)).toBe(true)
   })
@@ -246,6 +271,9 @@ test('défilement seulement quand le journal dépasse l’écran ; nombres du jo
   await page.goto('/espace/journal')
   const today = page.locator('div.days')
   await expect(today.locator('li').first()).toBeVisible()
+  // Lignes entrées en glissant (board 02, NAR-294) : mesure une fois l'animation finie.
+  const settled = () => today.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+  await settled()
   expect(await today.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
 
   // Beaucoup de lignes : la liste garde sa hauteur naturelle, seule la page défile.
@@ -259,6 +287,7 @@ test('défilement seulement quand le journal dépasse l’écran ; nombres du jo
   // Nombres du jour dans la feuille du filtre (« Tout », puis ce qui demande votre attention).
   expect((await counts(page)).slice(0, 3)).toEqual(['Tout 30', 'SOS 0', 'Sorties du verrou 0'])
   await expect(today.locator('li')).toHaveCount(31)
+  await settled()
   expect(await today.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeGreaterThan(800)
   // Page au bout : la dernière ligne reste au-dessus de la barre d'onglets.
@@ -272,9 +301,10 @@ test('défilement seulement quand le journal dépasse l’écran ; nombres du jo
   await expect(page.getByRole('button', { name: /^Afficher : Appels/ })).toHaveClass(/\bactive\b/)
 })
 
-// NAR-233, refonte NAR-290 (« Journal plus vivant ») : carte semaine (7 jours, jamais demain) et feuille « Choisir une
-// date » (grille du mois, 90 jours, « Revenir à aujourd'hui ») ; liste et nombres sont ceux du jour choisi.
-test('carte semaine et calendrier : jour choisi, bornes, retour à aujourd’hui', async ({ page }) => {
+// NAR-233, refonte NAR-290 (« Journal plus vivant ») puis NAR-294 (boards 02 et 27) : carte semaine (7 jours, jamais
+// demain) ; la date de l'en-tête ouvre la feuille « Choisir une date » (titre = le mois, résumé du mois, cases teintées,
+// dernier SOS du mois, 90 jours, « Revenir à aujourd'hui ») ; liste et nombres sont ceux du jour choisi.
+test('carte semaine et calendrier : jour choisi, bornes, dernier SOS du mois, retour à aujourd’hui', async ({ page }) => {
   await page.clock.setFixedTime(NOW)
   await page.setViewportSize({ width: 360, height: 800 })
   const yesterdayItem = { id: '6f1c2b1e-0000-4000-8000-000000000409', kind: 'call_out', at: ago(24), contactId: 'c1', name: 'Papa', phone: '+261331234567', durationS: 30 }
@@ -287,7 +317,8 @@ test('carte semaine et calendrier : jour choisi, bornes, retour à aujourd’hui
     const items = [...ITEMS, yesterdayItem].filter((i) => !wanted || dayOf(i.at) === wanted)
     return { body: { items, next: null, today: { calls: items.filter((i) => i.kind !== 'call_blocked').length, blocked: items.filter((i) => i.kind === 'call_blocked').length, messages: 0, unlocks: 0 } } }
   }
-  api.handlers[`GET /api/children/${FY.id}/journal/days`] = () => ({ body: { days: [{ day: '2026-11-17', sos: false }, { day: '2026-11-18', sos: false }] } })
+  // Jeudi 5 novembre : un SOS, hors de la semaine affichée.
+  api.handlers[`GET /api/children/${FY.id}/journal/days`] = () => ({ body: { days: [{ day: '2026-11-05', sos: true }, { day: '2026-11-17', sos: false }, { day: '2026-11-18', sos: false }] } })
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
   // Mercredi 18 novembre : la semaine du lundi 12 au mercredi 18 (7 jours finissant aujourd'hui), jamais demain.
@@ -299,33 +330,48 @@ test('carte semaine et calendrier : jour choisi, bornes, retour à aujourd’hui
   // Point d'activité sous les jours rendus par le serveur.
   await expect(page.locator('.days li').first()).toBeVisible()
   await expect(page.locator('.week .day .mark.on')).toHaveCount(2)
-  await expect(page.getByText(/^Papa ·/)).toHaveCount(0)
+  // Plus de flèches de semaine ni de bouton calendrier dans la carte : le mois y reste, pour les lecteurs d'écran.
+  await expect(page.getByRole('region', { name: 'Jour affiché' }).getByRole('heading', { name: 'Novembre 2026' })).toHaveClass(/visually-hidden/)
+  await expect(page.getByRole('region', { name: 'Jour affiché' }).getByRole('button')).toHaveCount(7)
+  await expect(page.getByText('Fy a appelé Papa')).toHaveCount(0)
 
   await page.getByRole('button', { name: /17 novembre/ }).click()
-  await expect(page.getByText(/^Papa ·/)).toBeVisible()
-  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /· Hier$/ }).first()).toBeVisible()
+  await expect(page.getByText('Fy a appelé Papa')).toBeVisible()
+  await expect(page.getByText('Maman a appelé Fy')).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Hier', exact: true })).toBeVisible()
   expect(await counts(page)).toContain('Appels 1')
   expect(days).toContain('2026-11-17')
 
-  // Calendrier : novembre, jours d'après aujourd'hui et d'avant 90 jours désactivés ; « Revenir à aujourd'hui ».
-  await page.getByRole('button', { name: 'Calendrier' }).click()
+  // Calendrier, ouvert par la date de l'en-tête : novembre, jours actifs et SOS du mois, cases teintées ; jours
+  // d'après aujourd'hui et d'avant 90 jours désactivés ; « Revenir à aujourd'hui ».
+  const opener = page.getByRole('button', { name: /^Hier, .*17.* · Calendrier$/ })
+  await expect(opener).toHaveAttribute('aria-haspopup', 'dialog')
+  await opener.click()
   const cal = page.getByRole('dialog', { name: 'Choisir une date' })
-  await expect(cal).toContainText('Novembre 2026')
+  await expect(cal.getByRole('heading', { name: 'Novembre 2026' })).toBeVisible()
+  await expect(cal).toContainText('3 jours actifs · 1 SOS')
+  await expect(cal.getByRole('button', { name: /17 novembre/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(cal.getByRole('button', { name: /\b5 novembre/ })).toHaveClass(/\bsos\b/)
+  await expect(cal.getByRole('button', { name: /16 novembre/ })).toHaveClass(/\bcalm\b/)
   await expect(cal.getByRole('button', { name: /19 novembre/ })).toBeDisabled()
   await expect(cal.getByRole('button', { name: 'Mois suivant' })).toBeDisabled()
   await cal.getByRole('button', { name: /10 novembre/ }).click()
   await expect(cal).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Journée calme pour Fy' })).toBeVisible()
   await expect(page.getByText('Aucun appel, message ni alerte ce jour-là.')).toBeVisible()
-  await page.getByRole('button', { name: 'Calendrier' }).click()
+  // Raccourci vers le dernier SOS du mois.
+  await page.getByRole('button', { name: /· Calendrier$/ }).click()
+  await cal.getByRole('button', { name: /^Jeudi 5 · SOS/ }).click()
+  await expect(cal).toHaveCount(0)
+  await expect.poll(() => days.at(-1)).toBe('2026-11-05')
+  await page.getByRole('button', { name: /· Calendrier$/ }).click()
   for (let k = 0; k < 3; k++) await cal.getByRole('button', { name: 'Mois précédent' }).click()
   await expect(cal).toContainText('Août 2026')
   await expect(cal.getByRole('button', { name: 'Mois précédent' })).toBeDisabled()
   await expect(cal.getByRole('button', { name: /20 août/ })).toBeDisabled()
   await expect(cal.getByRole('button', { name: /21 août/ })).toBeEnabled()
   await cal.getByRole('button', { name: 'Revenir à aujourd’hui' }).click()
-  await expect(page.getByText(/^Maman ·/)).toBeVisible()
+  await expect(page.getByText('Maman a appelé Fy')).toBeVisible()
   expect(days.at(-1)).toBe('today')
 })
 
@@ -362,7 +408,7 @@ test('« Voir plus » : la date retenue par le serveur, jamais « today » de no
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
   await page.getByRole('button', { name: 'Voir plus' }).click()
-  await expect(page.getByText(/^Maman ·/)).toBeVisible()
+  await expect(page.getByText('Maman a appelé Fy')).toBeVisible()
   expect(asked[0]).toBe('today|début')
   expect(asked.filter((a) => a.endsWith('suite'))).toEqual(['2026-11-18|suite'])
 })
@@ -420,7 +466,7 @@ test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre,
   expect((await counts(page)).slice(1, 2)).toEqual(['SOS 2'])
   await filterTo(page, 'SOS')
   await expect.poll(() => kinds.at(-1)).toBe('sos')
-  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
+  await expect(page.getByText('Maman a appelé Fy')).toHaveCount(0)
   // La ligne entière ouvre l'écran de l'alerte.
   await rows.nth(0).click({ position: { x: 200, y: 10 } })
   await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS[0].id}$`))
@@ -428,7 +474,7 @@ test('SOS au journal : issue de chaque alerte, tuile « SOS » en tête, filtre,
   await page.getByRole('link', { name: 'Retour au journal' }).click()
   await expect(page).toHaveURL(/\/espace\/journal$/)
   await expect(page.getByRole('button', { name: /^Afficher : SOS/ })).toBeVisible()
-  await expect(page.getByText(/^Maman ·/)).toHaveCount(0)
+  await expect(page.getByText('Maman a appelé Fy')).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Accueil' }).click()
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Journal' }).click()
   await expect(page.getByRole('button', { name: /^Afficher : Tout/ })).toBeVisible()
