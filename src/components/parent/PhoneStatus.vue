@@ -223,7 +223,6 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
               <dt>{{ it.label }}</dt>
               <dd><span v-if="it.low" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ it.text }}</dd>
               <span v-if="it.key === 'battery'" class="gauge" aria-hidden="true"><span :style="{ width: `${Math.max(0, Math.min(100, d.batteryPct ?? 0))}%` }" /></span>
-              <span v-else-if="it.key === 'network'" class="bars" aria-hidden="true"><span v-for="n in 4" :key="n" :class="{ on: (d.network === 'wifi' || d.network === 'mobile') && n <= 3 }" /></span>
             </div>
           </dl>
           <div class="meta tiles-meta">

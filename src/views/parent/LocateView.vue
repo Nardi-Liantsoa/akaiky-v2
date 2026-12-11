@@ -120,7 +120,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         <div>
           <strong v-if="position">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }}</strong>
           <span v-if="statusText">{{ statusText }}</span>
-          <span v-if="mapOff && position" class="note">{{ t.locate.mapUnavailable }}</span>
+          <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="note">{{ t.locate.mapUnavailable }}</span>
         </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

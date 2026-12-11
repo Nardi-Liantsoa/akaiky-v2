@@ -66,7 +66,7 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
   await expect(cardButton(page, 'Tiana')).toHaveAttribute('aria-current', 'true')
 })
 
-test('renommer puis retirer un enfant par le menu « ⋯ » (feuille de confirmation)', async ({ page }) => {
+test('renommer puis retirer un enfant par le crayon de la carte (feuille de confirmation)', async ({ page }) => {
   // Menu « ⋯ » : carte d'un enfant relié (NAR-289 : sans téléphone, un crayon le remplace).
   const api = childrenApi([{ ...kid(1, 'Fy'), phoneLastSeenAt: new Date().toISOString() }, kid(2, 'Tiana', 'blue')])
   const fy = api.items()[0]
@@ -78,22 +78,15 @@ test('renommer puis retirer un enfant par le menu « ⋯ » (feuille de confirma
     [`DELETE /api/children/${fy.id}`]: () => { api.set(api.items().slice(1)); return { body: { ok: true } } }
   })
   await page.goto('/espace')
-  await page.getByRole('button', { name: 'Actions pour Fy' }).click()
-  await expect(page.getByRole('dialog', { name: 'Actions pour Fy' })).toBeVisible()
-  // Échap ferme la feuille, le focus revient sur « ⋯ ».
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Actions pour Fy' })).toBeFocused()
-  await page.getByRole('button', { name: 'Actions pour Fy' }).click()
-  await page.getByRole('dialog').getByRole('link', { name: 'Modifier' }).click()
+  // Crayon « Modifier le profil » sur la carte (le menu « ⋯ » est retiré du téléphone, 11/12/2026).
+  await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByLabel('Prénom')).toHaveValue('Fy')
   await page.getByLabel('Prénom').fill('Fyfy')
   await page.locator('.form-bar').getByRole('button').last().click()
   await expect(cardButton(page, 'Fyfy')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Actions pour Fyfy' }).click()
-  await page.getByRole('dialog').getByRole('link', { name: 'Modifier' }).click()
+  await page.getByRole('link', { name: 'Modifier le profil de Fyfy' }).click()
   const isDelete = (r: import('@playwright/test').Request) => r.method() === 'DELETE'
   // Annuler, Échap, fond : rien n'est retiré, le focus revient sur « Retirer cet enfant ».
   const remove = page.getByRole('button', { name: 'Retirer Fyfy' })
@@ -115,7 +108,7 @@ test('contact : voit les enfants, ni ajout ni menu', async ({ page }) => {
   await page.goto('/espace')
   await expect(cardButton(page, 'Fy')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ajouter un enfant', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Actions pour Fy' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toHaveCount(0)
   // Adresse du formulaire tapée à la main : retour à l'accueil.
   await page.goto('/espace/enfant/nouveau')
   await expect(page).toHaveURL(/\/espace$/)

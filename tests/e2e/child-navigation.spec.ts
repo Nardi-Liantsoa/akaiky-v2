@@ -29,10 +29,12 @@ const menu = (page: Page, name: string) => page.getByRole('dialog', { name: `Act
 const more = (page: Page, name: string) => page.getByRole('button', { name: `Actions pour ${name}` })
 const isPatch = (r: Request) => r.method() === 'PATCH'
 
+// Menu « ⋯ » : ordinateur seulement depuis le 11/12/2026 (fiche de l'enfant ; sur téléphone, un crayon).
 test('menu « ⋯ » : fermé par ×, le fond ou Échap, focus rendu à « ⋯ » ; plus de grand « Fermer »', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+  await page.setViewportSize({ width: 1280, height: 800 })
   await setup(page)
   await page.goto('/espace')
+  await page.locator('.kid', { hasText: 'Tiana' }).click()
   for (const how of ['icon', 'backdrop', 'escape'] as const) {
     await more(page, 'Tiana').click()
     const sheet = menu(page, 'Tiana')
@@ -63,6 +65,9 @@ test('menu « ⋯ » : « Téléphone » seulement quand un téléphone est reli
   await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toBeVisible()
   // Tiana, téléphone relié : son journal (refonte NAR-265) ;
   // « Téléphone » mène à l'appairage.
+  // Menu « ⋯ » : sur ordinateur (fiche de l'enfant choisi).
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.locator('.kid', { hasText: 'Tiana' }).click()
   await more(page, 'Tiana').click()
   await expect(menu(page, 'Tiana').getByRole('link').locator('.label')).toHaveText(['Journal de Tiana', 'Téléphone de Tiana', 'Modifier le profil'])
   await menu(page, 'Tiana').getByRole('link', { name: /^Téléphone de Tiana/ }).click()

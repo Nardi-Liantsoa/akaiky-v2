@@ -10,7 +10,6 @@ import { children, loadChildren, selectChild } from '../../store/children'
 import { activeSosFor } from '../../store/sosAlerts'
 import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
-import ChildMenu from './ChildMenu.vue'
 import PhoneStatus from './PhoneStatus.vue'
 import LastPositionCard from './LastPositionCard.vue'
 import DayStrip from './DayStrip.vue'
@@ -43,6 +42,8 @@ const ring = (c: Child) => (sosOf(c) ? 'alert' : !c.phoneLastSeenAt ? 'unlinked'
 // en ligne = tout va bien et un passage il y a moins de 20 minutes.
 function silentOf(c: Child) { return !!alertsFor[c.id]?.includes('silent') }
 function onlineOf(c: Child) { return level(c) === 'ok' && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000 }
+// Pas « en ligne » et état connu : la frise et la carte parlent de dernière connexion (jamais pendant le chargement).
+function staleOf(c: Child) { return level(c) !== null && !onlineOf(c) }
 function sinceText(c: Child) {
   const ms = now.value.getTime() - Date.parse(c.phoneLastSeenAt ?? '')
   return ms >= 86_400_000 ? t.value.children.desktop.days(Math.floor(ms / 86_400_000)) : shortDuration(ms, t.value)
@@ -66,22 +67,6 @@ const cards = computed(() => sortBySeverity(
   children.order
 ))
 watch(() => cards.value.map((c) => c.id).join(','), () => { children.order = cards.value.map((c) => c.id) }, { immediate: true })
-const menuFor = ref<Child | null>(null)
-const menuOpener = ref<HTMLElement | null>(null)
-function openMenu(c: Child, e: MouseEvent) {
-  menuOpener.value = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
-  menuFor.value = c
-}
-// Sous-titre du menu (maquette page 32) : l'état de l'enfant, puis son dernier passage.
-const menuSubtitle = computed(() => {
-  const c = menuFor.value
-  if (!c) return ''
-  if (!c.phoneLastSeenAt) return t.value.children.card.notLinked
-  const state = sosOf(c) ? t.value.children.card.sos : level(c) ? t.value.children.levels[level(c) ?? 'none'] : ''
-  return [state, lastSeen(c.phoneLastSeenAt, t.value, locale.value, now.value)].filter(Boolean).join(' · ')
-})
-// Enfant retiré entre-temps (relecture) : son menu se ferme, jamais d'action sur un autre.
-watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) => c.id === menuFor.value?.id)) menuFor.value = null })
 // Heure courante, relue chaque minute : « vu à … aujourd'hui » change de jour à minuit.
 const now = ref(new Date())
 // « Téléphone vu à … » relu chaque minute tant que l'accueil est ouvert (le téléphone
@@ -131,7 +116,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
               <span v-if="!c.phoneLastSeenAt" class="pill unlinked"><span class="dot" aria-hidden="true" />{{ t.children.card.notLinked }}</span>
               <!-- En ligne / hors ligne (NAR-289) : l'état sous le prénom, puis le dernier passage. -->
               <template v-else-if="!sosOf(c) && silentOf(c)">
-                <span class="state offline">{{ t.children.card.offlineFor(sinceText(c)) }}</span>
+                <span class="state offline" role="alert">{{ t.children.card.offlineFor(sinceText(c)) }}<span class="visually-hidden">{{ ` ${t.children.desktop.offlineHint(c.firstName)}` }}</span></span>
                 <span class="status">{{ t.children.card.seenLong(formatDay(c.phoneLastSeenAt, locale), formatClock(new Date(c.phoneLastSeenAt))) }}</span>
               </template>
               <!-- État pas encore lu : la ligne de l'état est réservée (la carte ne bouge pas à son arrivée). -->
@@ -148,12 +133,11 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           </button>
         </h2>
         <!-- Menu : gestionnaires, et tout membre dès qu'un téléphone est relié (« Où est … ? », NAR-205). -->
-        <RouterLink v-if="!c.phoneLastSeenAt && canManage()" class="edit" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)">
+        <!-- Crayon « Modifier le profil » (gestionnaires) sur toutes les cartes : le menu « ⋯ » est retiré du téléphone
+             (retour utilisateur du 11/12/2026) ; le journal est dans « Tout voir », le téléphone dans Réglages. -->
+        <RouterLink v-if="canManage()" class="edit" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)">
           <AppIcon name="edit" :size="20" />
         </RouterLink>
-        <button v-else-if="c.phoneLastSeenAt" type="button" class="more" :aria-label="t.children.actions(c.firstName)" @click="openMenu(c, $event)">
-          <AppIcon name="more" :size="22" />
-        </button>
       </div>
       <!-- Bandeau d'alerte, puis Appeler et Message, puis pastilles du téléphone (maquette 01,
            NAR-227) ; « Aujourd'hui · N appels, N bloqués › » ouvre le journal de l'enfant. -->
@@ -190,7 +174,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           <!-- Maquette « Carte Rasoa » (NAR-289) : la dernière position, puis Code parent et Réglages, puis la frise ;
                pas pendant un SOS. -->
           <template v-if="!sosOf(c)">
-            <LastPositionCard :child="c" :offline="silentOf(c)" />
+            <LastPositionCard :child="c" :offline="staleOf(c)" />
             <nav class="duo" :aria-label="t.children.card.shortcuts(c.firstName)">
               <RouterLink v-if="canManage()" class="duo-btn" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
                 <AppIcon name="lock" :size="20" class="lock" />{{ t.children.parentCode }}
@@ -200,7 +184,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
                 <AppIcon name="sliders" :size="20" />{{ t.children.card.settings }}
               </RouterLink>
             </nav>
-            <RecentActivity :child-id="c.id" :offline="silentOf(c)" :last-seen-at="c.phoneLastSeenAt" />
+            <RecentActivity :child-id="c.id" :offline="staleOf(c)" :last-seen-at="c.phoneLastSeenAt" :now="now" />
           </template>
         </template>
       </PhoneStatus>
@@ -237,7 +221,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       <RouterLink class="add" :to="{ name: 'enfant-nouveau' }"><AppIcon name="plus" :size="20" />{{ t.children.add }}</RouterLink>
     </li>
   </ul>
-  <ChildMenu v-if="menuFor" :child="menuFor" :opener="menuOpener" :subtitle="menuSubtitle" @close="menuFor = null" />
 </template>
 
 <style scoped>
@@ -413,9 +396,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
-.more:hover {
-  background: var(--surface-muted);
-}
 .head {
   display: flex;
   align-items: center;
@@ -500,22 +480,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .seen {
   white-space: nowrap;
 }
-.more {
-  flex: none;
-  width: var(--tap);
-  height: var(--tap);
-  /* « ⋯ » discret (maquette 01) : sans contour, fond au survol seulement. */
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-soft);
-  font: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  cursor: pointer;
-}
 .no-phone {
   display: flex;
   flex-direction: column;
@@ -531,7 +495,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   text-decoration: none;
 }
 .select:focus-visible,
-.more:focus-visible,
 .add:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -579,6 +542,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   background: var(--accent-yellow, #e0a526);
 }
 .edit {
+  /* Même place sur toutes les cartes (retour utilisateur du 11/12/2026) : en haut à droite, au niveau du prénom. */
+  align-self: flex-start;
+  margin-top: var(--space-1);
   display: grid;
   flex: none;
   place-items: center;

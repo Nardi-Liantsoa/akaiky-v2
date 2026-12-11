@@ -196,9 +196,10 @@ test('accueil : ligne « Aujourd’hui », « ⋯ » et l’en-tête de la carte
     [`GET /api/children/${FY}/journal`]: () => ({ body: { items: [], next: null } })
   })
   await page.goto('/espace')
-  const more = page.getByRole('button', { name: 'Actions pour Fy' })
+  // Crayon « Modifier le profil » (le menu « ⋯ » est retiré du téléphone, 11/12/2026).
+  const more = page.getByRole('link', { name: 'Modifier le profil de Fy' })
   await expect(more).toBeVisible()
-  // Icône du jeu commun, sans texte « ⋯ » ; le nom vient d'aria-label.
+  // Icône du jeu commun, sans texte ; le nom vient d'aria-label.
   await expect(more.locator('svg')).toHaveCount(1)
   await expect(more).toHaveText('')
   for (const target of [page.getByRole('link', { name: 'Tout voir' }), more, page.getByRole('button', { name: /^Fy / })]) {

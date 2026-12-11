@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { getJournal, type JournalItem } from '../../api/journal'
+import { getJournal, type JournalItem, type JournalToday } from '../../api/journal'
 import { useT } from '../../composables/useT'
 import { selectChild } from '../../store/children'
 import LogItem from '../log/LogItem.vue'
@@ -12,15 +12,20 @@ import { formatClock, formatDay, relativeTime } from '../../lib/format'
 // En ligne : « Aujourd'hui » (journal du jour) ; hors ligne : « Dernière activité », tous jours confondus,
 // avec la date. « Tout voir » ouvre le journal de cet enfant.
 // lastSeenAt : première ligne de la frise (maquette) : « En ligne · il y a 2 min » ou « Dernière connexion · date ».
-const props = defineProps<{ childId: string, offline: boolean, lastSeenAt: string }>()
+const props = defineProps<{ childId: string, offline: boolean, lastSeenAt: string, now: Date }>()
 const t = useT()
 const items = ref<JournalItem[] | null>(null)
+// Nombres du jour (SOS, appels bloqués) : gardés sur la carte, comme l'ancienne ligne « Aujourd'hui » (NAR-252).
+const today = ref<JournalToday | null>(null)
+let generation = 0
 async function load() {
-  const id = props.childId
+  const mine = ++generation
   try {
-    const page = await getJournal(id, { limit: 2, day: props.offline ? undefined : 'today' })
-    if (id === props.childId) items.value = page.items.slice(0, 2)
-  } catch { if (items.value === null) items.value = [] }
+    const page = await getJournal(props.childId, { limit: 2, counts: true, day: props.offline ? undefined : 'today' })
+    if (mine !== generation) return
+    items.value = page.items.slice(0, 2)
+    if (page.today) today.value = page.today
+  } catch { if (mine === generation && items.value === null) items.value = [] }
 }
 watch(() => [props.childId, props.offline], () => { items.value = null; void load() }, { immediate: true })
 const timer = setInterval(() => { if (document.visibilityState === 'visible') void load() }, 60_000)
@@ -31,6 +36,10 @@ onBeforeUnmount(() => clearInterval(timer))
   <section class="recent" :class="{ offline }" :aria-labelledby="`recent-${childId}`">
     <header>
       <h3 :id="`recent-${childId}`">{{ offline ? t.parent.log.lastActivity : t.parent.log.todayTitle }}</h3>
+      <span v-if="today && (today.sos || today.blocked)" class="chips">
+        <span v-if="today.sos" class="chip sos">{{ t.children.card.sosChip(today.sos) }}</span>
+        <span v-if="today.blocked" class="chip blocked">{{ t.children.card.blockedChip(today.blocked) }}</span>
+      </span>
       <RouterLink class="all" :to="{ name: 'journal' }" @click="selectChild(childId)">{{ t.parent.log.seeAllShort }}</RouterLink>
     </header>
     <ul class="list">
@@ -38,7 +47,7 @@ onBeforeUnmount(() => clearInterval(timer))
         <span class="tl-dot" aria-hidden="true" />
         <span class="tl-body">
           <span class="tl-title">{{ offline ? t.parent.log.lastConnection : t.children.card.online }}</span>
-          <time class="tl-at" :datetime="lastSeenAt">{{ offline ? `${formatDay(lastSeenAt, locale)} · ${formatClock(new Date(lastSeenAt))}` : relativeTime(lastSeenAt, t, locale, new Date()) }}</time>
+          <time class="tl-at" :datetime="lastSeenAt">{{ offline ? `${formatDay(lastSeenAt, locale)} · ${formatClock(new Date(lastSeenAt))}` : relativeTime(lastSeenAt, t, locale, now) }}</time>
         </span>
       </li>
       <LogItem v-for="i in items ?? []" :key="i.id" :item="i" :child-id="childId" :can-allow="false" timeline :with-date="offline" />
@@ -117,5 +126,25 @@ h3 {
 .tl-at {
   color: var(--text-soft);
   font-size: var(--fs-small);
+}
+.chips {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  margin-left: var(--space-2);
+}
+.chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.chip.sos {
+  background: color-mix(in srgb, var(--sos) 14%, var(--surface));
+  color: var(--sos-deep);
+}
+.chip.blocked {
+  background: color-mix(in srgb, var(--accent-orange-deep) 14%, var(--surface));
+  color: var(--accent-orange-deep);
 }
 </style>

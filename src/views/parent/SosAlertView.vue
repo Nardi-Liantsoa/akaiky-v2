@@ -182,7 +182,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         />
         <template v-else>
           <FakeMap class="fake" :marker="alert.position ? 'pin' : 'none'" tone="sos" />
-          <span v-if="mapOff" class="soon">{{ t.locate.mapUnavailable }}</span>
+          <span v-if="alert.position && (mapOff || !inMadagascar(alert.position.lat, alert.position.lng))" class="soon">{{ t.locate.mapUnavailable }}</span>
         </template>
       </div>
 
