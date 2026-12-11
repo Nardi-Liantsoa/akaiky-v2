@@ -290,9 +290,9 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       </div>
       <!-- Résumé du jour (maquette web page 2). « Jours avec activité » attend le serveur (NAR-288). -->
       <aside v-if="desktop" class="desk-side">
-        <!-- Titre en petites capitales hors de la carte, comme « Chronologie » : titres et cartes alignés. -->
-        <h2 id="sum-title" class="kicker">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
+        <!-- Maquette web page 2 : titre dans la carte, haut de la carte au niveau du premier titre de gauche. -->
         <section class="card summary" aria-labelledby="sum-title">
+          <h2 id="sum-title" class="sum-title">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
           <div class="sum-grid">
             <p class="sum"><strong>{{ chipCount('all') ?? '—' }}</strong><span>{{ t.parent.log.deskEvents }}</span></p>
             <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong>{{ alertCount ?? '—' }}</strong><span>{{ t.parent.log.deskAlerts }}</span></p>
@@ -454,6 +454,19 @@ h1 {
 }
 .desk-side {
   display: grid;
+  gap: var(--space-4);
+  /* Même retrait que le premier titre de la colonne de gauche (.kicker) : hauts alignés. */
+  margin-top: var(--space-4);
+}
+.sum-title {
+  margin: 0 0 var(--space-3);
+}
+/* « Voir plus » : bouton pointillé sur toute la largeur (maquette web page 2). */
+.desk-cols .more {
+  width: 100%;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-deep);
 }
 .summary {
   padding: var(--space-4);
