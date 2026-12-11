@@ -9,6 +9,7 @@ import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
 import WeekStrip from '../../components/log/WeekStrip.vue'
 import DaySummary from '../../components/log/DaySummary.vue'
+import RollingNumber from '../../components/ui/RollingNumber.vue'
 import AllowNumberSheet from '../../components/log/AllowNumberSheet.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { formatPhone, isE164 } from '../../lib/phone'
@@ -400,8 +401,8 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         <section class="card summary" aria-labelledby="sum-title">
           <h2 id="sum-title" class="sum-title">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
           <div class="sum-grid">
-            <p class="sum"><strong>{{ chipCount('all') ?? '—' }}</strong><span>{{ t.parent.log.deskEvents }}</span></p>
-            <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong>{{ alertCount ?? '—' }}</strong><span>{{ t.parent.log.deskAlerts }}</span></p>
+            <p class="sum"><strong><RollingNumber :value="chipCount('all') ?? '—'" /></strong><span>{{ t.parent.log.deskEvents }}</span></p>
+            <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong><RollingNumber :value="alertCount ?? '—'" /></strong><span>{{ t.parent.log.deskAlerts }}</span></p>
           </div>
           <p v-if="isToday && current.phoneLastSeenAt" class="sum-note">{{ t.parent.log.deskLastSignal(lastSeen(current.phoneLastSeenAt, t, locale)) }}</p>
         </section>
