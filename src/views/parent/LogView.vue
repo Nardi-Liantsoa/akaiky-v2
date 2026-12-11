@@ -431,10 +431,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
   display: grid;
 }
 .head-day {
+  /* Date en texte (pas le bouton natif gris, illisible en mode sombre, NAR-311). */
   padding: 0;
   border: 0;
   background: none;
-  font: inherit;
+  font-family: inherit;
   cursor: pointer;
   color: var(--text-soft);
   font-size: 0.92rem;

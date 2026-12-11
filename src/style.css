@@ -36,6 +36,8 @@
   /* Contour du bouton des secours sur fond clair (planche 09, NAR-241). */
   --sos-line: #ecbab4;
   --call: #0b795c;
+  /* Avatar vert d'un enfant (en sombre : plus foncé que --call, sous l'initiale blanche). */
+  --avatar-green: var(--call);
   --navy: #203f82;
   --on-color: #ffffff;
   --tint-peach: #ffe3ce;
@@ -123,9 +125,8 @@
 
   --font-body: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  /* Mode sombre : absent des maquettes, donc désactivé explicitement (une
-   * WebView ou un navigateur en thème sombre ne doit pas recolorer les
-   * contrôles natifs sur fond clair). */
+  /* Thème clair par défaut ; l'app parent passe en sombre avec le réglage du téléphone (plus bas).
+   * L'app de l'enfant reste claire (une WebView en thème sombre ne recolore pas ses contrôles). */
   color-scheme: light;
 }
 /* Fonds gris de l'app parent (maquettes du 10 et du 11/12/2026, mesurés #f3f2ed) : plus clairs qu'avant (#e9e5dc,
@@ -144,6 +145,94 @@
   --settings-hero: #c4572c;
   --settings-days: #2e46a8;
   --settings-sos: #c7342b;
+}
+/* Mode sombre de l'app parent (canvas « Encore plus loin », board D, NAR-311) : suit le réglage du
+   téléphone (prefers-color-scheme), sans option. Fond nuit, cartes ardoise, encres claires (≥ 4.5:1) ;
+   les couleurs des enfants gardent leur teinte, un peu adoucies ; le rouge SOS devient bordeaux en fond
+   (texte blanc) et corail en texte. Jetons --k-* : couleurs du canvas écrites dans les composants
+   (`var(--k-…, #valeur claire)`), définis ici seulement : en clair, chaque composant garde sa valeur.
+   Jetons à double usage (fond plein et texte) : --call / --accent deviennent un vert clair à encre
+   foncée (--accent-ink), --sos reste un fond (bordeaux), --danger et --sos-deep deviennent des encres. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-child-app]) {
+    color-scheme: dark;
+    --bg-parent: #15181f;
+    --surface-card: #1f2330;
+    --surface-muted: #2b3040;
+    --ink: #eef0f4;
+    --ink-soft: #c3c8d3;
+    --ink-mute: #a3a9b6;
+    --border: #2b3040;
+    --border-strong: #6b7385;
+    --sos: #8f241d;
+    --sos-deep: #ff9d90;
+    --sos-line: #6f1b15;
+    --call: #5cc08d;
+    --navy: #6f8fd6;
+    --tint-peach: #5a3826;
+    --accent-orange: #d27238;
+    --accent-orange-deep: #d9773d;
+    --tint-sky: #24344d;
+    --accent-blue: #5b8fd0;
+    --tint-lilac: #352c4d;
+    --accent-violet: #9a83db;
+    --tint-mint: #22382d;
+    --tint-butter: #3a3020;
+    --accent-yellow: #d9a632;
+    --warning-ink: #f3d28a;
+    --accent-deep: #8fd3ad;
+    --accent-ink: #0f1a14;
+    --danger: #ff9d90;
+    /* Icônes (≥ 3:1 sur la carte, et sous une icône blanche dans leur pastille). */
+    --icon-settings: #8a91a0;
+    --icon-alert: #e0675c;
+    --icon-danger: #e0675c;
+    --icon-ok: #3a9a6c;
+    --icon-mail: #3a9a6c;
+    --shadow-float: 0 6px 24px rgb(0 0 0 / 45%);
+    /* Avatar vert d'un enfant : initiale blanche (le vert de --call est trop clair pour elle). */
+    --avatar-green: #2a7d56;
+    --journal-green: #8fd3ad;
+    --journal-red: #ff8f82;
+    --journal-bar: #4f8f6f;
+    --journal-empty: #2a2f3a;
+    --journal-online: #4cc287;
+    --settings-hero: #e08a55;
+    --settings-days: #a9b8f0;
+    --settings-sos: #e0675c;
+
+    /* Couleurs du canvas dans les composants (fonds, puis encres). */
+    --k-on-ink: #15181f;
+    --k-card: #1f2330;
+    --k-bg: #15181f;
+    --k-green-soft: #22382d;
+    --k-soft-fill: #2b3040;
+    --k-empty: #2a2f3a;
+    --k-green: #1f6644;
+    --k-peach: #3f2b20;
+    --k-red: #a8342a;
+    --k-sos: #8f241d;
+    --k-blue-soft: #1f2a40;
+    --k-butter: #3a3020;
+    --k-red-soft: #3d1f1d;
+    --k-line: #2b3040;
+    --k-ring-orange: #6b3f24;
+    --k-ring-blue: #2b3f63;
+    --k-ink: #eef0f4;
+    --k-soft: #c3c8d3;
+    --k-mute: #b0b6c2;
+    --k-faint: #9aa1b0;
+    --k-green-ink: #8fd3ad;
+    --k-green-deep-ink: #b6e5c9;
+    --k-red-ink: #ff9d90;
+    --k-red-deep-ink: #ff9d90;
+    --k-sos-ink: #ff9d90;
+    --k-blue-ink: #a9c4f5;
+    --k-blue-ink2: #a9b8f0;
+    --k-gold-ink: #e8c06a;
+    --k-peach-ink: #e6c4b0;
+    --k-orange-ink: #f0a070;
+  }
 }
 
 *,
@@ -302,8 +391,9 @@ h2 {
   border-color: transparent;
   color: var(--accent-deep);
 }
+/* Fond --sos (égal à --danger en clair) : en sombre, --danger est une encre, --sos un fond bordeaux. */
 .btn-danger {
-  background: var(--danger);
+  background: var(--sos);
   color: var(--on-color);
 }
 /* Action secondaire en texte : soulignée (pas seulement colorée), même zone tactile. */

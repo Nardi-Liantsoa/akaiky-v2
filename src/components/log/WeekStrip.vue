@@ -226,7 +226,7 @@ function choose(d: string) { pick(d); open.value = false }
 .day.on .mark.sos,
 .cell.on .mark.on,
 .cell.on .mark.sos {
-  background: var(--accent-ink, #fff);
+  background: var(--accent-ink, var(--k-card, #fff));
 }
 .legend {
   display: flex;
@@ -358,25 +358,25 @@ function choose(d: string) { pick(d); open.value = false }
   width: 18px;
   height: 4px;
   border-radius: 2px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
 }
 .day .mark.on {
   background: #7eb99b;
 }
 .day .mark.sos {
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
 }
 .day.on {
   border-radius: 14px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
 }
 .day.on .mark,
 .day.on .mark.on,
 .day.on .mark.sos {
-  background: #fff;
+  background: var(--k-card, #fff);
 }
 .cal-month {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }
@@ -387,13 +387,13 @@ function choose(d: string) { pick(d); open.value = false }
   font-weight: 800;
 }
 .cell.calm {
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .cell.on {
   background: #b9dcc8;
 }
 .cell.sos {
-  background: #f6c9c1;
+  background: var(--k-red-soft, #f6c9c1);
   color: #8f2219;
 }
 .cell.future {
@@ -402,7 +402,7 @@ function choose(d: string) { pick(d); open.value = false }
 }
 .cell.on.on,
 .cell[aria-pressed='true'] {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-weight: 900;
 }
@@ -416,10 +416,10 @@ function choose(d: string) { pick(d); open.value = false }
   background: #b9dcc8;
 }
 .sw.sos {
-  background: #f6c9c1;
+  background: var(--k-red-soft, #f6c9c1);
 }
 .sw.calm {
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .last-sos {
   display: flex;
@@ -430,8 +430,8 @@ function choose(d: string) { pick(d); open.value = false }
   padding: 12px 14px;
   border: 0;
   border-radius: 16px;
-  background: #fde7e5;
-  color: #1f2330;
+  background: var(--k-red-soft, #fde7e5);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -443,7 +443,7 @@ function choose(d: string) { pick(d); open.value = false }
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #c7342b;
+  background: var(--k-sos, #c7342b);
   color: #fff;
   font-size: 11px;
   font-weight: 900;
@@ -465,8 +465,8 @@ function choose(d: string) { pick(d); open.value = false }
   min-height: 52px;
   border: 0;
   border-radius: 16px;
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
   font-size: 16px;
   font-weight: 900;
 }

@@ -408,7 +408,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
 /* Canvas, boards 08 et 17 (NAR-301). */
 .intro {
   margin: 0 0 12px;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }
@@ -437,7 +437,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   flex: none;
 }
 .h {
-  fill: #5b5f6b;
+  fill: var(--k-mute, #5b5f6b);
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
@@ -455,7 +455,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   min-width: 0;
 }
 .clock-kicker {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.06em;
@@ -467,12 +467,12 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   line-height: 1.2;
 }
 .clock-sub {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
 .clock-next {
-  color: #2e46a8;
+  color: var(--k-blue-ink2, #2e46a8);
   font-size: 13px;
   font-weight: 800;
 }
@@ -541,7 +541,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   font-weight: 900;
 }
 .r-line {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -609,8 +609,8 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   margin-top: 12px;
   border: 2px dashed #8cbfa2;
   border-radius: 16px;
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
   font: inherit;
   font-size: 16px;
   font-weight: 900;
@@ -618,7 +618,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
 }
 .rule {
   margin: 12px 0 0;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
@@ -642,15 +642,15 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   padding: 8px 12px;
   border: 0;
   border-radius: 999px;
-  background: #f6f3ee;
-  color: #1f2330;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   font-size: 14px;
   font-weight: 800;
   cursor: pointer;
 }
 .name-chip[aria-pressed='true'] {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-weight: 900;
 }
@@ -673,15 +673,15 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   min-width: 0;
   border: 0;
   border-radius: 12px;
-  background: #f6f3ee;
-  color: #1f2330;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   font-size: 14px;
   font-weight: 900;
   cursor: pointer;
 }
 .day[aria-pressed='true'] {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
 }
 .time-box {
@@ -690,7 +690,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   gap: 10px;
   padding: 14px;
   border-radius: 20px;
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .tb-head {
   display: flex;
@@ -706,7 +706,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   align-items: flex-end;
 }
 .tb-k {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
@@ -716,7 +716,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   font-weight: 900;
 }
 .tb-dur {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 14px;
   font-weight: 900;
 }
@@ -732,7 +732,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   top: 0;
   bottom: 0;
   border-radius: 10px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
 }
 .s-other {
   position: absolute;
@@ -748,7 +748,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   height: 38px;
   margin-left: -7px;
   border-radius: 7px;
-  background: #fff;
+  background: var(--k-card, #fff);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
   cursor: grab;
 }
@@ -760,12 +760,12 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
 .s-axis {
   display: flex;
   justify-content: space-between;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 11px;
   font-weight: 800;
 }
 .s-others {
-  color: #2e46a8;
+  color: var(--k-blue-ink2, #2e46a8);
   font-size: 12px;
   font-weight: 800;
 }
@@ -773,8 +773,8 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   margin: 0;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #e3f2e8;
-  color: #3f5a4b;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-deep-ink, #3f5a4b);
   font-size: 13px;
   font-weight: 800;
 }
@@ -782,7 +782,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   min-height: 54px;
   border: 0;
   border-radius: 16px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font: inherit;
   font-size: 16px;
@@ -795,7 +795,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   padding: 8px;
   border: 0;
   background: none;
-  color: #a3261b;
+  color: var(--k-red-deep-ink, #a3261b);
   font: inherit;
   font-size: 14px;
   font-weight: 900;

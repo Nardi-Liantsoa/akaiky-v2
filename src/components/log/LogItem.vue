@@ -174,7 +174,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   flex: none;
   width: 44px;
   padding-top: 10px;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 900;
 }
@@ -189,7 +189,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   background: var(--surface);
 }
 .s-card.warn {
-  background: #fbe3d2;
+  background: var(--k-peach, #fbe3d2);
 }
 .s-text {
   display: flex;
@@ -202,12 +202,12 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   font-weight: 900;
 }
 .s-text span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
 .warn .s-text span {
-  color: #6b4a3a;
+  color: var(--k-peach-ink, #6b4a3a);
   /* NAR-231 : le numéro bloqué tient sur une ligne ; faute de place, « Autoriser » passe dessous. */
   white-space: nowrap;
 }
@@ -225,7 +225,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
   color: #fff;
   font-size: 16px;
   font-weight: 900;
@@ -238,8 +238,8 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   padding: 0 12px;
   border: 0;
   border-radius: 12px;
-  background: #fff;
-  color: #206b4a;
+  background: var(--k-card, #fff);
+  color: var(--k-green-ink, #206b4a);
   font: inherit;
   font-size: 13px;
   font-weight: 900;
@@ -252,17 +252,17 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   gap: 6px;
   min-width: 0;
 }
-.bubble {
+.s-msg .bubble {
   align-self: flex-start;
   padding: 10px 14px;
   border-radius: 18px 18px 18px 4px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-size: 15px;
   font-weight: 900;
 }
 .s-meta {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 12px;
   font-weight: 800;
 }
@@ -299,7 +299,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 }
 .sos .icon {
   background: color-mix(in srgb, var(--sos) 14%, transparent);
-  color: var(--sos);
+  color: var(--k-sos-ink, var(--sos));
 }
 .open {
   /* Titre en encre normale (maquette page 3) : la pastille rouge suffit. */

@@ -297,7 +297,7 @@ async function remove() {
   font-weight: 900;
 }
 .pv-cap {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 800;
 }
@@ -332,7 +332,7 @@ async function remove() {
   cursor: pointer;
 }
 .swatch.on {
-  box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1f2330;
+  box-shadow: 0 0 0 3px var(--k-card, #fff), 0 0 0 6px #1f2330;
 }
 .swatch:focus-within {
   outline: 3px solid var(--focus, #2e6fd1);
@@ -344,7 +344,7 @@ async function remove() {
   padding: 0;
   border: 0;
   background: none;
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font: inherit;
   font-size: 14px;
   font-weight: 900;
@@ -365,7 +365,7 @@ async function remove() {
   padding: 6px;
   border: 0;
   background: none;
-  color: #a3261b;
+  color: var(--k-red-deep-ink, #a3261b);
   font: inherit;
   font-size: 14px;
   font-weight: 900;

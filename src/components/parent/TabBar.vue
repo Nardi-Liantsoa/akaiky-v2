@@ -71,7 +71,7 @@ watch(active, async () => {
           <!-- Pastille du Journal (maquette page 1) : nombre d'appels bloqués à traiter aujourd'hui. -->
           <span v-if="tab.key === 'log' && toHandle.items.length" class="tab-badge" aria-hidden="true">{{ toHandle.items.length }}</span>
         </span>
-        <span>{{ t.parent[tab.key].title }}</span>
+        <span class="tab-label">{{ t.parent[tab.key].title }}</span>
         <span v-if="tab.key === 'log' && toHandle.items.length" class="visually-hidden">{{ `, ${t.parent.log.homeTodo.badge(toHandle.items.length)}` }}</span>
       </a>
     </RouterLink>
@@ -115,10 +115,20 @@ watch(active, async () => {
   text-align: center;
   text-decoration: none;
 }
-/* Libellés malgaches longs (« Fianakaviana ») sur un écran de 320 px. */
+/* Libellés malgaches longs (« Fianakaviana », « Fandrindrana ») : 12 px dans une colonne de 90 px (360 px),
+   jamais coupés au milieu d'un mot (board C, NAR-311) ; 11 px sur un écran plus étroit. */
 .tab span {
   max-width: 100%;
-  overflow-wrap: anywhere;
+}
+.tab-label {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .tab-label {
+    font-size: 11px;
+  }
 }
 .tab[aria-current='page'] {
   color: var(--accent);
@@ -213,6 +223,10 @@ watch(active, async () => {
     font-size: 1.05rem;
     text-align: left;
   }
+  .tab-label {
+    font-size: inherit;
+    font-weight: inherit;
+  }
   .tab:hover {
     background: var(--bg);
     text-decoration: none;
@@ -267,7 +281,7 @@ watch(active, async () => {
   padding: 0 5px;
   border-radius: var(--radius-pill);
   background: var(--accent-orange-deep);
-  color: var(--on-color);
+  color: var(--k-on-ink, var(--on-color));
   font-size: 0.72rem;
   font-weight: 900;
   line-height: 1;

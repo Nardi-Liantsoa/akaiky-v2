@@ -287,8 +287,8 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #1f2330;
+  background: var(--k-card, #fff);
+  color: var(--k-ink, #1f2330);
   cursor: pointer;
 }
 /* Zone tactile de 44 px autour de la petite croix. */

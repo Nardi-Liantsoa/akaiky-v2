@@ -102,8 +102,8 @@ async function allow() {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #fbe3d2;
-  color: #c2412c;
+  background: var(--k-peach, #fbe3d2);
+  color: var(--k-red-ink, #c2412c);
   font-size: 24px;
   font-weight: 900;
 }
@@ -116,7 +116,7 @@ async function allow() {
   font-weight: 900;
 }
 .who-text span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -130,15 +130,15 @@ async function allow() {
   padding: 8px 12px;
   border: 0;
   border-radius: 999px;
-  background: #f6f3ee;
-  color: #1f2330;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
 .chip.on {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
 }
 .circle-line {
@@ -147,7 +147,7 @@ async function allow() {
   gap: 10px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .faces {
   display: flex;
@@ -157,19 +157,19 @@ async function allow() {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px #f6f3ee;
+  box-shadow: 0 0 0 2px var(--k-bg, #f6f3ee);
   box-sizing: border-box;
 }
 .face + .face {
   margin-left: -6px;
 }
 .face.new {
-  border: 2px dashed #206b4a;
-  background: #fff;
+  border: 2px dashed var(--k-green, #206b4a);
+  background: var(--k-card, #fff);
 }
 .circle-line .rank {
   margin: 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -182,7 +182,7 @@ async function allow() {
   padding: 6px;
   border: 0;
   background: none;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font: inherit;
   font-size: 14px;
   font-weight: 900;

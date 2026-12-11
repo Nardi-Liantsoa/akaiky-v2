@@ -234,7 +234,7 @@ async function save() {
   margin-bottom: 12px;
 }
 .m-over {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 14px;
   font-weight: 800;
 }
@@ -284,15 +284,15 @@ async function save() {
   height: 44px;
   border: 0;
   border-radius: 50%;
-  background: #f6f3ee;
-  color: #206b4a;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-green-ink, #206b4a);
   cursor: pointer;
 }
 .p-pen :deep(svg) {
   color: inherit !important;
 }
 .p-count {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
@@ -303,8 +303,8 @@ async function save() {
   margin: 12px 0;
   padding: 16px;
   border-radius: 22px;
-  background: #e3f2e8;
-  color: #1f2330;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
 }
 .ic-plus {
@@ -315,8 +315,8 @@ async function save() {
   height: 40px;
   border: 2px dashed #8cbfa2;
   border-radius: 50%;
-  background: #fff;
-  color: #206b4a;
+  background: var(--k-card, #fff);
+  color: var(--k-green-ink, #206b4a);
   font-size: 22px;
   font-weight: 900;
   box-sizing: border-box;
@@ -331,17 +331,17 @@ async function save() {
   font-weight: 900;
 }
 .ic-text span {
-  color: #3f5a4b;
+  color: var(--k-green-deep-ink, #3f5a4b);
   font-size: 13px;
   font-weight: 700;
 }
 .chev {
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 18px;
   font-weight: 900;
 }
 .invite-card .chev {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 20px;
 }
 .links {
@@ -359,9 +359,9 @@ async function save() {
   min-height: 48px;
   padding: 12px 0;
   border: 0;
-  border-bottom: 1px solid #efe9e1;
+  border-bottom: 1px solid var(--k-line, #efe9e1);
   background: none;
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   text-decoration: none;
@@ -376,7 +376,7 @@ async function save() {
   font-weight: 900;
 }
 .lr-sub {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }

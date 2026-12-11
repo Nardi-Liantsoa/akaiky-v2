@@ -384,7 +384,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   margin-top: 1px;
 }
 .banner.alert .icon {
-  color: var(--sos);
+  color: var(--k-sos-ink, var(--sos));
 }
 .banner.warn .icon {
   color: var(--warning-ink);
@@ -481,7 +481,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
 }
 .item.low .icon,
 .item.low .battery-icon .level {
-  color: var(--sos);
+  color: var(--k-sos-ink, var(--sos));
 }
 .at {
   line-height: 18px;

@@ -89,16 +89,16 @@ const bars = computed(() => {
   font-weight: 800;
 }
 .counter.calls {
-  background: #e7eefb;
-  color: #1f4fa3;
+  background: var(--k-blue-soft, #e7eefb);
+  color: var(--k-blue-ink, #1f4fa3);
 }
 .counter.messages {
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
 }
 .counter.blocked {
-  background: #fbe3d2;
-  color: #a3261b;
+  background: var(--k-peach, #fbe3d2);
+  color: var(--k-red-deep-ink, #a3261b);
 }
 .counter[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px currentColor;
@@ -113,7 +113,7 @@ const bars = computed(() => {
 .bar {
   flex: 1;
   border-radius: 4px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
   transform-origin: bottom;
   animation: bar-up var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
 }
@@ -127,6 +127,6 @@ const bars = computed(() => {
   background: #7eb99b;
 }
 .bar.sos {
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
 }
 </style>

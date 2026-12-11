@@ -279,7 +279,7 @@ watch(childId, () => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 12px;
   font-weight: 800;
 }
@@ -290,7 +290,7 @@ watch(childId, () => {
 .seg-bar {
   height: 6px;
   border-radius: 999px;
-  background: #dde6f6;
+  background: var(--k-blue-soft, #dde6f6);
 }
 .done .seg-bar {
   background: #2e6fd1;
@@ -311,7 +311,7 @@ watch(childId, () => {
   width: 220px;
   height: 170px;
   border-radius: 20px;
-  background: #e7eefb;
+  background: var(--k-blue-soft, #e7eefb);
 }
 .art-phone {
   display: flex;
@@ -340,8 +340,8 @@ watch(childId, () => {
   right: 18px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #fff;
-  color: #1f4fa3;
+  background: var(--k-card, #fff);
+  color: var(--k-blue-ink, #1f4fa3);
   font-size: 12px;
   font-weight: 900;
 }
@@ -352,7 +352,7 @@ watch(childId, () => {
 }
 .step-sub {
   margin: 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.45;
@@ -367,7 +367,7 @@ watch(childId, () => {
   min-height: 44px;
   border: 0;
   background: none;
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font: inherit;
   font-weight: 900;
   cursor: pointer;

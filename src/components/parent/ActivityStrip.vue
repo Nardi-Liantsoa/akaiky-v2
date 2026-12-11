@@ -66,8 +66,8 @@ const done = computed(() => {
   gap: 8px;
   padding: 14px;
   border-radius: 18px;
-  background: #e3f2e8;
-  color: #1f2330;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
 }
 .strip.off {
@@ -85,7 +85,7 @@ const done = computed(() => {
   font-weight: 900;
 }
 .left {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 14px;
   font-weight: 900;
 }
@@ -100,7 +100,7 @@ const done = computed(() => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   transform-origin: left;
   animation: fill-in var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
   transition: transform var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
@@ -120,7 +120,7 @@ const done = computed(() => {
   display: flex;
   justify-content: space-between;
   gap: 6px;
-  color: #3f5a4b;
+  color: var(--k-green-deep-ink, #3f5a4b);
   font-size: 12px;
   font-weight: 800;
 }

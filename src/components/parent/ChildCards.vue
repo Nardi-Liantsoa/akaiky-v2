@@ -186,7 +186,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 3px dashed color-mix(in srgb, var(--ring) 60%, #fff);
+  border: 3px dashed color-mix(in srgb, var(--ring) 60%, var(--k-card, #fff));
   border-radius: 50%;
   box-sizing: border-box;
   color: var(--ring);
@@ -216,7 +216,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   font-weight: 800;
 }
 .state.online {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 .state.online .dot {
   width: 9px;
@@ -230,7 +230,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   70%, 100% { box-shadow: 0 0 0 8px rgb(47 158 100 / 0); }
 }
 .status {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -242,7 +242,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   width: 26px;
   height: 6px;
   border-radius: 999px;
-  background: #dde6f6;
+  background: var(--k-blue-soft, #dde6f6);
 }
 .segs .on {
   background: #2e6fd1;
@@ -252,7 +252,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   flex: none;
   flex-direction: column;
   align-items: flex-end;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 12px;
   font-weight: 800;
 }
@@ -273,7 +273,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   background: #2f9e64;
 }
 .pile.low .cell span {
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
 }
 .link-btn {
   display: grid;
@@ -282,8 +282,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   min-height: 48px;
   padding: 0 14px;
   border-radius: 14px;
-  background: #e3ebfa;
-  color: #1f4fa3;
+  background: var(--k-blue-soft, #e3ebfa);
+  color: var(--k-blue-ink, #1f4fa3);
   font-size: 14px;
   font-weight: 900;
   text-decoration: none;
@@ -312,12 +312,12 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   text-decoration: none;
 }
 .actions .call {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
 }
 .actions .soft {
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
 }
 .actions {
   margin: var(--space-3) 0 var(--space-1);
@@ -538,7 +538,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .name {
   font-size: 1.35rem;
   font-weight: 900;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .name-line {
   display: flex;
@@ -761,5 +761,19 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .pair-btn {
   justify-content: center;
+}
+/* Textes malgaches plus longs (board C, NAR-311) : le bouton « Ampifandraiso » passe sous le prénom plutôt que
+   de couper un mot ; un état long passe à la ligne. */
+.head {
+  flex-wrap: wrap;
+}
+.title {
+  flex: 1 1 180px;
+}
+.link-btn {
+  margin-left: auto;
+}
+.status {
+  overflow-wrap: break-word;
 }
 </style>

@@ -215,7 +215,7 @@ async function save(ids: string[]): Promise<boolean> {
   width: 190px;
   height: 190px;
   transform: translate(-50%, -50%);
-  border: 2px dashed #e6dccf;
+  border: 2px dashed var(--k-line, #e6dccf);
   border-radius: 50%;
 }
 .center {
@@ -224,7 +224,7 @@ async function save(ids: string[]): Promise<boolean> {
   top: 50%;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px #f3c6a6;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px var(--k-ring-orange, #f3c6a6);
 }
 .spot {
   position: absolute;
@@ -315,8 +315,8 @@ async function save(ids: string[]): Promise<boolean> {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
   font-size: 13px;
   font-weight: 900;
   touch-action: none;
@@ -352,14 +352,14 @@ async function save(ids: string[]): Promise<boolean> {
   margin-left: 6px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #ece6df;
-  color: #5b5f6b;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-mute, #5b5f6b);
   font-size: 11px;
   font-weight: 900;
   vertical-align: 2px;
 }
 .line {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -395,8 +395,8 @@ async function save(ids: string[]): Promise<boolean> {
   margin-top: 12px;
   border: 2px dashed #8cbfa2;
   border-radius: 16px;
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
   font-size: 16px;
   font-weight: 900;
   text-decoration: none;

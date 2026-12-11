@@ -368,13 +368,13 @@ legend {
   position: relative;
   padding: 8px 12px;
   border-radius: 999px;
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
 .pill.on {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-weight: 900;
 }
@@ -413,7 +413,7 @@ legend {
 }
 .consequence {
   margin: 12px 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
@@ -433,14 +433,14 @@ legend {
 }
 .big-av {
   border-radius: 50%;
-  box-shadow: 0 0 0 5px var(--surface), 0 0 0 9px #c9d9f3;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 9px var(--k-ring-blue, #c9d9f3);
 }
 .p-name {
   font-size: 22px;
   font-weight: 900;
 }
 .p-sub {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
@@ -457,30 +457,30 @@ legend {
   align-items: center;
   padding: 10px 4px;
   border-radius: 14px;
-  background: #f6f3ee;
-  color: #464a55;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-soft, #464a55);
   font-size: 12px;
   font-weight: 800;
   text-align: center;
 }
 .stat strong {
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font-size: 20px;
   font-weight: 900;
 }
 .stat.blue {
-  background: #e7eefb;
+  background: var(--k-blue-soft, #e7eefb);
 }
 .stat.blue,
 .stat.blue strong {
-  color: #1f4fa3;
+  color: var(--k-blue-ink, #1f4fa3);
 }
 .stat.green {
-  background: #e3f2e8;
+  background: var(--k-green-soft, #e3f2e8);
 }
 .stat.green,
 .stat.green strong {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 .rows {
   display: flex;
@@ -497,9 +497,9 @@ legend {
   min-height: 48px;
   padding: 13px 0;
   border: 0;
-  border-bottom: 1px solid #efe9e1;
+  border-bottom: 1px solid var(--k-line, #efe9e1);
   background: none;
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   text-decoration: none;
@@ -514,7 +514,7 @@ legend {
   font-weight: 900;
 }
 .r-value {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 14px;
   font-weight: 700;
 }
@@ -524,7 +524,7 @@ legend {
   border-radius: 50%;
 }
 .chev {
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 18px;
   font-weight: 900;
 }
@@ -534,7 +534,7 @@ legend {
   padding: 8px;
   border: 0;
   background: none;
-  color: #a3261b;
+  color: var(--k-red-deep-ink, #a3261b);
   font: inherit;
   font-size: 14px;
   font-weight: 900;
