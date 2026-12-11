@@ -1380,7 +1380,7 @@ const fr = {
       sources: { ac: 'secteur', usb: 'USB', wireless: 'sans fil' }, normal: 'Batterie', normalSub: 'Sur batterie', low: 'Batterie faible', lowSub: 'À brancher',
       unknownSub: 'Inconnue'
     },
-    wifi: 'Wi-Fi', wifiLevel: (quality: string): string => `Wi-Fi · ${quality}`, wifiQuality: { good: 'bon', fair: 'moyen', weak: 'faible' }, connected: 'Connecté',
+    wifi: 'Wi-Fi', wifiQuality: { good: 'bon', fair: 'moyen', weak: 'faible' }, connected: 'Connecté',
     wifiCut: 'Wi-Fi coupé', mobileData: 'Données mobiles', noNetwork: 'Aucun réseau', noNetworkSub: 'Ni Wi-Fi ni données', network: 'Réseau', unknown: 'Inconnu',
     simOk: 'SIM OK', simRemoved: 'SIM retirée', since: (time: string): string => `Depuis ${time}`, bars: (n: number): string => `${n} barre${n > 1 ? 's' : ''}`,
     simLocked: 'SIM verrouillée', simLockedSub: 'Code PIN', simUnknown: 'SIM ?',
@@ -2692,7 +2692,7 @@ const mg: Messages = {
       sources: { ac: 'herinaratra', usb: 'USB', wireless: 'tsy misy tariby' }, normal: 'Bateria', normalSub: 'Mandeha amin’ny bateria', low: 'Lany ny bateria',
       lowSub: 'Ampifandraiso amin’ny herinaratra', unknownSub: 'Tsy fantatra'
     },
-    wifi: 'Wi-Fi', wifiLevel: (quality: string): string => `Wi-Fi · ${quality}`, wifiQuality: { good: 'tsara', fair: 'antonony', weak: 'malemy' }, connected: 'Mifandray',
+    wifi: 'Wi-Fi', wifiQuality: { good: 'tsara', fair: 'antonony', weak: 'malemy' }, connected: 'Mifandray',
     wifiCut: 'Tapaka ny Wi-Fi', mobileData: 'Data finday', noNetwork: 'Tsy misy tambajotra', noNetworkSub: 'Na Wi-Fi na data', network: 'Tambajotra', unknown: 'Tsy fantatra',
     simOk: 'SIM OK', simRemoved: 'Nesorina ny SIM', since: (time: string): string => `Hatramin’ny ${time}`, bars: (n: number): string => `${n} tsipika`,
     simLocked: 'SIM mihidy', simLockedSub: 'Kaody PIN', simUnknown: 'SIM ?',
@@ -4001,7 +4001,7 @@ const en: Messages = {
       sources: { ac: 'mains', usb: 'USB', wireless: 'wireless' }, normal: 'Battery', normalSub: 'On battery', low: 'Low battery', lowSub: 'Needs charging',
       unknownSub: 'Unknown'
     },
-    wifi: 'Wi-Fi', wifiLevel: (quality: string): string => `Wi-Fi · ${quality}`, wifiQuality: { good: 'good', fair: 'fair', weak: 'weak' }, connected: 'Connected',
+    wifi: 'Wi-Fi', wifiQuality: { good: 'good', fair: 'fair', weak: 'weak' }, connected: 'Connected',
     wifiCut: 'Wi-Fi off', mobileData: 'Mobile data', noNetwork: 'No network', noNetworkSub: 'No Wi-Fi or data', network: 'Network', unknown: 'Unknown',
     simOk: 'SIM OK', simRemoved: 'SIM removed', since: (time: string): string => `Since ${time}`, bars: (n: number): string => `${n} bar${n === 1 ? '' : 's'}`,
     simLocked: 'SIM locked', simLockedSub: 'PIN code', simUnknown: 'SIM ?',

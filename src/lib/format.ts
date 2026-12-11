@@ -118,3 +118,6 @@ export function minuteOfDay(date: Date, timeZone: string = TZ): number {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
   return (Number(p.find((x) => x.type === 'hour')?.value) % 24) * 60 + Number(p.find((x) => x.type === 'minute')?.value)
 }
+
+// Nombre dans la langue de l'app (« 2,5 » en français et en malgache, « 2.5 » en anglais), NAR-313.
+export const formatNumber = (n: number, locale: string): string => n.toLocaleString(locale === 'en' ? 'en' : 'fr')

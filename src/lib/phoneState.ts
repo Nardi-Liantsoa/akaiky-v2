@@ -1,4 +1,5 @@
 import type { DeviceStatusInfo, PhoneEvent } from '../api/devices'
+import { formatNumber } from './format'
 
 // « Son téléphone » enrichi (NAR-313) : règles pures des tuiles, du verdict et des encadrés,
 // d'après les relevés détaillés du signal. Toute valeur inconnue (null : coque antérieure ou
@@ -35,10 +36,10 @@ export function formatBytes(bytes: number, units: { gb: string, mb: string }, lo
   if (bytes >= 1e9) {
     const gb = bytes / 1e9
     const n = gb >= 10 ? Math.round(gb) : Math.round(gb * 10) / 10
-    return `${n.toLocaleString(locale)} ${units.gb}`
+    return `${formatNumber(n, locale)} ${units.gb}`
   }
   const mb = Math.max(0, Math.round(bytes / 1e7) * 10)
-  return `${mb.toLocaleString(locale)} ${units.mb}`
+  return `${formatNumber(mb, locale)} ${units.mb}`
 }
 
 export type AirplaneState = 'off' | 'on' | 'onWifi'
