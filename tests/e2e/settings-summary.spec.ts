@@ -148,36 +148,13 @@ test('page de section sans enfant : un seul h1, au nom de la section', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Plages horaires' })).toBeVisible()
 })
 
-// NAR-232, refonte NAR-267 : carte du téléphone en tête ; elle ouvre « Téléphone de Fy » pour un gestionnaire.
-test('carte du téléphone en tête : état, et accès à la configuration pour un gestionnaire', async ({ page }) => {
+// Carte du téléphone retirée de Réglages (11/12/2026) : le téléphone s'ouvre depuis la carte de l'enfant.
+test('Réglages : plus de carte du téléphone en tête, « ‹ Accueil » en tête', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages')
-  // Le lien est nommé par son texte : titre et état lus ensemble.
-  const card = page.getByRole('link', { name: 'Téléphone de Fy Téléphone pas encore relié' })
-  await expect(card).toContainText('Téléphone pas encore relié')
-  const box = (await card.boundingBox())!
-  expect(box.y).toBeLessThan((await row(page, 'Contacts autorisés').boundingBox())!.y)
-  await card.click()
-  await expect(page).toHaveURL(new RegExp(`/espace/enfant/${FY.id}/telephone$`))
-})
-test('carte du téléphone relié : modèle, « Relié · vu à … », sortie en cours', async ({ page }) => {
-  const seen = new Date(Date.now() - 60_000).toISOString()
-  await mockApi(page, {
-    ...base,
-    'GET /api/children': () => ({ body: [{ ...FY, phoneLastSeenAt: seen }] }),
-    [`GET /api/children/${FY.id}/devices`]: () => ({ body: [{ id: 'd1', model: 'Samsung Galaxy A10', osVersion: '11', appVersion: '1', createdAt: '2026-11-20T09:00:00Z', lastSeenAt: seen }] }),
-    [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [] } })
-  })
-  await page.goto('/espace/reglages')
-  const card = page.getByRole('link', { name: /^Samsung Galaxy A10 Relié · vu à \d\d:\d\d$/ })
-  await expect(card).toBeVisible()
-})
-test('carte du téléphone : un contact (member) voit l’état sans le lien', async ({ page }) => {
-  await mockApi(page, { ...base, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }) })
-  await page.goto('/espace/reglages')
-  const card = page.getByRole('region', { name: 'Téléphone de Fy' })
-  await expect(card).toContainText('Téléphone pas encore relié')
+  await expect(row(page, 'Contacts autorisés')).toBeVisible()
   await expect(page.getByRole('link', { name: /^Téléphone de Fy/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Retour à l’accueil' })).toBeVisible()
 })
 
 // Revue NAR-232 : un seul enfant, son prénom reste affiché à la place du sélecteur.

@@ -602,7 +602,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .pair-steps {
   display: flex;
-  flex-wrap: nowrap;
+  /* Écran étroit (polices Linux plus larges, 360 px) : « 5 min » passe à la ligne plutôt que de déborder. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
