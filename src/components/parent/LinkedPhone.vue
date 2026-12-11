@@ -2,18 +2,25 @@
 import ChildAvatar from './ChildAvatar.vue'
 import { children } from '../../store/children'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { refreshChildStatus, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
+import { getPhoneDays, getPhoneEvents, refreshChildStatus, type ChildDevice, type DeviceStatusInfo, type PhoneDayState, type PhoneEvent } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
 import { formatClock, formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import DayStrip from './DayStrip.vue'
 import { getUsage } from '../../api/journal'
+import PhoneTiles from './PhoneTiles.vue'
+import PhoneToday from './PhoneToday.vue'
+import { airplaneState, formatBytes, storageLevel, toFix } from '../../lib/phoneState'
 
 // « Téléphone de … » (maquette « refonte vivante » et sa spécification, 11/12/2026). L'écran n'affiche que ce que le
 // téléphone a réellement signalé : toute valeur qui n'est pas en direct porte sa date et son heure. Deux états sur la
 // même structure : en ligne (vert, un signe il y a moins de 20 min) et hors ligne (orange argile). Écarts assumés : la
 // tuile « Écran » est la carte SIM (aucune donnée d'usage), pas de lieu (« maison », « école »), et dans les 12 jours
 // les jours sans historique restent neutres (seuls le jour du dernier signe et ceux d'après sont certains).
+// NAR-313 (maquettes du 11/12/2026) : six tuiles (PhoneTiles), verdict du mode avion avec ou sans Wi-Fi,
+// « À régler sur son téléphone », stockage plein, « Aujourd'hui » (PhoneToday), « Toujours joignable ? »
+// sur trois niveaux (serveur : phone-days ; serveur antérieur : jours actifs comme avant), pied de page des
+// versions. Jamais le nom du Wi-Fi ni l'usage des applications.
 const props = defineProps<{ childId: string, device: ChildDevice, status: DeviceStatusInfo | null, busy: boolean, confirmOpen: boolean }>()
 const emit = defineEmits<{ ask: [event: MouseEvent], cancel: [], confirm: [], pairOther: [], reload: [] }>()
 const t = useT()
@@ -56,17 +63,73 @@ onBeforeUnmount(() => { clearInterval(tick); timers.forEach(clearTimeout); timer
 // Pouls en ligne : un battement tous les 75 px, assez long pour les écrans larges (décalé de 75 px en boucle).
 const beats = 'M0 22' + Array.from({ length: 16 }, (_, i) => ` H${i * 75 + 20} l6 -12 l6 22 l6 -10`).join('') + ' H1200'
 const battery = computed(() => props.status?.batteryPct ?? null)
-const network = computed(() => props.status?.network ?? 'unknown')
 const sim = computed(() => props.status?.simState ?? 'unknown')
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
+const pd = computed(() => t.value.phoneDetail)
+// Mode avion (NAR-313) : actif avec Wi-Fi et en ligne → ambre « En ligne, mode avion » ; actif sans Wi-Fi
+// (dernier signal en mode avion) → rouge « Mode avion depuis … », à la place de « Muet depuis ».
+const airplane = computed(() => airplaneState(props.status))
+const airplaneKind = computed<'online' | 'off' | null>(() => {
+  if (airplane.value === 'onWifi' && online.value) return 'online'
+  if (airplane.value === 'on' || airplane.value === 'onWifi') return 'off'
+  return null
+})
+const airplaneSince = computed(() => Date.parse(props.status?.airplaneSince ?? '') || lastSign.value)
+const span = (min: number) => {
+  const u = pd.value.duration
+  if (min < 60) return u.min(min)
+  const h = Math.floor(min / 60)
+  if (h >= 24) return `${Math.floor(h / 24)} ${p.value.d}`
+  const m = min % 60
+  return m ? u.hMin(h, m) : u.h(h)
+}
 // Verdict (board 26) : « Tout va bien », sinon ce qui ne va pas, en pêche.
 const verdict = computed(() => {
+  if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplane
+  if (airplaneKind.value === 'off') return pd.value.verdict.airplaneFor(span(Math.max(0, Math.floor((now.value - airplaneSince.value) / 60_000))))
   if (!online.value) return p.value.silentFor(since.value.d ? `${since.value.d} ${p.value.d}` : since.value.h ? `${since.value.h} ${p.value.h}` : `${since.value.m} ${p.value.min}`)
   if (battery.value !== null && battery.value < 15) return p.value.batteryLow
   if (sim.value === 'absent') return p.value.noSim
   return p.value.allGood
 })
+const verdictSub = computed(() => {
+  if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplaneSub(agoMin.value < 1 ? p.value.justNow : p.value.minutesAgo(agoMin.value))
+  if (airplaneKind.value === 'off') return pd.value.verdict.airplaneAt(formatClock(new Date(airplaneSince.value)))
+  return online.value ? p.value.lastSignalAgo(agoMin.value < 1 ? p.value.justNow : p.value.minutesAgo(agoMin.value)) : p.value.lastSeen(whenSpace(lastSign.value))
+})
+const verdictNote = computed(() => airplaneKind.value === 'online' ? pd.value.verdict.onlineAirplaneNote
+  : airplaneKind.value === 'off' ? pd.value.verdict.airplaneNote : '')
+const fixes = computed(() => toFix(props.status))
+const storageFull = computed(() => {
+  const s = props.status
+  if (storageLevel(s?.storageFreeBytes, s?.storageTotalBytes) !== 'full' || typeof s?.storageFreeBytes !== 'number') return ''
+  return formatBytes(s.storageFreeBytes, pd.value.storage, locale.value)
+})
+// Pied de page : versions de l'app et d'Android, heure du dernier relevé.
+const footer = computed(() => {
+  const app = props.status?.appVersion ?? props.device.appVersion
+  const os = props.status?.osVersion ?? props.device.osVersion
+  const at = Date.parse(props.status?.statusAt ?? '')
+  const parts = [app ? pd.value.footer.app(app) : '', os ? pd.value.footer.android(os) : '']
+  if (at) {
+    const m = Math.max(0, Math.round((now.value - at) / 60_000))
+    parts.push(pd.value.footer.updated(m < 1 ? p.value.justNow : m < 60 ? p.value.minutesAgo(m) : whenSpace(at)))
+  }
+  return parts.filter(Boolean).join(' · ')
+})
+
+// « Aujourd'hui » et « Toujours joignable ? » (NAR-313), relus à chaque nouveau signal. Serveur antérieur
+// (route absente) : « Aujourd'hui » caché, la bande des jours actifs comme avant.
+const events = ref<PhoneEvent[] | null>(null)
+const phoneDays = ref<{ day: string, state: PhoneDayState }[] | null>(null)
+watch(() => [props.childId, props.status?.statusAt] as const, async ([id]) => {
+  const [ev, days] = await Promise.all([getPhoneEvents(id).catch(() => null), getPhoneDays(id).catch(() => null)])
+  if (id !== props.childId) return
+  events.value = ev ? ev.events : null
+  phoneDays.value = days ? days.days : null
+}, { immediate: true })
+const dayLabel = (day: string) => formatShortDay(`${day}T12:00:00Z`, locale.value)
 // Jours actifs des 12 derniers (NAR-299) : la bande « Toujours joignable ? » ne se limite plus au dernier signe.
 const activeDays = ref<string[]>([])
 watch(() => props.childId, async (id) => {
@@ -74,7 +137,7 @@ watch(() => props.childId, async (id) => {
   const usage = await getUsage(id).catch(() => null)
   if (usage && id === props.childId) activeDays.value = usage.activeDays
 }, { immediate: true })
-const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'))
+const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.value === p.value.allGood ? 'good' : 'warn')
 </script>
 
 <template>
@@ -82,14 +145,16 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
        « Toujours joignable ? » sur 12 jours, un seul bouton et le retrait en lien rouge. -->
   <div class="lp" :class="online ? 'is-on' : 'is-off'">
   <section class="card verdict" :class="tone" :role="online ? undefined : 'status'">
-    <span class="mini" aria-hidden="true">
+    <span v-if="airplaneKind" class="mini plane" aria-hidden="true"><AppIcon name="plane" :size="34" /></span>
+    <span v-else class="mini" aria-hidden="true">
       <ChildAvatar :name="childName || '?'" :color="childColor" :size="36" />
       <span class="sig" :class="{ live: online }" />
     </span>
     <span class="v-text">
       <strong class="v-title">{{ verdict }}</strong>
-      <span class="v-sub">{{ online ? p.lastSignalAgo(agoMin < 1 ? p.justNow : p.minutesAgo(agoMin)) : p.lastSeen(whenSpace(lastSign)) }}</span>
-      <svg class="pulse" height="22" aria-hidden="true"><g v-if="online" class="scroll"><path :key="lastSign" class="draw" :d="beats" pathLength="100" /></g><path v-else d="M0 12 H200" /></svg>
+      <span class="v-sub">{{ verdictSub }}</span>
+      <span v-if="verdictNote" class="v-note">{{ verdictNote }}</span>
+      <svg v-if="!airplaneKind" class="pulse" height="22" aria-hidden="true"><g v-if="online" class="scroll"><path :key="lastSign" class="draw" :d="beats" pathLength="100" /></g><path v-else d="M0 12 H200" /></svg>
     </span>
   </section>
   <template v-if="!online">
@@ -98,32 +163,34 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
     </button>
     <p class="retry-note" role="status">{{ triedAt ? p.stillNothing(formatClock(new Date(triedAt))) : p.lastAnswer(when(lastSign)) }}</p>
   </template>
-  <dl class="measures" :aria-label="online ? p.liveState : p.lastKnown">
-    <div class="m">
-      <dt class="visually-hidden">{{ t.phoneState.battery }}</dt>
-      <svg class="bat" width="58" height="58" viewBox="0 0 44 44" aria-hidden="true">
-        <circle cx="22" cy="22" r="18" class="ring-bg" />
-        <circle cx="22" cy="22" r="18" class="ring-fg" :class="{ low: (battery ?? 100) < 20 }" :stroke-dasharray="`${((battery ?? 0) / 100) * 113.1} 113.1`" transform="rotate(-90 22 22)" />
-        <text x="22" y="26" text-anchor="middle">{{ battery === null ? '?' : battery }}</text>
-      </svg>
-      <dd>{{ battery === null ? t.phoneState.unknown : t.phoneState.battery }}</dd>
-    </div>
-    <div class="m">
-      <dt class="visually-hidden">{{ t.phoneState.network }}</dt>
-      <span class="m-ic" :class="{ wifi: network === 'wifi' }" aria-hidden="true"><AppIcon :name="network === 'wifi' ? 'wifi' : network === 'none' ? 'signal-off' : 'signal'" :size="48" /></span>
-      <dd>{{ network === 'unknown' ? t.phoneState.unknown : t.phoneState.networks[network] }}</dd>
-    </div>
-    <div class="m">
-      <dt class="visually-hidden">{{ p.sim }}</dt>
-      <span class="m-ic" :class="{ sim: sim === 'ready' }" aria-hidden="true"><AppIcon :name="sim === 'absent' ? 'sim-off' : 'sim'" :size="48" /></span>
-      <dd>{{ `${p.sim} ${p.simValue[sim]}` }}</dd>
-    </div>
-  </dl>
+  <PhoneTiles :status="status" :events="events ?? []" />
+  <section v-if="fixes.length" class="card fix" :aria-label="pd.fix.title">
+    <p class="fix-head"><AppIcon name="warning" :size="20" />{{ pd.fix.title }}</p>
+    <p v-for="f in fixes" :key="f">{{ f === 'powerSaver' ? pd.fix.powerSaver : pd.fix.location }}</p>
+  </section>
+  <section v-if="storageFull" class="card storage-info" role="note">
+    <p class="fix-head"><AppIcon name="storage-full" :size="20" />{{ pd.storage.infoTitle(storageFull) }}</p>
+    <p>{{ pd.storage.infoText }}</p>
+  </section>
+  <PhoneToday v-if="events" :events="events" />
   <section class="card days" :aria-label="p.alwaysReachable">
     <p class="d-head"><strong>{{ p.alwaysReachable }}</strong><span>{{ t.children.card.lastDays(12) }}</span></p>
-    <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" :active-days="activeDays" bare />
-    <p class="legend" aria-hidden="true"><span><span class="sq on" />{{ p.signalReceived }}</span><span><span class="sq before" />{{ p.legendBefore }}</span></p>
+    <template v-if="phoneDays">
+      <ol class="reach">
+        <li v-for="dd in phoneDays" :key="dd.day" :class="dd.state" :title="pd.dayState(dayLabel(dd.day), pd.legend[dd.state])">
+          <span class="visually-hidden">{{ pd.dayState(dayLabel(dd.day), pd.legend[dd.state]) }}</span>
+        </li>
+      </ol>
+      <p class="legend" aria-hidden="true">
+        <span><span class="sq reachable" />{{ pd.legend.reachable }}</span><span><span class="sq gaps" />{{ pd.legend.gaps }}</span><span><span class="sq silent" />{{ pd.legend.silent }}</span>
+      </p>
+    </template>
+    <template v-else>
+      <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" :active-days="activeDays" bare />
+      <p class="legend" aria-hidden="true"><span><span class="sq on" />{{ p.signalReceived }}</span><span><span class="sq before" />{{ p.legendBefore }}</span></p>
+    </template>
   </section>
+  <p v-if="footer" class="foot">{{ footer }}</p>
   <button type="button" class="np-btn" @click="emit('pairOther')">{{ t.pairing.newPhoneButton }}</button>
   <button v-if="!confirmOpen" type="button" class="rm-link" :disabled="busy" @click="emit('ask', $event)">{{ t.pairing.revokeThis }}</button>
   <div v-else class="confirm-inline" role="group" :aria-label="t.pairing.revokeAsk">
@@ -138,6 +205,96 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
 
 <style scoped>
 /* Canvas, board 26 (NAR-304). */
+/* NAR-313 : mode avion, carte du haut en pêche (sans Wi-Fi) ou en beurre (avec Wi-Fi). */
+.verdict.amber {
+  background: var(--k-butter, #fbf1dc);
+}
+.amber .v-title,
+.amber .v-note {
+  color: var(--k-gold-ink, #8a5a00);
+}
+.mini.plane {
+  width: 74px;
+  height: 74px;
+  box-shadow: none;
+  color: #fff;
+}
+.mini.plane :deep(svg) {
+  color: #fff !important;
+}
+.v-note {
+  color: var(--k-red-deep-ink, #a3261b);
+  font-size: 14px;
+  font-weight: 800;
+}
+.fix {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--k-butter, #f8efe1);
+  color: var(--k-gold-ink, #6b4300);
+}
+.fix p,
+.storage-info p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.fix .fix-head,
+.storage-info .fix-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 900;
+}
+.fix-head :deep(svg) {
+  color: inherit !important;
+}
+.storage-info {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--k-red-soft, #fbe7e1);
+  color: var(--k-red-deep-ink, #a3261b);
+}
+.reach {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reach li {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: var(--k-empty, #ece9e3);
+}
+.reach li.reachable,
+.sq.reachable {
+  background: #3a5f47;
+}
+.reach li.gaps,
+.sq.gaps {
+  background: #8db394;
+}
+.reach li.silent,
+.sq.silent {
+  background: #e4c1ae;
+}
+.foot {
+  margin: 0;
+  color: var(--k-soft, #464a55);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
 .verdict {
   display: flex;
   align-items: center;
