@@ -536,3 +536,10 @@ bordure rouge (pastille et anneau rouges gardés) ; la bordure rouge reste pour 
 Toujours sur téléphone (11/12/2026) : l'état du téléphone de la carte est dans un encadré pointillé (sans libellé, place
 comptée à 360 × 640 ; « Dernier état connu » sur ordinateur) ; le menu « ⋯ » de l'enfant n'a plus « Où est … ? » ni
 « Code parent » (la carte les offre) : Journal, Téléphone, Modifier le profil.
+
+**Journal (NAR-286, page 2)** : page large ; « Journal » et « Enfant [choix] » ; une barre : le jour (calendrier, sans
+flèches, décision du 02/12) et « Aujourd'hui » quand un autre jour est affiché, puis les filtres en puces avec leur nombre
+(la puce choisie en noir, SOS et bloqués en rouge dès 1) ; « À traiter » puis « Chronologie » à gauche ; à droite « Résumé
+du … » (événements, alertes = SOS + appels bloqués, dernier passage du téléphone). Écarts : six puces (Tout, SOS, Appels,
+Appels bloqués, Messages, Sorties du verrou) au lieu de quatre (« Alertes » n'existe pas comme filtre) ; « À vérifier » d'un
+SOS sans réponse, « Marquer comme vu », « 6 SOS résolus » regroupés et « Jours avec activité » attendent NAR-288.

@@ -26,7 +26,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'sos/:id', name: 'sos', component: () => import('./views/parent/SosAlertView.vue'), meta: { requiresFamily: true, alert: true } },
       // SOS resté hors ligne (NAR-256) : son déroulé sur le téléphone, ouvert depuis le journal.
       { path: 'journal/sos/:id', name: 'sos-run', component: () => import('./views/parent/SosRunView.vue'), meta: { requiresFamily: true } },
-      { path: 'journal', name: 'journal', component: () => import('./views/parent/LogView.vue'), meta: { requiresFamily: true } },
+      { path: 'journal', name: 'journal', component: () => import('./views/parent/LogView.vue'), meta: { requiresFamily: true, wide: true } },
       {
         // Réglages (NAR-185) : un résumé, puis une page par section ; le cadre (enfant
         // affiché, chargements) reste monté de l'une à l'autre. meta fusionnée : la garde
