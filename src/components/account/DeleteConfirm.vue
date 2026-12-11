@@ -49,8 +49,11 @@ function cancel() {
   color: var(--text);
 }
 .quiet-link {
+  display: inline-flex;
+  align-items: center;
   justify-self: start;
   min-height: var(--tap);
+  padding: 0;
   text-decoration: underline;
 }
 </style>

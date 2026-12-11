@@ -546,8 +546,9 @@ SOS sans réponse, « Marquer comme vu », « 6 SOS résolus » regroupés et «
 
 **Famille, Inviter un proche, Mon compte (NAR-287, pages 3 à 5)** : pages larges. Famille : « Famille » puis le nom en titre
 (crayon), « + Inviter un proche » à droite ; « MEMBRES · N » dans sa carte, ce que permet chaque rôle sous le nom ; seul
-membre : carte « Vous êtes seul·e à recevoir les SOS » et « Inviter un proche » (retour utilisateur du 11/12) ; à droite
-« Qui peut faire quoi ? », Mon compte, Données de la famille, suppression en carte grise avec lien rouge. Inviter : formulaire
+membre : carte « Vous êtes seul·e à recevoir les SOS », sans bouton (celui de l'en-tête suffit) ; suppression en carte grise
+avec lien rouge, sous les invitations ; à droite Mon compte et Données de la famille (« Qui peut faire quoi ? » retiré,
+retours utilisateur du 11/12). Inviter : formulaire
 en carte, Annuler / Envoyer en bas ; à droite « Déjà en attente » et « Déjà membres ». Mon compte : identité (adresse, rôle
 dans la famille), « SÉCURITÉ » (double authentification sans « Activer » pour un parent, navigateurs de confiance listés),
 « PRÉFÉRENCES » (langue en menu, application mobile) ; à droite « Session » et la suppression en carte grise. Écarts :

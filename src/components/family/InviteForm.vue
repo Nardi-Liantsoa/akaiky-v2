@@ -68,7 +68,7 @@ async function submit() {
     <p class="note"><AppIcon name="info" :size="18" />{{ t.family.ownerOnly }}</p>
     <FormBar>
       <!-- Ordinateur (maquette web page 4) : « Annuler » à côté de l'envoi, en bas de la carte. -->
-      <RouterLink v-if="desktop" class="btn btn-ghost" :to="{ name: 'famille' }">{{ t.family.cancel }}</RouterLink>
+      <template v-if="desktop" #cancel><RouterLink class="btn btn-ghost" :to="{ name: 'famille' }">{{ t.family.cancel }}</RouterLink></template>
       <AppButton type="submit" :disabled="busy"><AppIcon name="navigate" :size="20" />{{ t.family.inviteSend }}</AppButton>
     </FormBar>
   </form>

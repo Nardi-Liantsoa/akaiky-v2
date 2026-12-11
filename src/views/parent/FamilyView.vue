@@ -109,8 +109,8 @@ async function save() {
        invitations en attente, « + Inviter un proche » (page à part), suppression en lien rouge. -->
   <section :class="{ desk: desktop }">
     <!-- Ordinateur (refonte web NAR-287, page 3) : « Famille » puis le nom de la famille en titre (crayon),
-         « + Inviter un proche » à droite ; membres et invitations à gauche ; « Qui peut faire quoi ? »,
-         Mon compte, Données de la famille et la suppression à droite. -->
+         « + Inviter un proche » à droite ; membres, invitations et suppression à gauche ; Mon compte et Données
+         de la famille à droite (« Qui peut faire quoi ? » retiré, demande utilisateur du 11/12/2026). -->
     <header v-if="desktop && family.data" class="desk-head">
       <div>
         <p class="over">{{ t.parent.family.title }}</p>
@@ -138,13 +138,12 @@ async function save() {
           <h2 id="members-title" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
           <MembersList describe @changed="sent++" />
         </section>
-        <!-- Seul dans la famille (retour utilisateur du 11/12/2026, écran trop vide) : pourquoi inviter, et le bouton. -->
-        <section v-if="canManage() && family.data.members.length === 1" class="solo" aria-labelledby="solo-title">
+        <!-- Seul dans la famille (retour utilisateur du 11/12/2026, écran trop vide) : pourquoi inviter ; le bouton reste celui de l'en-tête. -->
+        <section v-if="desktop && canManage() && family.data.members.length === 1" class="solo" aria-labelledby="solo-title">
           <span class="solo-icon icon-chip soft" aria-hidden="true"><AppIcon name="users" :size="24" /></span>
           <div>
             <h2 id="solo-title">{{ t.children.desktop.soloTitle }}</h2>
             <p>{{ t.family.soloLead }}</p>
-            <RouterLink class="btn btn-small" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
           </div>
         </section>
         <template v-if="canManage()">
@@ -155,14 +154,12 @@ async function save() {
         <DisclosureCard v-if="canManage() && !desktop" class="part" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
           <FamilyExport />
         </DisclosureCard>
+        <!-- Suppression sous les invitations (retour utilisateur du 11/12/2026). -->
+        <DeleteConfirm v-if="desktop && family.data.role === 'owner'" id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+          :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
+          :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </div>
       <aside v-if="desktop" class="fam-side">
-        <section class="card who" aria-labelledby="who-title">
-          <h2 id="who-title">{{ t.family.whoTitle }}</h2>
-          <dl>
-            <div v-for="r in (['owner', 'manager', 'member'] as const)" :key="r"><dt>{{ t.family.roles[r] }}</dt><dd>{{ t.family.whoCan[r] }}</dd></div>
-          </dl>
-        </section>
         <RouterLink class="card account-link" :to="{ name: 'securite' }">
           <span class="account-icon icon-chip soft" aria-hidden="true"><AppIcon name="user" /></span>
           <span class="account-text">
@@ -174,12 +171,9 @@ async function save() {
         <DisclosureCard v-if="canManage()" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
           <FamilyExport />
         </DisclosureCard>
-        <DeleteConfirm v-if="family.data.role === 'owner'" id="delete-family" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
-          :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
-          :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </aside>
     </div>
-    <template v-if="!desktop">
+    <template v-if="!desktop || family.status === 'error'">
       <RouterLink class="card account-link" :to="{ name: 'securite' }">
         <span class="account-icon icon-chip" aria-hidden="true"><AppIcon name="user" /></span>
         <span class="account-text">
@@ -188,7 +182,7 @@ async function save() {
         </span>
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
-      <template v-if="family.status !== 'error' && family.data?.role === 'owner'">
+      <template v-if="!desktop && family.status !== 'error' && family.data?.role === 'owner'">
         <DeleteConfirm id="delete-family" class="delete" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
           :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
           :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
@@ -381,34 +375,15 @@ h1 {
   align-items: start;
   gap: var(--space-4);
 }
-.desk .fam-main > .kicker:first-child {
-  margin-top: 0;
-}
 .fam-side {
   display: grid;
   gap: var(--space-4);
 }
+.fam-side > * {
+  margin: 0;
+}
 .fam-side .account-link {
   margin-top: 0;
-}
-.who {
-  padding: var(--space-4);
-}
-.who h2 {
-  margin: 0 0 var(--space-3);
-}
-.who dl {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-}
-.who dt {
-  font-weight: 800;
-}
-.who dd {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--fs-small);
 }
 .members-box {
   padding: var(--space-3) var(--space-4) var(--space-2);
@@ -433,7 +408,7 @@ h1 {
   margin: 0 0 var(--space-2);
 }
 .solo p {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   color: var(--text-soft);
 }
 </style>

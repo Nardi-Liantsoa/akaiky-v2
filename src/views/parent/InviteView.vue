@@ -18,8 +18,10 @@ import { flash } from '../../store/flash'
 const t = useT()
 const router = useRouter()
 const desktop = useMediaQuery(DESKTOP)
-const pending = ref<Invitation[]>([])
-onMounted(() => { void loadFamily(); void listInvitations().then((r) => { pending.value = r }).catch(() => {}) })
+// Invitations en attente (carte de droite) : lues pour un gestionnaire seulement ; en échec, la carte n'est pas montrée.
+const pending = ref<Invitation[] | null>(null)
+onMounted(() => { void loadFamily() })
+watch(() => family.status === 'ready' && canManage(), (ok) => { if (ok && !pending.value) void listInvitations().then((r) => { pending.value = r }).catch(() => {}) }, { immediate: true })
 watch(() => [family.status, family.data?.role] as const, ([s]) => { if (s === 'ready' && !canManage()) void router.replace({ name: 'famille' }) }, { immediate: true })
 async function sent(email: string) {
   flash.value = t.value.family.invited(email)
@@ -32,13 +34,12 @@ async function sent(email: string) {
     <PageHeader :back="{ name: 'famille' }" :back-label="t.family.backLabel" :title="t.family.inviteTitle" :subtitle="family.data?.name" />
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="family.status !== 'ready'" state="loading" fill />
-    <InviteForm v-else-if="!desktop" @sent="sent" />
     <!-- Ordinateur (refonte web NAR-287, page 4) : formulaire en carte ; à droite les invitations en attente et
-         les membres. -->
-    <div v-else class="inv-cols">
-      <div class="card inv-card"><InviteForm @sent="sent" /></div>
-      <aside class="inv-side">
-        <section class="card side-card" aria-labelledby="inv-pending">
+         les membres. Un seul formulaire, quelle que soit la largeur (rien de perdu au redimensionnement). -->
+    <div v-else :class="{ 'inv-cols': desktop }">
+      <div :class="{ 'card inv-card': desktop }"><InviteForm @sent="sent" /></div>
+      <aside v-if="desktop" class="inv-side">
+        <section v-if="pending" class="card side-card" aria-labelledby="inv-pending">
           <h2 id="inv-pending">{{ t.family.alreadyPending(pending.length) }}</h2>
           <ul v-if="pending.length">
             <li v-for="i in pending" :key="i.id"><strong data-selectable>{{ i.email }}</strong><span>{{ t.family.roles[i.role] }} · {{ t.family.expires(formatDay(i.expiresAt, locale)) }}</span></li>

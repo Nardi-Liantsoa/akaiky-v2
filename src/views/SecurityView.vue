@@ -127,7 +127,10 @@ onMounted(() => { load(); void loadFamily() })
                     <AppButton type="submit" :disabled="busy"><AppIcon name="refresh" :size="20" />{{ t.security.regenerate }}</AppButton>
                   </div>
                 </form>
-                <ul v-if="codes.length" class="codes"><li v-for="c in codes" :key="c">{{ c }}</li></ul>
+                <template v-if="codes.length">
+                  <p class="sub">{{ t.mfa.recoveryLead }}</p>
+                  <ul class="codes"><li v-for="c in codes" :key="c">{{ c }}</li></ul>
+                </template>
               </template>
             </div>
           </div>
@@ -135,13 +138,14 @@ onMounted(() => { load(); void loadFamily() })
             <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="monitor" :size="20" /></span>
             <div class="item-text">
               <p class="title">{{ t.security.devicesRow }} · {{ state.devices.length }}</p>
-              <p class="sub">{{ t.security.trustedHint }}</p>
+              <p class="sub">{{ state.devices.length ? t.security.trustedHint : t.security.none }}</p>
               <ul class="trusted">
                 <li v-for="d in state.devices" :key="d.id">
                   <span><strong>{{ d.label }}</strong> <span v-if="d.current" class="badge on">{{ t.security.current }}</span><br /><small>{{ t.security.lastUsed(date(d.last_used_at)) }}</small></span>
                   <AppButton variant="ghost" small :disabled="busy" @click="revokeDevice(d.id)">{{ t.security.revoke }}</AppButton>
                 </li>
               </ul>
+              <AppButton v-if="state.devices.length > 1" variant="ghost" small :disabled="busy" @click="revokeDevice('all')">{{ t.security.revokeAll }}</AppButton>
             </div>
           </div>
         </section>
@@ -437,7 +441,10 @@ small {
   display: grid;
   gap: var(--space-4);
 }
-.acc-main .identity {
+/* Espacement vertical régulier (retour utilisateur du 11/12/2026) : seul l'écart de la grille compte,
+   les marges propres aux cartes (identité, sections, suppression) sont neutralisées. */
+.acc-main > *,
+.acc-side > * {
   margin: 0;
 }
 .block {

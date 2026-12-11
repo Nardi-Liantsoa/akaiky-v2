@@ -117,7 +117,7 @@ const fr = {
   security: {
     // Mon compte en liste (refonte NAR-270, PDF page 12).
     langRow: 'Langue', mfaRow: 'Double authentification', mfaHint: 'Protège votre compte si votre mot de passe fuit', on: 'Activée', off: 'Désactivée',
-    sectionSecurity: 'Sécurité', sectionPrefs: 'Préférences', session: 'Session', sessionHint: 'Vous êtes connecté·e sur ce navigateur.', trustedHint: 'Ils ne redemandent pas de code à la connexion.', roleIn: (role: string, family: string): string => `${role} de la ${family}`, devicesRow: 'Navigateurs de confiance', trustedCount: (n: number): string => n ? `${n} navigateur${n > 1 ? 's' : ''}` : 'Aucun', appsNone: 'Aucune installée', appsCount: (n: number) => `${n} téléphone${n > 1 ? 's' : ''}`, logout: 'Se déconnecter', admin: 'Administration',
+    sectionSecurity: 'Sécurité', sectionPrefs: 'Préférences', session: 'Session', sessionHint: 'Vous êtes connecté·e sur ce navigateur.', trustedHint: 'Ils ne redemandent pas de code à la connexion.', roleIn: (role: string, family: string): string => `${role} · ${family}`, devicesRow: 'Navigateurs de confiance', trustedCount: (n: number): string => n ? `${n} navigateur${n > 1 ? 's' : ''}` : 'Aucun', appsNone: 'Aucune installée', appsCount: (n: number) => `${n} téléphone${n > 1 ? 's' : ''}`, logout: 'Se déconnecter', admin: 'Administration',
     mfaOn: 'Double authentification activée.',
     mfaOff: 'Double authentification non activée.',
     remaining: (n: number) => `${n} code(s) de secours restant(s).`,
@@ -154,8 +154,7 @@ const fr = {
     saveRole: 'Enregistrer le rôle', removeFrom: (name: string) => `Retirer ${name} de la famille`, membersKicker: (n: number) => `Membres · ${n}`,
     pendingKicker: (n: number): string => (n > 1 ? 'Invitations en attente' : 'Invitation en attente'), nameKicker: 'Nom de la famille', renameTitle: 'Renommer la famille',
     renameHelp: 'Les membres verront le nouveau nom tout de suite.', inviteButton: 'Inviter un proche', memberOptions: (name: string) => `Rôle de ${name}`,
-    // Famille sur ordinateur (refonte web NAR-287, page 3).
-    alreadyPending: (n: number): string => `Déjà en attente · ${n}`, alreadyMembers: (n: number): string => `Déjà membres · ${n}`, manageInvites: 'Gérer les invitations', soloLead: 'Invitez l’autre parent, un grand-parent ou un proche de confiance : il recevra aussi les SOS et pourra appeler vos enfants, pour qu’une alerte ne reste jamais sans réponse.', whoTitle: 'Qui peut faire quoi ?', whoCan: { owner: 'Tout, y compris supprimer la famille.', manager: 'Tous les réglages, ajouter des enfants, inviter.', member: 'Appelle les enfants et reçoit leurs SOS. Ne modifie rien.' },
+    alreadyPending: (n: number): string => `Déjà en attente · ${n}`, alreadyMembers: (n: number): string => `Déjà membres · ${n}`, manageInvites: 'Gérer les invitations', soloLead: 'Invitez l’autre parent, un grand-parent ou un proche de confiance : il recevra aussi les SOS et pourra appeler vos enfants, pour qu’une alerte ne reste jamais sans réponse.',
     roles: { owner: 'Parent principal', manager: 'Gestionnaire', member: 'Contact' },
     loadError: 'Impossible de charger votre famille.',
     inviteTitle: 'Inviter un proche',
@@ -1179,7 +1178,7 @@ const mg: Messages = {
   },
   security: {
     langRow: 'Fiteny', mfaRow: 'Fanamarinana roa sosona', mfaHint: 'Miaro ny kaontinao raha miparitaka ny tenimiafinao', on: 'Mandeha', off: 'Tsy mandeha',
-    sectionSecurity: 'Fiarovana', sectionPrefs: 'Safidy', session: 'Fidirana', sessionHint: 'Tafiditra amin’ity mpitety ity ianao.', trustedHint: 'Tsy mangataka kaody intsony izy ireo rehefa miditra.', roleIn: (role: string, family: string): string => `${role} ao amin’ny ${family}`, devicesRow: 'Mpitety azo itokisana', trustedCount: (n: number): string => n ? `mpitety ${n}` : 'Tsy misy', appsNone: 'Tsy misy napetraka', appsCount: (n: number) => `finday ${n}`, logout: 'Hivoaka', admin: 'Fitantanana',
+    sectionSecurity: 'Fiarovana', sectionPrefs: 'Safidy', session: 'Fidirana', sessionHint: 'Tafiditra amin’ity mpitety ity ianao.', trustedHint: 'Tsy mangataka kaody intsony izy ireo rehefa miditra.', roleIn: (role: string, family: string): string => `${role} · ${family}`, devicesRow: 'Mpitety azo itokisana', trustedCount: (n: number): string => n ? `mpitety ${n}` : 'Tsy misy', appsNone: 'Tsy misy napetraka', appsCount: (n: number) => `finday ${n}`, logout: 'Hivoaka', admin: 'Fitantanana',
     mfaOn: 'Mandeha ny fanamarinana roa sosona.',
     mfaOff: 'Tsy mandeha ny fanamarinana roa sosona.',
     remaining: (n: number) => `Kaody famonjena ${n} sisa.`,
@@ -1213,7 +1212,7 @@ const mg: Messages = {
     saveRole: 'Tehirizo ny andraikitra', removeFrom: (name: string) => `Esory amin’ny fianakaviana i ${name}`, membersKicker: (n: number) => `Mpikambana · ${n}`,
     pendingKicker: (_n: number) => 'Fanasana miandry', nameKicker: 'Anaran’ny fianakaviana', renameTitle: 'Ovay ny anaran’ny fianakaviana',
     renameHelp: 'Hahita ny anarana vaovao avy hatrany ny mpikambana.', inviteButton: 'Hanasa havana', memberOptions: (name: string) => `Andraikitr’i ${name}`,
-    alreadyPending: (n: number): string => `Efa miandry · ${n}`, alreadyMembers: (n: number): string => `Efa mpikambana · ${n}`, manageInvites: 'Hitantana ny fanasana', soloLead: 'Asao ilay ray aman-dreny iray hafa, raibe na renibe, na olona atokisana : handray ny SOS koa izy ary afaka hiantso ny zanakao, mba tsy hisy fampitandremana tsy valiana.', whoTitle: 'Iza no afaka manao inona ?', whoCan: { owner: 'Ny zavatra rehetra, anisan’izany ny famafana ny fianakaviana.', manager: 'Ny fandrindrana rehetra, manampy zaza, manasa.', member: 'Miantso ny ankizy ary mandray ny SOS-ny. Tsy manova na inona na inona.' },
+    alreadyPending: (n: number): string => `Efa miandry · ${n}`, alreadyMembers: (n: number): string => `Efa mpikambana · ${n}`, manageInvites: 'Hitantana ny fanasana', soloLead: 'Asao ilay ray aman-dreny iray hafa, raibe na renibe, na olona atokisana : handray ny SOS koa izy ary afaka hiantso ny zanakao, mba tsy hisy fampitandremana tsy valiana.',
     roles: { owner: 'Ray aman-dreny lehibe', manager: 'Mpitantana', member: 'Mpifandray' },
     loadError: 'Tsy azo nalaina ny mombamomba ny fianakavianao.',
     inviteTitle: 'Hanasa havana',
@@ -2160,7 +2159,7 @@ const en: Messages = {
   },
   security: {
     langRow: 'Language', mfaRow: 'Two-factor authentication', mfaHint: 'Protects your account if your password leaks', on: 'On', off: 'Off',
-    sectionSecurity: 'Security', sectionPrefs: 'Preferences', session: 'Session', sessionHint: 'You are signed in on this browser.', trustedHint: 'They do not ask for a code when you sign in.', roleIn: (role: string, family: string): string => `${role} of ${family}`, devicesRow: 'Trusted browsers', trustedCount: (n: number): string => n ? `${n} browser${n === 1 ? '' : 's'}` : 'None', appsNone: 'None installed', appsCount: (n: number) => `${n} phone${n === 1 ? '' : 's'}`, logout: 'Sign out', admin: 'Administration',
+    sectionSecurity: 'Security', sectionPrefs: 'Preferences', session: 'Session', sessionHint: 'You are signed in on this browser.', trustedHint: 'They do not ask for a code when you sign in.', roleIn: (role: string, family: string): string => `${role} · ${family}`, devicesRow: 'Trusted browsers', trustedCount: (n: number): string => n ? `${n} browser${n === 1 ? '' : 's'}` : 'None', appsNone: 'None installed', appsCount: (n: number) => `${n} phone${n === 1 ? '' : 's'}`, logout: 'Sign out', admin: 'Administration',
     mfaOn: 'Two-factor authentication is on.',
     mfaOff: 'Two-factor authentication is off.',
     remaining: (n: number) => `${n} recovery code(s) left.`,
@@ -2194,7 +2193,7 @@ const en: Messages = {
     saveRole: 'Save the role', removeFrom: (name: string) => `Remove ${name} from the family`, membersKicker: (n: number) => `Members · ${n}`,
     pendingKicker: (n: number) => (n > 1 ? 'Pending invitations' : 'Pending invitation'), nameKicker: 'Family name', renameTitle: 'Rename the family',
     renameHelp: 'Members will see the new name right away.', inviteButton: 'Invite someone', memberOptions: (name: string) => `${name}’s role`,
-    alreadyPending: (n: number): string => `Already pending · ${n}`, alreadyMembers: (n: number): string => `Already members · ${n}`, manageInvites: 'Manage invitations', soloLead: 'Invite the other parent, a grandparent or someone you trust: they will also get SOS alerts and can call your children, so an alert never goes unanswered.', whoTitle: 'Who can do what?', whoCan: { owner: 'Everything, including deleting the family.', manager: 'All settings, adding children, inviting.', member: 'Calls the children and receives their SOS alerts. Changes nothing.' },
+    alreadyPending: (n: number): string => `Already pending · ${n}`, alreadyMembers: (n: number): string => `Already members · ${n}`, manageInvites: 'Manage invitations', soloLead: 'Invite the other parent, a grandparent or someone you trust: they will also get SOS alerts and can call your children, so an alert never goes unanswered.',
     roles: { owner: 'Main parent', manager: 'Manager', member: 'Contact' },
     loadError: 'Could not load your family.',
     inviteTitle: 'Invite a relative',
