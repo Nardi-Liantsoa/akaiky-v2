@@ -93,7 +93,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   <dl class="measures" :aria-label="online ? p.liveState : p.lastKnown">
     <div class="m">
       <dt class="visually-hidden">{{ t.phoneState.battery }}</dt>
-      <svg class="ring" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+      <svg class="bat" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
         <circle cx="22" cy="22" r="18" class="ring-bg" />
         <circle cx="22" cy="22" r="18" class="ring-fg" :class="{ low: (battery ?? 100) < 20 }" :stroke-dasharray="`${((battery ?? 0) / 100) * 113.1} 113.1`" transform="rotate(-90 22 22)" />
         <text x="22" y="26" text-anchor="middle">{{ battery === null ? '?' : battery }}</text>
@@ -116,8 +116,8 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
     <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" />
     <p class="legend" aria-hidden="true"><span><span class="sq on" />{{ p.signalReceived }}</span><span><span class="sq before" />{{ p.legendBefore }}</span></p>
   </section>
-  <button type="button" class="new-btn" @click="emit('pairOther')">{{ t.pairing.newPhoneButton }}</button>
-  <button v-if="!confirmOpen" type="button" class="remove" :disabled="busy" @click="emit('ask', $event)">{{ t.pairing.revokeThis }}</button>
+  <button type="button" class="np-btn" @click="emit('pairOther')">{{ t.pairing.newPhoneButton }}</button>
+  <button v-if="!confirmOpen" type="button" class="rm-link" :disabled="busy" @click="emit('ask', $event)">{{ t.pairing.revokeThis }}</button>
   <div v-else class="confirm-inline" role="group" :aria-label="t.pairing.revokeAsk">
     <p>{{ t.pairing.revokeAsk }}</p>
     <div class="confirm-actions">
@@ -243,7 +243,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
 .ring-fg.low {
   stroke: #c2412c;
 }
-.ring text {
+.bat text {
   fill: #1f2330;
   font-size: 12px;
   font-weight: 900;
@@ -296,25 +296,26 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
 .sq.before {
   background: #efede6;
 }
-.new-btn {
+.np-btn {
   width: 100%;
   min-height: 52px;
   margin-top: 12px;
-  border: 0;
+  border: 0 !important;
   border-radius: 16px;
-  background: #ece6df;
-  color: #1f2330;
+  background: #ece6df !important;
+  color: #1f2330 !important;
   font: inherit;
   font-size: 16px;
   font-weight: 900;
   cursor: pointer;
 }
-.remove {
+.rm-link {
   display: block;
   margin: 8px auto 0;
   padding: 6px;
-  border: 0;
-  background: none;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: none !important;
   color: #a3261b;
   font: inherit;
   font-size: 14px;
@@ -598,7 +599,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   background: color-mix(in srgb, var(--call) 14%, var(--surface));
   color: var(--accent-deep);
 }
-.new-btn {
+.np-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -640,7 +641,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   box-sizing: border-box;
   width: 100%;
 }
-.remove {
+.rm-link {
   display: flex;
   align-items: center;
   justify-content: center;
