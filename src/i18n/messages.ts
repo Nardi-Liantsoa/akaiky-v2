@@ -820,8 +820,7 @@ const fr = {
       allowNumber: 'Autoriser ce numéro',
       activeFilter: (name: string) => `Filtre : ${name}`,
       // Filtre du journal (02/12/2026) : un bouton qui ouvre une feuille de choix.
-      // Journal sur ordinateur (refonte web NAR-286, page 2).
-      deskChild: 'Enfant', deskToday: 'Aujourd’hui', deskFilters: 'Filtrer le journal', deskSummary: (day: string): string => `Résumé du ${day}`, deskEvents: 'événements', deskAlerts: 'alertes', deskLastSignal: (seen: string): string => `Téléphone ${seen}.`,
+      deskChild: 'Enfant', deskSummary: (day: string): string => `Résumé du ${day}`, deskEvents: 'événements', deskAlerts: 'alertes', deskLastSignal: (seen: string): string => `Téléphone ${seen}.`,
       filterAll: 'Tout',
       filterOpen: (name: string) => `Afficher : ${name}. Changer le filtre`,
       filterHasAlerts: 'appels bloqués ou SOS ce jour-là',
@@ -1818,7 +1817,7 @@ const mg: Messages = {
       },
       allowNumber: 'Hanome alalana ity laharana ity',
       activeFilter: (name: string) => `Sivana : ${name}`,
-      deskChild: 'Zaza', deskToday: 'Androany', deskFilters: 'Sivana ny tantara', deskSummary: (day: string): string => `Famintinana ny ${day}`, deskEvents: 'zava-nitranga', deskAlerts: 'fampitandremana', deskLastSignal: (seen: string): string => `Finday ${seen}.`,
+      deskChild: 'Zaza', deskSummary: (day: string): string => `Famintinana ny ${day}`, deskEvents: 'zava-nitranga', deskAlerts: 'fampitandremana', deskLastSignal: (seen: string): string => `Finday ${seen}.`,
       filterAll: 'Rehetra',
       filterOpen: (name: string) => `Aseho : ${name}. Ovay ny sivana`,
       filterHasAlerts: 'misy antso voasakana na SOS tamin’io andro io',
@@ -2797,7 +2796,7 @@ const en: Messages = {
       },
       allowNumber: 'Allow this number',
       activeFilter: (name: string) => `Filter: ${name}`,
-      deskChild: 'Child', deskToday: 'Today', deskFilters: 'Filter the log', deskSummary: (day: string): string => `Summary of ${day}`, deskEvents: 'events', deskAlerts: 'alerts', deskLastSignal: (seen: string): string => `Phone ${seen}.`,
+      deskChild: 'Child', deskSummary: (day: string): string => `Summary of ${day}`, deskEvents: 'events', deskAlerts: 'alerts', deskLastSignal: (seen: string): string => `Phone ${seen}.`,
       filterAll: 'Everything',
       filterOpen: (name: string) => `Show: ${name}. Change the filter`,
       filterHasAlerts: 'blocked calls or SOS that day',
