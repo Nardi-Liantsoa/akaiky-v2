@@ -581,3 +581,12 @@ la place restante, « Les appels, messages et alertes apparaîtront ici » au ce
   (ondes Wi-Fi animées) ; « Retirer ce téléphone » confirmé sur place (Annuler / Oui, retirer) ; « Nouveau téléphone ? »
   (échange animé) ; note du verrou orange (cadenas qui oscille). « Annuler » retiré du mode « relier un autre téléphone ».
   Carte de l'enfant relié : crayon « Modifier le profil » à la place du menu « ⋯ » (ordinateur : le menu reste).
+- Téléphone de … (maquette « refonte vivante » et sa spécification, 11/12/2026) : n'affiche que ce que le téléphone a
+  signalé. En ligne (vert, signe < 20 min) : anneau qui respire (2 s), « En ligne » au point clignotant, « Dernier signal ·
+  il y a N min », pouls qui défile, « État en direct » (batterie avec jauge, réseau, carte SIM). Hors ligne (orange
+  argile) : téléphone barré, anneau lent (3,2 s), compteur « Aucun signe depuis N j N h N min » (toutes les 20 s), pouls
+  plat en pointillé après le dernier signe, « Réessayer de joindre » (icône qui tourne, « Recherche du téléphone… », un
+  point balaie la ligne, puis « Toujours pas de réponse · essayé à HH:MM » après 5 s), « Dernier état connu · date ».
+  Connexion · 12 derniers jours (pas encore relié, en ligne, aucun signe, sans historique ; aujourd'hui encadré qui pulse).
+  Nouveau téléphone ?, note du verrou (texte d'origine), « Retirer ce téléphone » en dernier, confirmé sur place.
+  Écarts : tuile « Écran » → carte SIM ; pas de lieu ; jours sans historique neutres (NAR-288).

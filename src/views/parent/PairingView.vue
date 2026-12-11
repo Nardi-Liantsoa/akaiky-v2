@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LinkedPhone from '../../components/parent/LinkedPhone.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import type { IconName } from '../../components/ui/icons'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -11,7 +12,7 @@ import { useConfirm } from '../../composables/useConfirm'
 import { locale, useT } from '../../composables/useT'
 import { remaining } from '../../lib/countdown'
 import { errorText } from '../../lib/errors'
-import { dayKey, formatClock, formatDay } from '../../lib/format'
+import { formatDay } from '../../lib/format'
 import { children, dropChild, loadChildren } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
@@ -93,13 +94,6 @@ const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
 // part toutes les 15 min) ; « Vu » : l'heure aujourd'hui, sinon la date et l'heure. Relus chaque minute.
 const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
 onBeforeUnmount(() => clearInterval(statusTimer))
-const lastSign = (d: ChildDevice) => Math.max(Date.parse(statusOf(d.id)?.statusAt ?? '') || 0, Date.parse(d.lastSeenAt) || 0)
-const seenAt = (d: ChildDevice) => {
-  const at = new Date(lastSign(d))
-  return dayKey(at) === dayKey(new Date(now.value)) ? formatClock(at) : `${formatDay(at.toISOString(), locale.value)} ${formatClock(at)}`
-}
-const battery = (d: ChildDevice) => { const b = statusOf(d.id)?.batteryPct; return b === null || b === undefined ? t.value.phoneState.unknown : t.value.phoneState.percent(b) }
-const network = (d: ChildDevice) => { const n = statusOf(d.id)?.network; return n && n !== 'unknown' ? t.value.phoneState.networks[n] : t.value.phoneState.unknown }
 
 // Icônes des trois étapes : réinitialiser, toucher l'écran de bienvenue, scanner le QR.
 const STEP_ICONS: readonly IconName[] = ['refresh', 'smartphone', 'qr']
@@ -196,68 +190,12 @@ watch(childId, () => {
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
-      <!-- Maquette « Téléphone de Rasoa — mobile » (11/12/2026) : icône qui « respire » et coche, « Relié le … »,
-           tuiles Vu / Batterie (jauge qui se remplit) / Réseau (ondes), retrait confirmé sur place ; « Nouveau
-           téléphone ? » (échange animé) ; note du verrou (cadenas qui oscille). Animations coupées si mouvement réduit. -->
-      <section v-for="d in devices" :key="d.id" class="card linked">
-        <div class="linked-head">
-          <span class="dev-icon" aria-hidden="true">
-            <span class="ping" />
-            <span class="dev-tile"><AppIcon name="smartphone" :size="26" /></span>
-            <span class="dev-ok"><AppIcon name="check" :size="12" /></span>
-          </span>
-          <span class="linked-text">
-            <strong>{{ d.model || t.pairing.unknownModel }}</strong>
-            <span class="linked-pill">{{ t.pairing.linkedOn(formatDay(d.createdAt, locale)) }}</span>
-          </span>
-        </div>
-        <dl class="dev-tiles">
-          <div class="tile seen">
-            <span class="tile-icon" aria-hidden="true"><AppIcon name="clock" :size="20" /></span>
-            <span><dt>{{ t.pairing.lastSeenLong }}</dt><dd>{{ seenAt(d) }}</dd></span>
-          </div>
-          <div class="tile battery">
-            <dt>{{ t.phoneState.battery }}</dt>
-            <dd>
-              <span class="batt" aria-hidden="true"><span class="batt-fill" :style="{ width: `${Math.max(0, Math.min(100, statusOf(d.id)?.batteryPct ?? 0))}%` }" /></span>
-              {{ battery(d) }}
-            </dd>
-          </div>
-          <div class="tile network">
-            <dt>{{ t.phoneState.network }}</dt>
-            <dd>
-              <svg v-if="statusOf(d.id)?.network === 'wifi'" class="waves" width="22" height="18" viewBox="0 0 24 20" aria-hidden="true"><path class="w3" d="M2 7a15 15 0 0 1 20 0" /><path class="w2" d="M5.5 11a10 10 0 0 1 13 0" /><path class="w1" d="M9 15a5 5 0 0 1 6 0" /><circle cx="12" cy="18" r="1.4" /></svg>
-              <!-- Réseau mobile sans Wi-Fi : barres de signal qui s'allument l'une après l'autre (même animation que les ondes). -->
-              <svg v-else-if="statusOf(d.id)?.network === 'mobile'" class="waves cell" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><rect class="w1" x="1" y="12" width="4" height="6" rx="1" /><rect class="w2" x="7" y="8" width="4" height="10" rx="1" /><rect class="w3" x="13" y="4" width="4" height="14" rx="1" /></svg>
-              <AppIcon v-else :name="statusOf(d.id)?.network === 'none' ? 'signal-off' : 'signal'" :size="20" class="net-icon" />
-              {{ network(d) }}
-            </dd>
-          </div>
-        </dl>
-        <button v-if="confirming.target.value?.id !== d.id" type="button" class="remove" :disabled="busy" @click="confirming.ask(d, $event)">
-          <AppIcon name="trash" :size="19" />{{ t.pairing.revokeThis }}
-        </button>
-        <div v-else class="confirm-inline" role="group" :aria-label="t.pairing.revokeAsk">
-          <p>{{ t.pairing.revokeAsk }}</p>
-          <div class="confirm-actions">
-            <button type="button" class="c-cancel" :disabled="busy" @click="confirming.close()">{{ t.pairing.cancel }}</button>
-            <button type="button" class="c-ok" :disabled="busy" @click="revoke">{{ t.pairing.revokeYes }}</button>
-          </div>
-        </div>
-      </section>
-      <section class="card new-phone" :aria-labelledby="`new-phone-${childId}`">
-        <div class="new-head">
-          <span class="swap-art" aria-hidden="true">
-            <svg width="20" height="30" viewBox="0 0 20 30" class="old"><rect x="2" y="2" width="16" height="26" rx="3.5" /></svg>
-            <svg class="swap" width="18" height="14" viewBox="0 0 24 18"><path d="M3 9h17M14 3l6 6-6 6" /></svg>
-            <svg width="20" height="30" viewBox="0 0 20 30" class="new"><rect x="2" y="2" width="16" height="26" rx="3.5" /><path d="M8 23h4" /></svg>
-          </span>
-          <h2 :id="`new-phone-${childId}`">{{ t.pairing.newTitle }}</h2>
-        </div>
-        <p class="help">{{ t.pairing.newText }}</p>
-        <AppButton block class="new-btn" @click="pairingMode = true"><AppIcon name="qr" :size="20" />{{ t.pairing.linkOther }}</AppButton>
-      </section>
-      <p class="lock-note"><span class="lock-chip" aria-hidden="true"><AppIcon name="lock" :size="20" class="wiggle" /></span><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
+      <!-- Maquette « Téléphone de Rasoa – refonte vivante » et sa spécification (11/12/2026). -->
+      <LinkedPhone
+        v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"
+        :confirm-open="confirming.target.value?.id === d.id" @ask="confirming.ask(d, $event)" @cancel="confirming.close()"
+        @confirm="revoke" @pair-other="pairingMode = true" @reload="loadStatus"
+      />
     </template>
     <template v-else>
       <!-- Étapes en pastilles numérotées avec icône, QR à côté sur ordinateur (NAR-229, design
