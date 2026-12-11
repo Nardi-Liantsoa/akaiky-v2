@@ -475,11 +475,7 @@ const pickName = (ic: (typeof NAME_CHIPS)[number]) => { label.value = t.value.sc
 </template>
 
 <style scoped>
-/* Canvas, boards 08 et 17 (NAR-301). Horaires et « En cours » sur une ligne. */
-.r-line,
-.active {
-  white-space: nowrap;
-}
+/* Canvas, boards 08 et 17 (NAR-301). */
 .clock-card {
   display: flex;
   align-items: center;
