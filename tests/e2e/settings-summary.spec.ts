@@ -105,7 +105,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await expect(page.getByRole('heading', { level: 1, name: 'SOS' })).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Sirène pendant un SOS' })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByRole('button', { name: /Enfant affiché : Tiana/ })).toBeVisible()
-  await expect(tabs(page).getByRole('link', { name: 'Réglages' })).toHaveAttribute('aria-current', 'page')
+  await expect(tabs(page).getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page')
   await page.getByRole('link', { name: 'Retour aux réglages' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
   await expect(page.getByRole('button', { name: /Enfant affiché : Tiana/ })).toBeVisible()

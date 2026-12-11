@@ -188,23 +188,20 @@ test('session d’appareil : renouvelable 180 jours après le dernier usage, san
   assert.ok(Math.abs(Number(s.days) - 180) < 0.01, `${s.days} jours`)
 })
 
-test('plafond de téléphones actifs : refusé dès le QR, et à l’échange s’il est atteint entre-temps', async () => {
-  const { owner, fy } = await paired()
-  for (let i = 2; i < MAX_DEVICES; i++) assert.equal((await pair(tokenOf(await pairing(owner, fy.id)))).statusCode, 201)
-  // QR émis sous le plafond ; un téléphone s'ajoute avant l'échange : refusé à l'échange.
-  const last = tokenOf(await pairing(owner, fy.id))
-  const { rows: [extra] } = await ctx.db.query('INSERT INTO child_devices(family_id, child_id) SELECT family_id, id FROM children WHERE id = $1 RETURNING id', [fy.id])
-  await ctx.db.query("INSERT INTO device_sessions(token_hash, device_id, expires_at, refresh_hash, refresh_expires_at) VALUES (sha256(random()::text::bytea), $1, now(), sha256(random()::text::bytea), now() + interval '1 day')", [extra.id])
-  const late = await pair(last)
-  assert.equal(late.statusCode, 409)
-  assert.equal(late.json().code, 'too_many_devices')
-  // Plafond atteint : le QR lui-même est refusé, avant toute réinitialisation du téléphone.
-  const atQr = await pairing(owner, fy.id)
-  assert.equal(atQr.statusCode, 409)
-  assert.equal(atQr.json().code, 'too_many_devices')
-  // Un téléphone dont la session ne se renouvelle plus libère sa place.
-  await ctx.db.query("UPDATE device_sessions SET refresh_expires_at = now() - interval '1 second' WHERE device_id = $1", [extra.id])
-  assert.equal((await pairing(owner, fy.id)).statusCode, 201)
+test('un seul téléphone par enfant : le nouveau remplace l’ancien à l’échange', async () => {
+  const { owner, fy, device } = await paired()
+  assert.equal(MAX_DEVICES, 1)
+  // Le QR reste possible avec un téléphone relié (aucun plafond au QR).
+  const next = await pair(tokenOf(await pairing(owner, fy.id)))
+  assert.equal(next.statusCode, 201)
+  const { rows } = await ctx.db.query('SELECT id, revoked_at FROM child_devices WHERE child_id = $1 ORDER BY created_at', [fy.id])
+  assert.equal(rows.filter((r) => r.revoked_at === null).length, 1)
+  assert.equal(rows.find((r) => r.revoked_at === null)?.id, next.json().device.id)
+  // L'ancien perd ses sessions tout de suite, et le retrait est audité.
+  const { rows: [{ n }] } = await ctx.db.query('SELECT count(*)::int AS n FROM device_sessions WHERE device_id = $1', [device.device.id])
+  assert.equal(n, 0)
+  const { rows: [a] } = await ctx.db.query("SELECT details FROM audit_log WHERE action = 'device_revoked' AND target = $1", [device.device.id])
+  assert.deepEqual(a?.details, { by: 'replace' })
 })
 
 test('un enfant retiré emporte ses téléphones', async () => {

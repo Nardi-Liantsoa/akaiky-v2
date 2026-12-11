@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
 import AppIcon from '../../components/ui/AppIcon.vue'
-import { lastSeen } from '../../lib/childStatus'
-import { listDevices } from '../../api/devices'
-import { canManage } from '../../store/family'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
 import { locale, useT } from '../../composables/useT'
-import { formatClock, formatDay } from '../../lib/format'
+import { formatDay } from '../../lib/format'
 import { appsSummary, schedulesSummary, sectionTitle, SETTINGS_SECTIONS, sosSummary, templatesSummary, type SettingsSection } from '../../lib/settingsSections'
 import { contacts, loadContacts } from '../../store/contacts'
 import { summaryVersion } from '../../store/settingsSummary'
@@ -57,31 +54,6 @@ const groups = computed(() => GROUPS.map((g) => ({
   rows: g.sections.map((k) => rows.value.find((r) => r.key === k)!).filter(Boolean)
 })))
 
-// Carte du téléphone en tête (maquette page 19) : modèle du téléphone vu en dernier, « Relié · vu à
-// 16:20 », et « déverrouillé jusqu'à … » pendant une sortie rapportée ; elle ouvre « Téléphone de Fy »
-// pour un gestionnaire. « verrouillé » n'est jamais dit : le serveur ne sait pas si le téléphone est
-// armé (libéré par le parent, pas encore armé). Modèle illisible : « Téléphone de Fy » à sa place.
-// Relu seulement quand l'enfant change ou que son téléphone est relié / retiré (pas à chaque relecture).
-const model = ref<string | null>(null)
-watch(() => [props.child.id, !!props.child.phoneLastSeenAt] as const, async ([id, linked], old) => {
-  if (!old || old[0] !== id || !linked) model.value = null
-  if (!linked) return
-  const list = await listDevices(id).catch(() => null)
-  if (id !== props.child.id || !list?.length) return
-  model.value = [...list].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))[0].model
-}, { immediate: true })
-// Échéance d'une sortie : relue chaque 30 s, jamais montrée passée.
-const now = ref(Date.now())
-const clock = setInterval(() => { now.value = Date.now() }, 30_000)
-onBeforeUnmount(() => clearInterval(clock))
-const phoneLine = computed(() => {
-  const c = props.child
-  const p = t.value.parent.settings.phoneCard
-  if (!c.phoneLastSeenAt) return p.notLinked
-  const until = c.phoneUnlock ? Date.parse(c.phoneUnlock.until) : NaN
-  const lock = until > now.value ? p.unlockedUntil(formatClock(new Date(until))) : ''
-  return [p.linked, lastSeen(c.phoneLastSeenAt, t.value, locale.value), lock].filter(Boolean).join(' · ')
-})
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
 const failed = computed(() => rows.value.filter((r) => r.line.status === 'error'))
 
@@ -96,19 +68,6 @@ function retryAll() {
     v-if="failed.length" state="error"
     :text="t.parent.settings.summaryError(failed.map((r) => r.title).join(', '))" @retry="retryAll"
   />
-  <!-- Téléphone de l'enfant en tête (refonte NAR-267, maquette page 19) : son modèle et son état ; il
-       ouvre « Téléphone de Fy » pour un gestionnaire (relier, retirer). -->
-  <component
-    :is="canManage() ? RouterLink : 'section'" class="phone-card card" :class="{ link: canManage() }"
-    v-bind="canManage() ? { to: { name: 'telephone', params: { id: child.id } } } : { 'aria-label': t.contacts.phoneOf(child.firstName) }"
-  >
-    <span class="icon phone-icon" aria-hidden="true"><AppIcon name="smartphone" /></span>
-    <span class="text">
-      <span class="title">{{ child.phoneLastSeenAt ? (model ?? t.contacts.phoneOf(child.firstName)) : t.contacts.phoneOf(child.firstName) }}</span>
-      <span class="summary wrap">{{ phoneLine }}</span>
-    </span>
-    <AppIcon v-if="canManage()" class="chevron" name="chevron-right" :size="20" />
-  </component>
   <nav :aria-label="t.parent.settings.sectionsLabel" :aria-busy="busy">
     <section v-for="g in groups" :key="g.key" class="group" :aria-labelledby="`group-${g.key}`">
       <h2 :id="`group-${g.key}`" class="group-title">{{ g.title }}</h2>
@@ -201,23 +160,6 @@ function retryAll() {
 }
 .summary.pending {
   font-weight: 600;
-}
-.phone-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-  padding: var(--space-3);
-  color: var(--text);
-  text-decoration: none;
-}
-.phone-card.link:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-.phone-icon {
-  background: var(--tint-mint);
-  color: var(--call);
 }
 .summary.wrap {
   white-space: normal;

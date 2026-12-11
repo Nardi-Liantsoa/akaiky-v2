@@ -96,3 +96,17 @@ export async function newUser(ctx, { admin = false, lang = 'fr' } = {}) {
   if (login.statusCode !== 200 || !login.json().user) throw new Error(login.body)
   return { email, password, cookie: cookieOf(login), id: login.json().user.id }
 }
+
+// Second téléphone actif d'un même enfant, posé en base : l'API n'en garde plus qu'un (le nouveau remplace
+// l'ancien, 11/12/2026), mais des familles peuvent en avoir deux d'avant ; les règles qui en dépendent restent testées.
+export async function extraDevice(ctx, childId, model = 'Pixel 3a') {
+  const { newToken } = await import('../src/security.js')
+  const access = newToken(), refresh = newToken()
+  const { rows: [d] } = await ctx.db.query(
+    `INSERT INTO child_devices(family_id, child_id, model, os_version, app_version)
+     SELECT family_id, id, $2, '14', '1.0' FROM children WHERE id = $1 RETURNING id`, [childId, model])
+  await ctx.db.query(
+    `INSERT INTO device_sessions(token_hash, device_id, expires_at, refresh_hash, refresh_expires_at)
+     VALUES ($1, $2, now() + interval '15 minutes', $3, now() + interval '180 days')`, [access.hash, d.id, refresh.hash])
+  return { device: { id: d.id }, child: { id: childId }, accessToken: access.token, refreshToken: refresh.token }
+}

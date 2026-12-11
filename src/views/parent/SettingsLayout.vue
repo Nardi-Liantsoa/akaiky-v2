@@ -50,6 +50,8 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   <!-- Un seul arbre pour le téléphone et l'ordinateur (NAR-223) : passer 1024 px (tablette
        tournée) ne recrée ni la liste ni la section ouverte, la saisie en cours reste. -->
   <section v-else class="settings" :class="{ desktop }">
+    <!-- Plus d'onglet Réglages (11/12/2026) : « ‹ Accueil » en tête du résumé, téléphone et ordinateur. -->
+    <BackLink v-if="desktop || !section" class="home-link" :to="{ name: 'espace' }" :label="t.parent.home.title" :aria-label="t.parent.home.backLabel" />
     <header v-if="desktop" class="head">
       <h1>{{ t.parent.settings.title }}</h1>
       <span v-if="showsCard && current" class="head-switch"><ChildSwitcher v-if="children.items.length > 1" /><span v-else class="only-child"><ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />{{ current.firstName }}</span></span>
@@ -88,6 +90,11 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
 </template>
 
 <style scoped>
+.home-link {
+  margin: 0 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  color: var(--text-soft);
+  font-weight: 700;
+}
 .head {
   display: flex;
   flex-wrap: wrap;

@@ -38,8 +38,8 @@ const days = computed(() => {
   gap: var(--space-2);
   margin: 0 0 var(--space-2);
   color: var(--text-soft);
+  flex-wrap: wrap;
   font-size: 0.8rem;
-  white-space: nowrap;
 }
 ol {
   display: grid;

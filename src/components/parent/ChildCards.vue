@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { colorToken } from '../../lib/avatar'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import type { Child } from '../../api/children'
@@ -91,7 +92,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             type="button" class="select" :aria-current="c.id === children.selectedId ? 'true' : undefined"
             @click="selectChild(c.id)"
           >
-            <span class="avatar" :class="`ring-${ring(c)}`">
+            <!-- Anneaux animés (hors ligne, pas relié) de la couleur de l'avatar (retour utilisateur du 11/12/2026). -->
+            <span class="avatar" :class="`ring-${ring(c)}`" :style="{ '--ring': colorToken(c.avatarColor) }">
               <ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="52" />
               <!-- Maquette « Carte Rasoa » (NAR-289) : point vert en ligne, réseau barré hors ligne. -->
               <span v-if="!sosOf(c) && onlineOf(c)" class="badge online" aria-hidden="true" />
@@ -283,14 +285,14 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .avatar.ring-offline {
   /* Injoignable (retours utilisateur du 11/12/2026) : l'anneau tourne comme un chargement, un arc orange sur
      un anneau pâle (maquette « Carte Rasoa ») ; seul l'anneau tourne, jamais l'initiale. */
-  border-color: color-mix(in srgb, var(--accent-orange-deep) 25%, transparent);
+  border-color: color-mix(in srgb, var(--ring, var(--accent-orange-deep)) 25%, transparent);
 }
 .avatar.ring-offline::before {
   position: absolute;
   inset: -3px;
   border: 3px solid transparent;
-  border-top-color: var(--accent-orange-deep);
-  border-left-color: var(--accent-orange-deep);
+  border-top-color: var(--ring, var(--accent-orange-deep));
+  border-left-color: var(--ring, var(--accent-orange-deep));
   border-radius: 50%;
   /* Chargement en continu tant que le téléphone est injoignable (décision utilisateur du 11/12/2026). */
   animation: reaching 1.6s linear infinite;
@@ -522,7 +524,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .avatar.ring-unlinked::before {
   position: absolute;
   inset: -3px;
-  border: 3px dashed var(--accent-yellow, #e0a526);
+  border: 3px dashed var(--ring, var(--accent-yellow, #e0a526));
   border-radius: 50%;
   animation: reaching 8s linear infinite;
   content: '';
