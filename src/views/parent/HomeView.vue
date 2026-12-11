@@ -161,7 +161,9 @@ h1 {
   /* Tablette native : sous la barre d'état. */
   top: calc(var(--space-5) + var(--safe-top));
 }
-.aside > :deep(*) {
+.aside > :deep(*),
+/* « .today:not(.bare) » du journal pose 16 px plus spécifiques : haut aligné sur la première carte. */
+.aside > :deep(.today.today) {
   margin-top: 0;
 }
 .todo {
