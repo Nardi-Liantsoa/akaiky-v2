@@ -5,7 +5,8 @@ import { ref } from 'vue'
 // numérique, gestionnaire de mots de passe, lecteur d'écran), transparent au-dessus de 6 cases qui
 // montrent un point par chiffre et la case en cours. Les attributs du FormField vont sur le champ.
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ modelValue: string }>()
+// dots (NAR-302, coffre du code parent) : six points ronds sur fond sombre au lieu des cases.
+const props = defineProps<{ modelValue: string, dots?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 const focused = ref(false)
 function input(e: Event) {
@@ -17,9 +18,9 @@ function input(e: Event) {
 </script>
 
 <template>
-  <div class="code-boxes" :class="{ focused, full: props.modelValue.length >= 6 }">
+  <div class="code-boxes" :class="{ focused, full: props.modelValue.length >= 6, dots }">
     <span v-for="i in 6" :key="i" class="box" :class="{ filled: props.modelValue.length >= i, current: props.modelValue.length === i - 1 }" aria-hidden="true">
-      {{ props.modelValue.length >= i ? '•' : '' }}
+      {{ !dots && props.modelValue.length >= i ? '•' : '' }}
     </span>
     <input
       v-bind="$attrs" class="real" type="password" inputmode="numeric" autocomplete="off"
@@ -69,5 +70,31 @@ function input(e: Event) {
 }
 .code-boxes:has(.real[aria-invalid='true']) .box {
   border-color: var(--danger);
+}
+/* Points (coffre sombre) : un rond par chiffre, allumé une fois tapé. */
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.dots .box {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #5c6375;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color var(--duree-petit, 200ms) var(--courbe-entree, ease-out), border-color var(--duree-petit, 200ms);
+}
+.dots .box.filled {
+  border-color: #8fd3ad;
+  background: #8fd3ad;
+}
+.dots.focused .box.current {
+  border-color: #fff;
+  box-shadow: none;
+}
+.dots:has(.real[aria-invalid='true']) .box.filled {
+  border-color: #e8907f;
+  background: #e8907f;
 }
 </style>
