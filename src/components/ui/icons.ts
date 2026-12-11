@@ -103,6 +103,14 @@ export const ICONS = {
   // Réseau du téléphone de l'enfant (carte d'état) : Wi-Fi, et aucun réseau (barres barrées).
   wifi: { shapes: [path('M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16.2a5 5 0 0 1 7 0M12 20h.01')] },
   'signal-off': { shapes: [path('M5 19v-2M9 19v-5M13 19v-3M17 19v-1M3 4l18 16')] },
+  // « Son téléphone » (NAR-313) : Wi-Fi coupé, silencieux, vibreur, mode avion, stockage.
+  'wifi-off': { shapes: [path('M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16.2a5 5 0 0 1 7 0M12 20h.01M3 3l18 18')] },
+  'volume-off': { shapes: [path('M11 5 6 9H2v6h4l5 4V5z'), path('M16 9l6 6M22 9l-6 6')] },
+  vibrate: { shapes: [rect({ x: 8, y: 4, width: 8, height: 16, rx: 2 }), path('M4 8v8M20 8v8M2 10v4M22 10v4')] },
+  plane: { shapes: [path('M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z')] },
+  'plane-off': { shapes: [path('M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z'), path('M2 2l20 20')] },
+  storage: { shapes: [path('M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3')] },
+  'storage-full': { shapes: [path('M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3M20 6v6M4 12c0 1.7 3.6 3 8 3'), path('M16 16l5 5M21 16l-5 5')] },
   // Code QR (« Relier le téléphone », maquette 01, NAR-227).
   qr: { shapes: [rect({ x: 4, y: 4, width: 6, height: 6, rx: 1 }), rect({ x: 14, y: 4, width: 6, height: 6, rx: 1 }), rect({ x: 4, y: 14, width: 6, height: 6, rx: 1 }), path('M14 14h2v2h-2zM18 14h2M14 18h2M18 18h2v2h-2z')] },
   globe: { shapes: [circle(12, 12, 9), path('M3 12h18'), path('M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18')] },
