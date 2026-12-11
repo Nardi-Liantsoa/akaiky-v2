@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { JournalFilter, JournalHour, JournalToday } from '../../api/journal'
 import { useT } from '../../composables/useT'
 import { daySummary } from '../../lib/daySummary'
+import RollingNumber from '../ui/RollingNumber.vue'
 
 // Résumé du jour (canvas, board 02, NAR-294) : une phrase construite à partir des nombres, trois compteurs teintés
 // (appels, messages, bloqués) qui filtrent la chronologie, et l'activité par heure (vert, rouge pour les SOS).
@@ -37,11 +38,11 @@ const bars = computed(() => {
         v-for="c in counters" :key="c.key" type="button" class="counter" :class="c.key" :aria-pressed="modelValue === c.key"
         :aria-label="`${c.n} ${c.label} · ${t.parent.log.story.filterBy(t.parent.log.summary[c.key])}`" @click="toggle(c.key)"
       >
-        <strong>{{ c.n }}</strong><span>{{ c.label }}</span>
+        <strong><RollingNumber :value="c.n" /></strong><span>{{ c.label }}</span>
       </button>
     </div>
     <div class="bars" role="img" :aria-label="t.parent.log.story.hoursLabel">
-      <span v-for="b in bars" :key="b.h" class="bar" :class="b.tone" :style="{ height: `${b.height}px` }" />
+      <span v-for="(b, k) in bars" :key="b.h" class="bar" :class="b.tone" :style="{ height: `${b.height}px`, animationDelay: `${k * 80}ms` }" />
     </div>
   </section>
 </template>
@@ -89,16 +90,16 @@ const bars = computed(() => {
   font-weight: 800;
 }
 .counter.calls {
-  background: #e7eefb;
-  color: #1f4fa3;
+  background: var(--k-blue-soft, #e7eefb);
+  color: var(--k-blue-ink, #1f4fa3);
 }
 .counter.messages {
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
 }
 .counter.blocked {
-  background: #fbe3d2;
-  color: #a3261b;
+  background: var(--k-peach, #fbe3d2);
+  color: var(--k-red-deep-ink, #a3261b);
 }
 .counter[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px currentColor;
@@ -113,9 +114,11 @@ const bars = computed(() => {
 .bar {
   flex: 1;
   border-radius: 4px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
   transform-origin: bottom;
-  animation: bar-up var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
+  /* Barres d'activité (canvas, animation 15) : montent l'une après l'autre (80 ms d'écart) ; montrées
+     d'emblée sous prefers-reduced-motion. */
+  animation: bar-up var(--duree-progression, 600ms) var(--courbe-entree, ease-out) backwards;
 }
 @keyframes bar-up {
   from { transform: scaleY(0); }
@@ -127,6 +130,6 @@ const bars = computed(() => {
   background: #7eb99b;
 }
 .bar.sos {
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
 }
 </style>

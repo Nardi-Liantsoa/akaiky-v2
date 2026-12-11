@@ -211,7 +211,7 @@ test('fiche contact : « ‹ Contacts », Enregistrer et le retour de l’histor
   await page.getByRole('link', { name: /Ajouter une personne/ }).click()
   await page.getByRole('link', { name: 'Retour aux contacts autorisés' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Contacts autorisés' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Qui peut l’appeler' })).toBeVisible()
   // Retour de l'historique (bouton Android) depuis la fiche : la section aussi.
   await page.getByRole('link', { name: 'Modifier Maman' }).click()
   await expect(page.getByRole('button', { name: /^Son nom pour Fy/ })).toContainText('Maman')

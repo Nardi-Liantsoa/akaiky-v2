@@ -78,19 +78,19 @@ function remove() {
 <template>
   <div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <!-- Une ligne par membre (PDF page 30) : avatar, nom, rôle en pastille ; elle ouvre la feuille du membre. -->
+    <!-- Une ligne par membre : avatar, nom, rôle en pastille ; canvas, board 10 (describe) : « Parent principal · peut tout régler » sous le nom, sans pastille. Elle ouvre la feuille du membre. -->
     <ul v-if="family.data" class="card members">
       <li v-for="m in family.data.members" :key="m.userId">
         <button v-if="opens(m)" type="button" class="row" aria-haspopup="dialog" :disabled="busy" @click="openSheet(m, $event)">
           <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
-          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ t.family.roleHints[m.role] }}</span></span>
-          <span class="role">{{ t.family.roles[m.role] }}</span>
+          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ `${t.family.roles[m.role]} · ${t.family.roleShort[m.role]}` }}</span></span>
+          <span v-if="!describe" class="role">{{ t.family.roles[m.role] }}</span>
           <AppIcon class="chevron" name="chevron-right" :size="20" />
         </button>
         <span v-else class="row">
           <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
-          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ t.family.roleHints[m.role] }}</span></span>
-          <span class="role">{{ t.family.roles[m.role] }}</span>
+          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ `${t.family.roles[m.role]} · ${t.family.roleShort[m.role]}` }}</span></span>
+          <span v-if="!describe" class="role">{{ t.family.roles[m.role] }}</span>
         </span>
       </li>
     </ul>

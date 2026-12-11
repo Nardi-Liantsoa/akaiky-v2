@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { locale, useT } from '../../composables/useT'
 import { formatLongDate, formatMonthYear, formatWeekdayShort } from '../../lib/format'
 import { dayBounds, dayDate, monthGrid, shiftDay, shiftMonth, weekDays } from '../../lib/journalDay'
 import { getJournalDays } from '../../api/journal'
 import ChildSheet from '../parent/ChildSheet.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import { slideFrom } from '../../lib/motion'
 
 // Carte semaine du journal (« Journal plus vivant », NAR-290, pages 1, 2 et 4) : mois du jour choisi, bouton
 // « Calendrier » qui ouvre la feuille « Choisir une date » (grille du mois, jamais demain, 90 jours au plus,
@@ -56,6 +57,15 @@ watch(() => props.version, () => { asked.clear(); void loadMarks(days.value[0], 
 watch(() => [open.value, shownMonth.value] as const, ([o, m]) => { if (o) void loadMarks(`${m}-01`, shiftDay(`${shiftMonth(m, 1)}-01`, -1)) })
 function show(e?: Event) { opener.value = (e?.currentTarget as HTMLElement | undefined) ?? null; shownMonth.value = props.modelValue.slice(0, 7); open.value = true }
 defineExpose({ show })
+// Jour choisi (canvas, animation 16, NAR-310) : le fond vert glisse (200 ms) de l'ancien jour au nouveau
+// dans la même semaine (FLIP, comme la pastille des onglets) ; sur place sous prefers-reduced-motion.
+const strip = ref<HTMLElement | null>(null)
+watch(() => props.modelValue, async (_now, before) => {
+  const from = strip.value?.querySelector<HTMLElement>('.sel')?.getBoundingClientRect()
+  if (!days.value.includes(before)) return
+  await nextTick()
+  slideFrom(strip.value?.querySelector<HTMLElement>('.sel') ?? null, from)
+})
 // Résumé du mois et dernier SOS (canvas, board 27).
 const inMonth = computed(() => [...marks.value.entries()].filter(([d]) => d.startsWith(shownMonth.value)))
 const sosInMonth = computed(() => inMonth.value.filter(([, m]) => m === 'sos').length)
@@ -71,12 +81,13 @@ function choose(d: string) { pick(d); open.value = false }
   <section class="week card" :aria-label="t.parent.log.dayPicker.label">
     <!-- Canvas, board 02 (NAR-294) : la semaine seule, en barrettes colorées ; le calendrier s'ouvre par la date de l'en-tête. -->
     <h2 class="visually-hidden">{{ month }}</h2>
-    <ul class="days" :aria-label="t.parent.log.live.weekLabel">
+    <ul ref="strip" class="days" :aria-label="t.parent.log.live.weekLabel">
       <li v-for="d in days" :key="d">
         <button
           type="button" class="day" :class="{ on: d === modelValue }" :disabled="!inRange(d)"
           :aria-pressed="d === modelValue" :aria-label="long(d)" @click="pick(d)"
         >
+          <span v-if="d === modelValue" class="sel" aria-hidden="true" />
           <span class="wd" aria-hidden="true">{{ formatWeekdayShort(d, locale).toLocaleUpperCase() }}</span>
           <span class="num" aria-hidden="true">{{ Number(d.slice(8)) }}</span>
           <span class="mark" :class="marks.get(d)" aria-hidden="true" />
@@ -226,7 +237,7 @@ function choose(d: string) { pick(d); open.value = false }
 .day.on .mark.sos,
 .cell.on .mark.on,
 .cell.on .mark.sos {
-  background: var(--accent-ink, #fff);
+  background: var(--accent-ink, var(--k-card, #fff));
 }
 .legend {
   display: flex;
@@ -243,8 +254,19 @@ function choose(d: string) { pick(d); open.value = false }
   gap: 6px;
 }
 .day.on {
-  background: var(--journal-green);
   color: var(--accent-ink, #fff);
+}
+/* Fond du jour choisi : un élément à part, sous le texte, pour pouvoir glisser d'un jour à l'autre. */
+.day {
+  position: relative;
+  isolation: isolate;
+}
+.sel {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--journal-green);
 }
 .day.on .wd {
   color: inherit;
@@ -358,25 +380,25 @@ function choose(d: string) { pick(d); open.value = false }
   width: 18px;
   height: 4px;
   border-radius: 2px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
 }
 .day .mark.on {
   background: #7eb99b;
 }
 .day .mark.sos {
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
 }
 .day.on {
   border-radius: 14px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
 }
 .day.on .mark,
 .day.on .mark.on,
 .day.on .mark.sos {
-  background: #fff;
+  background: var(--k-card, #fff);
 }
 .cal-month {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }
@@ -387,13 +409,13 @@ function choose(d: string) { pick(d); open.value = false }
   font-weight: 800;
 }
 .cell.calm {
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .cell.on {
   background: #b9dcc8;
 }
 .cell.sos {
-  background: #f6c9c1;
+  background: var(--k-red-soft, #f6c9c1);
   color: #8f2219;
 }
 .cell.future {
@@ -402,7 +424,7 @@ function choose(d: string) { pick(d); open.value = false }
 }
 .cell.on.on,
 .cell[aria-pressed='true'] {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-weight: 900;
 }
@@ -416,10 +438,10 @@ function choose(d: string) { pick(d); open.value = false }
   background: #b9dcc8;
 }
 .sw.sos {
-  background: #f6c9c1;
+  background: var(--k-red-soft, #f6c9c1);
 }
 .sw.calm {
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .last-sos {
   display: flex;
@@ -430,8 +452,8 @@ function choose(d: string) { pick(d); open.value = false }
   padding: 12px 14px;
   border: 0;
   border-radius: 16px;
-  background: #fde7e5;
-  color: #1f2330;
+  background: var(--k-red-soft, #fde7e5);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -443,7 +465,7 @@ function choose(d: string) { pick(d); open.value = false }
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #c7342b;
+  background: var(--k-sos, #c7342b);
   color: #fff;
   font-size: 11px;
   font-weight: 900;
@@ -465,8 +487,8 @@ function choose(d: string) { pick(d); open.value = false }
   min-height: 52px;
   border: 0;
   border-radius: 16px;
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
   font-size: 16px;
   font-weight: 900;
 }

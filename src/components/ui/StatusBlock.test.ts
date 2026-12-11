@@ -20,10 +20,10 @@ const textOf = (html: string) => html.replace(/<[^>]*>/g, '')
 afterEach(() => { vi.doUnmock('./AppButton.vue'); vi.resetModules() })
 
 describe('StatusBlock', () => {
-  it('chargement : zone role="status", anneau décoratif et texte par défaut', async () => {
+  it('chargement : zone role="status", formes décoratives et texte par défaut', async () => {
     const html = await render(StatusBlock, { state: 'loading' })
     expect(rootTag(html)).toContain('role="status"')
-    expect(html).toMatch(/<span class="spinner"[^>]*aria-hidden="true"/)
+    expect(html).toMatch(/<span class="skeleton[^"]*"[^>]*aria-hidden="true"/)
     expect(textOf(html)).toBe('Chargement…')
   })
 

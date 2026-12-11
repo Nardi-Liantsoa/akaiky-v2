@@ -71,7 +71,7 @@ async function sent(email: string) {
 .face {
   display: inline-flex;
   border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--bg, #f6f3ee);
+  box-shadow: 0 0 0 4px var(--bg, var(--k-bg, #f6f3ee));
 }
 .face + .face {
   margin-left: -10px;
@@ -82,8 +82,8 @@ async function sent(email: string) {
   width: 54px;
   height: 54px;
   border: 3px dashed #8cbfa2;
-  background: #fff;
-  color: #206b4a;
+  background: var(--k-card, #fff);
+  color: var(--k-green-ink, #206b4a);
   font-size: 26px;
   font-weight: 900;
   box-sizing: border-box;

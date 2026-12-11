@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
+import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo, type PhoneReading } from '../../api/devices'
 import { ApiError } from '../../api/http'
 import { locale, useT } from '../../composables/useT'
 import { formatDay, relativeTime } from '../../lib/format'
@@ -24,7 +24,9 @@ import type { IconName } from '../ui/icons'
 // layout (carte du téléphone, maquette « Carte Rasoa », NAR-289) : « tiles » = tuiles Batterie, Réseau, Carte SIM ;
 // « offline » = encadré « Dernier état connu · date » et « Réessayer de joindre ».
 const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' | 'none' }>()
-const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null], battery: [info: { pct: number | null, charging: boolean | null } | null] }>()
+// reading (NAR-311) : dernier relevé connu (« Ce qu'on savait à 12:15 ») et la demande « Me prévenir
+// quand il revient » de ce membre ; null tant que rien n'est lu ou sans relevé.
+const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null], battery: [info: { pct: number | null, charging: boolean | null } | null], reading: [info: PhoneReading | null] }>()
 const t = useT()
 const devices = ref<DeviceStatusInfo[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -44,6 +46,7 @@ async function load() {
     status.value = 'ready'
     emit('alerts', res.devices.some((d) => d.statusAt) ? res.devices.flatMap((d) => d.alerts.map((a) => a.kind)) : null)
     { const d = res.devices.find((x) => x.statusAt); emit('battery', d ? { pct: d.batteryPct, charging: d.charging } : null) }
+    { const d = res.devices.find((x) => x.statusAt); emit('reading', d?.statusAt ? { statusAt: d.statusAt, batteryPct: d.batteryPct, network: d.network, backOnlineWatch: res.backOnlineWatch === true } : null) }
   } catch {
     if (mine !== generation) return
     emit('alerts', null)
@@ -61,6 +64,9 @@ const REFRESH_POLL_MS = 3_000
 const REFRESH_TRIES = 10
 const refreshing = ref(false)
 const refreshNote = ref<'' | 'noAnswer' | 'unreachable' | 'failed' | 'tooMany'>('')
+// Canvas (NAR-310, animation 22) : valeurs reçues après « Actualiser » éclairées en vert 600 ms (calque
+// d'opacité). Sous prefers-reduced-motion, rien ne s'allume : « Actualisation… » a dit l'attente.
+const lit = ref(0)
 let refreshRun = 0
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 async function refreshNow() {
@@ -80,7 +86,7 @@ async function refreshNow() {
       if (run !== refreshRun) return
       await load()
       if (run !== refreshRun) return
-      if (devices.value.some((d) => d.statusAt && Date.parse(d.statusAt) >= since)) return
+      if (devices.value.some((d) => d.statusAt && Date.parse(d.statusAt) >= since)) { lit.value++; return }
     }
     refreshNote.value = 'noAnswer'
   } catch (e) {
@@ -217,6 +223,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
     <section v-else class="tiles-region" :aria-busy="reloading" :aria-label="t.phoneState.label(name)">
       <p v-if="status === 'error'" class="unavailable">{{ t.phoneState.loadError }}</p>
       <div v-for="(d, i) in devices" :key="d.id" class="device">
+        <span v-if="lit && d.statusAt" :key="lit" class="lit" aria-hidden="true" />
         <p v-if="devices.length > 1 && d.model" class="model">{{ d.model }}</p>
         <!-- Tuiles (en ligne) : valeur, puis jauge de batterie ou barres du réseau. -->
         <template v-if="d.statusAt && layout === 'tiles'">
@@ -384,7 +391,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   margin-top: 1px;
 }
 .banner.alert .icon {
-  color: var(--sos);
+  color: var(--k-sos-ink, var(--sos));
 }
 .banner.warn .icon {
   color: var(--warning-ink);
@@ -411,9 +418,22 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   margin: 0;
 }
 .device {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.lit {
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--radius-sm);
+  background: var(--call);
+  opacity: 0;
+  pointer-events: none;
+  animation: status-lit var(--duree-progression) var(--courbe-sortie);
+}
+@keyframes status-lit {
+  from { opacity: 0.22; }
 }
 /* Ligne d'état : valeurs, puis l'âge du relevé dessous ; même hauteur que la réserve du premier
    chargement (deux lignes) : la carte ne saute pas. */
@@ -481,7 +501,7 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
 }
 .item.low .icon,
 .item.low .battery-icon .level {
-  color: var(--sos);
+  color: var(--k-sos-ink, var(--sos));
 }
 .at {
   line-height: 18px;

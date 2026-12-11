@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import UserNotifications
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +8,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Catégories des notifications (NAR-311) : boutons et texte de l'écran verrouillé, posés
+        // avant toute notification (textes de la dernière langue de l'app, sinon le malgache).
+        NotificationCategories.register()
         return true
     }
 
@@ -50,5 +53,44 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                           sessionRole: connectingSceneSession.role)
         config.delegateClass = SceneDelegate.self
         return config
+    }
+}
+
+/// Catégories des notifications de l'app parent (NAR-311), nommées par le serveur
+/// (`aps.category`, server/src/push-texts.js) :
+/// - `AKAIKY_SOS` : boutons « Appeler » et « J'arrive » ;
+/// - `AKAIKY_MESSAGE` : « Marquer comme vu » et « Appeler » ;
+/// - `AKAIKY_ALERT` : le reste, sans bouton.
+/// Toutes : « Alerte importante » à la place du contenu quand les aperçus sont masqués (écran
+/// verrouillé, réglage par défaut d'iOS), titre compris (ni prénom ni position).
+/// Les boutons ouvrent l'app (`.foreground`) : l'écran fait l'appel ou l'écriture avec sa session ;
+/// le greffon Firebase transmet `actionId` (notificationActionPerformed). Aucun numéro dans la
+/// notification. Textes dans la langue de l'app, donnés par l'écran (AkaikyAlerts), gardés pour
+/// le lancement suivant ; libellés fixes par catégorie (iOS ne permet pas « Appeler Rasoa »).
+enum NotificationCategories {
+    static let sos = "AKAIKY_SOS"
+    static let message = "AKAIKY_MESSAGE"
+    static let alert = "AKAIKY_ALERT"
+    static let keys = ["lock", "call", "coming", "read"]
+    private static let storeKey = "akaiky.notificationTexts"
+    // Malgache, langue par défaut de l'app (src/i18n/messages.ts, push).
+    private static let defaults = ["lock": "Fampandrenesana manan-danja", "call": "Antsoy", "coming": "Ho avy aho", "read": "Mariho fa hita"]
+
+    static func register(_ texts: [String: String]? = nil) {
+        if let texts = texts { UserDefaults.standard.set(texts, forKey: storeKey) }
+        let stored = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
+        func text(_ key: String) -> String {
+            let value = stored[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return value.isEmpty ? defaults[key] ?? "" : String(value.prefix(40))
+        }
+        let call = UNNotificationAction(identifier: "call", title: text("call"), options: [.foreground])
+        let coming = UNNotificationAction(identifier: "coming", title: text("coming"), options: [.foreground])
+        let read = UNNotificationAction(identifier: "read", title: text("read"), options: [.foreground])
+        let lock = text("lock")
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: sos, actions: [call, coming], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: lock, options: []),
+            UNNotificationCategory(identifier: message, actions: [read, call], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: lock, options: []),
+            UNNotificationCategory(identifier: alert, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: lock, options: [])
+        ])
     }
 }

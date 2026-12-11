@@ -34,7 +34,7 @@ test('menu « ⋯ » : fermé par ×, le fond ou Échap, focus rendu à « ⋯ �
   await page.setViewportSize({ width: 1280, height: 800 })
   await setup(page)
   await page.goto('/espace')
-  await page.locator('.kid', { hasText: 'Tiana' }).click()
+  // Tiana, seule reliée : sa carte est affichée sans choisir (board H, NAR-311).
   for (const how of ['icon', 'backdrop', 'escape'] as const) {
     await more(page, 'Tiana').click()
     const sheet = menu(page, 'Tiana')
@@ -67,7 +67,7 @@ test('menu « ⋯ » : « Téléphone » seulement quand un téléphone est reli
   // « Téléphone » mène à l'appairage.
   // Menu « ⋯ » : sur ordinateur (fiche de l'enfant choisi).
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.locator('.kid', { hasText: 'Tiana' }).click()
+  // Tiana, seule reliée : sa carte est affichée sans choisir (board H, NAR-311).
   await more(page, 'Tiana').click()
   await expect(menu(page, 'Tiana').getByRole('link').locator('.label')).toHaveText(['Journal de Tiana', 'Téléphone de Tiana', 'Modifier le profil'])
   await menu(page, 'Tiana').getByRole('link', { name: /^Téléphone de Tiana/ }).click()

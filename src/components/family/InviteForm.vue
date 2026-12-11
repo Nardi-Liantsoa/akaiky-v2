@@ -101,8 +101,8 @@ async function submit() {
   cursor: pointer;
 }
 .role-card.on {
-  background: #e3f2e8;
-  box-shadow: inset 0 0 0 2px #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  box-shadow: inset 0 0 0 2px var(--k-green, #206b4a);
 }
 .role-card:focus-within {
   outline: 3px solid var(--focus, #2e6fd1);
@@ -116,16 +116,16 @@ async function submit() {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #3f5a4b;
+  color: var(--k-green-deep-ink, #3f5a4b);
   font-size: 12px;
   font-weight: 800;
 }
 .perms .no {
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
 }
 .note-plain {
   margin: 12px 0;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 12px;
   font-weight: 700;
   text-align: center;

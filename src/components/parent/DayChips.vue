@@ -6,7 +6,9 @@ import { formatClock } from '../../lib/format'
 
 // « Sa journée » (canvas, board 01, NAR-293) : les derniers échanges du jour en puces colorées,
 // appels par contact, messages entre guillemets. Rien aujourd'hui : la section n'apparaît pas.
-const props = defineProps<{ childId: string }>()
+// pending (NAR-311, board A) : le téléphone du parent est sans Internet ; « Sa journée · en attente » et des
+// formes grises à la place des puces, jamais un vide.
+const props = defineProps<{ childId: string, pending?: boolean }>()
 const t = useT()
 const items = ref<JournalItem[]>([])
 let gen = 0
@@ -26,7 +28,11 @@ const chips = computed(() => items.value.flatMap((i) => {
 </script>
 
 <template>
-  <div v-if="chips.length" class="day">
+  <div v-if="pending" class="day">
+    <span class="kicker">{{ t.homeStates.dayPending }}</span>
+    <span class="bars" aria-hidden="true"><span style="width: 80%" /><span style="width: 60%" /><span style="width: 70%" /></span>
+  </div>
+  <div v-else-if="chips.length" class="day">
     <span class="kicker">{{ t.children.card.hisDay }}</span>
     <ul class="chips">
       <li v-for="c in chips" :key="c.id" class="chip"><span class="dot" :class="c.tone" aria-hidden="true" />{{ c.time }} {{ c.text }}</li>
@@ -40,10 +46,10 @@ const chips = computed(() => items.value.flatMap((i) => {
   flex-direction: column;
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid #efe9e1;
+  border-top: 1px solid var(--k-line, #efe9e1);
 }
 .kicker {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.06em;
@@ -63,7 +69,7 @@ const chips = computed(() => items.value.flatMap((i) => {
   gap: 6px;
   padding: 7px 10px;
   border-radius: 12px;
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
   font-size: 13px;
   font-weight: 800;
   animation: chip-in var(--duree-feuille, 280ms) var(--courbe-entree, ease-out);
@@ -80,9 +86,19 @@ const chips = computed(() => items.value.flatMap((i) => {
   background: #2e6fd1;
 }
 .dot.msg {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
 }
 .dot.blocked {
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
+}
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bars span {
+  height: 14px;
+  border-radius: 7px;
+  background: #efede6;
 }
 </style>

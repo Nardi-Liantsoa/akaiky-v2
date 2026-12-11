@@ -55,7 +55,7 @@ test('le gestionnaire ajoute « École » lun–ven 8:00–16:00, la désactive,
   await mockApi(page, api.handlers)
   await openSection(page, 'Plages horaires')
   const card = page.locator('#plages')
-  await expect(card.getByText('Aucune plage pour l’instant.')).toBeVisible()
+  await expect(card.getByRole('heading', { name: 'L’école commence à quelle heure ?' })).toBeVisible()
   // Canvas, board 17 (NAR-301) : « Ajouter une plage » ouvre la feuille, « École » lun–ven 8:00–16:00.
   await card.getByRole('button', { name: '+ Ajouter une plage' }).click()
   const form = page.getByRole('dialog', { name: 'Nouvelle plage' })
@@ -84,7 +84,7 @@ test('le gestionnaire ajoute « École » lun–ven 8:00–16:00, la désactive,
   await expect(sheet.getByRole('listitem')).toHaveText(['le téléphone de l’enfant ne l’appliquera plus, dès sa prochaine mise à jour.'])
   expect(deletes()).toHaveLength(0)
   await sheet.getByRole('button', { name: 'Confirmer le retrait' }).click()
-  await expect(card.getByText('Aucune plage pour l’instant.')).toBeVisible()
+  await expect(card.getByRole('heading', { name: 'L’école commence à quelle heure ?' })).toBeVisible()
   await expect(confirmSheet(page)).toHaveCount(0)
   expect(deletes()).toHaveLength(1)
 })

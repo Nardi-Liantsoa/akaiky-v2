@@ -17,7 +17,7 @@ test('inscription : case de consentement exigée, puis envoyée avec le formulai
   await page.fill('#name', 'Camille')
   await page.fill('#email', 'camille@exemple.fr')
   await page.fill('#password', 'une phrase de passe longue')
-  await page.getByRole('button', { name: 'Créer le compte' }).click()
+  await page.getByRole('button', { name: 'Créer mon compte' }).click()
   await expect(page.getByRole('alert')).toHaveText('Cochez cette case pour continuer.')
   await expect(page.getByRole('checkbox', { name: SIGNUP_CONSENT })).toHaveAttribute('aria-invalid', 'true')
   expect(calls.some((r) => r.url().endsWith('/api/auth/register'))).toBe(false)
@@ -28,7 +28,7 @@ test('inscription : case de consentement exigée, puis envoyée avec le formulai
   // L'erreur disparaît dès que la case est cochée, avant tout nouvel envoi.
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: SIGNUP_CONSENT })).not.toHaveAttribute('aria-invalid')
-  await page.getByRole('button', { name: 'Créer le compte' }).click()
+  await page.getByRole('button', { name: 'Créer mon compte' }).click()
   await expect(page.getByRole('heading', { name: 'Confirmer votre adresse' })).toBeVisible()
   expect(calls.find((r) => r.url().endsWith('/api/auth/register'))!.postDataJSON()).toEqual({ name: 'Camille', email: 'camille@exemple.fr', password: 'une phrase de passe longue', consent: true, lang: 'fr' })
 })

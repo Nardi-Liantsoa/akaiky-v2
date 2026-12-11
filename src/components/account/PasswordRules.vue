@@ -35,7 +35,7 @@ const left = computed(() => Math.max(0, 12 - props.password.length))
 .g {
   height: 6px;
   border-radius: 999px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
   transition: background var(--duree-petit, 200ms);
 }
 .g.on {
@@ -46,11 +46,11 @@ const left = computed(() => Math.max(0, 12 - props.password.length))
 }
 .g-text {
   margin: 0;
-  color: #8a5a00;
+  color: var(--k-gold-ink, #8a5a00);
   font-size: 13px;
   font-weight: 700;
 }
 .g-text.done {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 </style>

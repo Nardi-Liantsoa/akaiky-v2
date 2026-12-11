@@ -8,7 +8,9 @@ import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
 import { locale, useT } from '../../composables/useT'
-import { formatDay, TZ } from '../../lib/format'
+import { dayKey, formatClock, formatDay, formatShortDay, TZ } from '../../lib/format'
+import { configSync } from '../../lib/configSync'
+import { useConfigSync } from '../../composables/useConfigSync'
 import { activeWindow, clock, weekMinute } from '../../lib/schedule'
 import { QUICK_SLOTS, quickText } from '../../lib/quickMessages'
 import { accentToken, initial } from '../../lib/avatar'
@@ -113,6 +115,16 @@ watch(() => props.child.id, async (id) => {
   const page = await getJournal(id, { kind: 'messages', counts: true, limit: 1, day: 'today' }).catch(() => null)
   if (id === props.child.id) sentToday.value = page?.today?.messages ?? null
 }, { immediate: true })
+// « Arrivé sur son téléphone » (NAR-311, board B) : à jour (et l'heure du dernier réglage appliqué), en cours
+// d'envoi, ou en attente du téléphone ; rien sans téléphone ni version relue.
+const { watching, savesOf } = useConfigSync()
+const syncState = computed(() => configSync(props.child, { watching: watching(props.child.id), saves: savesOf(props.child.id) }))
+const appliedLine = computed(() => {
+  const s = syncState.value
+  if (s.state !== 'synced' || !s.appliedAt) return null
+  const at = new Date(s.appliedAt)
+  return dayKey(at) === dayKey(new Date(now.value)) ? t.value.sync.appliedAt(formatClock(at)) : t.value.sync.appliedOn(formatShortDay(s.appliedAt, locale.value), formatClock(at))
+})
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
 const failed = computed(() => rows.value.filter((r) => r.line.status === 'error'))
 
@@ -127,6 +139,18 @@ function retryAll() {
     v-if="failed.length" state="error"
     :text="t.parent.settings.summaryError(failed.map((r) => r.title).join(', '))" @retry="retryAll"
   />
+  <!-- Canvas « Encore plus loin », board B (NAR-311) : les réglages sont-ils arrivés sur son téléphone ? -->
+  <div v-if="syncState.state === 'synced'" class="sync-state ok" role="status" data-testid="sync-state">
+    <span class="sync-icon" aria-hidden="true"><AppIcon name="check" :size="18" /></span>
+    <span class="sync-text"><strong>{{ t.sync.synced }}</strong><span v-if="appliedLine">{{ appliedLine }}</span></span>
+  </div>
+  <div v-else-if="syncState.state === 'sending'" class="sync-state ok" role="status" data-testid="sync-state">
+    <span class="sync-icon sending" aria-hidden="true"><span class="spin" /></span>
+    <span class="sync-text"><strong>{{ t.sync.sending(child.firstName) }}</strong></span>
+  </div>
+  <div v-else-if="syncState.state === 'pending'" class="sync-state wait" role="status" data-testid="sync-state">
+    <span class="sync-text"><strong>{{ t.sync.pending(syncState.saves) }}</strong></span>
+  </div>
   <!-- Canvas, board 03 (NAR-295) : le téléphone de l'enfant en miniature et une phrase qui dit l'effet. -->
   <section class="hero" :class="{ unreachable: !online, free: !current }" :aria-label="live.statusLabel(child.firstName)">
     <span class="mini" aria-hidden="true">
@@ -188,6 +212,67 @@ function retryAll() {
 </template>
 
 <style scoped>
+/* Canvas « Encore plus loin », board B (NAR-311). */
+.sync-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+}
+.sync-state.ok {
+  background: #e3f2e8;
+}
+.sync-state.wait {
+  background: #fff1d6;
+  color: #5c4300;
+}
+.sync-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #206b4a;
+  color: #fff;
+}
+.sync-icon :deep(svg) {
+  color: inherit !important;
+}
+.sync-icon.sending {
+  background: #fff;
+}
+.spin {
+  width: 16px;
+  height: 16px;
+  border: 3px solid #206b4a;
+  border-right-color: transparent;
+  border-radius: 50%;
+  box-sizing: border-box;
+  animation: sync-spin 0.9s linear infinite;
+}
+@keyframes sync-spin {
+  to { transform: rotate(360deg); }
+}
+.sync-text {
+  display: flex;
+  flex-direction: column;
+}
+.sync-text strong {
+  font-size: 15px;
+  font-weight: 900;
+}
+.wait .sync-text strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+.sync-text span {
+  color: #3f5a4b;
+  font-size: 13px;
+  font-weight: 700;
+}
 /* Canvas, board 03 (NAR-295). */
 .hero {
   display: flex;
@@ -200,7 +285,7 @@ function retryAll() {
   color: #fff;
 }
 .hero.free {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
 }
 .hero.unreachable {
   background: #5b5f6b;
@@ -224,15 +309,15 @@ function retryAll() {
   height: 18px;
   border-radius: 5px;
 }
-.mt.mint { background: #e3f2e8; }
-.mt.peach { background: #fbe3d2; }
-.mt.butter { background: #fff1d6; }
-.mt.sky { background: #e7eefb; }
+.mt.mint { background: var(--k-green-soft, #e3f2e8); }
+.mt.peach { background: var(--k-peach, #fbe3d2); }
+.mt.butter { background: var(--k-butter, #fff1d6); }
+.mt.sky { background: var(--k-blue-soft, #e7eefb); }
 .mt.sos {
   grid-column: span 2;
   height: 12px;
   border-radius: 4px;
-  background: #c7342b;
+  background: var(--k-sos, #c7342b);
 }
 .hero-text {
   display: flex;
@@ -270,7 +355,7 @@ function retryAll() {
   padding: 14px;
   border-radius: 20px;
   background: var(--surface);
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
   box-sizing: border-box;
 }
@@ -279,7 +364,7 @@ function retryAll() {
   font-weight: 900;
 }
 .sub {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -307,7 +392,7 @@ function retryAll() {
   overflow: hidden;
   padding: 6px 10px;
   border-radius: 12px 12px 12px 3px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-size: 13px;
   font-weight: 900;
@@ -333,7 +418,7 @@ function retryAll() {
   height: 10px;
   margin: 10px 0;
   border-radius: 999px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
 }
 .seg {
   position: absolute;
@@ -348,7 +433,7 @@ function retryAll() {
   padding: 14px;
   border-radius: 20px;
   background: var(--surface);
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
 }
 .r-icon {
@@ -360,8 +445,8 @@ function retryAll() {
   border-radius: 12px;
 }
 .r-icon.lock {
-  background: #fbe3d2;
-  color: #a5501f;
+  background: var(--k-peach, #fbe3d2);
+  color: var(--k-orange-ink, #a5501f);
 }
 .r-icon :deep(svg) {
   color: inherit !important;
@@ -376,7 +461,7 @@ function retryAll() {
   font-weight: 900;
 }
 .r-text span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -384,17 +469,17 @@ function retryAll() {
   color: var(--danger);
 }
 .chev {
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 20px;
   font-weight: 900;
 }
 .row.sos {
-  background: #c7342b;
+  background: var(--k-sos, #c7342b);
   color: #fff;
 }
 .row.sos .r-icon {
-  background: #fff;
-  color: #c7342b;
+  background: var(--k-card, #fff);
+  color: var(--k-sos-ink, #c7342b);
   font-size: 13px;
   font-weight: 900;
 }

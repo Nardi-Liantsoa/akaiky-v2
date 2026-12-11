@@ -64,7 +64,10 @@ const goBack = () => { props.before?.(); return backTo(router, props.back) }
   margin: 0;
   font-size: var(--fs-page-title);
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  /* Titre long (malgache, board C, NAR-311) : deux lignes à 20 px au plus petit (--fs-page-title), un mot
+     n'est coupé que s'il ne tient pas seul sur la ligne. */
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 .subtitle {
   margin: 2px 0 0;

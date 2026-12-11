@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { plageTitle } from '../../lib/plageTitle'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
@@ -12,7 +13,8 @@ import { selectChild } from '../../store/children'
 // maintenant (heure de Madagascar), la première en tête avec le temps restant, les autres nommées dessous ; le
 // bandeau ouvre les plages de l'enfant. Téléphone hors ligne : en gris, « prévue jusqu'à », état non confirmé
 // (le téléphone applique ses plages hors ligne, mais rien ne dit qu'il est allumé). Rien quand aucune plage ne court.
-const props = defineProps<{ child: Child, online: boolean }>()
+// planned (NAR-311) : le téléphone du parent est sans Internet ; la plage est dite « prévue jusqu'à ».
+const props = defineProps<{ child: Child, online: boolean, planned?: boolean }>()
 const t = useT()
 const list = ref<Schedule[]>([])
 let gen = 0
@@ -50,8 +52,9 @@ const done = computed(() => {
   <!-- Canvas, board 01 (NAR-293) : la plage en barre qui avance, avec la règle qu'elle applique en clair. -->
   <RouterLink v-if="running.length" class="strip" :class="{ off: !online }" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
     <span class="top">
-      <strong>{{ running[0].label }}</strong>
-      <span class="left">{{ online ? t.children.card.remaining(Math.floor(left / 60), left % 60) : s.unconfirmed }}</span>
+      <!-- Parent sans Internet (NAR-311, board A) : « École prévue jusqu'à 16:00 », sans prétendre la vérifier. -->
+      <strong>{{ planned ? s.planned(running[0].label, clock2(running[0].endMin)) : plageTitle(running[0].label, t) }}</strong>
+      <span v-if="!planned" class="left">{{ online ? t.children.card.remaining(Math.floor(left / 60), left % 60) : s.unconfirmed }}</span>
     </span>
     <span class="track" aria-hidden="true"><span class="fill" :style="{ transform: `scaleX(${done / 100})` }" /></span>
     <span class="foot"><span>{{ clock2(running[0].startMin) }}</span><span>{{ t.children.card.onlyParents }}</span><span>{{ clock2(running[0].endMin) }}</span></span>
@@ -65,8 +68,8 @@ const done = computed(() => {
   gap: 8px;
   padding: 14px;
   border-radius: 18px;
-  background: #e3f2e8;
-  color: #1f2330;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
 }
 .strip.off {
@@ -84,7 +87,7 @@ const done = computed(() => {
   font-weight: 900;
 }
 .left {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 14px;
   font-weight: 900;
 }
@@ -99,7 +102,7 @@ const done = computed(() => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   transform-origin: left;
   animation: fill-in var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
   transition: transform var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
@@ -119,7 +122,7 @@ const done = computed(() => {
   display: flex;
   justify-content: space-between;
   gap: 6px;
-  color: #3f5a4b;
+  color: var(--k-green-deep-ink, #3f5a4b);
   font-size: 12px;
   font-weight: 800;
 }

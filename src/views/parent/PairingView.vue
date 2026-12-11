@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
+import PairedSuccess from '../../components/parent/PairedSuccess.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
+import DrawnCheck from '../../components/ui/DrawnCheck.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
@@ -187,9 +189,13 @@ watch(childId, () => {
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else-if="family.status !== 'ready' || children.status !== 'ready'" state="loading" fill />
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
+    <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
+    <template v-else-if="linkedView && justPaired">
+      <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
+      <PairedSuccess :child="child" @dismiss="justPaired = false" />
+    </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
       <!-- Maquette « Téléphone de Rasoa – refonte vivante » et sa spécification (11/12/2026). -->
       <LinkedPhone
         v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"
@@ -224,7 +230,7 @@ watch(childId, () => {
       <div v-else class="card qr-card">
         <h2 class="step-title">{{ t.pairing.stepTitles[2] }}</h2>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
+        <p v-if="justPaired" class="ok" role="status"><DrawnCheck />{{ t.pairing.paired }}</p>
         <template v-if="qr">
           <img :src="qr" width="280" height="280" :alt="t.pairing.qrLabel" />
           <p class="validity">{{ t.pairing.validity }}</p>
@@ -279,7 +285,7 @@ watch(childId, () => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 12px;
   font-weight: 800;
 }
@@ -290,7 +296,7 @@ watch(childId, () => {
 .seg-bar {
   height: 6px;
   border-radius: 999px;
-  background: #dde6f6;
+  background: var(--k-blue-soft, #dde6f6);
 }
 .done .seg-bar {
   background: #2e6fd1;
@@ -311,7 +317,7 @@ watch(childId, () => {
   width: 220px;
   height: 170px;
   border-radius: 20px;
-  background: #e7eefb;
+  background: var(--k-blue-soft, #e7eefb);
 }
 .art-phone {
   display: flex;
@@ -340,8 +346,8 @@ watch(childId, () => {
   right: 18px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #fff;
-  color: #1f4fa3;
+  background: var(--k-card, #fff);
+  color: var(--k-blue-ink, #1f4fa3);
   font-size: 12px;
   font-weight: 900;
 }
@@ -352,7 +358,7 @@ watch(childId, () => {
 }
 .step-sub {
   margin: 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.45;
@@ -367,7 +373,7 @@ watch(childId, () => {
   min-height: 44px;
   border: 0;
   background: none;
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font: inherit;
   font-weight: 900;
   cursor: pointer;
@@ -494,6 +500,9 @@ h2 {
   color: var(--text-soft);
 }
 .ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-weight: 800;
   color: var(--call);

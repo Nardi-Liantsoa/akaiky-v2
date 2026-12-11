@@ -25,7 +25,7 @@ test('sans famille : création depuis l’accueil, puis onglets et famille affic
   await expect(page.getByLabel('Nom de la famille')).toHaveValue('Famille Alice')
   await page.getByLabel('Nom de la famille').fill('  Famille Rakoto ')
   await page.getByRole('button', { name: 'Continuer' }).click()
-  await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Bonjour|Bonsoir)/ })).toBeVisible()
   const post = calls.find((r) => r.method() === 'POST' && r.url().endsWith('/api/families'))!
   expect(post.postDataJSON()).toEqual({ name: 'Famille Rakoto' })
   expect(post.headers()['x-app']).toBe('1')
@@ -34,7 +34,7 @@ test('sans famille : création depuis l’accueil, puis onglets et famille affic
   await expect(page.getByRole('heading', { name: 'Famille Rakoto' })).toBeVisible()
   await expect(page.getByRole('listitem')).toHaveCount(1)
   // Board 10 (NAR-303) : ce que permet le rôle s'affiche entre le nom et le rôle.
-  await expect(page.getByRole('listitem')).toContainText(/Alice \(vous\)Peut tout régler et supprimer la familleParent principal/)
+  await expect(page.getByRole('listitem')).toContainText(/Alice \(vous\)Parent principal · peut tout régler/)
 })
 
 test('gestionnaire : renommer la famille', async ({ page }) => {
@@ -57,7 +57,7 @@ test('contact : pas de bouton pour renommer', async ({ page }) => {
   await page.goto('/espace/famille')
   await expect(page.getByRole('heading', { name: 'Famille Rabe' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Renommer' })).toHaveCount(0)
-  await expect(page.getByRole('listitem').nth(1)).toContainText('Alice (vous)Appelle et reçoit les SOS, sans rien modifierContact')
+  await expect(page.getByRole('listitem').nth(1)).toContainText('Alice (vous)Contact · appelle et reçoit les SOS')
 })
 
 test('serveur injoignable : erreur et « Réessayer », jamais l’écran de création', async ({ page }) => {
@@ -70,7 +70,7 @@ test('serveur injoignable : erreur et « Réessayer », jamais l’écran de cr�
   await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toHaveCount(0)
   down = false
   await page.getByRole('button', { name: 'Réessayer' }).click()
-  await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Bonjour|Bonsoir)/ })).toBeVisible()
 })
 
 test('rechargement qui révèle « pas de famille » : retour à la création, jamais un écran vide', async ({ page }) => {
@@ -97,7 +97,7 @@ test('renommage refusé (rôle retiré ailleurs) : état rechargé, bouton retir
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByRole('button', { name: 'Renommer' })).toHaveCount(0)
   await expect(page.getByRole('listitem')).toHaveCount(1)
-  await expect(page.getByRole('listitem')).toContainText('Alice (vous)Appelle et reçoit les SOS, sans rien modifierContact')
+  await expect(page.getByRole('listitem')).toContainText('Alice (vous)Contact · appelle et reçoit les SOS')
   await expect(page.getByRole('alert')).toHaveText('Action non autorisée.')
 })
 

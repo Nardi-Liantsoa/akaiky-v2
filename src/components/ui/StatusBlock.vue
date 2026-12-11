@@ -4,10 +4,12 @@ import { useT } from '../../composables/useT'
 import AppButton from './AppButton.vue'
 
 // Bloc d'état commun (NAR-183) : chargement, erreur de chargement, liste vide.
-// - loading : anneau et texte visibles dans une zone role="status" présente dès
-//   l'insertion ; le texte n'y devient visible (donc lu) qu'un instant après, car une
-//   zone insérée déjà remplie n'est pas annoncée. Lu une seule fois : le texte ne change
-//   plus tant que le bloc reste monté. Anneau immobile sous prefers-reduced-motion.
+// - loading : texte dans une zone role="status" présente dès l'insertion ; le texte n'y
+//   devient visible (donc lu) qu'un instant après, car une zone insérée déjà remplie n'est
+//   pas annoncée. Lu une seule fois : le texte ne change plus tant que le bloc reste monté.
+//   Canvas (NAR-310, animation 3) : après 300 ms sans réponse, des formes d'attente
+//   (décoratives) respirent l'une après l'autre ; immobiles sous prefers-reduced-motion.
+//   Leur place est réservée dès l'insertion : rien ne saute quand elles apparaissent.
 // - error : message et « Réessayer » (événement retry), role="alert".
 // - empty : texte, et une action facultative (emplacement « action »).
 // fill : hauteur réservée d'une zone de page ; card : présenté dans une carte.
@@ -26,10 +28,17 @@ const t = useT()
 // Délai avant de montrer le texte de chargement : la zone vide doit d'abord exister
 // dans l'arbre d'accessibilité pour que son contenu soit annoncé.
 const ANNOUNCE_DELAY_MS = 100
+// Formes d'attente : seulement si la réponse tarde (une réponse rapide ne fait rien clignoter).
+const SKELETON_DELAY_MS = 300
 const announced = ref(false)
+const slow = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
-onMounted(() => { timer = setTimeout(() => { announced.value = true }, ANNOUNCE_DELAY_MS) })
-onBeforeUnmount(() => { clearTimeout(timer) })
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+onMounted(() => {
+  timer = setTimeout(() => { announced.value = true }, ANNOUNCE_DELAY_MS)
+  slowTimer = setTimeout(() => { slow.value = true }, SKELETON_DELAY_MS)
+})
+onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(slowTimer) })
 
 const message = computed(() => props.text || (props.state === 'loading' ? t.value.status.loading : ''))
 const classes = computed(() => ['status-block', `is-${props.state}`, { fill: props.fill, card: props.card, error: props.state === 'error' }])
@@ -37,8 +46,8 @@ const classes = computed(() => ['status-block', `is-${props.state}`, { fill: pro
 
 <template>
   <div v-if="state === 'loading'" :class="classes" role="status">
-    <span class="spinner" aria-hidden="true" />
     <span class="label" :class="{ pending: !announced }">{{ message }}</span>
+    <span class="skeleton" :class="{ shown: slow }" aria-hidden="true"><span class="bone" /><span class="bone" /><span class="bone" /></span>
   </div>
   <div v-else-if="state === 'error'" :class="classes" role="alert">
     <p class="label">{{ message }}</p>
@@ -64,35 +73,49 @@ const classes = computed(() => ['status-block', `is-${props.state}`, { fill: pro
 }
 .is-loading {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   gap: var(--space-3);
   min-height: var(--tap);
   color: var(--text-soft);
   font-weight: 700;
 }
 .is-loading.fill {
-  justify-content: center;
+  align-items: center;
   min-height: 30vh;
 }
 .pending {
   visibility: hidden;
 }
-.spinner {
-  flex: none;
-  width: var(--space-5);
-  height: var(--space-5);
-  border: 3px solid var(--surface-muted);
-  border-top-color: var(--accent);
-  border-radius: var(--radius-pill);
-  animation: status-spin 0.9s linear infinite;
+/* Formes d'attente (canvas, animation 3) : barres grises qui respirent, décalées de 0,2 s. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 420px;
+  opacity: 0;
 }
-@keyframes status-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.skeleton.shown {
+  opacity: 1;
+}
+.bone {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  animation: akaiky-breathe 1.6s ease-in-out infinite;
+}
+.bone:nth-child(2) {
+  width: 80%;
+  animation-delay: 0.2s;
+}
+.bone:nth-child(3) {
+  width: 60%;
+  animation-delay: 0.4s;
 }
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
+  .bone {
     animation: none;
   }
 }

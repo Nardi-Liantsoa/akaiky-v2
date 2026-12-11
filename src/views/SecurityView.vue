@@ -312,7 +312,7 @@ onMounted(() => { load(); void loadFamily() })
 .id-av {
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px #c9d9f3;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--k-ring-blue, #c9d9f3);
 }
 .identity.big .id-text {
   display: flex;
@@ -324,7 +324,7 @@ onMounted(() => { load(); void loadFamily() })
   font-weight: 900;
 }
 .id-role {
-  color: #206b4a !important;
+  color: var(--k-green-ink, #206b4a) !important;
   font-size: 13px;
   font-weight: 800;
 }
@@ -347,22 +347,22 @@ onMounted(() => { load(); void loadFamily() })
   gap: 6px;
   padding: 4px;
   border-radius: 14px;
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
 }
 .seg-btn {
   min-height: 44px;
   border: 0;
   border-radius: 10px;
   background: none;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font: inherit;
   font-size: 14px;
   font-weight: 900;
   cursor: pointer;
 }
 .seg-btn[aria-checked='true'] {
-  background: #fff;
-  color: #206b4a;
+  background: var(--k-card, #fff);
+  color: var(--k-green-ink, #206b4a);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
 }
 .error p {

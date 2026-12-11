@@ -3,6 +3,7 @@ import { getSchedules, type Schedule } from '../../api/schedules'
 import { toTimeInput } from '../../lib/schedule'
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
+import { afterSave } from '../../composables/useConfigSync'
 import { computed, nextTick, ref, watch } from 'vue'
 import { getApps, setAllowedApps, type ChildApps } from '../../api/apps'
 import { ApiError } from '../../api/http'
@@ -57,6 +58,12 @@ const allowed = computed(() => data.value?.allowed ?? [])
 const icons = computed(() => new Map((data.value?.inventory ?? []).map((a) => [a.package, a.icon])))
 const addable = computed(() => (data.value?.inventory ?? []).filter((a) => !a.allowed))
 const full = computed(() => allowed.value.length >= max.value)
+// Suggestions de l'inventaire (canvas « Encore plus loin », board G, NAR-311) : aucune application autorisée,
+// trois d'abord celles d'usage courant pour un enfant (appareil photo, calculatrice, horloge…), repérées par
+// leur paquet, sinon dans l'ordre reçu ; ensuite une seule, comme avant.
+const USEFUL = ['camera', 'calculator', 'clock', 'music', 'gallery', 'photos', 'calendar']
+const usefulRank = (pkg: string) => { const i = USEFUL.findIndex((w) => pkg.toLowerCase().includes(w)); return i < 0 ? USEFUL.length : i }
+const suggestions = computed(() => (allowed.value.length ? addable.value.slice(0, 1) : [...addable.value].sort((a, b) => usefulRank(a.package) - usefulRank(b.package)).slice(0, 3)))
 // Refonte (NAR-267, maquette pages 22 et 34) : emplacements libres en pointillés, feuille d'ajout avec recherche.
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
 const free = computed(() => Math.max(0, max.value - allowed.value.length))
@@ -93,6 +100,7 @@ async function save(packages: string[]) {
   try {
     await setAllowedApps(childId, packages)
     summaryChanged()
+    afterSave(childId)
     if (childId !== props.childId) return
     picking.value = false
     // Relu : drapeaux « autorisée » de l'inventaire et liste à jour, en une seule source.
@@ -142,7 +150,7 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
       <section v-if="canManage() && !full && addable.length" class="card suggest" :aria-labelledby="`apps-suggest-${childId}`">
         <h3 :id="`apps-suggest-${childId}`" class="suggest-title">{{ t.allowedApps.suggestTitle }}</h3>
         <ul class="choices">
-          <li v-for="a in addable.slice(0, 1)" :key="a.package" class="choice">
+          <li v-for="a in suggestions" :key="a.package" class="choice">
             <img v-if="a.icon" class="app-icon" :src="`data:image/png;base64,${a.icon}`" alt="" width="40" height="40">
             <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
             <span class="app-name">{{ a.label }}<small>{{ t.allowedApps.installed }}</small></span>
@@ -287,8 +295,8 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #1f2330;
+  background: var(--k-card, #fff);
+  color: var(--k-ink, #1f2330);
   cursor: pointer;
 }
 /* Zone tactile de 44 px autour de la petite croix. */

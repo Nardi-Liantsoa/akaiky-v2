@@ -34,6 +34,14 @@ export interface DeviceStatusInfo {
   statusAt: string | null
   alerts: { kind: AlertKind, openedAt: string }[]
 }
-export const getChildStatus = (childId: string) => api.get<{ devices: DeviceStatusInfo[] }>(`${child(childId)}/status`)
+// Dernier relevé connu d'un téléphone, vu de la carte de l'accueil (NAR-311).
+export type PhoneReading = { statusAt: string, batteryPct: number | null, network: DeviceStatusInfo['network'], backOnlineWatch: boolean }
+// `backOnlineWatch` (NAR-311) : ce membre a demandé à être prévenu au retour du téléphone ; absent
+// d'un serveur antérieur.
+export const getChildStatus = (childId: string) => api.get<{ devices: DeviceStatusInfo[], backOnlineWatch?: boolean }>(`${child(childId)}/status`)
+// « Me prévenir quand il revient » (NAR-311) : demande à usage unique de CE membre.
+export const setBackOnlineWatch = (childId: string, watch: boolean) => watch
+  ? api.put<{ watching: boolean }>(`${child(childId)}/back-online`, {})
+  : api.del<{ watching: boolean }>(`${child(childId)}/back-online`)
 // Réveil du téléphone pour qu'il envoie son état tout de suite (02/12/2026) ; heure du serveur.
 export const refreshChildStatus = (childId: string) => api.post<{ requestedAt: string, devices: number, woken: number, pending: number }>(`${child(childId)}/status/refresh`)

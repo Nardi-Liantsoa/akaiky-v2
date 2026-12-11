@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { hasSchoolPlage } from '../../lib/schoolPlage'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
+import { afterSave } from '../../composables/useConfigSync'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
@@ -31,7 +33,9 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 const t = useT()
 const route = useRoute()
 const router = useRouter()
+const school = ref(false)
 const childId = computed(() => String(route.params.childId))
+watch(childId, async (id) => { school.value = false; const yes = await hasSchoolPlage(id, t.value); if (id === childId.value) school.value = yes }, { immediate: true })
 const id = computed(() => (typeof route.params.id === 'string' ? route.params.id : null))
 const child = computed(() => children.items.find((c) => c.id === childId.value) ?? null)
 const existing = computed(() => (id.value && contacts.childId === childId.value ? contacts.items.find((c) => c.id === id.value) ?? null : null))
@@ -81,7 +85,12 @@ const prefilled = () => {
   const q = route.query.phone
   return !id.value && isE164(q) ? formatPhone(q) : ''
 }
-watch([childId, id], () => { filledFor = null; name.value = ''; phone.value = prefilled(); color.value = null; suggested.value = null; memberUserId.value = null; confirming.close(); error.value = ''; nameError.value = ''; phoneError.value = '' }, { immediate: true })
+// Ajout depuis « Commencez par la famille » (NAR-311) : nom et membre lié lus dans l'adresse et vérifiés
+// (uuid, 40 caractères au plus) ; le numéro reste à saisir. Le serveur valide le lien de toute façon.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const prefilledMember = () => { const q = route.query.member; return !id.value && typeof q === 'string' && UUID.test(q) ? q.toLowerCase() : null }
+const prefilledName = () => { const q = route.query.name; return !id.value && typeof q === 'string' && length(q.trim()) <= 40 ? q.trim() : '' }
+watch([childId, id], () => { filledFor = null; name.value = prefilledName(); phone.value = prefilled(); color.value = null; suggested.value = null; memberUserId.value = prefilledMember(); confirming.close(); error.value = ''; nameError.value = ''; phoneError.value = '' }, { immediate: true })
 watch(existing, (c) => {
   if (c && c.id !== filledFor) {
     filledFor = c.id
@@ -150,7 +159,12 @@ async function save() {
   }
   try {
     if (id.value) {
-      if (Object.keys(input).length) await updateContact(id.value, input)
+      if (Object.keys(input).length) {
+        await updateContact(id.value, input)
+        // Ligne modifiée dans Contacts : liseré vert et « Nom modifié à l'instant » (NAR-311).
+        const keys = Object.keys(input)
+        afterSave(childId.value, { id: id.value, change: keys.length === 1 && keys[0] === 'name' ? 'name' : keys.length === 1 && keys[0] === 'phone' ? 'phone' : 'other' })
+      }
       void loadToHandle()
       // Fiche : on y reste, la feuille se referme sur la valeur enregistrée.
       await loadContacts(childId.value, true)
@@ -159,6 +173,7 @@ async function save() {
     }
     const created = await addContact(childId.value, input as ContactInput)
     markAdded(created.id)
+    afterSave(childId.value, { id: created.id, change: 'added' })
     // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
     void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
@@ -181,6 +196,7 @@ async function remove() {
   error.value = ''
   try {
     await removeContact(target)
+    afterSave(childId.value)
     await back()
   } catch (e) {
     error.value = contactErrorText(e, t.value)
@@ -235,7 +251,7 @@ async function remove() {
           <label v-for="c in AVATAR_COLORS" :key="c" class="swatch" :class="{ on: color === c }" :style="{ background: colorToken(c) }"><input v-model="color" type="radio" name="contact-color" :value="c" :aria-label="t.children.colors[c]" /></label>
         </fieldset>
       </form>
-      <p class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent) }}</p>
+      <p class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent, school) }}</p>
       <AppButton type="submit" form="contact-form" class="submit" :disabled="busy">{{ t.contacts.addNamed(name.trim() || t.contacts.namePlaceholder) }}</AppButton>
     </template>
     <!-- Canvas, board 20 (NAR-297) : une fiche, avec son histoire ; chaque réglage modifié à part. -->
@@ -365,13 +381,13 @@ legend {
   position: relative;
   padding: 8px 12px;
   border-radius: 999px;
-  background: #f6f3ee;
+  background: var(--k-bg, #f6f3ee);
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
 }
 .pill.on {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font-weight: 900;
 }
@@ -410,7 +426,7 @@ legend {
 }
 .consequence {
   margin: 12px 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
@@ -430,14 +446,14 @@ legend {
 }
 .big-av {
   border-radius: 50%;
-  box-shadow: 0 0 0 5px var(--surface), 0 0 0 9px #c9d9f3;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 9px var(--k-ring-blue, #c9d9f3);
 }
 .p-name {
   font-size: 22px;
   font-weight: 900;
 }
 .p-sub {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
@@ -454,30 +470,30 @@ legend {
   align-items: center;
   padding: 10px 4px;
   border-radius: 14px;
-  background: #f6f3ee;
-  color: #464a55;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-soft, #464a55);
   font-size: 12px;
   font-weight: 800;
   text-align: center;
 }
 .stat strong {
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font-size: 20px;
   font-weight: 900;
 }
 .stat.blue {
-  background: #e7eefb;
+  background: var(--k-blue-soft, #e7eefb);
 }
 .stat.blue,
 .stat.blue strong {
-  color: #1f4fa3;
+  color: var(--k-blue-ink, #1f4fa3);
 }
 .stat.green {
-  background: #e3f2e8;
+  background: var(--k-green-soft, #e3f2e8);
 }
 .stat.green,
 .stat.green strong {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 .rows {
   display: flex;
@@ -494,9 +510,9 @@ legend {
   min-height: 48px;
   padding: 13px 0;
   border: 0;
-  border-bottom: 1px solid #efe9e1;
+  border-bottom: 1px solid var(--k-line, #efe9e1);
   background: none;
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   text-decoration: none;
@@ -511,7 +527,7 @@ legend {
   font-weight: 900;
 }
 .r-value {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 14px;
   font-weight: 700;
 }
@@ -521,7 +537,7 @@ legend {
   border-radius: 50%;
 }
 .chev {
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 18px;
   font-weight: 900;
 }
@@ -531,7 +547,7 @@ legend {
   padding: 8px;
   border: 0;
   background: none;
-  color: #a3261b;
+  color: var(--k-red-deep-ink, #a3261b);
   font: inherit;
   font-size: 14px;
   font-weight: 900;

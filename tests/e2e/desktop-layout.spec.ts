@@ -21,17 +21,34 @@ test.use({ viewport: { width: 1280, height: 800 } })
 // NAR223_SHOTS=<dossier> : captures de l'accueil et de Réglages écrites dans ce dossier.
 const SHOTS = process.env.NAR223_SHOTS
 
-// Refonte web (NAR-285) : rangée des enfants, fiche de l'enfant à gauche, dernière activité à droite.
+// Board H (NAR-311) : carte de l'enfant à gauche, « Sa journée » à droite.
 test('accueil : fiche de l’enfant à gauche, dernière activité à droite', async ({ page }) => {
   await mockApi(page, api)
   await page.goto('/espace')
   const main = page.getByRole('main')
-  await expect(main.getByRole('button', { name: /^Fy/, pressed: true })).toBeVisible()
+  await expect(main.getByRole('heading', { level: 2, name: 'Fy' })).toBeVisible()
   const card = (await main.locator('article.fiche').boundingBox())!
   const aside = (await main.getByRole('complementary').boundingBox())!
   expect(aside.x).toBeGreaterThan(card.x + card.width)
   expect(Math.abs(aside.y - card.y)).toBeLessThan(80)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/accueil-1280.png` })
+})
+
+test('accueil (board H) : date complète, carte avec Appeler / Où est / Réglages, « Sa journée », téléphone à relier avec le QR, qui reçoit les SOS', async ({ page }) => {
+  const TOKI = { ...FY, id: '6f1c2b1e-0000-4000-8000-000000000102', firstName: 'Toki', avatarColor: 'blue', phoneLastSeenAt: null }
+  const PAPA = { userId: '6f1c2b1e-0000-4000-8000-000000000002', name: 'Paul', role: 'manager', isMe: false }
+  await mockApi(page, { ...api, 'GET /api/families/me': () => ({ body: { ...FAMILY, members: [...FAMILY.members, PAPA] } }), 'GET /api/children': () => ({ body: [{ ...FY, phone: '+261341234567' }, TOKI] }) })
+  await page.goto('/espace')
+  const main = page.getByRole('main')
+  await expect(main.locator('.over')).toHaveText(/^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \d{1,2} \S+ · \d\d:\d\d$/)
+  const card = main.locator('article.fiche')
+  await expect(card.getByRole('link')).toHaveText(['Appeler Fy', 'Où est Fy ?', 'Réglages'])
+  await expect(main.getByRole('heading', { level: 2, name: 'Sa journée' })).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Journal ›' })).toBeVisible()
+  // Une seule enfant reliée : pas de rangée à choisir.
+  await expect(main.locator('.kids')).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Afficher le QR code · Toki' })).toHaveAttribute('href', `/espace/enfant/${TOKI.id}/telephone`)
+  await expect(main.getByRole('link', { name: /2 parents reçoivent les SOS/ })).toContainText('Famille Rabe')
 })
 
 test('Réglages : « Réglages » ouvre la première section à côté de la liste ; changer de section ne relit pas la liste', async ({ page }) => {

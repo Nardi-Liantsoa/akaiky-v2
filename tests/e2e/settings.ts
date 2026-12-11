@@ -10,5 +10,8 @@ export const row = (page: Page, title: string) => summary(page).getByRole('link'
 export async function openSection(page: Page, title: string) {
   await page.goto('/espace/reglages')
   await row(page, title).click()
-  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  // Téléphone : l'en-tête reprend la tuile (canvas, boards 05 à 08) ; ordinateur : le nom de la section.
+  const mobile = (page.viewportSize()?.width ?? 0) < 1024
+  const heading = mobile ? ({ 'Contacts autorisés': 'Qui peut l’appeler', 'Messages rapides': 'Ses messages', Applications: 'Ses applis', 'Plages horaires': 'Ses horaires' } as Record<string, string>)[title] ?? title : title
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
 }

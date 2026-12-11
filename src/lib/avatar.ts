@@ -7,7 +7,7 @@ const TOKENS: Record<AvatarColor, string> = {
   orange: 'var(--accent-orange)',
   blue: 'var(--accent-blue)',
   violet: 'var(--accent-violet)',
-  green: 'var(--call)',
+  green: 'var(--avatar-green)',
   yellow: 'var(--accent-yellow)'
 }
 

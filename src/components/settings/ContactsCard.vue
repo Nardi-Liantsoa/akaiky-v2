@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { reorderContacts } from '../../api/contacts'
+import { afterSave, useConfigSync, type RowChange } from '../../composables/useConfigSync'
 import ChildAvatar from '../parent/ChildAvatar.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
@@ -14,8 +15,10 @@ import { contactErrorText } from '../../lib/contactErrors'
 import { formatPhone } from '../../lib/phone'
 import { children } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
-import { canManage } from '../../store/family'
+import { canManage, family } from '../../store/family'
+import { AVATAR_COLORS } from '../../lib/avatar'
 import { isJustAdded } from '../../lib/contactPop'
+import { hasSchoolPlage } from '../../lib/schoolPlage'
 
 const props = defineProps<{ childId: string }>()
 const t = useT()
@@ -32,11 +35,17 @@ watch(() => props.childId, async (id) => {
   for (const i of page.items) if ((i.kind === 'call_in' || i.kind === 'call_out') && i.contactId && !map[i.contactId]) map[i.contactId] = i
   lastCall.value = map
 }, { immediate: true })
+const school = ref(false)
+watch(() => props.childId, async (id) => { school.value = false; const yes = await hasSchoolPlage(id, t.value); if (id === props.childId) school.value = yes }, { immediate: true })
 const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+// Ligne modifiée à l'instant (NAR-311, board B) : liseré vert et ce qui a changé, à la place du dernier échange.
+const { rowChange } = useConfigSync()
+const CHANGE_TEXT: Record<RowChange, 'rowName' | 'rowPhone' | 'rowAdded' | 'rowOther'> = { name: 'rowName', phone: 'rowPhone', added: 'rowAdded', other: 'rowOther' }
+const changeOf = (id: string) => { const c = rowChange(props.childId, id); return c ? t.value.sync[CHANGE_TEXT[c]] : null }
 function lineOf(c: { id: string, memberRole: string | null }): string {
   const call = lastCall.value[c.id]
   if (call && (call.kind === 'call_in' || call.kind === 'call_out')) return contactExchange(call.at, call.durationS, childName.value, t.value, locale.value)
-  return isParent(c) ? t.value.contacts.noCallYet : t.value.contacts.notDuringSchedules
+  return isParent(c) ? t.value.contacts.noCallYet : school.value ? t.value.contacts.notDuringSchool : t.value.contacts.notDuringSchedules
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
 // Places autour de l'enfant (canvas, board 05) : une par contact possible, sur un cercle, la première en haut.
@@ -46,6 +55,8 @@ const places = computed(() => Array.from({ length: contacts.max }, (_, i) => {
 }))
 const busy = ref(false)
 const error = ref('')
+// Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.
+const familyMembers = computed(() => (family.data?.members ?? []).map((m, i) => ({ ...m, color: AVATAR_COLORS[(i + 1) % AVATAR_COLORS.length] })))
 
 // Changement d'enfant : la liste précédente reste affichée, estompée et inactive, le
 // temps que celle du nouvel enfant arrive (pas de carte qui disparaît puis revient).
@@ -137,6 +148,7 @@ async function save(ids: string[]): Promise<boolean> {
   error.value = ''
   try {
     await reorderContacts(props.childId, ids)
+    afterSave(props.childId)
   } catch (e) {
     error.value = contactErrorText(e, t.value)
     if (!(e instanceof ApiError && e.code === 'order_mismatch')) { busy.value = false; return false }
@@ -164,7 +176,7 @@ async function save(ids: string[]): Promise<boolean> {
     <span class="visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging }">
-      <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" class="row" :class="{ held: dragging === c.id }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
+      <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" class="row" :class="{ held: dragging === c.id, changed: !!changeOf(c.id) }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
         <!-- Rang SOS en carré (foncé : parent, sable : autre) ; glissé pour changer l'ordre. -->
         <span
           class="rank" :class="{ parent: isParent(c), grab: canManage() && shown.length > 1 }" aria-hidden="true"
@@ -174,7 +186,8 @@ async function save(ids: string[]): Promise<boolean> {
           <ChildAvatar :name="c.name" :color="c.avatarColor" :size="40" />
           <span class="who">
             <strong class="name">{{ c.name }}<span v-if="isParent(c)" :id="`contact-role-${c.id}`" class="role">{{ t.contacts.parentPill }}</span></strong>
-            <span class="line">{{ lineOf(c) }}</span>
+            <span v-if="changeOf(c.id)" class="line changed-line">{{ changeOf(c.id) }}</span>
+            <span v-else class="line">{{ lineOf(c) }}</span>
             <span :id="`contact-phone-${c.id}`" class="visually-hidden" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>
         </component>
@@ -184,8 +197,24 @@ async function save(ids: string[]): Promise<boolean> {
         </span>
       </li>
     </ol>
+    <!-- Canvas « Encore plus loin », board G (NAR-311) : liste vide, la famille d'abord, en un toucher
+         (nom et lien au membre préremplis ; le numéro reste à saisir : l'API n'en connaît pas pour un membre). -->
+    <div v-else-if="canManage() && fresh" class="start">
+      <p class="start-title">{{ t.homeStates.contactsEmpty.title }}</p>
+      <template v-if="familyMembers.length">
+        <h3 class="start-family">{{ t.homeStates.contactsEmpty.family }}</h3>
+        <ul class="members">
+          <li v-for="m in familyMembers" :key="m.userId" class="member">
+            <ChildAvatar :name="m.name" :color="m.color" :size="40" />
+            <span class="m-who"><strong>{{ m.isMe ? t.homeStates.contactsEmpty.you(m.name) : m.name }}</strong><span>{{ t.family.roles[m.role] }}</span></span>
+            <RouterLink class="m-add" :to="{ name: 'contact-nouveau', params: { childId }, query: { name: m.name, member: m.userId } }" :aria-label="t.homeStates.contactsEmpty.addNamed(m.name)">{{ t.homeStates.contactsEmpty.add }}</RouterLink>
+          </li>
+        </ul>
+      </template>
+      <RouterLink class="other" :to="{ name: 'contact-nouveau', params: { childId } }">{{ t.homeStates.contactsEmpty.other }}</RouterLink>
+    </div>
     <StatusBlock v-else state="empty" :text="t.contacts.empty" />
-    <RouterLink v-if="canManage() && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
+    <RouterLink v-if="canManage() && shown.length && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
       {{ t.contacts.addPerson(contacts.max - shown.length) }}
     </RouterLink>
   </SectionCard>
@@ -212,7 +241,7 @@ async function save(ids: string[]): Promise<boolean> {
   width: 190px;
   height: 190px;
   transform: translate(-50%, -50%);
-  border: 2px dashed #e6dccf;
+  border: 2px dashed var(--k-line, #e6dccf);
   border-radius: 50%;
 }
 .center {
@@ -221,7 +250,7 @@ async function save(ids: string[]): Promise<boolean> {
   top: 50%;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px #f3c6a6;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 8px var(--k-ring-orange, #f3c6a6);
 }
 .spot {
   position: absolute;
@@ -298,6 +327,13 @@ async function save(ids: string[]): Promise<boolean> {
   border-radius: 18px;
   background: var(--surface);
 }
+.row.changed {
+  box-shadow: inset 0 0 0 2px #8cbfa2;
+}
+.changed-line {
+  color: #206b4a;
+  font-weight: 800;
+}
 .row.held {
   z-index: 1;
   box-shadow: 0 10px 24px rgb(31 35 48 / 0.18);
@@ -312,8 +348,8 @@ async function save(ids: string[]): Promise<boolean> {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
   font-size: 13px;
   font-weight: 900;
   touch-action: none;
@@ -349,14 +385,14 @@ async function save(ids: string[]): Promise<boolean> {
   margin-left: 6px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #ece6df;
-  color: #5b5f6b;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-mute, #5b5f6b);
   font-size: 11px;
   font-weight: 900;
   vertical-align: 2px;
 }
 .line {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -392,10 +428,88 @@ async function save(ids: string[]): Promise<boolean> {
   margin-top: 12px;
   border: 2px dashed #8cbfa2;
   border-radius: 16px;
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
   font-size: 16px;
   font-weight: 900;
   text-decoration: none;
+}
+/* Canvas « Encore plus loin », board G (NAR-311) : la famille d'abord. */
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.start-title {
+  margin: 0;
+  color: #5b5f6b;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+.start-family {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+}
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 18px;
+  background: #fff;
+}
+.m-who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.m-who strong {
+  font-size: 15px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.m-who span {
+  color: #5b5f6b;
+  font-size: 12px;
+  font-weight: 700;
+}
+.m-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #e3f2e8;
+  color: #206b4a;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.other {
+  align-self: center;
+  padding: 10px;
+  color: #206b4a;
+  font-size: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.m-add:focus-visible,
+.other:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 </style>

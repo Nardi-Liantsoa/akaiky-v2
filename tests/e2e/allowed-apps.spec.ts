@@ -39,7 +39,7 @@ test('le gestionnaire ajoute une application depuis la liste du téléphone puis
   const calls = await mockApi(page, { ...base, 'GET /api/families/me': () => ({ body: FAMILY }), ...server() })
   await openSection(page, 'Applications')
   const card = page.locator('#applications')
-  await expect(page.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ses applis' })).toBeVisible()
   await expect(card.getByText('Aucune application autorisée pour l’instant.')).toBeVisible()
   // Refonte (NAR-267, maquette pages 22 et 34) : emplacements libres, feuille « Ajouter une application ».
   await expect(card.getByRole('button', { name: 'Emplacement libre · ajouter' })).toHaveCount(1)

@@ -192,12 +192,17 @@ test('PostgreSQL : parcours restreint, élévation et DDL refusés', async () =>
     assert.equal((await call(app, 'PUT', '/api/push/token', { cookie: user.cookie, body: { token: `fcm-parent-${crypto.randomUUID()}`, platform: 'android', lang: 'fr' } })).statusCode, 200)
     const beat = (body) => native(app, 'POST', '/api/device/heartbeat', { token: renewedPhone.json().accessToken, body })
     // background : vrai (signal natif en arrière-plan, NAR-180), seul surveillé pour le silence.
+    // « Me prévenir quand il revient » (042_back_online.sql) : posée deux fois (date remise à jour), consommée par le signal.
+    for (let i = 0; i < 2; i++) assert.equal((await call(app, 'PUT', `/api/children/${kid.id}/back-online`, { cookie: user.cookie, body: {} })).statusCode, 200)
+    await assert.rejects(pool.query('UPDATE back_online_watches SET user_id = user_id'), /permission denied/)
     const low = await beat({ batteryPct: 9, charging: false, network: 'mobile', simState: 'ready', background: true })
     assert.equal(low.statusCode, 200, low.body)
+    assert.equal((await call(app, 'GET', `/api/children/${kid.id}/status`, { cookie: user.cookie })).json().backOnlineWatch, false)
+    await admin.db.query("DELETE FROM push_outbox WHERE event = 'back_online'")
     const state = await call(app, 'GET', `/api/children/${kid.id}/status`, { cookie: user.cookie })
     assert.deepEqual(state.json().devices[0].alerts.map((a) => a.kind), ['battery_low'])
     assert.equal((await runPushWorker(pool, pushes, config, quiet)).sent, 1)
-    assert.equal(pushes.sent.at(-1).message.notification.title, 'Batterie faible : téléphone de Tiana')
+    assert.equal(pushes.sent.at(-1).message.notification.title, 'Batterie faible chez Tiana')
     await admin.db.query("UPDATE child_devices SET status_at = now() - interval '61 minutes' WHERE id = $1", [phone.json().device.id])
     assert.equal(await runSilentWatch(pool), 1)
     assert.equal(await runSilentWatch(pool), 0)

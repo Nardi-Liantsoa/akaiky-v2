@@ -110,7 +110,7 @@ onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
   background: var(--surface);
 }
 .outcome-card.good {
-  background: #e3f2e8;
+  background: var(--k-green-soft, #e3f2e8);
 }
 .oc-av {
   display: grid;
@@ -135,17 +135,17 @@ onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
   font-weight: 900;
 }
 .good .oc-text .outcome {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 .oc-text > span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
 .note.yellow {
   padding: 12px 14px;
   border-radius: 16px;
-  background: #fff1d6;
+  background: var(--k-butter, #fff1d6);
   color: #5c4300;
 }
 .sos-run {

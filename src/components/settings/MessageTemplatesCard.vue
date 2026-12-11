@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { summaryChanged } from '../../store/settingsSummary'
+import { afterSave } from '../../composables/useConfigSync'
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/http'
 import { getUsage } from '../../api/journal'
@@ -139,6 +140,7 @@ async function save() {
   try {
     for (const { slot, body } of todo) await putTemplate(childId, slot, body)
     summaryChanged()
+    afterSave(childId)
     if (childId === props.childId) { await load(childId); if (childId === props.childId) { done.value = true; editing.value = false } }
   } catch (e) {
     if (childId === props.childId) { error.value = errorText(e, t.value); void load(childId) }
@@ -255,7 +257,7 @@ async function sendTest() {
 /* Canvas, boards 18 et 16 (NAR-298). */
 .intro {
   margin: 0 0 12px;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }
@@ -290,7 +292,7 @@ async function sendTest() {
   font-weight: 900;
 }
 .week-count {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 800;
 }
@@ -310,7 +312,7 @@ async function sendTest() {
 .w-track {
   height: 10px;
   border-radius: 999px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
 }
 .w-fill {
   display: block;
@@ -350,7 +352,7 @@ async function sendTest() {
   place-items: center;
   height: 34px;
   border-radius: 12px;
-  background: var(--settings-sos, #c7342b);
+  background: var(--settings-sos, var(--k-sos, #c7342b));
   color: #fff;
   font-size: 0.85rem;
   font-weight: 900;
@@ -411,8 +413,8 @@ async function sendTest() {
   margin-top: 12px;
   border: 0;
   border-radius: 16px;
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   font-size: 16px;
   font-weight: 900;
@@ -469,7 +471,7 @@ async function sendTest() {
 .tile.on {
   outline: 3px solid #24232b;
   outline-offset: -5px;
-  box-shadow: inset 0 0 0 2px #fff;
+  box-shadow: inset 0 0 0 2px var(--k-card, #fff);
 }
 .tile:focus-visible {
   outline: 3px solid #fff;
@@ -516,9 +518,9 @@ async function sendTest() {
 .input {
   width: 100%;
   min-height: 54px;
-  border: 2px solid #ddd6cb;
+  border: 2px solid var(--k-line, #ddd6cb);
   border-radius: 14px;
-  background: #faf8f3;
+  background: var(--k-bg, #faf8f3);
   font-size: 1.05rem;
   font-weight: 800;
 }
@@ -555,15 +557,15 @@ async function sendTest() {
   place-items: center;
   width: 48px;
   height: 48px;
-  border: 2px solid #ddd6cb;
+  border: 2px solid var(--k-line, #ddd6cb);
   border-radius: 14px;
-  background: #faf8f3;
+  background: var(--k-bg, #faf8f3);
   color: var(--text);
   cursor: pointer;
 }
 .ic.on {
   border: 3px solid var(--journal-green);
-  background: #fff;
+  background: var(--k-card, #fff);
   color: var(--journal-green);
 }
 .colors {
@@ -610,7 +612,7 @@ async function sendTest() {
 }
 .cancel-btn {
   border: none;
-  background: #ece6df;
+  background: var(--k-soft-fill, #ece6df);
   color: var(--text-soft);
   font-weight: 900;
 }

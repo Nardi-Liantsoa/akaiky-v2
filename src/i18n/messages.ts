@@ -36,6 +36,11 @@ const fr = {
   },
   // Bloc d'état commun (NAR-183).
   status: { loading: 'Chargement…' },
+  // Animations du canvas (NAR-310) : étapes d'un réglage, réseau, actualisation.
+  motion: {
+    steps: 'Réglage', saved: 'Enregistré', sent: 'Envoyé au téléphone', applied: 'Appliqué sur le téléphone',
+    offline: (time: string) => `Pas d’Internet · infos de ${time}`, backOnline: 'De nouveau en ligne · à jour', refreshing: 'Actualisation…'
+  },
   auth: {
     // Refonte (NAR-269, PDF pages 7 à 9).
     promise: 'Toujours joignable par ses parents.', rememberShort: 'Rester connecté 30 jours', forgotShort: 'Oublié ?', newHere: 'Nouveau ici ?', haveAccount: 'Déjà un compte ?', registerSub: '1 minute · puis votre famille', firstName: 'Votre prénom', firstNameHelp: 'Vos proches le verront', stillChars: (n: number) => `Encore ${n} caractère${n > 1 ? 's' : ''}. Astuce : une petite phrase.`, longEnough: 'Mot de passe assez long.',
@@ -58,7 +63,7 @@ const fr = {
     tooShort: 'Le mot de passe doit contenir au moins 12 caractères.',
     rememberDevice: 'Se souvenir de cet appareil (30 jours)',
     submitLogin: 'Se connecter',
-    submitRegister: 'Créer le compte',
+    submitRegister: 'Créer mon compte',
     submitForgot: 'Recevoir le lien',
     submitReset: 'Enregistrer le mot de passe',
     wait: 'Un instant…',
@@ -157,6 +162,7 @@ const fr = {
     rolePerms: { member: { yes: ['Appelle les enfants', 'Reçoit les SOS'], no: ['Ne change rien'] }, manager: { yes: ['Tout comme un contact', 'Règle les téléphones', 'Invite d’autres proches'], no: [] } },
     defaultName: (last: string) => `Famille ${last}`,
     installSteps: 'On installe Akaiky en 3 étapes', stepName: 'Nommer votre famille', stepChild: 'Ajouter un enfant', stepChildSub: 'Prénom et couleur', stepPhone: 'Relier son téléphone', stepPhoneSub: 'QR code, 5 minutes', continue: 'Continuer',
+    roleShort: { owner: 'peut tout régler', manager: 'règle tout sauf la famille', member: 'appelle et reçoit les SOS' },
     roleHints: { owner: 'Peut tout régler et supprimer la famille', manager: 'Peut changer tous les réglages', member: 'Appelle et reçoit les SOS, sans rien modifier' },
     saveRole: 'Enregistrer le rôle', removeFrom: (name: string) => `Retirer ${name} de la famille`, membersKicker: (n: number) => `Membres · ${n}`,
     pendingKicker: (n: number): string => (n > 1 ? 'Invitations en attente' : 'Invitation en attente'), nameKicker: 'Nom de la famille', renameTitle: 'Renommer la famille',
@@ -222,10 +228,10 @@ const fr = {
   invite: {
     title: 'Invitation',
     // Refonte (NAR-269, PDF page 11).
-    titleBy: (inviter: string, family: string) => `${inviter} vous invite dans « ${family} »`, titleNoBy: (family: string) => `Invitation dans « ${family} »`,
+    titleBy: (inviter: string, family: string): string => { const n = String(family); return `${String(inviter)} vous invite dans la ${/^famille\b/i.test(n) ? `f${n.slice(1)}` : `famille ${n}`}` }, titleNoBy: (family: string) => `Invitation dans « ${family} »`,
     asRole: (role: string) => `Comme ${role}`, youCan: 'Vous pourrez', noSettings: 'Pas de modification des réglages', notYou: 'Pas vous ?',
     roleBadge: (role: string) => `Rôle : ${role}`, canDo: (role: string) => `En tant que ${role}, vous pourrez :`,
-    abilities: { call: 'appeler les enfants', sos: 'recevoir leurs alertes SOS', settings: 'modifier leurs réglages' },
+    abilities: { call: 'Appeler les enfants de la famille', sos: 'Être prévenu de leurs SOS', settings: 'Modifier leurs réglages' },
     signedAs: (who: string) => `Connecté en tant que ${who}`,
     // Qui invite, dans quelle famille, comme quoi (NAR-230) ; noms vus du seul compte invité.
     accept: 'Rejoindre la famille',
@@ -245,7 +251,7 @@ const fr = {
     progress: (n: number, total: number): string => `Étape ${n} sur ${total}`, duration: '≈ 5 min', stepTitles: ['Réinitialisez le téléphone', 'Touchez 6 fois l’écran', 'Scannez le QR code'], stepSubs: ['Remettez-le aux paramètres d’usine.', 'Sur l’écran de bienvenue, au même endroit.', 'Puis connectez le téléphone au Wi-Fi.'], warnA: 'Une fois configuré, le téléphone est ', warnLocked: 'verrouillé', warnB: ' : on n’en sort qu’avec le ', warnCode: 'code parent à 6 chiffres', warnC: '.', waiting: 'En attente du téléphone…',
     title: (name: string) => `Configurer le téléphone de ${name}`,
     // Téléphone relié (refonte NAR-267, maquette page 44).
-    linkedTitle: (name: string) => `Téléphone de ${name}`, linkedOn: (date: string) => `Relié le ${date}`, online: 'En ligne', seenShort: 'Vu',
+    linkedTitle: (_name: string): string => 'Son téléphone', linkedOn: (date: string): string => `relié le ${date}`, online: 'En ligne', seenShort: 'Vu',
     revokePhone: 'Retirer ce téléphone', revokeThis: 'Retirer ce téléphone', revokeAsk: 'Retirer ce téléphone ? Vous ne recevrez plus ses alertes.', revokeYes: 'Oui, retirer', cancel: 'Annuler', lastSeenLong: 'Vu pour la dernière fois', newTitle: 'Nouveau téléphone ?',
     newText: 'Reliez le nouveau téléphone avec un QR code, puis retirez l’ancien ici.',
     linkOther: 'Relier un autre téléphone',
@@ -289,7 +295,7 @@ const fr = {
     levels: { ok: 'En sécurité', warn: 'À vérifier', alert: 'Ne répond plus', none: 'Téléphone non relié' },
     // Accueil (refonte NAR-265) : carte d'enfant, raccourcis, puces du jour, enfant sans téléphone.
     // Carte d'un enfant sur ordinateur (NAR-271, PDF page 5).
-    desktop: { protection: 'Protection active', plages: 'Plages horaires', noneNow: 'Aucune en cours', kids: (n: number): string => `Vos enfants · ${n} · les plus urgents d’abord`, clickHint: 'Cliquez sur un enfant pour afficher sa fiche', toLink: 'Téléphone à relier', offlineFor: (d: string): string => `Hors ligne depuis ${d}`, days: (n: number): string => `${n} jour${n > 1 ? 's' : ''}`, offlineTitle: (name: string, d: string): string => `Le téléphone de ${name} ne répond plus depuis ${d}`, offlineHint: (name: string): string => `Il est peut-être éteint, déchargé ou sans réseau. Essayez de joindre ${name} directement.`, callName: (name: string): string => `Appeler ${name}`, sendMessage: 'Envoyer un message', lastPosition: 'Dernière position connue', toLinkTitle: (n: number): string => `${n} téléphone${n > 1 ? 's' : ''} à relier`, toLinkLead: 'Reliez-les pour pouvoir les appeler et recevoir leurs alertes (3 étapes, 5 min).', link: 'Relier', linkOf: (name: string): string => `Relier le téléphone de ${name}`, lastActivity: (name: string): string => `Dernière activité · ${name}`, journal: 'Journal', soloTitle: 'Vous êtes seul·e à recevoir les SOS', soloLead: 'Invitez un proche pour qu’un SOS ne reste jamais sans réponse.', invite: 'Inviter un proche', lastState: 'Dernier état connu', contacts: 'Contacts', apps: 'Applications', siren: 'Sirène SOS', sirenMax: '2 min max.', none: 'Aucune', until: (time: string) => `jusqu’à ${time}`, schedulesOn: (n: number) => `${n} activée${n > 1 ? 's' : ''}`, first: (name: string) => `${name} en 1er`, allSettings: (name: string) => `Tous les réglages de ${name}` },
+    desktop: { protection: 'Protection active', plages: 'Plages horaires', noneNow: 'Aucune en cours', kids: (n: number): string => `Vos enfants · ${n} · les plus urgents d’abord`, clickHint: 'Cliquez sur un enfant pour afficher sa fiche', toLink: 'Téléphone à relier', offlineFor: (d: string): string => `Hors ligne depuis ${d}`, days: (n: number): string => `${n} jour${n > 1 ? 's' : ''}`, offlineTitle: (name: string, d: string): string => `Le téléphone de ${name} ne répond plus depuis ${d}`, offlineHint: (name: string): string => `Il est peut-être éteint, déchargé ou sans réseau. Essayez de joindre ${name} directement.`, callName: (name: string): string => `Appeler ${name}`, sendMessage: 'Envoyer un message', lastPosition: 'Dernière position connue', toLinkTitle: (n: number): string => `${n} téléphone${n > 1 ? 's' : ''} à relier`, toLinkLead: 'Reliez-les pour pouvoir les appeler et recevoir leurs alertes (3 étapes, 5 min).', link: 'Relier', linkOf: (name: string): string => `Relier le téléphone de ${name}`, lastActivity: (name: string): string => `Dernière activité · ${name}`, journal: 'Journal', soloTitle: 'Vous êtes seul·e à recevoir les SOS', soloLead: 'Invitez un proche pour qu’un SOS ne reste jamais sans réponse.', invite: 'Inviter un proche', lastState: 'Dernier état connu', contacts: 'Contacts', apps: 'Applications', siren: 'Sirène SOS', sirenMax: '2 min max.', none: 'Aucune', until: (time: string) => `jusqu’à ${time}`, schedulesOn: (n: number) => `${n} activée${n > 1 ? 's' : ''}`, first: (name: string) => `${name} en 1er`, allSettings: (name: string) => `Tous les réglages de ${name}`, sosReceivers: (n: number): string => (n > 1 ? `${n} parents reçoivent les SOS` : '1 parent reçoit les SOS') },
     card: { remaining: (h: number, m: number) => `encore ${h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`}`, hisDay: 'Sa journée', unknownShort: 'inconnu bloqué', onlyParents: 'Seuls ses parents peuvent l’appeler', onlineSeen: (time: string) => `En ligne · vu à ${time}`, toLink: 'Téléphone à relier · 5 min', link: 'Relier', battery: (n: number) => `Batterie ${n} %`, online: 'En ligne', activeAgo: (ago: string): string => `Active ${ago}`, offlineFor: (d: string): string => `Hors ligne depuis ${d}`, seenLong: (day: string, time: string): string => `Vue pour la dernière fois le ${day} à ${time}`, callMayFail: 'L’appel peut ne pas aboutir si le téléphone est éteint.', pairLeadA: 'Reliez son téléphone pour ', pairCall: 'l’appeler', pairLeadB: ' et ', pairAlerts: 'recevoir ses alertes', pairLeadC: '.', pairSteps: ['Scanner', 'Confirmer', 'Prêt !'], pairTime: '5 min', editOf: (name: string): string => `Modifier le profil de ${name}`, lastDays: (n: number): string => `${n} derniers jours`, noSignSince: (day: string): string => `aucun signe depuis le ${day}`, weekLetters: ['L', 'M', 'M', 'J', 'V', 'S', 'D'], sos: 'SOS en cours', liveSos: 'Position en direct', callChild: (name: string) => `Appeler ${name}`, notLinked: 'Téléphone pas encore relié', pairOf: (name: string) => `Relier le téléphone de ${name}`, shortcuts: (name: string) => `Raccourcis pour ${name}`, activity: { left: (label: string, h: number, m: number): string => `${label} · encore ${h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`}`, planned: (label: string, end: string): string => `${label} prévue jusqu’à ${end}`, unconfirmed: 'Téléphone hors ligne : état non confirmé' }, settings: 'Réglages', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} appel${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} bloqué${n > 1 ? 's' : ''}`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} sortie${n > 1 ? 's' : ''} du verrou`, nothing: 'rien pour l’instant' },
     // Carte sans téléphone (NAR-193) : texte pour tous, bouton pour les gestionnaires.
     // Maquette 01 (NAR-227) : la phrase invite à relier le téléphone, le prénom est déjà sur la carte.
@@ -393,10 +399,10 @@ const fr = {
     whoCanCall: 'Qui peut l’appeler', countOf: (n: number, max: number) => `${n} contact${n > 1 ? 's' : ''} sur ${max}`, parentPill: 'Parent',
     addPerson: (free: number) => `+ Ajouter une personne · ${free} place${free > 1 ? 's' : ''}`,
     talkedAt: (child: string, time: string, min: number) => `A parlé avec ${child} à ${time} · ${min} min`, missedAt: (time: string) => `Appel manqué à ${time}`,
-    lastCallDay: (day: string) => `Dernier appel : ${day}`, noCallYet: 'Pas encore d’appel', notDuringSchedules: 'Pas pendant les plages horaires',
+    lastCallDay: (day: string) => `Dernier appel : ${day}`, noCallYet: 'Pas encore d’appel', notDuringSchedules: 'Pas pendant les plages horaires', notDuringSchool: 'Pas pendant l’école',
     // Canvas, boards 05 et 19 (NAR-297).
     onPhoneOf: (child: string) => `Sur le téléphone de ${child}`, calling: (name: string) => `${name} appelle…`,
-    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Pas pendant les plages horaires (ce n’est pas un parent). '}Appelé en ${rank === 1 ? '1er' : `${rank}e`} en cas de SOS.`,
+    consequence: (rank: number, parent: boolean, school: boolean): string => `${parent ? '' : `Pas pendant ${school ? 'l’école' : 'les plages horaires'} (ce n’est pas un parent). `}Appelé en ${rank === 1 ? '1er' : `${rank}e`} en cas de SOS.`,
     // Formulaire (refonte NAR-268, PDF pages 4 et 21).
     editSubtitle: (child: string) => `Contact autorisé de ${child}`,
     addSubtitle: (n: number, child: string, max: number) => `${n}${n === 1 ? 'er' : 'e'} contact autorisé de ${child}, sur ${max}`,
@@ -419,7 +425,7 @@ const fr = {
     addTitle: 'Ajouter un contact',
     editTitle: (name: string) => `Modifier ${name}`,
     name: 'Nom affiché',
-    namePlaceholder: 'Maman',
+    namePlaceholder: 'Mamie',
     phone: 'Numéro de téléphone',
     phonePlaceholder: { MG: '034 12 345 67', FR: '06 12 34 56 78' },
     member: 'Membre de la famille',
@@ -650,7 +656,7 @@ const fr = {
     codeIntro: (child: string) => `6 chiffres pour sortir du mode verrouillé sur le téléphone de ${child}. Ne le donnez pas à l’enfant.`,
     setShort: (date: string) => `défini le ${date}`, notSetShort: 'pas encore défini',
     vaultLocked: 'Le téléphone est verrouillé', duration: '15 minutes d’accès, puis verrouillé à nouveau',
-    sixDigits: '6 chiffres, pour vous seul', setLong: (date: string) => `Défini le ${date}`, phoneLocked: 'Téléphone verrouillé',
+    sixDigits: '6 chiffres, pour vous seul', setLong: (date: string) => `Code défini le ${date}`, phoneLocked: 'Téléphone verrouillé',
     codeUse: (child: string) => `Il sert à sortir du mode verrouillé sur le téléphone de ${child}. Ne le donnez pas à l’enfant.`,
     forYouOnly: (child: string) => `Pour vous seul, jamais pour ${child}`, openTitle: 'Lui ouvrir son téléphone', opensWhenOnline: 'Il s’ouvre dès qu’il est en ligne, puis se reverrouille seul.',
     lastExit: (when: string) => `Dernière sortie : ${when}`, todayAt: (time: string) => `aujourd’hui ${time}`, exitHow: (source: 'code' | 'remote', min: number | null) => `${source === 'code' ? 'Avec le code' : 'À distance'}${min ? `, ${min} min` : ''}`,
@@ -877,7 +883,9 @@ const fr = {
   parent: {
     tabsLabel: 'Navigation principale',
     // backLabel : nom de la flèche de retour (PageHeader) de Modifier et de l'appairage (NAR-195, NAR-222).
-    home: { title: 'Accueil', empty: 'Les enfants de votre famille apparaîtront ici.', seenBy: (names: string) => `Vu par ${names}`, backLabel: 'Retour à l’accueil', hello: (name: string) => (name ? `Bonjour ${name}` : 'Bonjour') },
+    home: { title: 'Accueil', empty: 'Les enfants de votre famille apparaîtront ici.', seenBy: (names: string) => `Vu par ${names}`, backLabel: 'Retour à l’accueil', hello: (name: string) => (name ? `Bonjour ${name}` : 'Bonjour'),
+      // Après 18 h et avant 6 h (canvas « Encore plus loin », board D, NAR-311), avec la lune.
+      helloEvening: (name: string) => (name ? `Bonsoir ${name}` : 'Bonsoir') },
     log: {
       live: {
         calendar: 'Calendrier',
@@ -1078,6 +1086,7 @@ const fr = {
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} en premier` : siren),
         untilEnd: (title: string, end: string) => `${title} jusqu’à ${end}`, allOpen: 'Son téléphone est ouvert : ses contacts, ses messages et ses applis.',
         seesOnly: (names: string[]) => `${names.length ? `Ne voit que ${names.join(', ')} et le SOS` : 'Ne voit que le SOS'}. Rien d’autre ne sonne.`,
+        pageContacts: 'Qui peut l’appeler',
         tileContacts: 'Qui l’appelle', tileMessages: 'Ses messages', tileApps: 'Ses applis', tileSchedules: 'Ses horaires',
         contactsOf: (n: number, max: number) => `${n} contact${n > 1 ? 's' : ''} sur ${max}`,
         messagesOf: (sent: number | null) => `4 boutons${sent ? ` · ${sent} envoyé${sent > 1 ? 's' : ''} aujourd’hui` : ''}`,
@@ -1085,6 +1094,7 @@ const fr = {
         codeLocked: (day: string) => `Verrouillé · défini le ${day}`, ifSos: (child: string) => `Si ${child} appuie sur SOS`,
         sosChain: (siren: boolean, first: string | null) => `${siren ? 'Sirène, SMS' : 'SMS'}${first ? `, puis ${first} en premier` : ''}`,
         statusLabel: (name: string) => `État de ${name}`,
+        atSchoolShort: 'À l’école',
         schoolNames: ['école', 'ecole', 'school'],
         windowUntil: (label: string, end: string) => `En cours · ${label} jusqu’à ${end}`,
         noWindowNow: 'Aucune plage en cours',
@@ -1109,6 +1119,61 @@ const fr = {
     family: { title: 'Famille', empty: 'Les membres de votre famille apparaîtront ici.', backLabel: 'Retour à la famille' },
     // summary : sous le lien « Mon compte » de l'écran Famille ; session : carte langue et déconnexion de la page.
     account: { title: 'Mon compte', security: 'Sécurité', admin: 'Administration', language: 'Langue', logout: 'Déconnexion', summary: 'Sécurité, langue, déconnexion', session: 'Langue et session' }
+  },
+  // « Arrivé sur son téléphone » (NAR-311, board B) : état des réglages sur le téléphone de l'enfant.
+  sync: {
+    synced: 'Tout est à jour sur son téléphone',
+    appliedAt: (time: string) => `Dernier réglage appliqué à ${time}`,
+    appliedOn: (day: string, time: string) => `Dernier réglage appliqué le ${day} à ${time}`,
+    pending: (n: number): string => (n === 1 ? '1 changement en attente · il s’appliquera dès qu’il se rallume'
+      : n > 1 ? `${n} changements en attente · ils s’appliqueront dès qu’il se rallume` : 'Changements en attente · ils s’appliqueront dès qu’il se rallume'),
+    sending: (name: string) => `Envoi au téléphone de ${name}…`,
+    pillTitle: (name: string) => `En route vers le téléphone de ${name}`,
+    pillDone: (name: string) => `Appliqué sur le téléphone de ${name}`,
+    pillLate: (name: string) => `Pas encore sur le téléphone de ${name}`,
+    stepSaved: 'Enregistré · envoi en cours',
+    stepSent: 'Enregistré · en attente du téléphone',
+    stepDone: 'Tout est à jour sur son téléphone',
+    stepLate: 'Il s’appliquera dès qu’il se rallume',
+    steps: ['Enregistré', 'Envoyé', 'Appliqué'],
+    close: 'Fermer',
+    rowName: 'Nom modifié à l’instant',
+    rowPhone: 'Numéro modifié à l’instant',
+    rowAdded: 'Ajouté à l’instant',
+    rowOther: 'Modifié à l’instant'
+  },
+  // « La semaine de Rasoa » (NAR-311, board F) : carte de l'accueil le dimanche soir et écran « Sa semaine ».
+  week: {
+    title: (name: string) => `La semaine de ${name}`,
+    range: (a: string, aNum: number, b: string, bNum: number) => `du ${String(a).toLowerCase()} ${aNum} au ${String(b).toLowerCase()} ${bNum}`,
+    span: (startNum: number, end: string) => `${startNum} – ${end}`,
+    spanFull: (start: string, end: string) => `${start} – ${end}`,
+    initials: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+    barsLabel: (name: string) => `Activité de la semaine de ${name}, jour par jour`,
+    dayCount: (day: string, n: number) => `${day} : ${n}`,
+    empty: 'Une semaine sans activité.',
+    calm: 'Une semaine calme.',
+    busy: 'Une semaine bien remplie.',
+    sosOneHandled: (day: string) => `Un SOS ${String(day).toLowerCase()}, pris en charge.`,
+    sosOneMissed: (day: string) => `Un SOS ${String(day).toLowerCase()}, sans prise en charge.`,
+    sosMany: (n: number) => `${n} SOS cette semaine.`,
+    blocked: (n: number): string => (n === 1 ? 'Un appel bloqué.' : `${n} appels bloqués.`),
+    open: (name: string) => `Voir la semaine de ${name}`,
+    pageTitle: 'Sa semaine',
+    back: 'Retour à l’accueil',
+    calls: (n: number): string => (n === 1 ? 'appel' : 'appels'),
+    messages: (n: number): string => (n === 1 ? 'message' : 'messages'),
+    sos: (day: string | null): string => (day ? `SOS · ${String(day).toLowerCase()}` : 'SOS'),
+    blockedTile: (n: number): string => (n === 1 ? 'appel bloqué' : 'appels bloqués'),
+    busiest: 'Jour le plus actif',
+    favourite: 'Bouton préféré',
+    unlocks: 'Sorties du verrou',
+    unlocksValue: (n: number, min: number) => `${n} · ${min} min`,
+    none: 'Aucun',
+    dayValue: (day: string) => String(day).toLowerCase(),
+    quote: (text: string) => `« ${text} »`,
+    seeDay: (day: string) => `Voir le journal du ${String(day).toLowerCase()}`,
+    loadError: 'Impossible de charger sa semaine.'
   },
   consent: {
     signupShort: 'Je suis majeur·e et j’ai l’autorité parentale sur les enfants que j’ajouterai.',
@@ -1143,6 +1208,11 @@ const fr = {
     unavailable: 'Notifications indisponibles sur cette version de l’app.',
     close: 'Fermer la notification',
     channel: 'Alertes',
+    // Notifications utiles (NAR-311) : iOS, texte de l'écran verrouillé et boutons (catégories de la coque).
+    lockTitle: 'Alerte importante',
+    actionCall: 'Appeler',
+    actionComing: 'J’arrive',
+    actionRead: 'Marquer comme vu',
     sosChannel: 'Alertes SOS',
     sosChannelHint: 'Quand votre enfant déclenche un SOS. Son d’alarme.',
     sosOff: 'Les alertes SOS sont coupées sur ce téléphone : vous ne seriez pas prévenu d’un SOS.',
@@ -1259,6 +1329,47 @@ const fr = {
       states: { active: 'actif', silent: 'silencieux', revoked: 'retiré' },
       empty: 'Aucun téléphone.'
     }
+  },
+  // Canvas « Encore plus loin » (NAR-311) : hors ligne et injoignable (board A), réussites et pages vides (board G).
+  homeStates: {
+    unverified: (time: string): string => `En ligne à ${time} · non vérifié depuis`,
+    callNoInternet: 'L’appel passe par le réseau téléphonique : il marche sans Internet.',
+    dayPending: 'Sa journée · en attente',
+    mutedAt: (since: string, time: string): string => `Muet depuis ${since} · vu à ${time}`,
+    mutedDay: (since: string, day: string): string => `Muet depuis ${since} · vu le ${day}`,
+    knewAt: (time: string): string => `Ce qu’on savait à ${time}`,
+    knewDay: (day: string): string => `Ce qu’on savait le ${day}`,
+    battery: (n: number): string => `Batterie ${n} %`,
+    networks: { wifi: 'Wi-Fi', mobile: 'réseau mobile', none: 'aucun réseau' },
+    unknownNetwork: 'réseau inconnu',
+    maybeOff: 'Il est peut-être éteint ou sans réseau.',
+    lastPosition: 'Dernière position',
+    notifyBack: 'Me prévenir quand il revient',
+    notifyBackError: 'Impossible d’enregistrer. Réessayez.',
+    paired: {
+      title: (name: string): string => `Le téléphone de ${name} est relié`,
+      lead: 'Il est verrouillé et vous envoie déjà son état.',
+      left: (n: number): string => (n === 0 ? 'Tout est prêt' : `Encore ${n} chose${n > 1 ? 's' : ''} pour qu’il soit prêt`),
+      contacts: 'Qui peut l’appeler',
+      code: 'Son code parent',
+      schedules: 'Ses horaires d’école',
+      done: 'fait',
+      start: 'Commencer',
+      seePhone: 'Voir son téléphone'
+    },
+    contactsEmpty: {
+      title: 'Personne ne peut encore l’appeler',
+      family: 'Commencez par la famille',
+      add: 'Ajouter',
+      addNamed: (name: string): string => `Ajouter ${name}`,
+      other: 'Ou un autre numéro',
+      you: (name: string): string => `${name} (vous)`
+    },
+    schedulesEmpty: {
+      question: 'L’école commence à quelle heure ?',
+      hint: 'Du lundi au vendredi, jusqu’à 16:00. Vous pourrez tout changer.',
+      startAt: (time: string): string => `L’école commence à ${time}`
+    }
   }
 }
 
@@ -1293,6 +1404,10 @@ const mg: Messages = {
     retry: 'Andramo indray'
   },
   status: { loading: 'Eo am-pakana…' },
+  motion: {
+    steps: 'Fanitsiana', saved: 'Voatahiry', sent: 'Nalefa any amin’ny finday', applied: 'Mihatra amin’ny finday',
+    offline: (time: string) => `Tsy misy Internet · vaovao tamin’ny ${time}`, backOnline: 'Tafiverina amin’ny Internet · vaovao', refreshing: 'Fanavaozana…'
+  },
   auth: {
     promise: 'Azon’ny ray aman-dreniny antsoina foana.', rememberShort: 'Mijanona tafiditra 30 andro', forgotShort: 'Adino ?', newHere: 'Vaovao eto ?', haveAccount: 'Efa manana kaonty ?', registerSub: '1 minitra · avy eo ny fianakavianao', firstName: 'Ny fanampin’anaranao', firstNameHelp: 'Ho hitan’ny olon-tianao', stillChars: (n: number) => `Mbola litera ${n}. Torohevitra : fehezanteny fohy.`, longEnough: 'Ampy halava ny tenimiafina.',
     welcomeBack: 'Faly mahita anao indray', welcomeLead: 'Arahinao ny zanakao ary raiso ny fampitandremany, na aiza na aiza misy anao.',
@@ -1314,7 +1429,7 @@ const mg: Messages = {
     tooShort: 'Tsy maintsy misy litera 12 farafahakeliny ny tenimiafina.',
     rememberDevice: 'Tadidio ity fitaovana ity (30 andro)',
     submitLogin: 'Hiditra',
-    submitRegister: 'Hamorona ny kaonty',
+    submitRegister: 'Hamorona ny kaontiko',
     submitForgot: 'Handray ny rohy',
     submitReset: 'Hitahiry ny tenimiafina',
     wait: 'Miandrasa kely…',
@@ -1408,6 +1523,7 @@ const mg: Messages = {
     rolePerms: { member: { yes: ['Miantso ny ankizy', 'Mandray ny SOS'], no: ['Tsy manova na inona na inona'] }, manager: { yes: ['Toy ny olona akaiky', 'Mandrindra ny finday', 'Manasa olon-kafa'], no: [] } },
     defaultName: (last: string) => `Fianakaviana ${last}`,
     installSteps: 'Apetraka amin’ny dingana 3 ny Akaiky', stepName: 'Omeo anarana ny fianakavianao', stepChild: 'Hanampy zaza', stepChildSub: 'Anarana sy loko', stepPhone: 'Ampifandraiso ny findainy', stepPhoneSub: 'QR code, 5 minitra', continue: 'Tohizo',
+    roleShort: { owner: 'afaka mandrindra ny zavatra rehetra', manager: 'mandrindra ny rehetra afa-tsy ny fianakaviana', member: 'miantso sy mahazo ny SOS' },
     roleHints: { owner: 'Afaka mandrindra ny zavatra rehetra sy mamafa ny fianakaviana', manager: 'Afaka manova ny fandrindrana rehetra', member: 'Miantso sy mahazo ny SOS, tsy manova na inona na inona' },
     saveRole: 'Tehirizo ny andraikitra', removeFrom: (name: string) => `Esory amin’ny fianakaviana i ${name}`, membersKicker: (n: number) => `Mpikambana · ${n}`,
     pendingKicker: (_n: number) => 'Fanasana miandry', nameKicker: 'Anaran’ny fianakaviana', renameTitle: 'Ovay ny anaran’ny fianakaviana',
@@ -1474,7 +1590,7 @@ const mg: Messages = {
     titleBy: (inviter: string, family: string) => `Manasa anao ho ao amin’ny « ${family} » i ${inviter}`, titleNoBy: (family: string) => `Fanasana ho ao amin’ny « ${family} »`,
     asRole: (role: string) => `Amin’ny maha ${role}`, youCan: 'Ho afaka ianao', noSettings: 'Tsy manova ny fikirana', notYou: 'Tsy ianao ?',
     roleBadge: (role: string) => `Andraikitra : ${role}`, canDo: (role: string) => `Amin’ny maha ${role} anao, afaka :`,
-    abilities: { call: 'miantso ny ankizy', sos: 'mahazo ny SOS-ny', settings: 'manova ny fandrindrana' },
+    abilities: { call: 'Miantso ny ankizy ao amin’ny fianakaviana', sos: 'Ampahafantarina ny SOS-ny', settings: 'Manova ny fandrindrana' },
     signedAs: (who: string) => `Tafiditra amin’ny anarana ${who}`,
     accept: 'Hiditra ao amin’ny fianakaviana',
     signedOut: 'Mba hanekena, midira na mamorona kaonty amin’ny adiresy nahazo ny fanasana. Kaonty vaovao: rehefa voamarina ny adiresinao, sokafy indray ny rohin’ny fanasana.',
@@ -1491,7 +1607,7 @@ const mg: Messages = {
     linkTitle: 'Ampifandraiso ny findainy', about5: 'Eo amin’ny 5 minitra eo', stepShort: ['Averina', 'Tsindry 6', 'Skanéo'], stepTags: ['Toetra niaviany', 'Efijery fandraisana'], doneNext: 'Vita, dingana manaraka', prevStep: '‹ Dingana teo aloha', afterLocked: 'Avy eo dia hihidy izy : ny kaody ray aman-dreny 6 isa ihany no hivoahana.',
     progress: (n: number, total: number): string => `Dingana ${n} amin’ny ${total}`, duration: '≈ 5 min', stepTitles: ['Avereno ho toy ny vaovao ny finday', 'Kitiho in-6 ny efijery', 'Scanneo ny QR code'], stepSubs: ['Avereno amin’ny paramètres d’usine.', 'Eo amin’ny efijery fandraisana, amin’ny toerana iray ihany.', 'Avy eo ampifandraiso amin’ny Wi-Fi ny finday.'], warnA: 'Rehefa voarindra, ', warnLocked: 'mihidy', warnB: ' ny finday : tsy azo ivoahana raha tsy amin’ny ', warnCode: 'kaody ray aman-dreny 6 isa', warnC: '.', waiting: 'Miandry ny finday…',
     title: (name: string) => `Handrindra ny findain’i ${name}`,
-    linkedTitle: (name: string) => `Findain’i ${name}`, linkedOn: (date: string) => `Nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
+    linkedTitle: (_name: string) => 'Ny findainy', linkedOn: (date: string) => `nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
     revokeThis: 'Esory ity finday ity', revokeAsk: 'Esorina ity finday ity ? Tsy handray ny fampitandremany intsony ianao.', revokeYes: 'Eny, esory', cancel: 'Aoka ihany', lastSeenLong: 'Hita farany', revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
     newText: 'Ampifandraiso amin’ny QR code ny finday vaovao, avy eo esory eto ny taloha.',
     linkOther: 'Ampifandraiso finday hafa',
@@ -1529,7 +1645,7 @@ const mg: Messages = {
     seenAt: (time: string) => `hita tamin’ny ${time}`,
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
-    desktop: { protection: 'Fiarovana mandeha', plages: 'Fotoana voafetra', noneNow: 'Tsy misy mandeha izao', kids: (n: number): string => `Ny zanakao · ${n} · ny maika indrindra aloha`, clickHint: 'Tsindrio ny zaza iray hahitana ny momba azy', toLink: 'Finday tsy mbola mifandray', offlineFor: (d: string): string => `Tsy an-tserasera nanomboka ${d}`, days: (n: number): string => `${n} andro`, offlineTitle: (name: string, d: string): string => `Tsy mamaly intsony ny findain’i ${name} nanomboka ${d}`, offlineHint: (name: string): string => `Mety maty, lany herinaratra na tsy misy tambajotra izy. Andramo antsoina mivantana i ${name}.`, callName: (name: string): string => `Antsoy i ${name}`, sendMessage: 'Handefa hafatra', lastPosition: 'Toerana farany fantatra', toLinkTitle: (n: number): string => `Finday ${n} tokony ampifandraisina`, toLinkLead: 'Ampifandraiso izy ireo mba hiantsoana azy sy handraisana ny fampitandremana (dingana 3, 5 min).', link: 'Ampifandraiso', linkOf: (name: string): string => `Ampifandraiso ny findain’i ${name}`, lastActivity: (name: string): string => `Zava-nitranga farany · ${name}`, journal: 'Tantara', soloTitle: 'Ianao irery no mandray ny SOS', soloLead: 'Asao olon-tiana iray mba tsy hisy SOS tsy valiana mihitsy.', invite: 'Hanasa olon-tiana', lastState: 'Toetra farany fantatra', contacts: 'Olona', apps: 'Fampiharana', siren: 'Sirenin’ny SOS', sirenMax: '2 min farafahabetsany', none: 'Tsy misy', until: (time: string) => `hatramin’ny ${time}`, schedulesOn: (n: number) => `${n} mandeha`, first: (name: string) => `${name} voalohany`, allSettings: (name: string) => `Ny fandrindran’i ${name} rehetra` },
+    desktop: { protection: 'Fiarovana mandeha', plages: 'Fotoana voafetra', noneNow: 'Tsy misy mandeha izao', kids: (n: number): string => `Ny zanakao · ${n} · ny maika indrindra aloha`, clickHint: 'Tsindrio ny zaza iray hahitana ny momba azy', toLink: 'Finday tsy mbola mifandray', offlineFor: (d: string): string => `Tsy an-tserasera nanomboka ${d}`, days: (n: number): string => `${n} andro`, offlineTitle: (name: string, d: string): string => `Tsy mamaly intsony ny findain’i ${name} nanomboka ${d}`, offlineHint: (name: string): string => `Mety maty, lany herinaratra na tsy misy tambajotra izy. Andramo antsoina mivantana i ${name}.`, callName: (name: string): string => `Antsoy i ${name}`, sendMessage: 'Handefa hafatra', lastPosition: 'Toerana farany fantatra', toLinkTitle: (n: number): string => `Finday ${n} tokony ampifandraisina`, toLinkLead: 'Ampifandraiso izy ireo mba hiantsoana azy sy handraisana ny fampitandremana (dingana 3, 5 min).', link: 'Ampifandraiso', linkOf: (name: string): string => `Ampifandraiso ny findain’i ${name}`, lastActivity: (name: string): string => `Zava-nitranga farany · ${name}`, journal: 'Tantara', soloTitle: 'Ianao irery no mandray ny SOS', soloLead: 'Asao olon-tiana iray mba tsy hisy SOS tsy valiana mihitsy.', invite: 'Hanasa olon-tiana', lastState: 'Toetra farany fantatra', contacts: 'Olona', apps: 'Fampiharana', siren: 'Sirenin’ny SOS', sirenMax: '2 min farafahabetsany', none: 'Tsy misy', until: (time: string) => `hatramin’ny ${time}`, schedulesOn: (n: number) => `${n} mandeha`, first: (name: string) => `${name} voalohany`, allSettings: (name: string) => `Ny fandrindran’i ${name} rehetra`, sosReceivers: (n: number): string => `Ray aman-dreny ${n} no mandray ny SOS` },
     card: { remaining: (h: number, m: number) => `mbola ${h ? `${h} o ${String(m).padStart(2, '0')}` : `${m} min`}`, hisDay: 'Ny androny', unknownShort: 'tsy fantatra voasakana', onlyParents: 'Ny ray aman-dreniny ihany no afaka miantso azy', onlineSeen: (time: string) => `An-tserasera · hita tamin’ny ${time}`, toLink: 'Finday hampifandraisina · 5 min', link: 'Ampifandraiso', battery: (n: number) => `Bateria ${n} %`, online: 'An-tserasera', activeAgo: (ago: string): string => `Niasa ${ago}`, offlineFor: (d: string): string => `Tsy an-tserasera nanomboka ${d}`, seenLong: (day: string, time: string): string => `Hita farany ny ${day} tamin’ny ${time}`, callMayFail: 'Mety tsy ho tafita ny antso raha maty ny finday.', pairLeadA: 'Ampifandraiso ny findainy mba ', pairCall: 'hiantsoana azy', pairLeadB: ' sy ', pairAlerts: 'handraisana ny fampitandremany', pairLeadC: '.', pairSteps: ['Skanéo', 'Hamafiso', 'Vonona !'], pairTime: '5 min', editOf: (name: string): string => `Hanova ny mombamomba an’i ${name}`, lastDays: (n: number): string => `Andro ${n} farany`, noSignSince: (day: string): string => `tsy nisy famantarana hatramin’ny ${day}`, weekLetters: ['A', 'T', 'A', 'A', 'Z', 'A', 'A'], sos: 'SOS mandeha', liveSos: 'Toerana mivantana', callChild: (name: string) => `Antsoy i ${name}`, notLinked: 'Mbola tsy mifandray ny finday', pairOf: (name: string) => `Ampifandraiso ny findain’i ${name}`, shortcuts: (name: string) => `Hitsin-dalana ho an’i ${name}`, activity: { left: (label: string, h: number, m: number): string => `${label} · mbola ${h ? `${h} ora ${String(m).padStart(2, '0')}` : `${m} min`}`, planned: (label: string, end: string): string => `${label} kasaina hatramin’ny ${end}`, unconfirmed: 'Tsy an-tserasera ny finday : tsy voamarina ny toetra' }, settings: 'Fikirana', sosChip: (n: number) => `SOS ${n}`, callsChip: (n: number) => `antso ${n}`, blockedChip: (n: number) => `voasakana ${n}`, messagesChip: (n: number) => `hafatra ${n}`, unlocksChip: (n: number) => `fivoahana ${n}`, nothing: 'tsy misy aloha' },
     noPhoneYet: (_name: string) => 'Ampifandraiso ny findainy mba hiantsoana azy sy handraisana ny fampitandremany (dingana 3, 5 min).',
     call: 'Antsoy',
@@ -1619,9 +1735,9 @@ const mg: Messages = {
     whoCanCall: 'Iza no afaka miantso azy', countOf: (n: number, max: number) => `${n} amin’ny ${max}`, parentPill: 'Ray aman-dreny',
     addPerson: (free: number) => `+ Hanampy olona · toerana ${free}`,
     talkedAt: (child: string, time: string, min: number) => `Niresaka tamin’i ${child} tamin’ny ${time} · ${min} min`, missedAt: (time: string) => `Antso tsy voaray tamin’ny ${time}`,
-    lastCallDay: (day: string) => `Antso farany : ${day}`, noCallYet: 'Mbola tsy nisy antso', notDuringSchedules: 'Tsy mandritra ny fotoana voafetra',
+    lastCallDay: (day: string) => `Antso farany : ${day}`, noCallYet: 'Mbola tsy nisy antso', notDuringSchedules: 'Tsy mandritra ny fotoana voafetra', notDuringSchool: 'Tsy mandritra ny sekoly',
     onPhoneOf: (child: string) => `Ao amin’ny findain’i ${child}`, calling: (name: string) => `Miantso i ${name}…`,
-    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Tsy mandritra ny fotoana voafetra (tsy ray aman-dreny). '}Antsoina faha-${rank} raha misy SOS.`,
+    consequence: (rank: number, parent: boolean, school: boolean) => `${parent ? '' : `Tsy mandritra ${school ? 'ny sekoly' : 'ny fotoana voafetra'} (tsy ray aman-dreny). `}Antsoina faha-${rank} raha misy SOS.`,
     editSubtitle: (child: string) => `Olona nahazo alalana an’i ${child}`,
     addSubtitle: (n: number, child: string, max: number) => `Olona faha-${n} nahazo alalana an’i ${child}, amin’ny ${max}`,
     nameOnPhone: 'Anarana aseho amin’ny finday', nameHelp: (child: string) => `Izay ho hitan’i ${child} rehefa miantso ity laharana ity.`,
@@ -1641,7 +1757,7 @@ const mg: Messages = {
     addTitle: 'Hanampy mpifandray',
     editTitle: (name: string) => `Hanova an’i ${name}`,
     name: 'Anarana aseho',
-    namePlaceholder: 'Neny',
+    namePlaceholder: 'Bebe',
     phone: 'Laharana finday',
     phonePlaceholder: { MG: '034 12 345 67', FR: '06 12 34 56 78' },
     member: 'Mpikambana ao amin’ny fianakaviana',
@@ -1860,7 +1976,7 @@ const mg: Messages = {
     codeIntro: (child: string) => `Isa 6 hialana amin’ny fanidiana eo amin’ny findain’i ${child}. Aza omena ny zaza.`,
     setShort: (date: string) => `napetraka ny ${date}`, notSetShort: 'mbola tsy napetraka',
     vaultLocked: 'Mihidy ny finday', duration: 'Misokatra mandritra ny 15 minitra, avy eo mihidy indray',
-    sixDigits: 'Isa 6, ho anao irery', setLong: (date: string) => `Napetraka ny ${date}`, phoneLocked: 'Mihidy ny finday',
+    sixDigits: 'Isa 6, ho anao irery', setLong: (date: string) => `Kaody napetraka ny ${date}`, phoneLocked: 'Mihidy ny finday',
     codeUse: (child: string) => `Ilaina hivoahana amin’ny fihidiana ao amin’ny findain’i ${child}. Aza omena ny zaza.`,
     forYouOnly: (child: string) => `Ho anao ihany, tsy ho an’i ${child} mihitsy`, openTitle: 'Sokafy ho azy ny findainy', opensWhenOnline: 'Misokatra izy raha vao an-tserasera, dia mihidy ho azy indray.',
     lastExit: (when: string) => `Fivoahana farany : ${when}`, todayAt: (time: string) => `androany ${time}`, exitHow: (source: 'code' | 'remote', min: number | null) => `${source === 'code' ? 'Tamin’ny kaody' : 'Lavitra'}${min ? `, ${min} min` : ''}`,
@@ -2064,7 +2180,8 @@ const mg: Messages = {
   },
   parent: {
     tabsLabel: 'Fitetezana lehibe',
-    home: { title: 'Fandraisana', empty: 'Eto no hiseho ireo ankizy ao amin’ny fianakavianao.', seenBy: (names: string) => `Hitan’i ${names}`, backLabel: 'Hiverina amin’ny fandraisana', hello: (name: string) => (name ? `Manao ahoana ${name}` : 'Manao ahoana') },
+    home: { title: 'Fandraisana', empty: 'Eto no hiseho ireo ankizy ao amin’ny fianakavianao.', seenBy: (names: string) => `Hitan’i ${names}`, backLabel: 'Hiverina amin’ny fandraisana', hello: (name: string) => (name ? `Manao ahoana ${name}` : 'Manao ahoana'),
+      helloEvening: (name: string) => (name ? `Manao ahoana ${name}` : 'Manao ahoana') },
     log: {
       live: {
         calendar: 'Kalandrie',
@@ -2256,6 +2373,7 @@ const mg: Messages = {
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} voalohany` : siren),
         untilEnd: (title: string, end: string) => `${title} hatramin’ny ${end}`, allOpen: 'Misokatra ny findainy : ny olony, ny hafany ary ny fampiharana.',
         seesOnly: (names: string[]) => `${names.length ? `${names.join(', ')} sy ny SOS ihany no hitany` : 'Ny SOS ihany no hitany'}. Tsy misy hafa maneno.`,
+        pageContacts: 'Iza no afaka miantso azy',
         tileContacts: 'Iza no miantso azy', tileMessages: 'Ny hafany', tileApps: 'Ny fampiharana', tileSchedules: 'Ny fotoany',
         contactsOf: (n: number, max: number) => `${n} amin’ny ${max}`,
         messagesOf: (sent: number | null) => `Bokotra 4${sent ? ` · ${sent} nalefa androany` : ''}`,
@@ -2263,6 +2381,7 @@ const mg: Messages = {
         codeLocked: (day: string) => `Mihidy · voafaritra ny ${day}`, ifSos: (child: string) => `Raha manindry SOS i ${child}`,
         sosChain: (siren: boolean, first: string | null) => `${siren ? 'Feo, SMS' : 'SMS'}${first ? `, avy eo ${first} voalohany` : ''}`,
         statusLabel: (name: string) => `Toetran’i ${name}`,
+        atSchoolShort: 'Any an-tsekoly',
         schoolNames: ['sekoly', 'école', 'ecole'],
         windowUntil: (label: string, end: string) => `Mandeha · ${label} hatramin’ny ${end}`,
         noWindowNow: 'Tsy misy fe-potoana mandeha',
@@ -2285,6 +2404,59 @@ const mg: Messages = {
     },
     family: { title: 'Fianakaviana', empty: 'Eto no hiseho ireo mpikambana ao amin’ny fianakavianao.', backLabel: 'Hiverina amin’ny fianakaviana' },
     account: { title: 'Ny kaontiko', security: 'Fiarovana', admin: 'Fitantanana', language: 'Fiteny', logout: 'Hivoaka', summary: 'Fiarovana, fiteny, fivoahana', session: 'Fiteny sy fidirana' }
+  },
+  sync: {
+    synced: 'Vaovao avokoa ny ao amin’ny findainy',
+    appliedAt: (time: string) => `Fanovana farany nampiharina tamin’ny ${time}`,
+    appliedOn: (day: string, time: string) => `Fanovana farany nampiharina ny ${day} tamin’ny ${time}`,
+    pending: (n: number): string => (n >= 1 ? `Fanovana ${n} miandry · hampiharina rehefa mirehitra indray ilay finday`
+      : 'Fanovana miandry · hampiharina rehefa mirehitra indray ilay finday'),
+    sending: (name: string) => `Alefa any amin’ny findain’i ${name}…`,
+    pillTitle: (name: string) => `An-dalana ho any amin’ny findain’i ${name}`,
+    pillDone: (name: string) => `Nampiharina tao amin’ny findain’i ${name}`,
+    pillLate: (name: string) => `Mbola tsy tonga any amin’ny findain’i ${name}`,
+    stepSaved: 'Voatahiry · alefa',
+    stepSent: 'Voatahiry · miandry ilay finday',
+    stepDone: 'Vaovao avokoa ny ao amin’ny findainy',
+    stepLate: 'Hampiharina rehefa mirehitra indray ilay finday',
+    steps: ['Voatahiry', 'Nalefa', 'Nampiharina'],
+    close: 'Hidio',
+    rowName: 'Anarana vao novaina',
+    rowPhone: 'Laharana vao novaina',
+    rowAdded: 'Vao nampidirina',
+    rowOther: 'Vao novaina'
+  },
+  week: {
+    title: (name: string) => `Ny herinandron’i ${name}`,
+    range: (a: string, aNum: number, b: string, bNum: number) => `${a} ${aNum} ka hatramin’ny ${b} ${bNum}`,
+    span: (startNum: number, end: string) => `${startNum} – ${end}`,
+    spanFull: (start: string, end: string) => `${start} – ${end}`,
+    initials: ['Alt', 'Tal', 'Alr', 'Alk', 'Zom', 'Sab', 'Alh'],
+    barsLabel: (name: string) => `Ny asan’i ${name} isan’andro tamin’ity herinandro ity`,
+    dayCount: (day: string, n: number) => `${day} : ${n}`,
+    empty: 'Herinandro tsy nisy na inona na inona.',
+    calm: 'Herinandro milamina.',
+    busy: 'Herinandro be asa.',
+    sosOneHandled: (day: string) => `SOS iray ny ${day}, voakarakara.`,
+    sosOneMissed: (day: string) => `SOS iray ny ${day}, tsy nisy nikarakara.`,
+    sosMany: (n: number) => `SOS ${n} tamin’ity herinandro ity.`,
+    blocked: (n: number): string => (n === 1 ? 'Antso iray voasakana.' : `Antso ${n} voasakana.`),
+    open: (name: string) => `Hijery ny herinandron’i ${name}`,
+    pageTitle: 'Ny herinandrony',
+    back: 'Hiverina amin’ny fandraisana',
+    calls: (n: number): string => (n === 1 ? 'antso' : 'antso'),
+    messages: (n: number): string => (n === 1 ? 'hafatra' : 'hafatra'),
+    sos: (day: string | null): string => (day ? `SOS · ${day}` : 'SOS'),
+    blockedTile: (n: number): string => (n === 1 ? 'antso voasakana' : 'antso voasakana'),
+    busiest: 'Andro be asa indrindra',
+    favourite: 'Bokotra tiany indrindra',
+    unlocks: 'Fivoahana tamin’ny hidy',
+    unlocksValue: (n: number, min: number) => `${n} · ${min} min`,
+    none: 'Tsy misy',
+    dayValue: (day: string) => `${day}`,
+    quote: (text: string) => `« ${text} »`,
+    seeDay: (day: string) => `Hijery ny diarin’ny ${day}`,
+    loadError: 'Tsy azo ny herinandrony.'
   },
   consent: {
     signupShort: 'Efa lehibe aho ary manana fahefana ray aman-dreny amin’ireo ankizy hampidiriko.',
@@ -2315,6 +2487,10 @@ const mg: Messages = {
     unavailable: 'Tsy misy fampandrenesana amin’ity dikan’ny fampiharana ity.',
     close: 'Hidio ny fampandrenesana',
     channel: 'Fampitandremana',
+    lockTitle: 'Fampandrenesana manan-danja',
+    actionCall: 'Antsoy',
+    actionComing: 'Ho avy aho',
+    actionRead: 'Mariho fa hita',
     sosChannel: 'Fampitandremana SOS',
     sosChannelHint: 'Rehefa manindry SOS ny zanakao. Feon’ny fanairana.',
     sosOff: 'Maty amin’ity finday ity ny fampitandremana SOS : tsy ho fantatrao raha misy SOS.',
@@ -2427,6 +2603,46 @@ const mg: Messages = {
       states: { active: 'miasa', silent: 'mangina', revoked: 'nesorina' },
       empty: 'Tsy misy finday.'
     }
+  },
+  homeStates: {
+    unverified: (time: string): string => `An-tserasera tamin’ny ${time} · tsy voamarina hatramin’izay`,
+    callNoInternet: 'Mandalo amin’ny tambajotran’ny finday ny antso : mandeha na tsy misy Internet aza.',
+    dayPending: 'Ny androny · miandry',
+    mutedAt: (since: string, time: string): string => `Mangina nanomboka ${since} · hita tamin’ny ${time}`,
+    mutedDay: (since: string, day: string): string => `Mangina nanomboka ${since} · hita ny ${day}`,
+    knewAt: (time: string): string => `Izay fantatra tamin’ny ${time}`,
+    knewDay: (day: string): string => `Izay fantatra ny ${day}`,
+    battery: (n: number): string => `Bateria ${n} %`,
+    networks: { wifi: 'Wi-Fi', mobile: 'tambajotra finday', none: 'tsy misy tambajotra' },
+    unknownNetwork: 'tambajotra tsy fantatra',
+    maybeOff: 'Mety maty na tsy misy tambajotra izy.',
+    lastPosition: 'Toerana farany',
+    notifyBack: 'Ampahafantaro ahy rehefa miverina izy',
+    notifyBackError: 'Tsy voatahiry. Andramo indray.',
+    paired: {
+      title: (name: string): string => `Mifandray ny findain’i ${name}`,
+      lead: 'Mihidy izy ary efa mandefa ny toetrany aminao.',
+      left: (n: number): string => (n === 0 ? 'Vonona daholo' : `Zavatra ${n} sisa vao vonona izy`),
+      contacts: 'Iza no afaka miantso azy',
+      code: 'Ny kaody ray aman-dreniny',
+      schedules: 'Ny ora fianarany',
+      done: 'vita',
+      start: 'Hanomboka',
+      seePhone: 'Jereo ny findainy'
+    },
+    contactsEmpty: {
+      title: 'Mbola tsy misy afaka miantso azy',
+      family: 'Atombohy amin’ny fianakaviana',
+      add: 'Ampio',
+      addNamed: (name: string): string => `Ampio i ${name}`,
+      other: 'Na laharana hafa',
+      you: (name: string): string => `${name} (ianao)`
+    },
+    schedulesEmpty: {
+      question: 'Amin’ny firy no manomboka ny sekoly ?',
+      hint: 'Alatsinainy ka hatramin’ny zoma, hatramin’ny 16:00. Azonao ovaina avokoa.',
+      startAt: (time: string): string => `Manomboka amin’ny ${time} ny sekoly`
+    }
   }
 }
 
@@ -2459,6 +2675,10 @@ const en: Messages = {
     retry: 'Try again'
   },
   status: { loading: 'Loading…' },
+  motion: {
+    steps: 'Setting', saved: 'Saved', sent: 'Sent to the phone', applied: 'Applied on the phone',
+    offline: (time: string) => `No Internet · info from ${time}`, backOnline: 'Back online · up to date', refreshing: 'Refreshing…'
+  },
   auth: {
     promise: 'Always reachable by their parents.', rememberShort: 'Stay signed in for 30 days', forgotShort: 'Forgot?', newHere: 'New here?', haveAccount: 'Already have an account?', registerSub: '1 minute · then your family', firstName: 'Your first name', firstNameHelp: 'Your family will see it', stillChars: (n: number) => `${n} more character${n > 1 ? 's' : ''}. Tip: a short sentence.`, longEnough: 'Password long enough.',
     welcomeBack: 'Welcome back', welcomeLead: 'Follow your children and get their alerts, wherever you are.',
@@ -2480,7 +2700,7 @@ const en: Messages = {
     tooShort: 'The password must be at least 12 characters long.',
     rememberDevice: 'Remember this device (30 days)',
     submitLogin: 'Sign in',
-    submitRegister: 'Create the account',
+    submitRegister: 'Create my account',
     submitForgot: 'Send me the link',
     submitReset: 'Save the password',
     wait: 'One moment…',
@@ -2574,6 +2794,7 @@ const en: Messages = {
     rolePerms: { member: { yes: ['Calls the children', 'Gets SOS alerts'], no: ['Changes nothing'] }, manager: { yes: ['Everything a contact does', 'Sets up the phones', 'Invites other people'], no: [] } },
     defaultName: (last: string) => `The ${last} family`,
     installSteps: 'Setting up Akaiky in 3 steps', stepName: 'Name your family', stepChild: 'Add a child', stepChildSub: 'First name and colour', stepPhone: 'Link their phone', stepPhoneSub: 'QR code, 5 minutes', continue: 'Continue',
+    roleShort: { owner: 'can set everything', manager: 'sets everything but the family', member: 'calls and receives SOS' },
     roleHints: { owner: 'Can set everything and delete the family', manager: 'Can change all settings', member: 'Calls and receives SOS, changes nothing' },
     saveRole: 'Save the role', removeFrom: (name: string) => `Remove ${name} from the family`, membersKicker: (n: number) => `Members · ${n}`,
     pendingKicker: (n: number) => (n > 1 ? 'Pending invitations' : 'Pending invitation'), nameKicker: 'Family name', renameTitle: 'Rename the family',
@@ -2640,7 +2861,7 @@ const en: Messages = {
     titleBy: (inviter: string, family: string) => `${inviter} invites you to “${family}”`, titleNoBy: (family: string) => `Invitation to “${family}”`,
     asRole: (role: string) => `As ${role}`, youCan: 'You will be able to', noSettings: 'No changes to settings', notYou: 'Not you?',
     roleBadge: (role: string) => `Role: ${role}`, canDo: (role: string) => `As a ${role}, you will be able to:`,
-    abilities: { call: 'call the children', sos: 'get their SOS alerts', settings: 'change their settings' },
+    abilities: { call: 'Call the family’s children', sos: 'Be told about their SOS', settings: 'Change their settings' },
     signedAs: (who: string) => `Signed in as ${who}`,
     accept: 'Join the family',
     signedOut: 'To accept, sign in or create your account with the address that received the invitation. New account: once your address is confirmed, open the invitation link again.',
@@ -2657,7 +2878,7 @@ const en: Messages = {
     linkTitle: 'Link their phone', about5: 'About 5 minutes', stepShort: ['Reset', 'Six taps', 'Scan'], stepTags: ['Factory settings', 'Welcome screen'], doneNext: 'Done, next step', prevStep: '‹ Previous step', afterLocked: 'Then it will be locked: only your 6-digit parent code gets out of it.',
     progress: (n: number, total: number): string => `Step ${n} of ${total}`, duration: '≈ 5 min', stepTitles: ['Reset the phone', 'Tap the screen 6 times', 'Scan the QR code'], stepSubs: ['Restore its factory settings.', 'On the welcome screen, on the same spot.', 'Then connect the phone to Wi-Fi.'], warnA: 'Once set up, the phone is ', warnLocked: 'locked', warnB: ': it can only be left with the ', warnCode: '6-digit parent code', warnC: '.', waiting: 'Waiting for the phone…',
     title: (name: string) => `Set up ${name}’s phone`,
-    linkedTitle: (name: string) => `${name}’s phone`, linkedOn: (date: string) => `Linked on ${date}`, online: 'Online', seenShort: 'Seen',
+    linkedTitle: (_name: string) => 'Their phone', linkedOn: (date: string) => `linked on ${date}`, online: 'Online', seenShort: 'Seen',
     revokeThis: 'Remove this phone', revokeAsk: 'Remove this phone? You will no longer get its alerts.', revokeYes: 'Yes, remove', cancel: 'Cancel', lastSeenLong: 'Last seen', revokePhone: 'Remove this phone', newTitle: 'New phone?',
     newText: 'Link the new phone with a QR code, then remove the old one here.',
     linkOther: 'Link another phone',
@@ -2695,7 +2916,7 @@ const en: Messages = {
     seenAt: (time: string) => `seen at ${time}`,
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
     levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
-    desktop: { protection: 'Active protection', plages: 'Time slots', noneNow: 'None right now', kids: (n: number): string => `Your children · ${n} · most urgent first`, clickHint: 'Click a child to show their details', toLink: 'Phone to link', offlineFor: (d: string): string => `Offline for ${d}`, days: (n: number): string => `${n} day${n === 1 ? '' : 's'}`, offlineTitle: (name: string, d: string): string => `${name}’s phone has not responded for ${d}`, offlineHint: (name: string): string => `It may be off, out of battery or without signal. Try reaching ${name} directly.`, callName: (name: string): string => `Call ${name}`, sendMessage: 'Send a message', lastPosition: 'Last known location', toLinkTitle: (n: number): string => `${n} phone${n === 1 ? '' : 's'} to link`, toLinkLead: 'Link them so you can call them and get their alerts (3 steps, 5 min).', link: 'Link', linkOf: (name: string): string => `Link ${name}’s phone`, lastActivity: (name: string): string => `Latest activity · ${name}`, journal: 'Log', soloTitle: 'You are the only one receiving SOS alerts', soloLead: 'Invite someone close so an SOS never goes unanswered.', invite: 'Invite someone', lastState: 'Last known state', contacts: 'Contacts', apps: 'Apps', siren: 'SOS siren', sirenMax: '2 min max.', none: 'None', until: (time: string) => `until ${time}`, schedulesOn: (n: number) => `${n} on`, first: (name: string) => `${name} first`, allSettings: (name: string) => `All of ${name}’s settings` },
+    desktop: { protection: 'Active protection', plages: 'Time slots', noneNow: 'None right now', kids: (n: number): string => `Your children · ${n} · most urgent first`, clickHint: 'Click a child to show their details', toLink: 'Phone to link', offlineFor: (d: string): string => `Offline for ${d}`, days: (n: number): string => `${n} day${n === 1 ? '' : 's'}`, offlineTitle: (name: string, d: string): string => `${name}’s phone has not responded for ${d}`, offlineHint: (name: string): string => `It may be off, out of battery or without signal. Try reaching ${name} directly.`, callName: (name: string): string => `Call ${name}`, sendMessage: 'Send a message', lastPosition: 'Last known location', toLinkTitle: (n: number): string => `${n} phone${n === 1 ? '' : 's'} to link`, toLinkLead: 'Link them so you can call them and get their alerts (3 steps, 5 min).', link: 'Link', linkOf: (name: string): string => `Link ${name}’s phone`, lastActivity: (name: string): string => `Latest activity · ${name}`, journal: 'Log', soloTitle: 'You are the only one receiving SOS alerts', soloLead: 'Invite someone close so an SOS never goes unanswered.', invite: 'Invite someone', lastState: 'Last known state', contacts: 'Contacts', apps: 'Apps', siren: 'SOS siren', sirenMax: '2 min max.', none: 'None', until: (time: string) => `until ${time}`, schedulesOn: (n: number) => `${n} on`, first: (name: string) => `${name} first`, allSettings: (name: string) => `All of ${name}’s settings`, sosReceivers: (n: number): string => (n === 1 ? '1 parent receives SOS alerts' : `${n} parents receive SOS alerts`) },
     card: { remaining: (h: number, m: number) => `${h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`} left`, hisDay: 'Their day', unknownShort: 'unknown blocked', onlyParents: 'Only their parents can call', onlineSeen: (time: string) => `Online · seen at ${time}`, toLink: 'Phone to link · 5 min', link: 'Link', battery: (n: number) => `Battery ${n}%`, online: 'Online', activeAgo: (ago: string): string => `Active ${ago}`, offlineFor: (d: string): string => `Offline for ${d}`, seenLong: (day: string, time: string): string => `Last seen on ${day} at ${time}`, callMayFail: 'The call may not go through if the phone is off.', pairLeadA: 'Link their phone to ', pairCall: 'call them', pairLeadB: ' and ', pairAlerts: 'get their alerts', pairLeadC: '.', pairSteps: ['Scan', 'Confirm', 'Ready!'], pairTime: '5 min', editOf: (name: string): string => `Edit ${name}’s profile`, lastDays: (n: number): string => `Last ${n} days`, noSignSince: (day: string): string => `no sign since ${day}`, weekLetters: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], sos: 'SOS in progress', liveSos: 'Live location', callChild: (name: string) => `Call ${name}`, notLinked: 'Phone not linked yet', pairOf: (name: string) => `Link ${name}’s phone`, shortcuts: (name: string) => `Shortcuts for ${name}`, activity: { left: (label: string, h: number, m: number): string => `${label} · ${h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`} left`, planned: (label: string, end: string): string => `${label} planned until ${end}`, unconfirmed: 'Phone offline: state not confirmed' }, settings: 'Settings', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} call${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} blocked`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} unlock${n > 1 ? 's' : ''}`, nothing: 'nothing yet' },
     noPhoneYet: (_name: string) => 'Link their phone to call them and get their alerts (3 steps, 5 min).',
     call: 'Call',
@@ -2784,9 +3005,9 @@ const en: Messages = {
     whoCanCall: 'Who can call', countOf: (n: number, max: number) => `${n} of ${max} contacts`, parentPill: 'Parent',
     addPerson: (free: number) => `+ Add a person · ${free} place${free > 1 ? 's' : ''} left`,
     talkedAt: (child: string, time: string, min: number) => `Talked with ${child} at ${time} · ${min} min`, missedAt: (time: string) => `Missed call at ${time}`,
-    lastCallDay: (day: string) => `Last call: ${day}`, noCallYet: 'No call yet', notDuringSchedules: 'Not during time slots',
+    lastCallDay: (day: string) => `Last call: ${day}`, noCallYet: 'No call yet', notDuringSchedules: 'Not during time slots', notDuringSchool: 'Not during school',
     onPhoneOf: (child: string) => `On ${child}’s phone`, calling: (name: string) => `${name} is calling…`,
-    consequence: (rank: number, parent: boolean) => `${parent ? '' : 'Not during time slots (not a parent). '}Called ${rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : `${rank}th`} in an SOS.`,
+    consequence: (rank: number, parent: boolean, school: boolean) => `${parent ? '' : `Not during ${school ? 'school' : 'time slots'} (not a parent). `}Called ${rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : `${rank}th`} in an SOS.`,
     editSubtitle: (child: string) => `${child}’s allowed contact`,
     addSubtitle: (n: number, child: string, max: number) => `${child}’s allowed contact ${n} of ${max}`,
     nameOnPhone: 'Name shown on the phone', nameHelp: (child: string) => `What ${child} sees when this number calls.`,
@@ -2806,7 +3027,7 @@ const en: Messages = {
     addTitle: 'Add a contact',
     editTitle: (name: string) => `Edit ${name}`,
     name: 'Display name',
-    namePlaceholder: 'Mum',
+    namePlaceholder: 'Grandma',
     phone: 'Phone number',
     phonePlaceholder: { MG: '034 12 345 67', FR: '06 12 34 56 78' },
     member: 'Family member',
@@ -3025,7 +3246,7 @@ const en: Messages = {
     codeIntro: (child: string) => `6 digits to leave locked mode on ${child}’s phone. Don’t give it to your child.`,
     setShort: (date: string) => `set on ${date}`, notSetShort: 'not set yet',
     vaultLocked: 'The phone is locked', duration: '15 minutes of access, then locked again',
-    sixDigits: '6 digits, for you only', setLong: (date: string) => `Set on ${date}`, phoneLocked: 'Phone locked',
+    sixDigits: '6 digits, for you only', setLong: (date: string) => `Code set on ${date}`, phoneLocked: 'Phone locked',
     codeUse: (child: string) => `It is used to leave locked mode on ${child}’s phone. Don’t give it to the child.`,
     forYouOnly: (child: string) => `For you only, never for ${child}`, openTitle: 'Open their phone', opensWhenOnline: 'It opens as soon as it is online, then locks again by itself.',
     lastExit: (when: string) => `Last exit: ${when}`, todayAt: (time: string) => `today ${time}`, exitHow: (source: 'code' | 'remote', min: number | null) => `${source === 'code' ? 'With the code' : 'Remotely'}${min ? `, ${min} min` : ''}`,
@@ -3229,7 +3450,8 @@ const en: Messages = {
   },
   parent: {
     tabsLabel: 'Main navigation',
-    home: { title: 'Home', empty: 'Your family’s children will appear here.', seenBy: (names: string) => `Seen by ${names}`, backLabel: 'Back to home', hello: (name: string) => (name ? `Hello ${name}` : 'Hello') },
+    home: { title: 'Home', empty: 'Your family’s children will appear here.', seenBy: (names: string) => `Seen by ${names}`, backLabel: 'Back to home', hello: (name: string) => (name ? `Hello ${name}` : 'Hello'),
+      helloEvening: (name: string) => (name ? `Good evening ${name}` : 'Good evening') },
     log: {
       live: {
         calendar: 'Calendar',
@@ -3421,6 +3643,7 @@ const en: Messages = {
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} first` : siren),
         untilEnd: (title: string, end: string) => `${title} until ${end}`, allOpen: 'Their phone is open: contacts, messages and apps.',
         seesOnly: (names: string[]) => `${names.length ? `Only sees ${names.join(', ')} and SOS` : 'Only sees SOS'}. Nothing else rings.`,
+        pageContacts: 'Who can call them',
         tileContacts: 'Who calls them', tileMessages: 'Their messages', tileApps: 'Their apps', tileSchedules: 'Their time slots',
         contactsOf: (n: number, max: number) => `${n} of ${max} contacts`,
         messagesOf: (sent: number | null) => `4 buttons${sent ? ` · ${sent} sent today` : ''}`,
@@ -3428,6 +3651,7 @@ const en: Messages = {
         codeLocked: (day: string) => `Locked · set on ${day}`, ifSos: (child: string) => `If ${child} presses SOS`,
         sosChain: (siren: boolean, first: string | null) => `${siren ? 'Siren, text' : 'Text'}${first ? `, then ${first} first` : ''}`,
         statusLabel: (name: string) => `${name}’s status`,
+        atSchoolShort: 'At school',
         schoolNames: ['school', 'école', 'ecole'],
         windowUntil: (label: string, end: string) => `On · ${label} until ${end}`,
         noWindowNow: 'No time slot on',
@@ -3450,6 +3674,59 @@ const en: Messages = {
     },
     family: { title: 'Family', empty: 'Your family members will appear here.', backLabel: 'Back to the family' },
     account: { title: 'My account', security: 'Security', admin: 'Administration', language: 'Language', logout: 'Sign out', summary: 'Security, language, sign out', session: 'Language and session' }
+  },
+  sync: {
+    synced: 'Everything is up to date on their phone',
+    appliedAt: (time: string) => `Last setting applied at ${time}`,
+    appliedOn: (day: string, time: string) => `Last setting applied on ${day} at ${time}`,
+    pending: (n: number): string => (n === 1 ? '1 change waiting · it will apply as soon as the phone is back on'
+      : n > 1 ? `${n} changes waiting · they will apply as soon as the phone is back on` : 'Changes waiting · they will apply as soon as the phone is back on'),
+    sending: (name: string) => `Sending to ${name}’s phone…`,
+    pillTitle: (name: string) => `On its way to ${name}’s phone`,
+    pillDone: (name: string) => `Applied on ${name}’s phone`,
+    pillLate: (name: string) => `Not on ${name}’s phone yet`,
+    stepSaved: 'Saved · sending',
+    stepSent: 'Saved · waiting for the phone',
+    stepDone: 'Everything is up to date on their phone',
+    stepLate: 'It will apply as soon as the phone is back on',
+    steps: ['Saved', 'Sent', 'Applied'],
+    close: 'Close',
+    rowName: 'Name changed just now',
+    rowPhone: 'Number changed just now',
+    rowAdded: 'Added just now',
+    rowOther: 'Changed just now'
+  },
+  week: {
+    title: (name: string) => `${name}’s week`,
+    range: (a: string, aNum: number, b: string, bNum: number) => `${a} ${aNum} to ${b} ${bNum}`,
+    span: (startNum: number, end: string) => `${startNum} – ${end}`,
+    spanFull: (start: string, end: string) => `${start} – ${end}`,
+    initials: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    barsLabel: (name: string) => `${name}’s activity this week, day by day`,
+    dayCount: (day: string, n: number) => `${day}: ${n}`,
+    empty: 'A week with no activity.',
+    calm: 'A calm week.',
+    busy: 'A busy week.',
+    sosOneHandled: (day: string) => `One SOS on ${day}, taken care of.`,
+    sosOneMissed: (day: string) => `One SOS on ${day}, not taken care of.`,
+    sosMany: (n: number) => `${n} SOS this week.`,
+    blocked: (n: number): string => (n === 1 ? 'One blocked call.' : `${n} blocked calls.`),
+    open: (name: string) => `See ${name}’s week`,
+    pageTitle: 'Their week',
+    back: 'Back to home',
+    calls: (n: number): string => (n === 1 ? 'call' : 'calls'),
+    messages: (n: number): string => (n === 1 ? 'message' : 'messages'),
+    sos: (day: string | null): string => (day ? `SOS · ${day}` : 'SOS'),
+    blockedTile: (n: number): string => (n === 1 ? 'blocked call' : 'blocked calls'),
+    busiest: 'Busiest day',
+    favourite: 'Favourite button',
+    unlocks: 'Unlocks',
+    unlocksValue: (n: number, min: number) => `${n} · ${min} min`,
+    none: 'None',
+    dayValue: (day: string) => `${day}`,
+    quote: (text: string) => `“${text}”`,
+    seeDay: (day: string) => `See ${day}’s log`,
+    loadError: 'Could not load their week.'
   },
   consent: {
     signupShort: 'I am an adult and have parental authority over the children I will add.',
@@ -3480,6 +3757,10 @@ const en: Messages = {
     unavailable: 'Notifications are not available in this version of the app.',
     close: 'Close the notification',
     channel: 'Alerts',
+    lockTitle: 'Important alert',
+    actionCall: 'Call',
+    actionComing: 'I’m coming',
+    actionRead: 'Mark as seen',
     sosChannel: 'SOS alerts',
     sosChannelHint: 'When your child triggers an SOS. Alarm sound.',
     sosOff: 'SOS alerts are turned off on this phone: you would not be told about an SOS.',
@@ -3591,6 +3872,46 @@ const en: Messages = {
       state: 'State',
       states: { active: 'active', silent: 'silent', revoked: 'removed' },
       empty: 'No phones.'
+    }
+  },
+  homeStates: {
+    unverified: (time: string): string => `Online at ${time} · not checked since`,
+    callNoInternet: 'Calls go through the phone network: they work without Internet.',
+    dayPending: 'Their day · waiting',
+    mutedAt: (since: string, time: string): string => `Silent for ${since} · seen at ${time}`,
+    mutedDay: (since: string, day: string): string => `Silent for ${since} · seen on ${day}`,
+    knewAt: (time: string): string => `What we knew at ${time}`,
+    knewDay: (day: string): string => `What we knew on ${day}`,
+    battery: (n: number): string => `Battery ${n}%`,
+    networks: { wifi: 'Wi-Fi', mobile: 'mobile network', none: 'no network' },
+    unknownNetwork: 'network unknown',
+    maybeOff: 'It may be switched off or out of signal.',
+    lastPosition: 'Last position',
+    notifyBack: 'Tell me when it’s back',
+    notifyBackError: 'Couldn’t save. Try again.',
+    paired: {
+      title: (name: string): string => `${name}’s phone is linked`,
+      lead: 'It is locked and already sends you its status.',
+      left: (n: number): string => (n === 0 ? 'All set' : `${n} more thing${n > 1 ? 's' : ''} to get it ready`),
+      contacts: 'Who can call',
+      code: 'Parent code',
+      schedules: 'School hours',
+      done: 'done',
+      start: 'Start',
+      seePhone: 'See the phone'
+    },
+    contactsEmpty: {
+      title: 'No one can call yet',
+      family: 'Start with the family',
+      add: 'Add',
+      addNamed: (name: string): string => `Add ${name}`,
+      other: 'Or another number',
+      you: (name: string): string => `${name} (you)`
+    },
+    schedulesEmpty: {
+      question: 'What time does school start?',
+      hint: 'Monday to Friday, until 16:00. You can change everything.',
+      startAt: (time: string): string => `School starts at ${time}`
     }
   }
 }

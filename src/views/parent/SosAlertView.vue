@@ -16,6 +16,8 @@ import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { formatClock } from '../../lib/format'
 import { removeSosNotification } from '../../lib/sosNotifications'
+import { dial } from '../../lib/dial'
+import { sosScreenAction } from '../../lib/pushRoute'
 import { formatCoord, shortDuration } from '../../lib/sosTime'
 import { children, loadChildren } from '../../store/children'
 
@@ -151,6 +153,18 @@ watch(id, () => { alert.value = null; status.value = 'loading'; seenSent = ''; s
 onMounted(() => { void loadChildren(); start(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', onVisible) })
 const router = useRouter()
+// Bouton de la notification (NAR-311, ?action=) : « J'arrive » envoyé dès l'alerte lue (en cours,
+// pas déjà envoyé ni prise en charge) ; « Appeler » ouvre le composeur dès le numéro de l'enfant
+// connu (relu par l'API, jamais venu de la notification). Une fois, puis le paramètre est retiré :
+// un retour en arrière ou un rechargement ne le rejoue pas.
+watch(() => [sosScreenAction(route.query.action), alert.value?.id, alert.value?.status, child.value?.phone] as const, ([action, alertId]) => {
+  if (!action || !alertId || alertId !== id.value || !alert.value) return
+  if (action === 'coming') {
+    if (alert.value.status === 'active' && !mine('coming') && !mine('handled')) void act('coming')
+  } else if (!child.value) return // liste des enfants pas encore lue : attendre
+  else dial(child.value.phone)
+  void router.replace({ query: { ...route.query, action: undefined } })
+}, { immediate: true })
 // Ouvert depuis le journal (retour utilisateur du 11/12/2026) : le retour ramène au journal (même filtre, même jour, gardés
 // par journalView), sinon à l'accueil. Retour de l'historique quand l'écran précédent est la cible (backTo).
 const backPath = router.options.history.state.back
@@ -159,6 +173,8 @@ const fromLog = typeof backPath === 'string' && router.resolve(backPath).name ==
 onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
 const backTarget = fromLog ? { name: 'journal' as const } : { name: 'espace' as const }
 const goBack = () => backTo(router, backTarget)
+// Canvas, board 23 : « Batterie 74 % · son téléphone sonne », majuscule en tête.
+const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 </script>
 
 <template>
@@ -172,16 +188,18 @@ const goBack = () => backTo(router, backTarget)
     <template v-else-if="alert">
       <!-- Refonte (NAR-270, PDF page 2) : retour en haut à gauche, « • SOS EN COURS · 1 MIN » à droite. -->
       <header class="head">
+        <!-- Canvas (NAR-310, animation 21) : prise en charge = couche verte qui apparaît en fondu (400 ms). -->
+        <span class="head-ok" aria-hidden="true" />
         <p class="kicker">
           <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
           <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <!-- Canvas, board 34 (NAR-307) : l'enfant à sa couleur, la batterie dans la phrase, Appeler en premier. -->
         <div class="who-row">
-          <span class="h-av"><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
+          <span class="h-av"><span v-if="alert.status === 'active'" class="ring" aria-hidden="true" /><span v-if="alert.status === 'active'" class="ring late" aria-hidden="true" /><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
           <span class="h-text">
             <h1>{{ t.sosAlert.title(name) }}</h1>
-            <p class="meta">{{ [battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ') }}</p>
+            <p class="meta">{{ capFirst([battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ')) }}</p>
           </span>
         </div>
         <a v-if="child?.phone && alert.status !== 'cancelled'" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
@@ -275,8 +293,8 @@ const goBack = () => backTo(router, backTarget)
   min-height: 54px;
   margin-top: 14px;
   border-radius: 16px;
-  background: #fff;
-  color: #c7342b;
+  background: var(--k-card, #fff);
+  color: var(--k-sos-ink, #c7342b);
   font-size: 17px;
   font-weight: 900;
   text-decoration: none;
@@ -294,8 +312,8 @@ const goBack = () => backTo(router, backTarget)
   font-weight: 900;
 }
 .actions.two .coming {
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
 }
 .sos-alert {
   min-height: 100dvh;
@@ -314,6 +332,22 @@ const goBack = () => backTo(router, backTarget)
 }
 .handled .head {
   background: var(--sos-deep);
+}
+/* Couche verte de la prise en charge, sous le texte (isolation) : seule son opacité change. */
+.head {
+  position: relative;
+  isolation: isolate;
+}
+.head-ok {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--call);
+  opacity: 0;
+  transition: opacity 400ms var(--courbe-entree);
+}
+.handled .head-ok {
+  opacity: 1;
 }
 .kicker {
   display: flex;
@@ -450,13 +484,13 @@ const goBack = () => backTo(router, backTarget)
 }
 .btn.call {
   background: var(--call);
-  color: var(--on-color);
+  color: var(--accent-ink);
 }
 /* Seul (pas de numéro de l'enfant) : J'arrive prend la ligne. */
 .btn.handle {
   grid-column: 1 / -1;
   background: var(--ink);
-  color: var(--on-color);
+  color: var(--k-on-ink, var(--on-color));
 }
 .btn:disabled {
   opacity: 0.55;
@@ -482,6 +516,34 @@ const goBack = () => backTo(router, backTarget)
   height: var(--tap);
   margin-left: calc(-1 * var(--space-2));
   color: inherit;
+}
+.h-av {
+  position: relative;
+  display: inline-grid;
+}
+/* Ondes du SOS (canvas, animation 7) : deux anneaux décalés autour de l'enfant, boucle de 2 s, tant que l'alerte est
+   active ; immobiles (un anneau fixe) sous prefers-reduced-motion. */
+.ring {
+  position: absolute;
+  z-index: -1;
+  inset: -4px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.45;
+  transform: scale(1.25);
+  animation: sos-ring 2s var(--courbe-sortie) infinite;
+}
+.ring.late {
+  animation-delay: -1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring.late {
+    display: none;
+  }
+}
+@keyframes sos-ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.7); }
 }
 .live-dot {
   display: inline-block;

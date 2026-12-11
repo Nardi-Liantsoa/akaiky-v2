@@ -5,6 +5,7 @@ import AppIcon from '../ui/AppIcon.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError } from '../../api/http'
 import { remoteRelock, remoteUnlock, setParentCode, type Child } from '../../api/children'
+import { afterSave } from '../../composables/useConfigSync'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { focusFirstInvalid } from '../../lib/formErrors'
@@ -115,6 +116,7 @@ async function save() {
     // Appliqué à la liste des enfants (s'il y est encore) : « défini le … » suit sans relecture.
     const current = children.items.find((c) => c.id === child.id)
     if (current) upsertChild({ ...current, parentCodeSetAt: res.parentCodeSetAt, remoteUnlockUntil: null, parentCodeResetRequestedAt: null })
+    afterSave(child.id)
     if (child.id === props.child.id) { close(); saved.value = true }
   } catch (e) {
     if (child.id === props.child.id) {
@@ -374,7 +376,7 @@ const lastExit = computed(() => {
 }
 .plain-help {
   margin: 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
@@ -395,8 +397,8 @@ const lastExit = computed(() => {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #f6f3ee;
-  color: #5b5f6b;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-mute, #5b5f6b);
 }
 .le-icon :deep(svg) {
   color: inherit !important;
@@ -410,7 +412,7 @@ const lastExit = computed(() => {
   font-weight: 900;
 }
 .le-text span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -758,7 +760,7 @@ const lastExit = computed(() => {
   margin: 0;
   padding: 12px 14px;
   border-radius: 14px;
-  background: #f4f0ea;
+  background: var(--k-bg, #f4f0ea);
   color: var(--text);
   font-size: 0.82rem;
   font-weight: 800;

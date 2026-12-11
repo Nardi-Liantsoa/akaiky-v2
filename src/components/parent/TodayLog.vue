@@ -15,7 +15,8 @@ import StatusBlock from '../ui/StatusBlock.vue'
 // bare : sans cadre de carte (affiché dans la carte dépliée de l'enfant, NAR-174).
 // untitled : sans titre, posé sous le bouton « Aujourd'hui » qui le déplie (NAR-193).
 // heading : autre titre (« Aujourd'hui · Fy », colonne de droite de l'ordinateur, NAR-271).
-const props = defineProps<{ childId: string, bare?: boolean, untitled?: boolean, heading?: string, linkText?: string }>()
+// limit : nombre d'événements (3 ; 5 dans « Sa journée » de l'ordinateur, board H, NAR-311).
+const props = defineProps<{ childId: string, bare?: boolean, untitled?: boolean, heading?: string, linkText?: string, limit?: number }>()
 const t = useT()
 const items = ref<JournalItem[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -28,13 +29,13 @@ async function load() {
   const childId = props.childId
   try {
     // Le jour du serveur (NAR-244), jamais celui de l'horloge du téléphone.
-    const page = await getJournal(childId, { limit: 3, day: 'today' })
+    const page = await getJournal(childId, { limit: props.limit ?? 3, day: 'today' })
     if (mine !== generation) return
     items.value = page.items
     status.value = 'ready'
     loadedFor.value = childId
     if (await markShownAsRead(items.value) && mine === generation) {
-      const fresh = await getJournal(childId, { limit: 3, day: page.day ?? 'today' }).catch(() => null)
+      const fresh = await getJournal(childId, { limit: props.limit ?? 3, day: page.day ?? 'today' }).catch(() => null)
       if (fresh && mine === generation) {
         items.value = mergeFresh(items.value, fresh.items)
       }

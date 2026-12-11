@@ -35,8 +35,8 @@ test('accueil lent : un seul indicateur, visible et annoncé, gardé de la famil
   await expect(loading(page)).toBeVisible()
   await expect(loading(page)).toHaveCount(1)
   await expect(loading(page).getByText('Chargement…')).toBeVisible()
-  // Indicateur visuel (décoratif pour les lecteurs d'écran), animé hors réduction des animations.
-  const spinner = loading(page).locator('[aria-hidden="true"]')
+  // Formes d'attente (décoratives pour les lecteurs d'écran), animées hors réduction des animations.
+  const spinner = loading(page).locator('[aria-hidden="true"] > *').first()
   await expect(spinner).toBeVisible()
   expect(await spinner.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
   // Le même nœud reste en place quand la famille arrive et que les enfants chargent :
@@ -46,7 +46,7 @@ test('accueil lent : un seul indicateur, visible et annoncé, gardé de la famil
   familyGate.open()
   // Famille arrivée : la liste des enfants est demandée (et retenue).
   await expect.poll(() => calls.some((r) => r.url().endsWith('/api/children'))).toBe(true)
-  await expect(page.getByRole('heading', { name: /^Bonjour/, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Bonjour|Bonsoir)/, level: 1 })).toBeVisible()
   await expect(loading(page)).toHaveCount(1)
   await expect(loading(page)).toHaveAttribute('data-repere', '1')
   childrenGate.open()
@@ -59,7 +59,7 @@ test('animations réduites : l’indicateur de chargement est immobile', async (
   const childrenGate = gate()
   await mockApi(page, { ...base, 'GET /api/children': async () => { await childrenGate.opened; return { body: [FY] } } })
   await page.goto('/espace')
-  const spinner = loading(page).locator('[aria-hidden="true"]')
+  const spinner = loading(page).locator('[aria-hidden="true"] > *').first()
   await expect(spinner).toBeVisible()
   expect(await spinner.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   childrenGate.open()
@@ -111,9 +111,9 @@ test('réglages : chaque section en échec propose « Réessayer », même prés
   })
   const looks: string[] = []
   for (const [path, title, text, ready] of [
-    ['applications', 'Applications', 'Applications indisponibles pour le moment.', 'Le téléphone n’a pas encore envoyé la liste de ses applications.'],
-    ['plages', 'Plages horaires', 'Impossible de charger les plages horaires.', 'Aucune plage pour l’instant.'],
-    ['messages', 'Messages rapides', 'Impossible de charger les messages rapides.', 'Touchez un bouton pour le changer']
+    ['applications', 'Ses applis', 'Applications indisponibles pour le moment.', 'Le téléphone n’a pas encore envoyé la liste de ses applications.'],
+    ['plages', 'Ses horaires', 'Impossible de charger les plages horaires.', 'L’école commence à quelle heure ?'],
+    ['messages', 'Ses messages', 'Impossible de charger les messages rapides.', 'Touchez un bouton pour le changer']
   ] as const) {
     fail = true
     await page.goto(`/espace/reglages/${path}`)

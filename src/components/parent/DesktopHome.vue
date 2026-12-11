@@ -1,28 +1,31 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
 import { getChildStatus, type AlertKind } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
 import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, statusLevel } from '../../lib/childStatus'
+import { formatClock } from '../../lib/format'
+import { initial, tintToken, colorToken, AVATAR_COLORS } from '../../lib/avatar'
 import { shortDuration } from '../../lib/sosTime'
 import { children, loadChildren, selectChild } from '../../store/children'
 import { canManage, family } from '../../store/family'
 import { activeSosFor } from '../../store/sosAlerts'
 import AppIcon from '../ui/AppIcon.vue'
+import ActivityStrip from './ActivityStrip.vue'
 import ChildAvatar from './ChildAvatar.vue'
-import ChildDesktopTiles from './ChildDesktopTiles.vue'
 import ChildMenu from './ChildMenu.vue'
 import PhoneStatus from './PhoneStatus.vue'
 import TodayLog from './TodayLog.vue'
 
-// Accueil sur ordinateur (refonte web NAR-285, maquette web page 1) : rangée des enfants, les plus
-// urgents d'abord (un clic affiche la fiche) ; fiche de l'enfant choisi (alerte « ne répond plus » et
-// ses actions, dernier état connu, protection active) ; carte des téléphones à relier ; à droite, la
-// dernière activité de l'enfant et, pour une famille d'un seul membre, l'invitation d'un proche.
+// Accueil sur ordinateur (canvas « Encore plus loin », board H, NAR-311 ; avant : refonte web NAR-285) :
+// l'accueil approuvé du téléphone à l'échelle d'un écran large. Deux colonnes : la carte de l'enfant (mêmes
+// pièces que sur téléphone : état, barre de la plage, « Appeler », « Où est … ? », « Réglages ») et « Sa
+// journée » (événements du jour, « Journal › ») ; dessous, une carte par téléphone à relier avec « Afficher
+// le QR code » tout de suite, et qui reçoit les SOS dans la famille. Plusieurs enfants reliés : une rangée,
+// les plus urgents d'abord, choisit la carte affichée.
 const t = useT()
-const router = useRouter()
 const d = computed(() => t.value.children.desktop)
 // Alertes ouvertes par enfant relié (rang de la rangée) : lues ici pour tous, et par la fiche pour
 // l'enfant affiché ; null tant que l'état n'est pas lu (rang inconnu, jamais deviné).
@@ -56,7 +59,9 @@ watch(() => sorted.value.map((c) => c.id).join(','), () => { children.order = so
 // Fiche affichée : l'enfant cliqué dans la rangée, sinon le plus urgent (maquette web : « les plus urgents
 // d'abord »), pas le dernier choisi ailleurs.
 const picked = ref<string | null>(null)
-const current = computed(() => sorted.value.find((c) => c.id === picked.value) ?? sorted.value[0] ?? null)
+// Seuls les enfants reliés ont une carte à deux colonnes ; les autres ont leur carte « à relier » (board H).
+const linked = computed(() => sorted.value.filter((c) => c.phoneLastSeenAt))
+const current = computed(() => linked.value.find((c) => c.id === picked.value) ?? linked.value[0] ?? null)
 // Une fois les états lus, la fiche par défaut est retenue : une relecture qui change l'ordre ne la remplace pas.
 let settled = false
 watch(() => children.items.filter((c) => c.phoneLastSeenAt).every((c) => alertsFor[c.id] !== undefined), (ready) => {
@@ -83,7 +88,22 @@ function chip(c: Child): { text: string, tone: Tone } {
   if (level === 'ok') return { text: t.value.children.levels.ok, tone: 'ok' }
   return { text: '', tone: 'none' }
 }
+// En ligne (comme la carte du téléphone) : tout va bien et un passage il y a moins de 20 minutes.
+const onlineOf = (c: Child) => statusLevel(c.phoneLastSeenAt, alertsFor[c.id] ?? null) === 'ok' && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000
+// Batterie de l'enfant affiché, lue par PhoneStatus (« En ligne · vu à 13:20 · batterie 74 % »).
+const battery = ref<number | null>(null)
+watch(() => current.value?.id, () => { battery.value = null })
+const stateLine = computed(() => {
+  const c = current.value
+  if (!c?.phoneLastSeenAt) return ''
+  const base = silent(c) ? t.value.children.card.offlineFor(since(c))
+    : onlineOf(c) ? t.value.children.card.onlineSeen(formatClock(new Date(c.phoneLastSeenAt)))
+    : lastSeen(c.phoneLastSeenAt, t.value, locale.value, now.value)
+  return battery.value == null ? base : `${base} · ${t.value.children.card.battery(battery.value).toLocaleLowerCase()}`
+})
 const solo = computed(() => canManage() && (family.data?.members.length ?? 0) <= 1)
+// Qui reçoit les SOS (pied de page du board H) : tous les membres de la famille, initiales en pile.
+const members = computed(() => family.data?.members ?? [])
 const menuFor = ref<Child | null>(null)
 const menuOpener = ref<HTMLElement | null>(null)
 function openMenu(c: Child, e: MouseEvent) {
@@ -95,135 +115,109 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
 
 <template>
   <div class="desktop-home">
-    <div class="kids-head">
-      <h2 class="label">{{ d.kids(children.items.length) }}</h2>
-      <p class="hint">{{ d.clickHint }}</p>
-    </div>
-    <ul class="kids" @pointerenter="holding = true" @pointerleave="holding = false" @focusin="holding = true" @focusout="holding = false">
-      <li v-for="c in sorted" :key="c.id">
+    <!-- Plusieurs enfants reliés : la rangée choisit la carte affichée (les plus urgents d'abord). -->
+    <ul v-if="linked.length > 1" class="kids" :aria-label="d.kids(linked.length)" @pointerenter="holding = true" @pointerleave="holding = false" @focusin="holding = true" @focusout="holding = false">
+      <li v-for="c in linked" :key="c.id">
         <button
           type="button" class="kid" :class="[`tone-${chip(c).tone}`, { on: current?.id === c.id }]"
           :aria-pressed="current?.id === c.id" @click="pick(c.id)"
         >
           <ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="36" />
-          <span class="kid-text"><strong>{{ c.firstName }}</strong><span v-if="chip(c).text" class="kid-state">{{ chip(c).text }}</span></span>
+          <span class="kid-text"><strong>{{ c.firstName }}</strong><span v-if="chip(c).text" class="kid-chip">{{ chip(c).text }}</span></span>
         </button>
       </li>
     </ul>
 
-    <div class="cols">
-      <div class="main">
-        <article v-if="current" :key="current.id" class="card fiche">
-          <header class="fiche-head">
-            <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="56" />
-            <div class="who">
-              <h2>{{ current.firstName }}</h2>
-              <p v-if="current.phoneLastSeenAt" class="seen">{{ lastSeen(current.phoneLastSeenAt, t, locale, now) }}</p>
-              <p v-else class="seen">{{ t.children.card.notLinked }}</p>
-            </div>
-            <button v-if="canManage() || current.phoneLastSeenAt" type="button" class="more" :aria-label="t.children.actions(current.firstName)" @click="openMenu(current, $event)">
-              <AppIcon name="more" :size="22" />
-            </button>
-          </header>
-
-          <template v-if="current.phoneLastSeenAt">
-            <!-- SOS en cours (comme la carte du téléphone, maquette page 13) : l'alerte d'abord. -->
-            <div v-if="sosFor(current)" class="offline" role="alert">
-              <p class="offline-title"><AppIcon name="warning" :size="22" />{{ t.children.card.sos }}</p>
-              <div class="row">
-                <RouterLink class="btn btn-small" :to="{ name: 'sos', params: { id: sosFor(current)?.id } }">{{ t.sosRun.openAlert }}</RouterLink>
-                <a v-if="current.phone" class="btn btn-ghost btn-small" :href="`tel:${current.phone}`">{{ d.callName(current.firstName) }}</a>
-                <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }">{{ t.locate.menu(current.firstName) }}</RouterLink>
-              </div>
-            </div>
-            <!-- Ne répond plus (maquette web page 1) : bandeau rouge avec ses actions. -->
-            <div v-else-if="silent(current)" class="offline" role="alert">
-              <p class="offline-title"><AppIcon name="signal-off" :size="22" />{{ d.offlineTitle(current.firstName, since(current)) }}</p>
-              <p class="offline-hint">{{ d.offlineHint(current.firstName) }}</p>
-              <div class="row">
-                <a v-if="current.phone" class="btn btn-small" :href="`tel:${current.phone}`">{{ d.callName(current.firstName) }}</a>
-                <RouterLink v-else-if="canManage()" class="btn btn-small" :to="{ name: 'enfant', params: { id: current.id }, query: { focus: 'phone' } }" :aria-label="t.children.addPhoneToCall(current.firstName)">{{ d.callName(current.firstName) }}</RouterLink>
-                <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'journal', query: { kind: 'messages' } }" @click="selectChild(current.id)">{{ d.sendMessage }}</RouterLink>
-                <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }">{{ d.lastPosition }}</RouterLink>
-              </div>
-            </div>
-            <div v-else class="row">
-              <a v-if="current.phone" class="btn btn-small" :href="`tel:${current.phone}`"><AppIcon name="call" :size="20" />{{ d.callName(current.firstName) }}</a>
-              <RouterLink
-                v-else-if="canManage()" class="btn btn-small" :to="{ name: 'enfant', params: { id: current.id }, query: { focus: 'phone' } }"
-                :aria-label="t.children.addPhoneToCall(current.firstName)"
-              ><AppIcon name="call" :size="20" />{{ d.callName(current.firstName) }}</RouterLink>
-              <RouterLink class="btn btn-tinted btn-small" :to="{ name: 'journal', query: { kind: 'messages' } }" @click="selectChild(current.id)"><AppIcon name="mail" :size="20" />{{ t.children.message }}</RouterLink>
-              <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }"><AppIcon name="pin" :size="20" />{{ t.locate.menu(current.firstName) }}</RouterLink>
-            </div>
-            <PhoneStatus :child-id="current.id" :name="current.firstName" boxed skip-silent @alerts="(k) => { if (k && current) alertsFor[current.id] = k }" />
-            <ChildDesktopTiles v-if="!sosOf(current)" :child="current" />
-          </template>
-          <div v-else class="no-phone">
-            <p>{{ t.children.noPhoneYet(current.firstName) }}</p>
-            <div class="row">
-              <button v-if="canManage()" type="button" class="btn" @click="router.push({ name: 'telephone', params: { id: current.id } })">
-                <AppIcon name="qr" :size="20" />{{ d.linkOf(current.firstName) }}
-              </button>
-              <a v-if="current.phone" class="btn btn-ghost" :href="`tel:${current.phone}`"><AppIcon name="call" :size="20" />{{ d.callName(current.firstName) }}</a>
-            </div>
+    <div v-if="current" class="cols">
+      <article :key="current.id" class="card fiche" :class="{ sos: sosOf(current) }">
+        <header class="fiche-head">
+          <span class="ring" :style="{ '--tint': tintToken(current.avatarColor) }">
+            <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="60" />
+          </span>
+          <div class="who">
+            <h2>{{ current.firstName }}</h2>
+            <p class="seen" :class="{ online: onlineOf(current) && !silent(current), offline: silent(current) }">
+              <span v-if="onlineOf(current) && !silent(current)" class="dot" aria-hidden="true" />{{ stateLine }}
+            </p>
           </div>
-        </article>
+          <span v-if="chip(current).text" class="kid-state" :class="`tone-${chip(current).tone}`">{{ chip(current).text }}</span>
+          <button type="button" class="more" :aria-label="t.children.actions(current.firstName)" @click="openMenu(current, $event)">
+            <AppIcon name="more" :size="22" />
+          </button>
+        </header>
 
-        <section v-if="unlinked.length && canManage()" class="card to-link" aria-labelledby="to-link-title">
-          <h2 id="to-link-title">{{ d.toLinkTitle(unlinked.length) }}</h2>
-          <p class="lead">{{ d.toLinkLead }}</p>
-          <ul>
-            <li v-for="c in unlinked" :key="c.id">
-              <ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="36" />
-              <strong>{{ c.firstName }}</strong>
-              <RouterLink class="btn btn-small" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="d.linkOf(c.firstName)">{{ d.link }}</RouterLink>
-            </li>
-          </ul>
-        </section>
-      </div>
+        <!-- SOS en cours (comme la carte du téléphone, maquette page 13) : l'alerte d'abord. -->
+        <div v-if="sosFor(current)" class="offline" role="alert">
+          <p class="offline-title"><AppIcon name="warning" :size="22" />{{ t.children.card.sos }}</p>
+          <div class="row">
+            <RouterLink class="btn btn-small" :to="{ name: 'sos', params: { id: sosFor(current)?.id } }">{{ t.sosRun.openAlert }}</RouterLink>
+            <a v-if="current.phone" class="btn btn-ghost btn-small" :href="`tel:${current.phone}`">{{ d.callName(current.firstName) }}</a>
+            <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }">{{ t.locate.menu(current.firstName) }}</RouterLink>
+          </div>
+        </div>
+        <!-- Ne répond plus (maquette web page 1) : bandeau rouge avec ses actions. -->
+        <div v-else-if="silent(current)" class="offline" role="alert">
+          <p class="offline-title"><AppIcon name="signal-off" :size="22" />{{ d.offlineTitle(current.firstName, since(current)) }}</p>
+          <p class="offline-hint">{{ d.offlineHint(current.firstName) }}</p>
+          <div class="row">
+            <a v-if="current.phone" class="btn btn-small" :href="`tel:${current.phone}`">{{ d.callName(current.firstName) }}</a>
+            <RouterLink v-else-if="canManage()" class="btn btn-small" :to="{ name: 'enfant', params: { id: current.id }, query: { focus: 'phone' } }" :aria-label="t.children.addPhoneToCall(current.firstName)">{{ d.callName(current.firstName) }}</RouterLink>
+            <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'journal', query: { kind: 'messages' } }" @click="selectChild(current.id)">{{ d.sendMessage }}</RouterLink>
+            <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }">{{ d.lastPosition }}</RouterLink>
+          </div>
+        </div>
+        <template v-else>
+          <!-- Barre de la plage en cours (même pièce que sur téléphone). -->
+          <ActivityStrip :child="current" :online="onlineOf(current)" />
+          <div class="actions">
+            <a v-if="current.phone" class="act call" :href="`tel:${current.phone}`">{{ t.children.card.callChild(current.firstName) }}</a>
+            <RouterLink
+              v-else-if="canManage()" class="act call" :to="{ name: 'enfant', params: { id: current.id }, query: { focus: 'phone' } }"
+              :aria-label="t.children.addPhoneToCall(current.firstName)"
+            >{{ t.children.card.callChild(current.firstName) }}</RouterLink>
+            <RouterLink class="act" :to="{ name: 'position', params: { id: current.id } }">{{ t.locate.menu(current.firstName) }}</RouterLink>
+            <RouterLink class="act" :to="{ name: 'reglages' }" @click="selectChild(current.id)">{{ t.children.card.settings }}</RouterLink>
+          </div>
+        </template>
+        <PhoneStatus
+          :child-id="current.id" :name="current.firstName" boxed skip-silent
+          @alerts="(k) => { if (k && current) alertsFor[current.id] = k }" @battery="(b) => { battery = b?.pct ?? null }"
+        />
+      </article>
 
       <aside class="side">
-        <TodayLog
-          v-if="current?.phoneLastSeenAt" :key="current.id" :child-id="current.id"
-          :heading="d.lastActivity(current.firstName)" :link-text="`${d.journal} →`"
-        />
-        <section v-if="solo" class="solo" aria-labelledby="solo-title">
-          <h2 id="solo-title">{{ d.soloTitle }}</h2>
-          <p>{{ d.soloLead }}</p>
-          <RouterLink class="btn btn-small" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ d.invite }}</RouterLink>
-        </section>
+        <TodayLog :key="current.id" :child-id="current.id" :heading="t.children.card.hisDay" :link-text="`${d.journal} ›`" :limit="5" />
       </aside>
+    </div>
+
+    <div class="cols foot">
+      <!-- Téléphone à relier (board H) : le QR tout de suite, l'ordinateur sert à le scanner. -->
+      <article v-for="c in unlinked" :key="c.id" class="card pair-card">
+        <span class="ghost" :style="{ '--ring': colorToken(c.avatarColor) }" aria-hidden="true">{{ initial(c.firstName) }}</span>
+        <span class="pair-text"><strong>{{ c.firstName }}</strong><span>{{ t.children.card.toLink }}</span></span>
+        <RouterLink v-if="canManage()" class="qr-btn" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="`${t.pairing.show} · ${c.firstName}`">{{ t.pairing.show }}</RouterLink>
+      </article>
+      <section v-if="solo" class="card solo" aria-labelledby="solo-title">
+        <h2 id="solo-title">{{ d.soloTitle }}</h2>
+        <p>{{ d.soloLead }}</p>
+        <RouterLink class="btn btn-small" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ d.invite }}</RouterLink>
+      </section>
+      <RouterLink v-else-if="members.length" class="card receivers" :to="{ name: 'famille' }">
+        <span class="stack" aria-hidden="true">
+          <ChildAvatar v-for="(m, i) in members.slice(0, 3)" :key="m.userId" :name="m.name" :color="AVATAR_COLORS[i % AVATAR_COLORS.length]" :size="36" />
+        </span>
+        <span class="pair-text"><strong>{{ d.sosReceivers(members.length) }}</strong><span>{{ family.data?.name }}</span></span>
+      </RouterLink>
     </div>
     <ChildMenu v-if="menuFor" :child="menuFor" :opener="menuOpener" :subtitle="menuFor.phoneLastSeenAt ? lastSeen(menuFor.phoneLastSeenAt, t, locale, now) : t.children.card.notLinked" @close="menuFor = null" />
   </div>
 </template>
 
 <style scoped>
+/* Canvas « Encore plus loin », board H (NAR-311). */
 .desktop-home {
   display: grid;
-  gap: var(--space-4);
-  /* Densité de la maquette web (texte courant plus petit que sur téléphone). */
-  font-size: var(--fs-small);
-}
-.kids-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.label {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--fs-small);
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.hint {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--fs-small);
+  gap: 18px;
 }
 .kids {
   display: flex;
@@ -238,10 +232,10 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
   align-items: center;
   gap: var(--space-3);
   min-width: 180px;
-  min-height: 72px;
+  min-height: 64px;
   padding: var(--space-2) var(--space-4);
   border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 18px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -260,47 +254,48 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
 .kid-text {
   display: grid;
 }
-.kid-state {
+.kid-chip {
   font-size: var(--fs-small);
   font-weight: 800;
 }
-.tone-alert .kid-state {
+.tone-alert .kid-chip {
   color: var(--sos-deep);
 }
-.tone-warn .kid-state {
+.tone-warn .kid-chip {
   color: var(--warning-ink);
 }
-.tone-ok .kid-state {
+.tone-ok .kid-chip {
   color: var(--call);
 }
 .cols {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--space-4);
-}
-.main,
-.side {
-  display: grid;
-  gap: var(--space-4);
-}
-.side > :deep(.today.today) {
-  margin-top: 0;
+  gap: 18px;
 }
 .card {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius);
+  padding: 20px;
+  border-radius: 22px;
   background: var(--surface);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
 }
 .fiche {
-  display: grid;
-  gap: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fiche.sos {
+  box-shadow: 0 0 0 2px var(--sos);
 }
 .fiche-head {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 14px;
+}
+.ring {
+  display: inline-flex;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--tint);
 }
 .who {
   flex: 1;
@@ -308,15 +303,55 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
 }
 .who h2 {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.1;
 }
 .seen {
-  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0 0;
   color: var(--text-soft);
-  font-size: var(--fs-small);
+  font-size: 14px;
+  font-weight: 800;
+}
+.seen.online {
+  color: var(--k-green-ink, #206b4a);
+}
+.seen.offline {
+  color: var(--accent-orange-deep);
+}
+.seen .dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--journal-online);
+}
+.kid-state {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  font-size: 13px;
+  font-weight: 900;
+}
+.kid-state.tone-alert {
+  background: color-mix(in srgb, var(--sos) 14%, var(--surface-card));
+  color: var(--sos-deep);
+}
+.kid-state.tone-warn {
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+.kid-state.tone-ok {
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
 }
 .more {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -329,6 +364,38 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
 .more:focus-visible {
   outline: var(--focus-ring);
 }
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.act.call {
+  background: var(--k-green, #206b4a);
+  color: #fff;
+}
+.act:hover {
+  text-decoration: none;
+}
+.act:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -338,7 +405,7 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
   display: grid;
   gap: var(--space-2);
   padding: var(--space-4);
-  border-radius: var(--radius-sm);
+  border-radius: 16px;
   background: color-mix(in srgb, var(--sos) 12%, var(--surface));
 }
 .offline-title {
@@ -353,40 +420,84 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
   margin: 0;
   color: var(--text-soft);
 }
-.no-phone p {
-  margin: 0 0 var(--space-3);
-  color: var(--text-soft);
+/* « Sa journée » : la colonne de droite reprend le journal du jour (5 événements). */
+.side > :deep(.today.today) {
+  margin-top: 0;
+  padding: 20px;
+  border-radius: 22px;
 }
-.to-link h2 {
-  margin: 0;
-  font-size: 1.1rem;
+.side > :deep(.today h2) {
+  font-size: 17px;
+  font-weight: 900;
 }
-.to-link .lead {
-  margin: var(--space-1) 0 var(--space-3);
-  color: var(--text-soft);
-}
-.to-link ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.to-link li {
+.pair-card,
+.receivers {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
+  gap: 14px;
+  padding: 18px 20px;
+  color: var(--text);
+  text-decoration: none;
 }
-.to-link li strong {
-  flex: 1;
+.receivers:hover {
+  text-decoration: none;
+}
+.receivers:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.ghost {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 3px dashed color-mix(in srgb, var(--ring) 60%, var(--surface));
+  border-radius: 50%;
+  color: var(--ring);
+  font-size: 20px;
+  font-weight: 900;
+}
+.pair-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.pair-text strong {
+  font-size: 17px;
+  font-weight: 900;
+}
+.pair-text span {
+  color: var(--k-soft, #464a55);
+  font-size: 13px;
+  font-weight: 700;
+}
+.qr-btn {
+  flex: none;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--k-blue-soft, #e3ebfa);
+  color: var(--k-blue-ink, #1f4fa3);
+  font-size: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.qr-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.stack {
+  display: flex;
+  flex: none;
+}
+.stack > :deep(.avatar) {
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.stack > :deep(.avatar + .avatar) {
+  margin-left: -8px;
 }
 .solo {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 .solo h2 {

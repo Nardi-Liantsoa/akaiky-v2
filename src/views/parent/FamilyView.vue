@@ -66,6 +66,7 @@ function edit(e?: MouseEvent) {
 // Zone sensible (owner) : suppression de la famille, mot de passe redemandé.
 const deleting = ref(false)
 const deleteError = ref('')
+const deleteSheet = ref<{ ask: (v: true, e?: Event) => void } | null>(null)
 async function removeFamily(password: string) {
   if (deleting.value) return
   deleting.value = true
@@ -174,6 +175,7 @@ async function save() {
         <nav v-if="!desktop" class="card links" :aria-label="t.parent.family.title">
           <RouterLink class="link-row" :to="{ name: 'securite' }"><span class="lr-label">{{ t.parent.account.title }}</span><span class="lr-sub">{{ t.family.accountSub }}</span><span class="chev" aria-hidden="true">›</span></RouterLink>
           <button v-if="canManage()" type="button" class="link-row" aria-haspopup="dialog" @click="openExport($event)"><span class="lr-label">{{ t.family.exportRow }}</span><span class="chev" aria-hidden="true">›</span></button>
+          <button v-if="family.data.role === 'owner'" type="button" class="link-row" aria-haspopup="dialog" @click="deleteSheet?.ask(true, $event)"><span class="lr-label">{{ t.deletion.familyAction }}</span><span class="chev" aria-hidden="true">›</span></button>
         </nav>
         <ChildSheet v-if="exporting" :title="t.dataExport.title" :opener="exportOpener" @close="exporting = false"><FamilyExport /></ChildSheet>
         <!-- Suppression sous les invitations (retour utilisateur du 11/12/2026). -->
@@ -205,7 +207,7 @@ async function save() {
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
       <template v-if="!desktop && family.status !== 'error' && family.data?.role === 'owner'">
-        <DeleteConfirm id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+        <DeleteConfirm ref="deleteSheet" id="delete-family" sheet-only :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
           :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
           :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </template>
@@ -232,7 +234,7 @@ async function save() {
   margin-bottom: 12px;
 }
 .m-over {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 14px;
   font-weight: 800;
 }
@@ -282,15 +284,15 @@ async function save() {
   height: 44px;
   border: 0;
   border-radius: 50%;
-  background: #f6f3ee;
-  color: #206b4a;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-green-ink, #206b4a);
   cursor: pointer;
 }
 .p-pen :deep(svg) {
   color: inherit !important;
 }
 .p-count {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
@@ -301,8 +303,8 @@ async function save() {
   margin: 12px 0;
   padding: 16px;
   border-radius: 22px;
-  background: #e3f2e8;
-  color: #1f2330;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
 }
 .ic-plus {
@@ -313,8 +315,8 @@ async function save() {
   height: 40px;
   border: 2px dashed #8cbfa2;
   border-radius: 50%;
-  background: #fff;
-  color: #206b4a;
+  background: var(--k-card, #fff);
+  color: var(--k-green-ink, #206b4a);
   font-size: 22px;
   font-weight: 900;
   box-sizing: border-box;
@@ -329,17 +331,17 @@ async function save() {
   font-weight: 900;
 }
 .ic-text span {
-  color: #3f5a4b;
+  color: var(--k-green-deep-ink, #3f5a4b);
   font-size: 13px;
   font-weight: 700;
 }
 .chev {
-  color: #8a8478;
+  color: var(--k-faint, #8a8478);
   font-size: 18px;
   font-weight: 900;
 }
 .invite-card .chev {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 20px;
 }
 .links {
@@ -357,9 +359,9 @@ async function save() {
   min-height: 48px;
   padding: 12px 0;
   border: 0;
-  border-bottom: 1px solid #efe9e1;
+  border-bottom: 1px solid var(--k-line, #efe9e1);
   background: none;
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   text-decoration: none;
@@ -374,7 +376,7 @@ async function save() {
   font-weight: 900;
 }
 .lr-sub {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }
