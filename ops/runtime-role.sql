@@ -111,5 +111,8 @@ GRANT UPDATE (relock_requested_at) ON children TO app_runtime;
 -- SOS en ligne (033_sos.sql) : alertes et événements en ajout ; annulation et prise en charge seules modifiables.
 GRANT SELECT, INSERT ON sos_alerts, sos_events TO app_runtime;
 GRANT UPDATE (cancelled_at, handled_by, handled_at) ON sos_alerts TO app_runtime;
+-- « Me prévenir quand il revient » (042_back_online.sql) : demande posée, retirée ou consommée par le signal.
+GRANT INSERT, DELETE ON back_online_watches TO app_runtime;
+GRANT UPDATE (created_at) ON back_online_watches TO app_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
 COMMIT;

@@ -20,5 +20,6 @@ ALTER TABLE push_outbox ADD CONSTRAINT push_outbox_event_check
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
     GRANT SELECT, INSERT, DELETE ON back_online_watches TO app_runtime;
+    GRANT UPDATE (created_at) ON back_online_watches TO app_runtime;
   END IF;
 END $$;
