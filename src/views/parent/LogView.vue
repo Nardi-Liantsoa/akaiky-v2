@@ -272,6 +272,8 @@ const parts = computed(() => {
   }
   return out
 })
+// Nom du filtre choisi (jamais « undefined » : « Tout » a son propre libellé).
+const filterName = computed(() => (filter.value === 'all' ? t.value.parent.log.filterAll : t.value.parent.log.summary[filter.value] ?? t.value.parent.log.filterAll))
 const seenShort = computed(() => relativeTime(current.value?.phoneLastSeenAt ?? null, t.value, locale.value, new Date(), globalThis.Intl, true))
 // Dernière journée active (journée vide) : jours avec activité des 60 jours précédents, puis ses nombres.
 const lastActive = ref<{ day: string, sos: boolean, counts: { total: number, sos: number } | null } | null>(null)
@@ -367,10 +369,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         <AppIcon name="chevron-right" :size="20" class="last-chev" />
       </button>
       <!-- Filtre sans résultat : pas de chronologie (retour utilisateur du 11/12/2026), « Tout afficher » pour en sortir. -->
-      <section v-else-if="!items.length" class="calm card" aria-labelledby="none-title">
+      <!-- Sans carte (retour utilisateur du 11/12/2026) : le message seul, centré dans la place restante. -->
+      <section v-else-if="!items.length" class="calm none" aria-labelledby="none-title">
         <span class="none-icon" aria-hidden="true"><AppIcon name="sliders" :size="28" /></span>
         <h2 id="none-title" class="calm-title">{{ t.parent.log.live.noneTitle }}</h2>
-        <p class="calm-text">{{ t.parent.log.live.noneText(t.parent.log.summary[filter as Exclude<JournalFilter, 'all'>]) }}</p>
+        <p class="calm-text">{{ t.parent.log.live.noneText(filterName) }}</p>
         <AppButton class="none-btn" @click="filter = 'all'">{{ t.parent.log.live.showAllButton }}</AppButton>
       </section>
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
@@ -646,6 +649,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
   max-width: 30ch;
   margin: 0;
   color: var(--text-soft);
+}
+.calm.none {
+  background: none;
+  box-shadow: none;
+  border: none;
 }
 .none-icon {
   display: grid;
