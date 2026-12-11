@@ -45,45 +45,26 @@ test('A · parent sans Internet : infos gardées, « non vérifié », appel ver
   await expect(card.getByText('Sa journée · en attente')).toHaveCount(0)
 })
 
-test('A · téléphone muet : durée, dernier état connu, deux actions et « Me prévenir quand il revient »', async ({ page }) => {
+// Revue « Cartes enfants » (page 2) : pastille grise, « Hors ligne depuis », encadré « Aucun signal depuis », phrase selon
+// la dernière batterie, Appeler et « Où est … ? », la dernière position du jour dans « Sa journée ».
+test('A · téléphone muet : « Aucun signal depuis », batterie pleine, deux actions, dernière position', async ({ page }) => {
   const silent = { ...FY, phoneLastSeenAt: minutesAgo(70) }
-  let watching = false
-  const sent = await home(page, silent, {}, {
-    [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [device({ batteryPct: 18, network: 'mobile', statusAt: minutesAgo(70), alerts: [{ kind: 'silent', openedAt: minutesAgo(10) }] })], backOnlineWatch: watching } }),
-    [`PUT /api/children/${FY.id}/back-online`]: () => { watching = true; return { body: { watching: true } } },
-    [`DELETE /api/children/${FY.id}/back-online`]: () => { watching = false; return { body: { watching: false } } }
+  await home(page, silent, {}, {
+    [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [device({ batteryPct: 100, network: 'mobile', statusAt: minutesAgo(70), alerts: [{ kind: 'silent', openedAt: minutesAgo(10) }] })] } }),
+    [`GET /api/children/${FY.id}/position`]: () => ({ body: { position: { lat: -18.9, lng: 47.5, accuracyM: 20, recordedAt: minutesAgo(70) }, requestedAt: null, watchingUntil: null } })
   })
   await page.goto('/espace')
   const card = page.locator('li.child').first()
-  await expect(card.locator('.state.offline')).toHaveText(/^Muet depuis 1 h · vu à \d\d:\d\d/)
-  await expect(card.locator('.avatar.muted')).toHaveCount(1)
-  await expect(card.getByText(/^Ce qu’on savait à \d\d:\d\d$/)).toBeVisible()
-  await expect(card.getByText('Batterie 18 % · réseau mobile. Il est peut-être éteint ou sans réseau.')).toBeVisible()
+  await expect(card.locator('.state.offline')).toContainText(/^Hors ligne depuis 1 h/)
+  await expect(card.locator('.presence')).toHaveCount(1)
+  await expect(card.locator('.presence.off')).toHaveCount(1)
+  await expect(card.getByText(/^Aucun signal depuis \d\d:\d\d$/)).toBeVisible()
+  await expect(card.getByText('Sa batterie était pleine : son téléphone est sans doute éteint ou sans réseau.')).toBeVisible()
   await expect(card.getByRole('link', { name: 'Appeler Fy' })).toBeVisible()
-  await expect(card.getByRole('link', { name: 'Dernière position' })).toHaveAttribute('href', `/espace/enfant/${FY.id}/position`)
-  const notify = card.getByRole('button', { name: 'Me prévenir quand il revient' })
-  await expect(notify).toHaveAttribute('aria-pressed', 'false')
-  await notify.click()
-  await expect(notify).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(() => sent.filter((r) => r.method() === 'PUT' && r.url().endsWith('/back-online')).length).toBe(1)
-  // Relu : la demande gardée par le serveur reste cochée ; un second toucher la retire.
-  await page.reload()
-  await expect(notify).toHaveAttribute('aria-pressed', 'true')
-  await notify.click()
-  await expect(notify).toHaveAttribute('aria-pressed', 'false')
-  await expect.poll(() => sent.filter((r) => r.method() === 'DELETE' && r.url().endsWith('/back-online')).length).toBe(1)
-})
-
-test('A · demande refusée : la case revient et le dit', async ({ page }) => {
-  const silent = { ...FY, phoneLastSeenAt: minutesAgo(70) }
-  await home(page, silent, { devices: [device({ statusAt: minutesAgo(70), alerts: [{ kind: 'silent', openedAt: minutesAgo(10) }] })] }, {
-    [`PUT /api/children/${FY.id}/back-online`]: () => ({ status: 429, body: { error: 'Trop.', code: 'back_online_rate_limited' } })
-  })
-  await page.goto('/espace')
-  const notify = page.getByRole('button', { name: 'Me prévenir quand il revient' })
-  await notify.click()
-  await expect(page.getByRole('alert').filter({ hasText: 'Impossible d’enregistrer. Réessayez.' })).toBeVisible()
-  await expect(notify).toHaveAttribute('aria-pressed', 'false')
+  await expect(card.getByRole('link', { name: 'Où est Fy ?' })).toHaveAttribute('href', `/espace/enfant/${FY.id}/position`)
+  await expect(card.getByText('Dernière position connue')).toBeVisible()
+  // « Me prévenir quand il revient » reste proposé sous les actions (décision du 11/12/2026).
+  await expect(card.getByRole('button', { name: 'Me prévenir quand il revient' })).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('A · chargement : formes grises à la taille des cartes, jamais un écran blanc', async ({ page }) => {

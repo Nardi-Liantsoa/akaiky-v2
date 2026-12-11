@@ -23,7 +23,9 @@ import type { IconName } from '../ui/icons'
 // skipSilent : l'alerte « ne répond plus » est rendue par la fiche elle-même (avec ses actions).
 // layout (carte du téléphone, maquette « Carte Rasoa », NAR-289) : « tiles » = tuiles Batterie, Réseau, Carte SIM ;
 // « offline » = encadré « Dernier état connu · date » et « Réessayer de joindre ».
-const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' | 'none' }>()
+// skipBattery (décision utilisateur du 11/12/2026) : pas de bandeau « Batterie faible » sur la carte de l'accueil ; le parent
+// est prévenu par la notification `battery_low`, la carte garde la pile rouge et la pastille orange.
+const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, skipBattery?: boolean, layout?: 'line' | 'tiles' | 'offline' | 'none' }>()
 // reading (NAR-311) : dernier relevé connu (« Ce qu'on savait à 12:15 ») et la demande « Me prévenir
 // quand il revient » de ce membre ; null tant que rien n'est lu ou sans relevé.
 const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null], battery: [info: { pct: number | null, charging: boolean | null } | null], reading: [info: PhoneReading | null] }>()
@@ -124,7 +126,7 @@ const BANNER: Record<AlertKind, { icon: IconName, tone: 'alert' | 'warn' }> = {
 }
 const alerts = computed(() => devices.value
   .flatMap((d) => d.alerts.map((a) => ({ ...a, deviceId: d.id })))
-  .filter((a) => ORDER.includes(a.kind) && !(props.skipSilent && a.kind === 'silent'))
+  .filter((a) => ORDER.includes(a.kind) && !(props.skipSilent && a.kind === 'silent') && !(props.skipBattery && a.kind === 'battery_low'))
   .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)))
 // Autres alertes repliées par défaut ; repliées aussi pour un autre enfant ou s'il n'en reste qu'une.
 const showAll = ref(false)

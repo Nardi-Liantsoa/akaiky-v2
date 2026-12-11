@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
 import PairedSuccess from '../../components/parent/PairedSuccess.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -184,7 +185,12 @@ watch(childId, () => {
   <section>
     <!-- Retour en tête (NAR-195) : on arrive ici depuis la carte de l'accueil. -->
     <PageHeader class="round-back" :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.linkTitle) : undefined"
-      :subtitle="linkedView && devices[0] ? [devices[0].model, t.pairing.linkedOn(formatDay(devices[0].createdAt, locale))].filter(Boolean).join(' · ') : linkedView ? undefined : t.pairing.about5" />
+      :subtitle="linkedView && devices[0] ? [devices[0].model, t.pairing.linkedOn(formatDay(devices[0].createdAt, locale))].filter(Boolean).join(' · ') : linkedView ? undefined : t.pairing.about5"
+      :class="{ 'phone-head': linkedView }"
+    >
+      <!-- Canvas, board 12 : l'avatar de l'enfant à droite de « Son téléphone ». -->
+      <template v-if="linkedView && child" #aside><ChildAvatar :name="child.firstName" :color="child.avatarColor" :size="44" /></template>
+    </PageHeader>
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else-if="family.status !== 'ready' || children.status !== 'ready'" state="loading" fill />
@@ -1043,6 +1049,14 @@ h2 {
   .ping {
     opacity: 0;
   }
+}
+.phone-head :deep(.title) {
+  font-size: 28px;
+  font-weight: 900;
+}
+.phone-head :deep(.subtitle) {
+  font-size: 15px;
+  font-weight: 800;
 }
 .round-back :deep(.back) {
   width: var(--tap);

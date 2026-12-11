@@ -29,11 +29,11 @@ async function home(page: Page, status: () => Reply | Promise<Reply>, child: Rec
   })
 }
 
-// Téléphone : « En ligne · vu à HH:MM » (avec un point) quand tout va bien et que le passage est récent.
+// Téléphone : « En ligne » et la pastille verte sur l'avatar (revue « Cartes enfants », 11/12/2026).
 const online = (page: Page) => page.locator('.child .state.online')
 async function expectOnline(page: Page) {
-  await expect(online(page)).toHaveText(/^En ligne · vu à \d\d:\d\d$/)
-  await expect(online(page).locator('.dot')).toHaveCount(1)
+  await expect(online(page)).toHaveText('En ligne')
+  await expect(page.locator('.child .presence.on')).toHaveCount(1)
 }
 // Ordinateur : pastille de l'enfant sur sa carte (texte et teinte du niveau ; board H, NAR-311).
 const chip = (page: Page) => page.locator('.fiche .kid-state')
@@ -47,8 +47,13 @@ test('téléphone : « En ligne · vu à », batterie en pile, ni relevés déta
   await home(page, () => ({ body: { devices: [device()] } }))
   await page.goto('/espace')
   await expectOnline(page)
-  await expect(page.getByRole('img', { name: 'Batterie 57 %' })).toBeVisible()
+  // La batterie et l'état ouvrent « Son téléphone » (décision du 11/12/2026, seul accès sur téléphone).
+  await expect(page.getByRole('link', { name: 'Batterie 57 % · Téléphone de Fy' })).toHaveAttribute('href', /\/espace\/enfant\/[^/]+\/telephone$/)
   await expect(page.locator('.child .pile')).not.toHaveClass(/\blow\b/)
+  const state = page.getByRole('link', { name: 'Téléphone de Fy : En ligne' })
+  await state.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Son téléphone' })).toBeVisible()
+  await page.goBack()
   await expect(page.getByRole('alert')).toHaveCount(0)
   // Les relevés détaillés et « Actualiser » sont réservés à l'ordinateur (board 01).
   await expect(stateRegion(page)).toHaveCount(0)
@@ -119,28 +124,34 @@ for (const c of CASES) {
     await home(page, () => ({ body: { devices: [device({ ...c.over, alerts: [{ kind: c.kind, openedAt: minutesAgo(5) }] })] } }))
     await page.goto('/espace')
     if (c.kind === 'silent') {
-      // Carte du téléphone muet (NAR-289, NAR-311) : « Muet depuis … », sans bandeau.
-      await expect(page.locator('.child .state.offline')).toContainText('Muet depuis')
+      // Carte du téléphone muet (revue « Cartes enfants ») : « Hors ligne depuis … », sans bandeau.
+      await expect(page.locator('.child .state.offline')).toContainText('Hors ligne depuis')
       // Annoncé (role=alert) avec ce qu'il faut faire, sans bandeau.
       await expect(page.getByRole('alert')).toHaveCount(1)
-      await expect(page.getByRole('alert')).toContainText('Muet depuis')
+      await expect(page.getByRole('alert')).toContainText('Hors ligne depuis')
       // Plus d'encadré « Dernier état connu » sur la carte hors ligne (retour utilisateur du 11/12/2026).
       await expect(stateRegion(page)).toHaveCount(0)
       await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
       await page.reload()
-      await expect(page.locator('.child .state.offline')).toContainText('Mangina nanomboka')
+      await expect(page.locator('.child .state.offline')).toContainText('Tsy an-tserasera nanomboka')
       return
     }
+    // Pastille de l'avatar : orange pour une alerte du téléphone (batterie faible, carte SIM absente).
+    await expect(page.locator('.child .presence.warn')).toHaveCount(1)
     const banner = page.getByRole('alert')
-    await expect(banner).toHaveCount(1)
-    await expect(banner.locator('strong')).toHaveText(c.banner)
-    await expect(banner).toContainText('Signalé il y a 5 minutes')
-    await expect(banner).not.toContainText('Fy')
-    await expect(banner.locator('svg')).toHaveCount(1)
-    // Une alerte ouverte : plus « En ligne », la ligne d'état dit la dernière connexion.
-    await expect(online(page)).toHaveCount(0)
-    await expect(page.locator('.child .status')).toContainText(/vu à \d\d:\d\d$/)
-    if (c.kind === 'battery_low') await expect(page.getByRole('img', { name: 'Batterie 12 %' })).toHaveClass(/\blow\b/)
+    if (c.kind === 'battery_low') {
+      // Batterie faible : pas de bandeau sur la carte (la notification `battery_low` prévient), ni bordure.
+      await expect(banner).toHaveCount(0)
+    } else {
+      await expect(banner).toHaveCount(1)
+      await expect(banner.locator('strong')).toHaveText(c.banner)
+      await expect(banner).toContainText('Signalé il y a 5 minutes')
+      await expect(banner).not.toContainText('Fy')
+      await expect(banner.locator('svg')).toHaveCount(1)
+    }
+    // Batterie faible ou carte SIM absente : le téléphone vu récemment reste « En ligne » (bug du 11/12/2026).
+    await expect(online(page)).toHaveText('En ligne')
+    if (c.kind === 'battery_low') await expect(page.getByRole('link', { name: 'Batterie 12 % · Téléphone de Fy' })).toHaveClass(/\blow\b/)
     // Ordinateur : pastille « À vérifier » et relevé en défaut en tête de ligne.
     await page.setViewportSize(DESKTOP)
     await expectChip(page, c.pill, c.level)
@@ -152,15 +163,15 @@ for (const c of CASES) {
     await page.setViewportSize(PHONE)
     await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
     await page.reload()
-    await expect(page.getByRole('alert').locator('strong')).toHaveText(c.mg)
-    await expect(page.locator('.child .status')).toContainText(/hita tamin’ny \d\d:\d\d$/)
+    if (c.kind !== 'battery_low') await expect(page.getByRole('alert').locator('strong')).toHaveText(c.mg)
+    await expect(online(page)).toHaveText('An-tserasera')
   })
 }
 
 test('sans téléphone : « Téléphone à relier · 5 min », sans heure, ni batterie ni relevés', async ({ page }) => {
   await home(page, () => ({ body: { devices: [] } }), { ...kid, phoneLastSeenAt: null })
   await page.goto('/espace')
-  const head = page.getByRole('link', { name: 'Modifier le profil de Fy' })
+  const head = page.locator('li.child .head')
   await expect(head).toContainText('Téléphone à relier · 5 min')
   await expect(head).not.toContainText('vu à')
   await expect(page.getByRole('link', { name: 'Relier le téléphone de Fy' })).toBeVisible()
@@ -182,7 +193,7 @@ test('la carte ne bouge pas quand l’état du téléphone arrive', async ({ pag
   const before = (await card.boundingBox())?.height
   release()
   await expectOnline(page)
-  await expect(page.getByRole('img', { name: 'Batterie 57 %' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Batterie 57 % · Téléphone de Fy' })).toBeVisible()
   const after = (await card.boundingBox())?.height
   expect(before).toBeGreaterThan(0)
   // À 2 px près (arrondis de la police entre la ligne d'attente et « En ligne · vu à »).

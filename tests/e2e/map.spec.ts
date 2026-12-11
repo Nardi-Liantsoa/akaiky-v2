@@ -103,3 +103,11 @@ test('demande refusée (trop de demandes) : l’erreur, pas « demande envoyée 
   await expect(page.getByText(/Demande envoyée/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Redemander' })).toBeVisible()
 })
+
+// Bug du 11/12/2026 : position hors de Madagascar (GPS par défaut d'un émulateur) : la bonne raison, sans ondes sur l'épingle.
+test('position hors de Madagascar : « Hors de Madagascar », position en texte, pas d’ondes par-dessus l’épingle', async ({ page }) => {
+  await locate(page, { ...POS, lat: 37.422, lng: -122.084, recordedAt: new Date(Date.now() - 600_000).toISOString() })
+  await page.goto(`/espace/enfant/${FY.id}/position`)
+  await expect(page.getByRole('status')).toContainText('Hors de Madagascar : pas de carte, la position est donnée en texte.')
+  await expect(page.locator('.ripples')).toHaveCount(0)
+})

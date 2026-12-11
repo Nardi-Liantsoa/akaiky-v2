@@ -1,0 +1,36 @@
+import { weekMinute, type ScheduleRule } from './schedule'
+
+const DAY = 1440
+const WEEK = 7 * DAY
+
+// Carte de l'enfant hors plage (revue « Cartes enfants », 11/12/2026) : la dernière plage finie aujourd'hui
+// (« école terminée à 16:00 ») et la prochaine qui commence (« École, demain à 08:00 »), dans le fuseau de la famille.
+// Une plage qui traverse minuit finit le lendemain. `dayOffset` : 0 aujourd'hui, 1 demain…
+export interface PlageAround {
+  ended: { label: string, endMin: number } | null
+  next: { label: string, startMin: number, dayOffset: number } | null
+}
+
+export function plageAround(now: Date, rules: readonly ScheduleRule[], timeZone: string): PlageAround {
+  const at = weekMinute(now, timeZone)
+  const today = Math.floor(at / DAY)
+  let ended: PlageAround['ended'] = null
+  let endedAt = -1
+  let next: PlageAround['next'] = null
+  let nextIn = Infinity
+  for (const r of rules) {
+    const length = ((r.endMin - r.startMin + DAY) % DAY) || DAY
+    for (let d = 0; d < 7; d++) {
+      if (!(r.days & (1 << d))) continue
+      const start = d * DAY + r.startMin
+      // Fin la plus récente avant maintenant, aujourd'hui seulement (semaine circulaire).
+      const end = (start + length) % WEEK
+      const sinceEnd = (at - end + WEEK) % WEEK
+      if (sinceEnd > 0 && Math.floor(end / DAY) === today && sinceEnd <= at % DAY && end > endedAt) { ended = { label: r.label, endMin: end % DAY }; endedAt = end }
+      // Prochain début après maintenant (au plus une semaine).
+      const until = (start - at + WEEK) % WEEK
+      if (until > 0 && until < nextIn) { nextIn = until; next = { label: r.label, startMin: r.startMin, dayOffset: Math.floor((at % DAY + until) / DAY) } }
+    }
+  }
+  return { ended, next }
+}

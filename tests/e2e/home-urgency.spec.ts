@@ -45,14 +45,14 @@ test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; « Où
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
   const top = page.locator('li.child').first()
-  // Carte hors ligne (NAR-289) : « Muet depuis … » (NAR-311) et « Appeler » visibles sans défiler.
-  await expect(top.locator('.state.offline')).toContainText('Muet depuis')
+  // Carte hors ligne (revue « Cartes enfants ») : « Hors ligne depuis … » et « Appeler » visibles sans défiler.
+  await expect(top.locator('.state.offline')).toContainText('Hors ligne depuis')
   await expect(top.locator('.state.offline')).toBeInViewport({ ratio: 1 })
   await expect(top.getByRole('link', { name: /^Appeler/ })).toBeInViewport({ ratio: 1 })
   // Canvas, board 01 (NAR-293) : « Appeler » et « Où est … ? » sur chaque carte reliée, rien sur celle à relier ;
-  // le téléphone muet propose « Dernière position » (NAR-311, board A).
-  await expect(page.getByRole('link', { name: /^Où est / })).toHaveCount(1)
-  const where = top.getByRole('link', { name: 'Dernière position' })
+  // le téléphone muet aussi (revue « Cartes enfants », page 2).
+  await expect(page.getByRole('link', { name: /^Où est / })).toHaveCount(2)
+  const where = top.getByRole('link', { name: /^Où est / })
   expect((await where.boundingBox())?.height).toBeGreaterThanOrEqual(48)
 })
 
@@ -105,36 +105,26 @@ test('sans téléphone : un contact (member) ne voit que le texte', async ({ pag
   await expect(page.getByRole('link', { name: /^Relier le téléphone/ })).toHaveCount(0)
 })
 
-test('alertes regroupées : un seul bandeau, le plus grave ; « +1 » déplie l’autre', async ({ page }) => {
+// Batterie faible : jamais de bandeau sur la carte (notification `battery_low`, décision du 11/12/2026) ; une autre
+// alerte du même téléphone reste seule, sans « +N ».
+test('batterie faible et carte SIM absente : seul le bandeau « Pas de carte SIM », sans « +N »', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await home(page, [kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3, [
     { kind: 'battery_low', openedAt: minutesAgo(10) }, { kind: 'sim_absent', openedAt: minutesAgo(20) }
   ], { batteryPct: 9, simState: 'absent' }) }) })
   await page.goto('/espace')
-  // « Ne répond plus » n'est plus un bandeau sur téléphone (carte hors ligne, NAR-289) : deux alertes ici.
   const banner = page.getByRole('alert')
   await expect(banner).toHaveCount(1)
   await expect(banner.locator('strong')).toHaveText('Pas de carte SIM')
-  await expect(page.locator('.banner:visible')).toHaveCount(1)
-  const more = page.getByRole('button', { name: /^\+1 / })
-  await expect(more).toHaveAttribute('aria-expanded', 'false')
-  const box = await more.boundingBox()
-  expect(box?.height).toBeGreaterThanOrEqual(48)
-  expect(box?.width).toBeGreaterThanOrEqual(48)
-  await more.click()
-  await expect(more).toHaveAttribute('aria-expanded', 'true')
-  const others = page.locator(`#${await more.getAttribute('aria-controls')}`)
-  await expect(others.locator('strong')).toHaveText(['Batterie faible · 9 %'])
-  await expect(page.locator('.banner:visible')).toHaveCount(2)
-  await more.click()
-  await expect(page.locator('.banner:visible')).toHaveCount(1)
+  await expect(page.locator('.more-alerts')).toHaveCount(0)
 })
 
-test('une seule alerte : pas de « +N »', async ({ page }) => {
+test('batterie faible seule : aucun bandeau, pile rouge et pastille orange', async ({ page }) => {
   await home(page, [kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3, [{ kind: 'battery_low', openedAt: minutesAgo(10) }], { batteryPct: 9 }) }) })
   await page.goto('/espace')
-  await expect(page.getByRole('alert')).toHaveCount(1)
-  await expect(page.locator('.more-alerts')).toHaveCount(0)
+  await expect(page.locator('.child .presence.warn')).toHaveCount(1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('.child .pile.low')).toHaveCount(1)
 })
 
 test('« Où est … ? » de la deuxième carte : la position ouverte est celle de cet enfant', async ({ page }) => {

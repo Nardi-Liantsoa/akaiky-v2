@@ -101,7 +101,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   <dl class="measures" :aria-label="online ? p.liveState : p.lastKnown">
     <div class="m">
       <dt class="visually-hidden">{{ t.phoneState.battery }}</dt>
-      <svg class="bat" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+      <svg class="bat" width="58" height="58" viewBox="0 0 44 44" aria-hidden="true">
         <circle cx="22" cy="22" r="18" class="ring-bg" />
         <circle cx="22" cy="22" r="18" class="ring-fg" :class="{ low: (battery ?? 100) < 20 }" :stroke-dasharray="`${((battery ?? 0) / 100) * 113.1} 113.1`" transform="rotate(-90 22 22)" />
         <text x="22" y="26" text-anchor="middle">{{ battery === null ? '?' : battery }}</text>
@@ -110,18 +110,18 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
     </div>
     <div class="m">
       <dt class="visually-hidden">{{ t.phoneState.network }}</dt>
-      <span class="m-ic" aria-hidden="true"><AppIcon :name="network === 'wifi' ? 'wifi' : network === 'none' ? 'signal-off' : 'signal'" :size="26" /></span>
+      <span class="m-ic" :class="{ wifi: network === 'wifi' }" aria-hidden="true"><AppIcon :name="network === 'wifi' ? 'wifi' : network === 'none' ? 'signal-off' : 'signal'" :size="48" /></span>
       <dd>{{ network === 'unknown' ? t.phoneState.unknown : t.phoneState.networks[network] }}</dd>
     </div>
     <div class="m">
       <dt class="visually-hidden">{{ p.sim }}</dt>
-      <span class="m-ic" aria-hidden="true"><AppIcon :name="sim === 'absent' ? 'sim-off' : 'sim'" :size="26" /></span>
+      <span class="m-ic" :class="{ sim: sim === 'ready' }" aria-hidden="true"><AppIcon :name="sim === 'absent' ? 'sim-off' : 'sim'" :size="48" /></span>
       <dd>{{ `${p.sim} ${p.simValue[sim]}` }}</dd>
     </div>
   </dl>
   <section class="card days" :aria-label="p.alwaysReachable">
     <p class="d-head"><strong>{{ p.alwaysReachable }}</strong><span>{{ t.children.card.lastDays(12) }}</span></p>
-    <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" :active-days="activeDays" />
+    <DayStrip :last-seen-at="new Date(lastSign).toISOString()" :now="new Date(now)" :active-days="activeDays" bare />
     <p class="legend" aria-hidden="true"><span><span class="sq on" />{{ p.signalReceived }}</span><span><span class="sq before" />{{ p.legendBefore }}</span></p>
   </section>
   <button type="button" class="np-btn" @click="emit('pairOther')">{{ t.pairing.newPhoneButton }}</button>
@@ -170,12 +170,18 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   box-shadow: 0 0 0 4px var(--surface);
 }
 .sig.live {
+  width: 28px;
+  height: 28px;
+  top: -12px;
+  right: -12px;
+  border: 4px solid var(--surface);
+  box-shadow: 0 0 0 5px var(--k-green-soft, #c6e6d3);
   background: #2f9e64;
   animation: sig-breathe 2s var(--courbe-entree, ease-out) infinite;
 }
 @keyframes sig-breathe {
-  0% { box-shadow: 0 0 0 4px var(--surface), 0 0 0 4px rgb(47 158 100 / 0.5); }
-  70%, 100% { box-shadow: 0 0 0 4px var(--surface), 0 0 0 14px rgb(47 158 100 / 0); }
+  0% { box-shadow: 0 0 0 5px var(--k-green-soft, #c6e6d3); }
+  70%, 100% { box-shadow: 0 0 0 9px rgb(47 158 100 / 0); }
 }
 .v-text {
   display: flex;
@@ -186,7 +192,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
 }
 .v-title {
   color: var(--k-green-ink, #206b4a);
-  font-size: 20px;
+  font-size: 26px;
   font-weight: 900;
 }
 .warn .v-title {
@@ -231,8 +237,15 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
 .m-ic {
   display: grid;
   place-items: center;
-  height: 44px;
+  height: 56px;
   color: var(--k-green-ink, #206b4a);
+}
+/* Canvas, board 12 : Wi‑Fi en bleu, carte SIM en violet, en grand. */
+.m-ic.wifi {
+  color: var(--k-blue, #2e6fd1);
+}
+.m-ic.sim {
+  color: var(--k-violet, #7a5bd1);
 }
 .m-ic :deep(svg) {
   color: inherit !important;

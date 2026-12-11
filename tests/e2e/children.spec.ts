@@ -23,7 +23,7 @@ function childrenApi(initial: Kid[] = []) {
 
 // Carte d'un enfant sur l'accueil (NAR-174) : pour un contact, bouton dont le nom commence par le
 // prénom ; pour un gestionnaire, l'en-tête est un lien vers son profil (canvas, board 01, NAR-293).
-const cardButton = (page: import('@playwright/test').Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name} `) })
+const cardButton = (page: import('@playwright/test').Page, name: string) => page.getByRole('button', { name, exact: true })
 const cardLink = (page: import('@playwright/test').Page, name: string) => page.getByRole('link', { name: `Modifier le profil de ${name}`, exact: true })
 const cardNames = (page: import('@playwright/test').Page) => page.locator('ul.cards li.child .name')
 
@@ -45,7 +45,7 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
   await page.getByRole('button', { name: 'Ajouter Fy' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(cardLink(page, 'Fy')).toBeVisible()
-  await expect(cardLink(page, 'Fy')).toContainText('Téléphone à relier · 5 min')
+  await expect(page.locator('li.child').filter({ has: cardLink(page, 'Fy') })).toContainText('Téléphone à relier · 5 min')
   // Couleur proposée d'office (NAR-222) mais pas envoyée tant qu'on ne la change pas : la
   // rotation reste celle du serveur, sous son verrou.
   expect(calls.find((r) => r.method() === 'POST' && r.url().endsWith('/api/children'))!.postDataJSON()).toEqual({ firstName: 'Fy', parentalConsent: true })
