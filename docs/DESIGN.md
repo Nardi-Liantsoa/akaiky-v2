@@ -577,3 +577,8 @@ la place restante, « Les appels, messages et alertes apparaîtront ici » au ce
   attente du téléphone… » (bleu nuit, écho animé).
 - Fonds gris de l'app parent : #f3f2ed (mesuré sur les maquettes) ; les bordures gardent #e9e5dc.
 Écarts : noms de lieux et « Arrivée à … » (NAR-276) ; « Écran » ; historique des 12 jours (NAR-288).
+- Téléphone relié (maquette « Téléphone de Rasoa — mobile », HTML du 11/12/2026) : icône du téléphone qui « respire » avec
+  une coche, « Relié le … » ; tuiles « Vu pour la dernière fois » (horloge blanche), Batterie (jauge qui se remplit), Réseau
+  (ondes Wi-Fi animées) ; « Retirer ce téléphone » confirmé sur place (Annuler / Oui, retirer) ; « Nouveau téléphone ? »
+  (échange animé) ; note du verrou orange (cadenas qui oscille). « Annuler » retiré du mode « relier un autre téléphone ».
+  Carte de l'enfant relié : crayon « Modifier le profil » à la place du menu « ⋯ » (ordinateur : le menu reste).

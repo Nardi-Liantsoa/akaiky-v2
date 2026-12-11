@@ -236,9 +236,9 @@ const fr = {
     title: (name: string) => `Configurer le téléphone de ${name}`,
     // Téléphone relié (refonte NAR-267, maquette page 44).
     linkedTitle: (name: string) => `Téléphone de ${name}`, linkedOn: (date: string) => `Relié le ${date}`, online: 'En ligne', seenShort: 'Vu',
-    revokePhone: 'Retirer ce téléphone', newTitle: 'Nouveau téléphone ?',
+    revokePhone: 'Retirer ce téléphone', revokeThis: 'Retirer ce téléphone', revokeAsk: 'Retirer ce téléphone ? Vous ne recevrez plus ses alertes.', revokeYes: 'Oui, retirer', cancel: 'Annuler', lastSeenLong: 'Vu pour la dernière fois', newTitle: 'Nouveau téléphone ?',
     newText: 'Reliez le nouveau téléphone avec un QR code, puis retirez l’ancien ici.',
-    linkOther: 'Relier un autre téléphone', backToPhone: 'Annuler',
+    linkOther: 'Relier un autre téléphone',
     steps: [
       'Réinitialisez le téléphone de l’enfant (paramètres d’usine).',
       'Sur l’écran de bienvenue, touchez 6 fois le même endroit de l’écran.',
@@ -1293,9 +1293,9 @@ const mg: Messages = {
     progress: (n: number, total: number): string => `Dingana ${n} amin’ny ${total}`, duration: '≈ 5 min', stepTitles: ['Avereno ho toy ny vaovao ny finday', 'Kitiho in-6 ny efijery', 'Scanneo ny QR code'], stepSubs: ['Avereno amin’ny paramètres d’usine.', 'Eo amin’ny efijery fandraisana, amin’ny toerana iray ihany.', 'Avy eo ampifandraiso amin’ny Wi-Fi ny finday.'], warnA: 'Rehefa voarindra, ', warnLocked: 'mihidy', warnB: ' ny finday : tsy azo ivoahana raha tsy amin’ny ', warnCode: 'kaody ray aman-dreny 6 isa', warnC: '.', waiting: 'Miandry ny finday…',
     title: (name: string) => `Handrindra ny findain’i ${name}`,
     linkedTitle: (name: string) => `Findain’i ${name}`, linkedOn: (date: string) => `Nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
-    revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
+    revokeThis: 'Esory ity finday ity', revokeAsk: 'Esorina ity finday ity ? Tsy handray ny fampitandremany intsony ianao.', revokeYes: 'Eny, esory', cancel: 'Aoka ihany', lastSeenLong: 'Hita farany', revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
     newText: 'Ampifandraiso amin’ny QR code ny finday vaovao, avy eo esory eto ny taloha.',
-    linkOther: 'Ampifandraiso finday hafa', backToPhone: 'Hanafoana',
+    linkOther: 'Ampifandraiso finday hafa',
     steps: [
       'Avereno amin’ny toerana niaviany ny findain’ilay zaza (paramètres d’usine).',
       'Eo amin’ny efijery fandraisana, kitiho in-6 eo amin’ny toerana iray ihany.',
@@ -2277,9 +2277,9 @@ const en: Messages = {
     progress: (n: number, total: number): string => `Step ${n} of ${total}`, duration: '≈ 5 min', stepTitles: ['Reset the phone', 'Tap the screen 6 times', 'Scan the QR code'], stepSubs: ['Restore its factory settings.', 'On the welcome screen, on the same spot.', 'Then connect the phone to Wi-Fi.'], warnA: 'Once set up, the phone is ', warnLocked: 'locked', warnB: ': it can only be left with the ', warnCode: '6-digit parent code', warnC: '.', waiting: 'Waiting for the phone…',
     title: (name: string) => `Set up ${name}’s phone`,
     linkedTitle: (name: string) => `${name}’s phone`, linkedOn: (date: string) => `Linked on ${date}`, online: 'Online', seenShort: 'Seen',
-    revokePhone: 'Remove this phone', newTitle: 'New phone?',
+    revokeThis: 'Remove this phone', revokeAsk: 'Remove this phone? You will no longer get its alerts.', revokeYes: 'Yes, remove', cancel: 'Cancel', lastSeenLong: 'Last seen', revokePhone: 'Remove this phone', newTitle: 'New phone?',
     newText: 'Link the new phone with a QR code, then remove the old one here.',
-    linkOther: 'Link another phone', backToPhone: 'Cancel',
+    linkOther: 'Link another phone',
     steps: [
       'Reset the child’s phone (factory settings).',
       'On the welcome screen, tap the same spot 6 times.',

@@ -94,7 +94,6 @@ const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
 const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
 onBeforeUnmount(() => clearInterval(statusTimer))
 const lastSign = (d: ChildDevice) => Math.max(Date.parse(statusOf(d.id)?.statusAt ?? '') || 0, Date.parse(d.lastSeenAt) || 0)
-const online = (d: ChildDevice) => now.value - lastSign(d) < 20 * 60_000
 const seenAt = (d: ChildDevice) => {
   const at = new Date(lastSign(d))
   return dayKey(at) === dayKey(new Date(now.value)) ? formatClock(at) : `${formatDay(at.toISOString(), locale.value)} ${formatClock(at)}`
@@ -197,33 +196,66 @@ watch(childId, () => {
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
+      <!-- Maquette « Téléphone de Rasoa — mobile » (11/12/2026) : icône qui « respire » et coche, « Relié le … »,
+           tuiles Vu / Batterie (jauge qui se remplit) / Réseau (ondes), retrait confirmé sur place ; « Nouveau
+           téléphone ? » (échange animé) ; note du verrou (cadenas qui oscille). Animations coupées si mouvement réduit. -->
       <section v-for="d in devices" :key="d.id" class="card linked">
         <div class="linked-head">
-          <span class="phone-icon" aria-hidden="true"><AppIcon name="smartphone" :size="24" /></span>
+          <span class="dev-icon" aria-hidden="true">
+            <span class="ping" />
+            <span class="dev-tile"><AppIcon name="smartphone" :size="26" /></span>
+            <span class="dev-ok"><AppIcon name="check" :size="12" /></span>
+          </span>
           <span class="linked-text">
             <strong>{{ d.model || t.pairing.unknownModel }}</strong>
-            <span class="meta">{{ t.pairing.linkedOn(formatDay(d.createdAt, locale)) }}</span>
+            <span class="linked-pill">{{ t.pairing.linkedOn(formatDay(d.createdAt, locale)) }}</span>
           </span>
-          <span v-if="online(d)" class="online"><span class="dot" aria-hidden="true" />{{ t.pairing.online }}</span>
         </div>
-        <dl class="tiles">
-          <div><dt>{{ t.pairing.seenShort }}</dt><dd>{{ seenAt(d) }}</dd></div>
-          <div><dt>{{ t.phoneState.battery }}</dt><dd>{{ battery(d) }}</dd></div>
-          <div><dt>{{ t.phoneState.network }}</dt><dd>{{ network(d) }}</dd></div>
+        <dl class="dev-tiles">
+          <div class="tile seen">
+            <span class="tile-icon" aria-hidden="true"><AppIcon name="clock" :size="20" /></span>
+            <span><dt>{{ t.pairing.lastSeenLong }}</dt><dd>{{ seenAt(d) }}</dd></span>
+          </div>
+          <div class="tile battery">
+            <dt>{{ t.phoneState.battery }}</dt>
+            <dd>
+              <span class="batt" aria-hidden="true"><span class="batt-fill" :style="{ width: `${Math.max(0, Math.min(100, statusOf(d.id)?.batteryPct ?? 0))}%` }" /></span>
+              {{ battery(d) }}
+            </dd>
+          </div>
+          <div class="tile network">
+            <dt>{{ t.phoneState.network }}</dt>
+            <dd>
+              <svg v-if="statusOf(d.id)?.network === 'wifi'" class="waves" width="22" height="18" viewBox="0 0 24 20" aria-hidden="true"><path class="w3" d="M2 7a15 15 0 0 1 20 0" /><path class="w2" d="M5.5 11a10 10 0 0 1 13 0" /><path class="w1" d="M9 15a5 5 0 0 1 6 0" /><circle cx="12" cy="18" r="1.4" /></svg>
+              <AppIcon v-else :name="statusOf(d.id)?.network === 'none' ? 'signal-off' : 'signal'" :size="20" class="net-icon" />
+              {{ network(d) }}
+            </dd>
+          </div>
         </dl>
-        <AppButton variant="ghost" block class="danger" :disabled="busy" @click="confirming.ask(d, $event)"><AppIcon name="trash" :size="20" />{{ t.pairing.revokePhone }}</AppButton>
+        <button v-if="confirming.target.value?.id !== d.id" type="button" class="remove" :disabled="busy" @click="confirming.ask(d, $event)">
+          <AppIcon name="trash" :size="19" />{{ t.pairing.revokeThis }}
+        </button>
+        <div v-else class="confirm-inline" role="group" :aria-label="t.pairing.revokeAsk">
+          <p>{{ t.pairing.revokeAsk }}</p>
+          <div class="confirm-actions">
+            <button type="button" class="c-cancel" :disabled="busy" @click="confirming.close()">{{ t.pairing.cancel }}</button>
+            <button type="button" class="c-ok" :disabled="busy" @click="revoke">{{ t.pairing.revokeYes }}</button>
+          </div>
+        </div>
       </section>
       <section class="card new-phone" :aria-labelledby="`new-phone-${childId}`">
-        <h2 :id="`new-phone-${childId}`">{{ t.pairing.newTitle }}</h2>
+        <div class="new-head">
+          <span class="swap-art" aria-hidden="true">
+            <svg width="20" height="30" viewBox="0 0 20 30" class="old"><rect x="2" y="2" width="16" height="26" rx="3.5" /></svg>
+            <svg class="swap" width="18" height="14" viewBox="0 0 24 18"><path d="M3 9h17M14 3l6 6-6 6" /></svg>
+            <svg width="20" height="30" viewBox="0 0 20 30" class="new"><rect x="2" y="2" width="16" height="26" rx="3.5" /><path d="M8 23h4" /></svg>
+          </span>
+          <h2 :id="`new-phone-${childId}`">{{ t.pairing.newTitle }}</h2>
+        </div>
         <p class="help">{{ t.pairing.newText }}</p>
-        <AppButton variant="ghost" block class="btn-tinted" @click="pairingMode = true"><AppIcon name="qr" :size="20" />{{ t.pairing.linkOther }}</AppButton>
+        <AppButton block class="new-btn" @click="pairingMode = true"><AppIcon name="qr" :size="20" />{{ t.pairing.linkOther }}</AppButton>
       </section>
-      <p class="warning lock-note"><AppIcon name="lock" :size="18" />{{ t.pairing.warning }}</p>
-      <ConfirmSheet
-        v-if="confirming.target.value" id="device-revoke" confirm-icon="trash" :title="t.pairing.revokeTitle(confirming.target.value.model || t.pairing.unknownModel)"
-        :items="t.pairing.revokeItems" :confirm="t.pairing.confirmRevoke" :busy="busy" :opener="confirming.opener.value"
-        @close="confirming.close()" @confirm="revoke"
-      />
+      <p class="lock-note"><span class="lock-chip" aria-hidden="true"><AppIcon name="lock" :size="20" class="wiggle" /></span><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
     </template>
     <template v-else>
       <!-- Étapes en pastilles numérotées avec icône, QR à côté sur ordinateur (NAR-229, design
@@ -255,8 +287,7 @@ watch(childId, () => {
           <p class="help">{{ t.pairing.openApp }}</p>
         </template>
         <p v-else-if="expired" class="help" role="status">{{ t.pairing.expired }}</p>
-        <!-- Venu de « Relier un autre téléphone » : retour à la carte du téléphone relié. -->
-        <AppButton v-if="pairingMode && devices.length" variant="ghost" :disabled="busy" @click="pairingMode = false; stopTimers(); qr = ''; expiresAt = ''">{{ t.pairing.backToPhone }}</AppButton>
+        <!-- « Annuler » retiré (retour utilisateur du 11/12/2026) : on quitte par la flèche de retour. -->
         <AppButton v-if="!qr" :disabled="busy" @click="show">
           <AppIcon :name="expiresAt || justPaired ? 'refresh' : 'qr'" :size="20" />{{ expiresAt || justPaired ? t.pairing.renew : t.pairing.show }}
         </AppButton>
@@ -648,6 +679,307 @@ h2 {
   .waiting-icon::before,
   .waiting-icon::after {
     animation: none;
+    opacity: 0;
+  }
+}
+.linked {
+  display: grid;
+  gap: var(--space-3);
+  padding: 18px;
+  border-radius: 26px;
+}
+.linked-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.dev-icon {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.ping,
+.dev-tile {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+}
+.ping {
+  background: color-mix(in srgb, var(--call) 30%, var(--surface));
+  animation: ping 2.2s ease-out infinite;
+}
+.dev-tile {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--call) 16%, var(--surface));
+  color: var(--icon-device);
+}
+.dev-ok {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-color, #fff);
+}
+.linked-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.linked-text strong {
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.linked-pill {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--call) 14%, var(--surface));
+  color: var(--accent-deep);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.dev-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.dev-tiles .tile {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+}
+.dev-tiles dt {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.dev-tiles dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.tile.seen {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: color-mix(in srgb, var(--icon-call, #4f7fd1) 10%, var(--surface));
+}
+.tile.seen dt {
+  color: color-mix(in srgb, var(--icon-device) 80%, var(--text));
+}
+.tile-icon :deep(svg) {
+  color: var(--on-color, #fff) !important;
+}
+.tile-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--icon-call, #4f7fd1);
+  color: var(--on-color, #fff);
+}
+.tile.battery {
+  background: color-mix(in srgb, var(--call) 12%, var(--surface));
+}
+.tile.battery dt {
+  color: var(--accent-deep);
+}
+.batt {
+  position: relative;
+  box-sizing: border-box;
+  width: 30px;
+  height: 15px;
+  padding: 2px;
+  border: 2px solid var(--accent-deep);
+  border-radius: 4px;
+}
+.batt::after {
+  position: absolute;
+  top: 3px;
+  right: -5px;
+  width: 3px;
+  height: 5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent-deep);
+  content: '';
+}
+.batt-fill {
+  display: block;
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--accent);
+  animation: fill 1.4s cubic-bezier(0.3, 1, 0.4, 1) both;
+}
+.tile.network {
+  background: color-mix(in srgb, #6a4db0 10%, var(--surface));
+}
+.tile.network dt {
+  color: #533c86;
+}
+.waves path {
+  fill: none;
+  stroke: #6a4db0;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.waves circle {
+  fill: #6a4db0;
+}
+.waves .w1 { animation: wave 1.6s ease-in-out infinite; }
+.waves .w2 { animation: wave 1.6s ease-in-out 0.25s infinite; }
+.waves .w3 { animation: wave 1.6s ease-in-out 0.5s infinite; }
+.net-icon {
+  color: #6a4db0;
+}
+.remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  border: 1.5px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--danger);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.confirm-inline {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  animation: pop 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.confirm-inline p {
+  margin: 0;
+  color: color-mix(in srgb, var(--danger) 70%, var(--text));
+  font-weight: 700;
+}
+.confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+.confirm-actions button {
+  flex: 1;
+  height: 46px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.c-cancel {
+  background: var(--surface);
+  color: var(--text);
+}
+.c-ok {
+  background: var(--danger);
+  color: var(--on-color, #fff);
+}
+.remove:focus-visible,
+.confirm-actions button:focus-visible {
+  outline: var(--focus-ring);
+}
+.new-phone {
+  display: grid;
+  gap: var(--space-3);
+  padding: 18px;
+  border-radius: 26px;
+}
+.new-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.new-head h2 {
+  margin: 0;
+}
+.swap-art {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--surface-muted);
+}
+.swap-art .old rect {
+  fill: none;
+  stroke: var(--text-mute);
+  stroke-width: 2.2;
+}
+.swap-art .new rect {
+  fill: color-mix(in srgb, var(--call) 16%, var(--surface));
+  stroke: var(--accent-deep);
+  stroke-width: 2.4;
+}
+.swap-art .new path {
+  stroke: var(--accent-deep);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.swap-art .swap path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.swap {
+  animation: swap 1.8s ease-in-out infinite;
+}
+.lock-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--accent-orange-deep) 14%, var(--surface));
+  color: color-mix(in srgb, var(--accent-orange-deep) 55%, var(--text));
+}
+.lock-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-orange-deep) 30%, var(--surface));
+}
+.wiggle {
+  animation: wiggle 2.8s ease-in-out infinite;
+  transform-origin: 50% 30%;
+}
+@keyframes ping { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.45); opacity: 0; } }
+@keyframes fill { 0% { width: 0; } }
+@keyframes wave { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes swap { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(5px); } }
+@keyframes pop { 0% { transform: scale(0.85); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ping, .batt-fill, .waves path, .swap, .confirm-inline, .wiggle {
+    animation: none;
+  }
+  .ping {
     opacity: 0;
   }
 }
