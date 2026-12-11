@@ -208,6 +208,11 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 }
 .warn .s-text span {
   color: #6b4a3a;
+  /* NAR-231 : le numéro bloqué tient sur une ligne ; faute de place, « Autoriser » passe dessous. */
+  white-space: nowrap;
+}
+.s-card.warn {
+  flex-wrap: wrap;
 }
 .q {
   display: grid;
@@ -223,7 +228,9 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 }
 .s-allow {
   flex: none;
-  min-height: 40px;
+  margin-left: auto;
+  /* Cible tactile de 48 px, comme partout (NAR-231). */
+  min-height: 48px;
   padding: 0 12px;
   border: 0;
   border-radius: 12px;
