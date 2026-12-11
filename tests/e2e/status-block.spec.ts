@@ -51,7 +51,7 @@ test('accueil lent : un seul indicateur, visible et annoncé, gardé de la famil
   await expect(loading(page)).toHaveAttribute('data-repere', '1')
   childrenGate.open()
   await expect(loading(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Fy / })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toBeVisible()
 })
 
 test('animations réduites : l’indicateur de chargement est immobile', async ({ page }) => {
@@ -96,7 +96,7 @@ test('accueil : erreur de chargement, puis « Réessayer » affiche les enfants'
   fail = false
   await alert.getByRole('button', { name: 'Réessayer' }).click()
   await expect(alert).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Fy / })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toBeVisible()
 })
 
 // Depuis NAR-185, chaque carte a sa page (le résumé a son propre bandeau : settings-summary.spec.ts).

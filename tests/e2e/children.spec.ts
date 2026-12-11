@@ -21,8 +21,10 @@ function childrenApi(initial: Kid[] = []) {
   return { handlers, items: () => items, set: (v: Kid[]) => { items = v } }
 }
 
-// Carte d'un enfant sur l'accueil (NAR-174) : bouton dont le nom commence par le prénom.
+// Carte d'un enfant sur l'accueil (NAR-174) : pour un contact, bouton dont le nom commence par le
+// prénom ; pour un gestionnaire, l'en-tête est un lien vers son profil (canvas, board 01, NAR-293).
 const cardButton = (page: import('@playwright/test').Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name} `) })
+const cardLink = (page: import('@playwright/test').Page, name: string) => page.getByRole('link', { name: `Modifier le profil de ${name}`, exact: true })
 const cardNames = (page: import('@playwright/test').Page) => page.locator('ul.cards li.child .name')
 
 test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gardée après rechargement', async ({ page }) => {
@@ -41,8 +43,8 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
   await expect(page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ })).toBeChecked()
   await page.locator('.form-bar').getByRole('button').last().click()
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(cardButton(page, 'Fy')).toBeVisible()
-  await expect(cardButton(page, 'Fy')).toContainText('Téléphone pas encore relié')
+  await expect(cardLink(page, 'Fy')).toBeVisible()
+  await expect(cardLink(page, 'Fy')).toContainText('Téléphone à relier · 5 min')
   // Couleur proposée d'office (NAR-222) mais pas envoyée tant qu'on ne la change pas : la
   // rotation reste celle du serveur, sous son verrou.
   expect(calls.find((r) => r.method() === 'POST' && r.url().endsWith('/api/children'))!.postDataJSON()).toEqual({ firstName: 'Fy', parentalConsent: true })
@@ -53,21 +55,23 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
   await page.getByRole('checkbox', { name: /autorité parentale sur cet enfant/ }).check()
   await page.locator('.form-bar').getByRole('button').last().click()
   await expect(cardNames(page)).toHaveText(['Fy', 'Tiana'])
-  // L'enfant tout juste ajouté est sélectionné : sa carte est dépliée.
-  await expect(cardButton(page, 'Tiana')).toHaveAttribute('aria-current', 'true')
-  await expect(cardButton(page, 'Fy')).not.toHaveAttribute('aria-current', 'true')
+  // L'enfant tout juste ajouté est sélectionné.
+  await expect(cardLink(page, 'Tiana')).toHaveAttribute('aria-current', 'true')
+  await expect(cardLink(page, 'Fy')).not.toHaveAttribute('aria-current', 'true')
   expect(api.items().map((c) => [c.firstName, c.avatarColor])).toEqual([['Fy', 'orange'], ['Tiana', 'violet']])
 
-  await cardButton(page, 'Fy').click()
-  await page.reload()
-  await expect(cardButton(page, 'Fy')).toHaveAttribute('aria-current', 'true')
-  await cardButton(page, 'Tiana').click()
-  await page.reload()
-  await expect(cardButton(page, 'Tiana')).toHaveAttribute('aria-current', 'true')
+  // L'en-tête sélectionne l'enfant et ouvre son profil ; la sélection survit au rechargement.
+  await cardLink(page, 'Fy').click()
+  await expect(page).toHaveURL(new RegExp(`/espace/enfant/${api.items()[0].id}$`))
+  await page.goto('/espace')
+  await expect(cardLink(page, 'Fy')).toHaveAttribute('aria-current', 'true')
+  await cardLink(page, 'Tiana').click()
+  await page.goto('/espace')
+  await expect(cardLink(page, 'Tiana')).toHaveAttribute('aria-current', 'true')
 })
 
-test('renommer puis retirer un enfant par le crayon de la carte (feuille de confirmation)', async ({ page }) => {
-  // Menu « ⋯ » : carte d'un enfant relié (NAR-289 : sans téléphone, un crayon le remplace).
+test('renommer puis retirer un enfant par l’en-tête de la carte (feuille de confirmation)', async ({ page }) => {
+  // L'en-tête de la carte (gestionnaire) ouvre le profil, téléphone relié ou non (board 01).
   const api = childrenApi([{ ...kid(1, 'Fy'), phoneLastSeenAt: new Date().toISOString() }, kid(2, 'Tiana', 'blue')])
   const fy = api.items()[0]
   const calls = await mockApi(page, {
@@ -78,13 +82,13 @@ test('renommer puis retirer un enfant par le crayon de la carte (feuille de conf
     [`DELETE /api/children/${fy.id}`]: () => { api.set(api.items().slice(1)); return { body: { ok: true } } }
   })
   await page.goto('/espace')
-  // Crayon « Modifier le profil » sur la carte (le menu « ⋯ » est retiré du téléphone, 11/12/2026).
+  // En-tête « Modifier le profil » de la carte (crayon et menu « ⋯ » retirés du téléphone, board 01).
   await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByLabel('Prénom')).toHaveValue('Fy')
   await page.getByLabel('Prénom').fill('Fyfy')
   await page.locator('.form-bar').getByRole('button').last().click()
-  await expect(cardButton(page, 'Fyfy')).toBeVisible()
+  await expect(cardLink(page, 'Fyfy')).toBeVisible()
 
   await page.getByRole('link', { name: 'Modifier le profil de Fyfy' }).click()
   const isDelete = (r: import('@playwright/test').Request) => r.method() === 'DELETE'

@@ -3,7 +3,7 @@
 // l'alerte sur son accueil, et la notification push part vers son jeton (fournisseur factice
 // de la recette, PUSH_PROVIDER par défaut hors production) : ligne de la file envoyée, lue par
 // le compte propriétaire faute d'accès aux envois en mémoire du serveur.
-import { test, expect, newClient, api, asOwner } from './support.mjs'
+import { test, expect, newClient, api, asOwner, isDesktop } from './support.mjs'
 
 const PHONE = { origin: 'https://localhost' }
 const device = (page, method, path, { token, data } = {}) => page.request.fetch(`/api/device${path}`, {
@@ -23,23 +23,34 @@ test('la batterie de l’enfant passe sous 15 % : le parent voit l’alerte et r
   // Jeton push de la session du parent (son app l'enregistre après la permission, NAR-179).
   expect((await api(page, 'PUT', '/push/token', { token: `fcm-recette-${fy.id}`, platform: 'android', lang: 'fr' })).ok()).toBe(true)
 
-  // En sécurité d'abord : tuiles, aucune alerte.
+  // Tout va bien d'abord, aucune alerte. Ordinateur : relevés détaillés et pastille « En sécurité »
+  // de l'enfant (NAR-192) ; téléphone (canvas, board 01) : « En ligne · vu à » et la batterie en pile.
   expect((await device(page, 'POST', '/heartbeat', { token: accessToken, data: { batteryPct: 60, charging: false, network: 'mobile', simState: 'ready' } })).ok()).toBe(true)
   await page.goto('/espace')
   const state = page.getByRole('region', { name: 'État du téléphone de Fy' })
-  await expect(state.getByRole('definition')).toHaveText(['60 %', 'Mobile', 'SIM OK'])
-  // Ligne d'état de la carte (NAR-192) : pastille « En sécurité » et dernier passage.
-  const card = page.getByRole('button', { name: /^Fy / })
-  await expect(card).toContainText(/En sécurité\s*vu à \d\d:\d\d$/)
+  const kid = page.getByRole('button', { name: /^Fy / })
+  if (isDesktop(page)) {
+    await expect(state.getByRole('definition')).toHaveText(['60 %', 'Mobile', 'SIM OK'])
+    await expect(kid).toContainText('En sécurité')
+  } else {
+    await expect(page.getByText(/^En ligne · vu à \d\d:\d\d$/)).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Batterie 60 %' })).toBeVisible()
+  }
   await expect(page.getByRole('alert')).toHaveCount(0)
 
   // 12 % hors charge : alerte sur l'accueil.
   expect((await device(page, 'POST', '/heartbeat', { token: accessToken, data: { batteryPct: 12, charging: false, network: 'mobile', simState: 'ready' } })).ok()).toBe(true)
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('Batterie faible')
-  await expect(card).toContainText(/À vérifier\s*vu à \d\d:\d\d$/)
-  // « en défaut » : préfixe lu par les lecteurs d'écran sur une tuile en alerte (NAR-192).
-  await expect(state.getByRole('definition').first()).toHaveText(/^en défaut\s*12 %$/)
+  if (isDesktop(page)) {
+    await expect(kid).toContainText('À vérifier')
+    // « en défaut » : préfixe lu par les lecteurs d'écran sur un relevé en alerte (NAR-192).
+    await expect(state.getByRole('definition').first()).toHaveText(/^en défaut\s*12 %$/)
+  } else {
+    // Plus « En ligne » : la carte dit le dernier passage, la pile montre 12 %.
+    await expect(page.getByText(/^En ligne · vu à/)).toHaveCount(0)
+    await expect(page.getByRole('img', { name: 'Batterie 12 %' })).toBeVisible()
+  }
 
   // Une notification, une seule, partie vers le jeton du parent (file traitée toutes les 10 s).
   const pushes = () => asOwner(async (db) => (await db.query(
