@@ -493,3 +493,16 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   « Rejoindre la famille », « Connecté en tant que … ».
 - Écarts (NAR-264) : barre d'étapes, « Refuser », « Changer de compte », « 60 secondes » ; l'en-tête du site (logo, langue)
   reste au-dessus des écrans d'inscription et d'invitation.
+
+**Tranches 7 et 8 (NAR-270) : Mon compte, alerte SOS, « Où est … ? », déroulé d'un SOS (pages 2, 12, 14, 29).**
+- **Mon compte** : carte d'identité (initiale, nom, adresse ou numéro), liste dépliable (Langue et sa valeur, Double
+  authentification et sa pastille, Navigateurs de confiance (libellé exact : ce sont les navigateurs de la double authentification, pas les sessions), Application mobile, Administration pour l’équipe ; pastille « Désactivée » seulement pour l’équipe, seule à pouvoir l’activer), notifications
+  (app), « Se déconnecter » bordé, puis la suppression du compte. Écarts : les lignes se déplient sur place (pas de pages) ;
+  la suppression garde sa carte (mot de passe redemandé), « Céder mon rôle à Rivo » (page 42) attend NAR-264.
+- **Alerte SOS** : retour en haut à gauche, « • SOS EN COURS · 1 MIN », carte et position dans une même carte, « QUI S'EN
+  OCCUPE », « Appeler Fy » puis « Je m'en occupe » bordé, « J'arrive » gardé en lien discret. Écarts (NAR-264) : nom du lieu,
+  Ouvrir dans Maps, Copier, arrêter la sirène.
+- **Où est … ?** : « ‹ Où est Fy ? », note en encadré, carte, position, « Actualiser la position ». Écarts : nom du lieu,
+  Maps, Copier (NAR-264).
+- **Déroulé d'un SOS** : « ‹ SOS de Fy » daté, carte rose de l'issue, « CE QUI S'EST PASSÉ » en frise à points, note.
+  Écart : « Résolu en 1 min » (durée) non calculé.

@@ -48,7 +48,7 @@ test('second facteur demandé puis vérifié', async ({ page }) => {
   // Administrateur : le back-office s'ouvre depuis « Mon compte » (onglet Famille, NAR-209).
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Famille' }).click()
   await page.getByRole('link', { name: /^Mon compte/ }).click()
-  await expect(page.getByRole('region', { name: 'Langue et session' }).getByRole('link', { name: 'Administration' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Administration' })).toBeVisible()
 })
 
 test('lien de réinitialisation : jeton retiré de la barre d’adresse et envoyé au serveur', async ({ page }) => {

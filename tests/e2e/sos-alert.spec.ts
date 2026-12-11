@@ -47,7 +47,7 @@ test('bandeau SOS sur l’accueil, puis l’écran de l’alerte : enfant, heure
   await expect(page.getByText('Papa arrive')).toBeVisible()
   await expect(page.getByText('Mamie a vu l’alerte')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Appeler Fy' })).toHaveAttribute('href', 'tel:+261341234567')
-  await expect(page.getByText('Les autres parents verront que vous vous en occupez.')).toBeVisible()
+  await expect(page.getByText('Les autres parents verront que vous prenez le relais.')).toBeVisible()
   // Plein écran : ni onglets ni bandeau sur l'écran de l'alerte.
   await expect(page.getByRole('navigation', { name: /onglets|Navigation/i })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Alertes SOS en cours' })).toHaveCount(0)
@@ -60,9 +60,9 @@ test('« J’arrive » puis « Je prends en charge » : l’écran le dit, le bo
   await page.getByRole('button', { name: 'J’arrive' }).click()
   await expect(page.getByText('Vous arrivez')).toBeVisible()
   await expect(page.getByRole('button', { name: 'J’arrive' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Je prends en charge' }).click()
+  await page.getByRole('button', { name: 'Je m’en occupe' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Vous avez pris en charge cette alerte.' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Je prends en charge' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Je m’en occupe' })).toHaveCount(0)
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/handle'))).toHaveLength(1)
 })
 
@@ -76,7 +76,7 @@ test('déjà pris en charge par un autre parent : message, puis l’écran le mo
     }
   })
   await page.goto(`/espace/sos/${SOS_ID}`)
-  await page.getByRole('button', { name: 'Je prends en charge' }).click()
+  await page.getByRole('button', { name: 'Je m’en occupe' }).click()
   await expect(page.getByRole('alert')).toHaveText('Un autre parent vient de la prendre en charge.')
   await expect(page.getByRole('status').filter({ hasText: 'Pris en charge par Maman' })).toBeVisible()
   await expect(page.getByText('Maman s’en occupe')).toBeVisible()
@@ -86,7 +86,7 @@ test('SOS annulé par l’enfant : l’écran le dit, plus d’action', async ({
   await setup(page, { alert: details({ status: 'cancelled', cancelledAt: new Date().toISOString(), position: null, events: [] }) })
   await page.goto(`/espace/sos/${SOS_ID}`)
   await expect(page.getByRole('status').filter({ hasText: 'Fy a annulé le SOS dans les premières secondes.' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Je prends en charge' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Je m’en occupe' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Retour à l’accueil' })).toBeVisible()
 })
 
@@ -116,7 +116,7 @@ test('alerte échue (15 min) : plus de « J’arrive » ni de prise en charge', 
   await page.goto(`/espace/sos/${SOS_ID}`)
   await expect(page.getByRole('status').filter({ hasText: 'Suivi en direct terminé (15 minutes).' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'J’arrive' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Je prends en charge' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Je m’en occupe' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Appeler Fy' })).toBeVisible()
 })
 

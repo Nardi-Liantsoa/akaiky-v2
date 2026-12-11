@@ -112,14 +112,14 @@ test('parent connecté : pas d’en-tête global ; Famille mène à « Mon compt
   await expect(page.getByRole('banner')).toHaveCount(0)
   await expect(tabs.getByRole('link', { name: 'Famille' })).toHaveAttribute('aria-current', 'page')
   await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1)
-  const account = page.getByRole('region', { name: 'Langue et session' })
-  // Administration réservée aux administrateurs ; pas de lien de la page vers elle-même.
-  await expect(account.getByRole('link')).toHaveCount(0)
+  // Administration réservée aux administrateurs.
+  await expect(page.getByRole('link', { name: 'Administration' })).toHaveCount(0)
 
-  // Langue : toute l'interface suit, la barre d'onglets comprise.
-  await account.getByLabel('Langue').selectOption('en')
+  // Langue (liste dépliable, refonte NAR-270) : toute l'interface suit, la barre d'onglets comprise.
+  await page.getByRole('button', { name: /^Langue/ }).click()
+  await page.getByLabel('Langue', { exact: true }).selectOption('en')
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
-  await page.getByRole('region', { name: 'Language and session' }).getByLabel('Language').selectOption('fr')
+  await page.getByLabel('Language', { exact: true }).selectOption('fr')
 
   // Lien retour vers Famille.
   await page.getByRole('link', { name: 'Retour à la famille' }).click()
@@ -141,7 +141,7 @@ test('déconnexion depuis Famille : retour à l’accueil public, avec son en-t�
   })
   await page.goto('/espace/famille')
   await page.getByRole('link', { name: /^Mon compte/ }).click()
-  await page.getByRole('region', { name: 'Langue et session' }).getByRole('button', { name: 'Déconnexion' }).click()
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await expect(page).toHaveURL(/\/$/)
   expect(calls.some((r) => r.method() === 'POST' && r.url().endsWith('/api/auth/logout'))).toBe(true)
   // Visiteur : l'en-tête global revient, sans les liens du compte.
@@ -160,7 +160,7 @@ test('administrateur parent : Administration dans « Mon compte », en-tête sur
   })
   await page.goto('/espace/famille')
   await page.getByRole('link', { name: /^Mon compte/ }).click()
-  await page.getByRole('region', { name: 'Langue et session' }).getByRole('link', { name: 'Administration' }).click()
+  await page.getByRole('link', { name: 'Administration' }).click()
   await expect(page).toHaveURL(/\/admin$/)
   const header = page.getByRole('banner')
   await expect(header.getByRole('link', { name: 'Sécurité' })).toBeVisible()

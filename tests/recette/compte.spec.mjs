@@ -35,7 +35,7 @@ test('mauvais mot de passe refusé, déconnexion @C02 @C90', async ({ page }) =>
   // Sans famille encore, l'accueil propose de la créer ; l'initiale du compte mène à « Mon compte »,
   // qui porte la déconnexion (refonte NAR-269, PDF page 10).
   await page.getByRole('link', { name: 'Mon compte' }).click()
-  await page.getByRole('button', { name: 'Déconnexion' }).click()
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await expect(page).toHaveURL(/\/$/)
   await page.goto('/espace')
   await expect(page).toHaveURL(/\/connexion\?next=/)
