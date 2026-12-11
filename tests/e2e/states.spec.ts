@@ -63,6 +63,8 @@ test('A · téléphone muet : « Aucun signal depuis », batterie pleine, deux a
   await expect(card.getByRole('link', { name: 'Appeler Fy' })).toBeVisible()
   await expect(card.getByRole('link', { name: 'Où est Fy ?' })).toHaveAttribute('href', `/espace/enfant/${FY.id}/position`)
   await expect(card.getByText('Dernière position connue')).toBeVisible()
+  // « Me prévenir quand il revient » reste proposé sous les actions (décision du 11/12/2026).
+  await expect(card.getByRole('button', { name: 'Me prévenir quand il revient' })).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('A · chargement : formes grises à la taille des cartes, jamais un écran blanc', async ({ page }) => {

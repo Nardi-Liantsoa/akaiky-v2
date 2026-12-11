@@ -18,6 +18,7 @@ import { formatClock, formatDay } from '../../lib/format'
 import type { PhoneReading } from '../../api/devices'
 import { netOnline } from '../../lib/netOnline'
 import { getPosition } from '../../api/location'
+import BackOnlineToggle from './BackOnlineToggle.vue'
 import { shortDuration } from '../../lib/sosTime'
 import AppIcon from '../ui/AppIcon.vue'
 
@@ -160,6 +161,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
               <RouterLink v-if="!offline || sosOf(c)" class="btn soft" :to="{ name: 'position', params: { id: c.id } }"><AppIcon name="pin" :size="18" />{{ t.locate.menu(c.firstName) }}</RouterLink>
             </div>
             <p v-if="offline && c.phone" class="call-note center">{{ t.homeStates.callNoInternet }}</p>
+            <!-- Décision utilisateur du 11/12/2026 : gardé sous les actions du téléphone muet (NAR-311). -->
+            <BackOnlineToggle v-if="mutedOf(c)" :child-id="c.id" :watching="readingFor[c.id]?.backOnlineWatch ?? false" />
             <DayChips v-if="!sosOf(c)" :child-id="c.id" :pending="offline" :muted="mutedOf(c)" :position-at="mutedOf(c) ? (loadPosition(c.id), positionAt[c.id]) : null" />
           </div>
         </template>
