@@ -53,7 +53,7 @@ test('« Où est Fy ? » : un contact la demande depuis la carte, la carte la mo
   await expect(page.getByRole('link', { name: /^Modifier/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Où est Fy ?' }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Où est Fy ?' })).toBeVisible()
-  await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()
+  await expect(page.getByText('Fy voit « on regarde où tu es »')).toBeVisible()
   await expect(page.getByRole('status')).toContainText(/Relevée il y a \d+ s · ±15 m/)
   await expect(page.getByRole('img', { name: 'Carte : position de Fy' }).locator('canvas')).toBeVisible()
   await expect(page.getByText('© OpenStreetMap')).toBeVisible()

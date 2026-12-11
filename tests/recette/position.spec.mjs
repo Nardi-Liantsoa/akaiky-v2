@@ -26,7 +26,7 @@ test('« Où est Fy ? » : la position arrive sur la carte en moins de 30 s, fon
   const t0 = Date.now()
   await page.goto('/espace')
   await page.getByRole('link', { name: 'Où est Fy ?' }).click()
-  await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()
+  await expect(page.getByText('Fy voit « on regarde où tu es »')).toBeVisible()
 
   // Le téléphone voit la demande (son relevé de 15 s), puis envoie un relevé pris après elle.
   await expect.poll(async () => (await (await device(page, 'GET', '/locate', { token: accessToken })).json()).pending, { timeout: 15000 }).toBe(true)
