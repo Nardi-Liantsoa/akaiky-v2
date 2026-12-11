@@ -42,7 +42,7 @@ test('bandeau SOS sur l’accueil, puis l’écran de l’alerte : enfant, heure
   await banner.getByRole('link', { name: 'Voir l’alerte' }).click()
   await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS_ID}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Fy a besoin d’aide' })).toBeVisible()
-  await expect(page.getByText(/^batterie 61 % · Déclenché à \d\d:\d\d$/)).toBeVisible()
+  await expect(page.getByText(/^Batterie 61 % · Déclenché à \d\d:\d\d$/)).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Position -18,91456, 47,53123' })).toContainText(/En direct · mis à jour il y a \d+ s · ±15 m/)
   await expect(page.getByText('Papa arrive')).toBeVisible()
   await expect(page.getByText('Mamie a vu l’alerte')).toBeVisible()

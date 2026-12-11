@@ -118,7 +118,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   // Retour de l'historique (bouton retour d'Android) : même résumé, même enfant ; Fy
   // choisie sur la page de section reste choisie au retour.
   await row(page, 'Plages horaires').click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Plages horaires' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ses horaires' })).toBeVisible()
   await page.getByRole('button', { name: /Enfant affiché : Tiana/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Fy/ }).click()
   await expect(page.getByRole('button', { name: /Enfant affiché : Fy/ })).toBeVisible()
@@ -131,7 +131,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
 test('une section ouverte par son adresse : le retour mène au résumé, sans quitter Réglages', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages/applications')
-  await expect(page.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ses applis' })).toBeVisible()
   await expect(page.locator('#applications').getByRole('listitem').filter({ hasText: 'Appareil photo' })).toBeVisible()
   await page.getByRole('link', { name: 'Retour aux réglages' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
@@ -143,7 +143,7 @@ test('page de section sans enfant : un seul h1, au nom de la section', async ({ 
   await page.goto('/espace/reglages/plages')
   await expect(page.getByText('Ajoutez d’abord un enfant pour régler son téléphone.')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-  await expect(page.getByRole('heading', { level: 1, name: 'Plages horaires' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ses horaires' })).toBeVisible()
 })
 
 // Carte du téléphone retirée de Réglages (11/12/2026) : le téléphone s'ouvre depuis la carte de l'enfant.

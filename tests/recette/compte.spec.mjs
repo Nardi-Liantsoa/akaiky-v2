@@ -10,7 +10,7 @@ test('inscription, confirmation par email, puis espace @C01 @C90', async ({ page
   await page.locator('#email').fill(email)
   await page.locator('#password').fill(PASSWORD)
   await page.getByRole('checkbox', { name: /majeur·e et j’ai l’autorité parentale/ }).check()
-  await page.getByRole('button', { name: 'Créer le compte' }).click()
+  await page.getByRole('button', { name: 'Créer mon compte' }).click()
   const mail = await mailFor(email, /Confirmez/)
   await page.goto(linkIn(mail))
   await page.getByRole('button', { name: 'Confirmer mon adresse' }).click()

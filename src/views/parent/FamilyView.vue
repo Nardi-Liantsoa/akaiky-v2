@@ -66,6 +66,7 @@ function edit(e?: MouseEvent) {
 // Zone sensible (owner) : suppression de la famille, mot de passe redemandé.
 const deleting = ref(false)
 const deleteError = ref('')
+const deleteSheet = ref<{ ask: (v: true, e?: Event) => void } | null>(null)
 async function removeFamily(password: string) {
   if (deleting.value) return
   deleting.value = true
@@ -174,6 +175,7 @@ async function save() {
         <nav v-if="!desktop" class="card links" :aria-label="t.parent.family.title">
           <RouterLink class="link-row" :to="{ name: 'securite' }"><span class="lr-label">{{ t.parent.account.title }}</span><span class="lr-sub">{{ t.family.accountSub }}</span><span class="chev" aria-hidden="true">›</span></RouterLink>
           <button v-if="canManage()" type="button" class="link-row" aria-haspopup="dialog" @click="openExport($event)"><span class="lr-label">{{ t.family.exportRow }}</span><span class="chev" aria-hidden="true">›</span></button>
+          <button v-if="family.data.role === 'owner'" type="button" class="link-row" aria-haspopup="dialog" @click="deleteSheet?.ask(true, $event)"><span class="lr-label">{{ t.deletion.familyAction }}</span><span class="chev" aria-hidden="true">›</span></button>
         </nav>
         <ChildSheet v-if="exporting" :title="t.dataExport.title" :opener="exportOpener" @close="exporting = false"><FamilyExport /></ChildSheet>
         <!-- Suppression sous les invitations (retour utilisateur du 11/12/2026). -->
@@ -205,7 +207,7 @@ async function save() {
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
       <template v-if="!desktop && family.status !== 'error' && family.data?.role === 'owner'">
-        <DeleteConfirm id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+        <DeleteConfirm ref="deleteSheet" id="delete-family" sheet-only :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
           :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
           :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </template>

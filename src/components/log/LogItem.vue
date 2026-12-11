@@ -120,7 +120,7 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
       <time class="tl-at" :datetime="item.at">{{ withDate ? `${formatDay(item.at, locale)} · ${time}` : time }}</time>
     </span>
   </li>
-  <li v-else-if="rail && story" class="story" :class="story.kind">
+  <li v-else-if="rail && story" class="story" :class="`is-${story.kind}`">
     <time class="s-at" :datetime="item.at">{{ time }}</time>
     <span v-if="story.kind === 'call'" class="s-card">
       <ChildAvatar :name="story.who" :color="contactColor" :size="34" />
@@ -213,6 +213,10 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 }
 .s-card.warn {
   flex-wrap: wrap;
+}
+/* Canvas, board 02 : « Autoriser » dans la ligne ; le titre passe sur deux lignes avant que le bouton ne descende. */
+.s-card.warn .s-text {
+  flex: 1 1 124px;
 }
 .q {
   display: grid;

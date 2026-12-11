@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { plageTitle } from '../../lib/plageTitle'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
@@ -50,7 +51,7 @@ const done = computed(() => {
   <!-- Canvas, board 01 (NAR-293) : la plage en barre qui avance, avec la règle qu'elle applique en clair. -->
   <RouterLink v-if="running.length" class="strip" :class="{ off: !online }" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
     <span class="top">
-      <strong>{{ running[0].label }}</strong>
+      <strong>{{ plageTitle(running[0].label, t) }}</strong>
       <span class="left">{{ online ? t.children.card.remaining(Math.floor(left / 60), left % 60) : s.unconfirmed }}</span>
     </span>
     <span class="track" aria-hidden="true"><span class="fill" :style="{ transform: `scaleX(${done / 100})` }" /></span>

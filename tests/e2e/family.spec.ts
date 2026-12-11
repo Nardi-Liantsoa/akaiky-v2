@@ -34,7 +34,7 @@ test('sans famille : création depuis l’accueil, puis onglets et famille affic
   await expect(page.getByRole('heading', { name: 'Famille Rakoto' })).toBeVisible()
   await expect(page.getByRole('listitem')).toHaveCount(1)
   // Board 10 (NAR-303) : ce que permet le rôle s'affiche entre le nom et le rôle.
-  await expect(page.getByRole('listitem')).toContainText(/Alice \(vous\)Peut tout régler et supprimer la familleParent principal/)
+  await expect(page.getByRole('listitem')).toContainText(/Alice \(vous\)Parent principal · peut tout régler/)
 })
 
 test('gestionnaire : renommer la famille', async ({ page }) => {

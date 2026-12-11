@@ -14,6 +14,11 @@ import { accentToken, initial, tintToken } from '../../lib/avatar'
 import { formatLongDate } from '../../lib/format'
 import { locale } from '../../composables/useT'
 import { loadContacts } from '../../store/contacts'
+import { getSchedules, type Schedule } from '../../api/schedules'
+import { activeWindow } from '../../lib/schedule'
+import { TZ } from '../../lib/format'
+import { plageTitle } from '../../lib/plageTitle'
+import { ref } from 'vue'
 import { canManage, family, loadFamily } from '../../store/family'
 
 // Cadre de Réglages (NAR-185), commun au résumé et aux pages de section : enfant affiché
@@ -47,7 +52,30 @@ const section = computed(() => route.meta.settingsSection)
 // Page d'une section : sa carte porte le h1. Tant qu'elle n'est pas affichée (chargement,
 // erreur, aucun enfant), le cadre le pose lui-même : un h1 par page, toujours.
 const showsCard = computed(() => family.status === 'ready' && children.status === 'ready' && !!current.value)
-const heading = computed(() => (section.value ? sectionTitle(section.value, t.value) : t.value.parent.settings.title))
+// Canvas, boards 05 à 08 : sur téléphone, l'en-tête reprend la tuile (« Qui peut l'appeler », « Ses messages »,
+// « Ses applis », « Ses horaires ») ; le menu ordinateur garde le nom de la section.
+// Canvas, board 29 : sous chaque enfant de la rangée, la plage en cours (« À l'école »), sinon relié ou à relier.
+const kidPlages = ref<Record<string, Schedule[]>>({})
+watch(() => children.items.map((c) => c.id).join(','), async () => {
+  if (children.items.length < 2) return
+  for (const c of children.items) {
+    const res = await getSchedules(c.id).catch(() => null)
+    if (res) kidPlages.value = { ...kidPlages.value, [c.id]: res }
+  }
+}, { immediate: true })
+function kidStatus(c: { id: string, phoneLastSeenAt: string | null }): string {
+  if (!c.phoneLastSeenAt) return t.value.parent.settings.toLink
+  const running = (kidPlages.value[c.id] ?? []).find((s) => s.enabled && activeWindow(new Date(), [s], TZ))
+  return running ? plageTitle(running.label, t.value) : t.value.parent.settings.linked
+}
+const heading = computed(() => {
+  const l = t.value.parent.settings.live
+  if (section.value && !desktop.value) {
+    const page = { contacts: l.pageContacts, templates: l.tileMessages, apps: l.tileApps, schedules: l.tileSchedules } as Partial<Record<string, string>>
+    if (page[section.value]) return page[section.value]!
+  }
+  return section.value ? sectionTitle(section.value, t.value) : t.value.parent.settings.title
+})
 // Téléphone (refonte NAR-267, maquette page 20) : « ‹ Contacts autorisés » en tête de page, le titre
 // de la section devient le h1 du cadre ; la carte de section ne le répète pas (SectionCard).
 const titleInHeader = computed(() => !desktop.value && !!section.value)
@@ -82,11 +110,9 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           <BackLink class="round" :to="{ name: 'reglages' }" label="" :aria-label="t.parent.settings.backLabel" />
           <span class="titles">
             <h1>{{ heading }}</h1>
-            <!-- Messages rapides (maquette « éditeur fusionné ») : sous-titre, pastille compacte. -->
-            <span v-if="section === 'templates' && current" class="sub">{{ t.templates.subtitle(current.firstName) }}</span>
           </span>
         </span>
-        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher :compact="section === 'templates'" /></span>
+        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
       </div>
       <!-- Canvas, boards 03 et 24 (NAR-295) : la date au-dessus de « Réglages » ; un enfant : sa pastille à droite ;
            plusieurs : une rangée pour choisir, et glisser l'écran change d'enfant. -->
@@ -103,7 +129,7 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           :style="c.id === current?.id ? { background: tintToken(c.avatarColor) } : undefined" @click="selectChild(c.id)"
         >
           <span class="kid-av" aria-hidden="true" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': accentToken(c.avatarColor), background: c.phoneLastSeenAt ? accentToken(c.avatarColor) : 'transparent' }">{{ initial(c.firstName) }}</span>
-          <span class="kid-text"><strong>{{ c.firstName }}</strong><span>{{ c.phoneLastSeenAt ? t.parent.settings.linked : t.parent.settings.toLink }}</span></span>
+          <span class="kid-text"><strong>{{ c.firstName }}</strong><span>{{ kidStatus(c) }}</span></span>
         </button>
       </div>
       <p v-if="!section && showsCard && children.items.length > 1" class="swipe-hint">{{ t.parent.settings.swipeHint }}</p>

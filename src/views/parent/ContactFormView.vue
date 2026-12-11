@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasSchoolPlage } from '../../lib/schoolPlage'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
@@ -31,7 +32,9 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 const t = useT()
 const route = useRoute()
 const router = useRouter()
+const school = ref(false)
 const childId = computed(() => String(route.params.childId))
+watch(childId, async (id) => { school.value = false; const yes = await hasSchoolPlage(id, t.value); if (id === childId.value) school.value = yes }, { immediate: true })
 const id = computed(() => (typeof route.params.id === 'string' ? route.params.id : null))
 const child = computed(() => children.items.find((c) => c.id === childId.value) ?? null)
 const existing = computed(() => (id.value && contacts.childId === childId.value ? contacts.items.find((c) => c.id === id.value) ?? null : null))
@@ -235,7 +238,7 @@ async function remove() {
           <label v-for="c in AVATAR_COLORS" :key="c" class="swatch" :class="{ on: color === c }" :style="{ background: colorToken(c) }"><input v-model="color" type="radio" name="contact-color" :value="c" :aria-label="t.children.colors[c]" /></label>
         </fieldset>
       </form>
-      <p class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent) }}</p>
+      <p class="consequence">{{ t.contacts.consequence(contacts.items.length + 1, linkedParent, school) }}</p>
       <AppButton type="submit" form="contact-form" class="submit" :disabled="busy">{{ t.contacts.addNamed(name.trim() || t.contacts.namePlaceholder) }}</AppButton>
     </template>
     <!-- Canvas, board 20 (NAR-297) : une fiche, avec son histoire ; chaque réglage modifié à part. -->

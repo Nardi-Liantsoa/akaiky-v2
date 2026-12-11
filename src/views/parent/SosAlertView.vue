@@ -159,6 +159,8 @@ const fromLog = typeof backPath === 'string' && router.resolve(backPath).name ==
 onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
 const backTarget = fromLog ? { name: 'journal' as const } : { name: 'espace' as const }
 const goBack = () => backTo(router, backTarget)
+// Canvas, board 23 : « Batterie 74 % · son téléphone sonne », majuscule en tête.
+const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 </script>
 
 <template>
@@ -181,7 +183,7 @@ const goBack = () => backTo(router, backTarget)
           <span class="h-av"><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
           <span class="h-text">
             <h1>{{ t.sosAlert.title(name) }}</h1>
-            <p class="meta">{{ [battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ') }}</p>
+            <p class="meta">{{ capFirst([battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ')) }}</p>
           </span>
         </div>
         <a v-if="child?.phone && alert.status !== 'cancelled'" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>

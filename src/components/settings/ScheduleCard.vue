@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { plageTitle } from '../../lib/plageTitle'
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 import { SCHEDULE_ICON_NAME, iconForName, scheduleIcon, type ScheduleIcon } from '../../lib/scheduleIcons'
@@ -321,7 +322,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
         </svg>
         <span class="clock-text">
           <span class="clock-kicker">{{ t.schedules.now }}</span>
-          <strong class="clock-title">{{ nowActive ? nowActive.label : t.schedules.clockFree }}</strong>
+          <strong class="clock-title">{{ nowActive ? plageTitle(nowActive.label, t) : t.schedules.clockFree }}</strong>
           <span v-if="nowActive" class="clock-sub">{{ leftNow(nowActive) }}</span>
           <span class="clock-next">{{ nextToday ? t.schedules.clockNext(nextToday.label, hhmm(nextToday.startMin)) : t.schedules.clockNoMore }}</span>
         </span>

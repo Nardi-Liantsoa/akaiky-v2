@@ -10,10 +10,12 @@ import SectionCard from '../ui/SectionCard.vue'
 // Le parent fait l'appel et renvoie l'erreur à afficher dans la feuille ; il ferme la
 // feuille en quittant l'écran (succès).
 // quiet : carte grise et lien rouge « Supprimer … » (ordinateur, maquette web pages 3 et 5) au lieu du bouton rouge.
-defineProps<{ id: string, title: string, lead: string, items?: string[], action: string, confirm: string, busy: boolean, error: string, quiet?: boolean }>()
+// sheetOnly : pas de carte, seulement la feuille, ouverte par le parent (`ask`) depuis sa propre ligne (canvas, board 10).
+defineProps<{ id: string, title: string, lead: string, items?: string[], action: string, confirm: string, busy: boolean, error: string, quiet?: boolean, sheetOnly?: boolean }>()
 const emit = defineEmits<{ confirm: [password: string], cancel: [] }>()
 const { target, opener, ask, close } = useConfirm<true>()
 
+defineExpose({ ask })
 function cancel() {
   close()
   emit('cancel')
@@ -21,7 +23,13 @@ function cancel() {
 </script>
 
 <template>
-  <SectionCard class="danger-zone" :class="{ quiet }" :title="title" :help="lead">
+  <ConfirmSheet
+    v-if="sheetOnly && target" :id="id" :title="title" :items="items" :confirm="confirm" :busy="busy" :error="error"
+    :opener="opener" require-password @close="cancel" @confirm="emit('confirm', $event)"
+  >
+    <slot />
+  </ConfirmSheet>
+  <SectionCard v-else-if="!sheetOnly" class="danger-zone" :class="{ quiet }" :title="title" :help="lead">
     <button v-if="quiet" type="button" class="btn-danger-link quiet-link" @click="ask(true, $event)">{{ action }}…</button>
     <AppButton v-else variant="danger" @click="ask(true, $event)"><AppIcon name="trash" :size="20" />{{ action }}</AppButton>
     <ConfirmSheet

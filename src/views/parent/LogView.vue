@@ -260,7 +260,8 @@ watch(stickyTop, (el) => {
 })
 onBeforeUnmount(() => sizer?.disconnect())
 // « Journal plus vivant » (NAR-290) : date en sur-titre, bandeau des SOS du jour, chronologie par moments.
-const headDay = computed(() => { const l = sheetDay.value; return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
+// Canvas, board 02 : « Vendredi 11 décembre », le jour et la date, sans « Aujourd'hui ».
+const headDay = computed(() => { const l = formatLongDate(new Date(`${shownDay.value}T09:00:00Z`), locale.value); return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
 const total = computed(() => chipCount('all') ?? items.value.length)
 const seenShort = computed(() => relativeTime(current.value?.phoneLastSeenAt ?? null, t.value, locale.value, new Date(), globalThis.Intl, true))
 // Dernière journée active (journée vide) : jours avec activité des 60 jours précédents, puis ses nombres.
@@ -430,6 +431,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
   display: grid;
 }
 .head-day {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   color: var(--text-soft);
   font-size: 0.92rem;
   font-weight: 800;
@@ -590,6 +596,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
 .part-count {
   letter-spacing: 0;
   text-transform: none;
+}
+.story-list {
+  /* Canvas, board 02 : l'heure au bord (44 px), sans le retrait par défaut de la liste. */
+  margin: 0;
+  padding: 0;
 }
 .rail-list {
   padding-top: 4px;

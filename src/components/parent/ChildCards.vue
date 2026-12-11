@@ -98,7 +98,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
                 <span class="segs" aria-hidden="true"><span class="on" /><span /><span /></span>
                 <span class="status">{{ t.children.card.toLink }}</span>
               </template>
-              <span v-else-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ t.children.card.sos }}</span>
+              <span v-else-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ `${t.children.card.sos} · ${t.children.card.liveSos.toLocaleLowerCase()}` }}</span>
               <span v-else-if="silentOf(c)" class="state offline" role="alert">{{ t.children.card.offlineFor(sinceText(c)) }}<span class="visually-hidden">{{ ` ${t.children.desktop.offlineHint(c.firstName)}` }}</span></span>
               <span v-else-if="onlineOf(c)" class="state online"><span class="dot" aria-hidden="true" />{{ t.children.card.onlineSeen(formatClock(new Date(c.phoneLastSeenAt))) }}</span>
               <span v-else class="status">{{ lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>

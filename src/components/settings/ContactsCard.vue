@@ -16,6 +16,7 @@ import { children } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
 import { canManage } from '../../store/family'
 import { isJustAdded } from '../../lib/contactPop'
+import { hasSchoolPlage } from '../../lib/schoolPlage'
 
 const props = defineProps<{ childId: string }>()
 const t = useT()
@@ -32,11 +33,13 @@ watch(() => props.childId, async (id) => {
   for (const i of page.items) if ((i.kind === 'call_in' || i.kind === 'call_out') && i.contactId && !map[i.contactId]) map[i.contactId] = i
   lastCall.value = map
 }, { immediate: true })
+const school = ref(false)
+watch(() => props.childId, async (id) => { school.value = false; const yes = await hasSchoolPlage(id, t.value); if (id === props.childId) school.value = yes }, { immediate: true })
 const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
 function lineOf(c: { id: string, memberRole: string | null }): string {
   const call = lastCall.value[c.id]
   if (call && (call.kind === 'call_in' || call.kind === 'call_out')) return contactExchange(call.at, call.durationS, childName.value, t.value, locale.value)
-  return isParent(c) ? t.value.contacts.noCallYet : t.value.contacts.notDuringSchedules
+  return isParent(c) ? t.value.contacts.noCallYet : school.value ? t.value.contacts.notDuringSchool : t.value.contacts.notDuringSchedules
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
 // Places autour de l'enfant (canvas, board 05) : une par contact possible, sur un cercle, la première en haut.
