@@ -12,6 +12,8 @@ import ChildAvatar from '../parent/ChildAvatar.vue'
 import ChildSheet from '../parent/ChildSheet.vue'
 
 const emit = defineEmits<{ changed: [] }>()
+// describe : ce que permet le rôle, sous le nom (ordinateur, maquette web page 3).
+defineProps<{ describe?: boolean }>()
 const t = useT()
 const busy = ref(false)
 const error = ref('')
@@ -81,13 +83,13 @@ function remove() {
       <li v-for="m in family.data.members" :key="m.userId">
         <button v-if="opens(m)" type="button" class="row" aria-haspopup="dialog" :disabled="busy" @click="openSheet(m, $event)">
           <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
-          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span></span>
+          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ t.family.roleHints[m.role] }}</span></span>
           <span class="role">{{ t.family.roles[m.role] }}</span>
           <AppIcon class="chevron" name="chevron-right" :size="20" />
         </button>
         <span v-else class="row">
           <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
-          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span></span>
+          <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ t.family.roleHints[m.role] }}</span></span>
           <span class="role">{{ t.family.roles[m.role] }}</span>
         </span>
       </li>
@@ -226,5 +228,11 @@ button.row:focus-visible {
 .error {
   color: var(--danger);
   font-weight: 700;
+}
+.hint {
+  display: block;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 600;
 }
 </style>

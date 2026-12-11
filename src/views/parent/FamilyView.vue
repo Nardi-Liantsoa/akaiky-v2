@@ -131,8 +131,22 @@ async function save() {
           <button v-if="canManage()" type="button" class="icon-button" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="20" /></button>
         </div>
         <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
-        <h2 class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
-        <MembersList @changed="sent++" />
+        <h2 v-if="!desktop" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
+        <MembersList v-if="!desktop" @changed="sent++" />
+        <!-- Ordinateur : titre « MEMBRES · N » dans la carte, ce que permet chaque rôle sous le nom. -->
+        <section v-else class="card members-box" aria-labelledby="members-title">
+          <h2 id="members-title" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
+          <MembersList describe @changed="sent++" />
+        </section>
+        <!-- Seul dans la famille (retour utilisateur du 11/12/2026, écran trop vide) : pourquoi inviter, et le bouton. -->
+        <section v-if="canManage() && family.data.members.length === 1" class="solo" aria-labelledby="solo-title">
+          <span class="solo-icon icon-chip soft" aria-hidden="true"><AppIcon name="users" :size="24" /></span>
+          <div>
+            <h2 id="solo-title">{{ t.children.desktop.soloTitle }}</h2>
+            <p>{{ t.family.soloLead }}</p>
+            <RouterLink class="btn btn-small" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
+          </div>
+        </section>
         <template v-if="canManage()">
           <PendingInvitations :refresh="sent" @changed="sent++" />
           <RouterLink v-if="!desktop" class="btn btn-block invite-link" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
@@ -160,7 +174,7 @@ async function save() {
         <DisclosureCard v-if="canManage()" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
           <FamilyExport />
         </DisclosureCard>
-        <DeleteConfirm v-if="family.data.role === 'owner'" id="delete-family" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+        <DeleteConfirm v-if="family.data.role === 'owner'" id="delete-family" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
           :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
           :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </aside>
@@ -395,5 +409,31 @@ h1 {
   margin: 0;
   color: var(--text-soft);
   font-size: var(--fs-small);
+}
+.members-box {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+.members-box .kicker {
+  margin: 0 0 var(--space-1);
+}
+.members-box :deep(.members) {
+  padding: 0;
+  box-shadow: none;
+}
+.solo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.solo h2 {
+  margin: 0 0 var(--space-2);
+}
+.solo p {
+  margin: 0 0 var(--space-3);
+  color: var(--text-soft);
 }
 </style>

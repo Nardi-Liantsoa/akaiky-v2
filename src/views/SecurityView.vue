@@ -15,11 +15,13 @@ import NotificationsCard from '../components/parent/NotificationsCard.vue'
 import { pushState } from '../lib/parentPush'
 import AppButton from '../components/ui/AppButton.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
+import { DESKTOP, useMediaQuery } from '../composables/useMediaQuery'
 
 interface Device { id: string, label: string | null, last_used_at?: string, last_seen_at?: string, current: boolean }
 interface Security { devices: Device[], mfaEnabled: boolean, recoveryCodesRemaining: number }
 
 const t = useT()
+const desktop = useMediaQuery(DESKTOP)
 const state = ref<Security | null>(null)
 const apps = ref<Device[]>([])
 // Mon compte en liste (refonte NAR-270, PDF page 12) : une ligne par réglage, dépliée sur place.
@@ -99,6 +101,97 @@ onMounted(() => { load(); void loadFamily() })
       :back="family.status !== 'none' ? { name: 'famille' } : { name: 'espace' }"
       :back-label="family.status !== 'none' ? t.parent.family.backLabel : t.parent.home.backLabel" :title="t.parent.account.title"
     />
+    <!-- Ordinateur (refonte web NAR-287, page 5) : identité, Sécurité et Préférences à gauche ; Session et
+         suppression du compte à droite. Pas d'« Activer » la double authentification pour un parent
+         (décision du 11/12/2026). -->
+    <div v-if="desktop" class="acc-cols">
+      <div class="acc-main">
+        <div v-if="auth.user" class="card identity">
+          <ChildAvatar :name="auth.user.name" color="blue" :size="52" />
+          <span class="id-text"><strong>{{ auth.user.name }}</strong><span>{{ [auth.user.email ?? auth.user.phone, family.data ? t.security.roleIn(t.family.roles[family.data.role], family.data.name) : ''].filter(Boolean).join(' · ') }}</span></span>
+        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <section v-if="state" class="card block" aria-labelledby="sec-title">
+          <h2 id="sec-title" class="block-title">{{ t.security.sectionSecurity }}</h2>
+          <div class="item">
+            <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="shield" :size="20" /></span>
+            <div class="item-text">
+              <p class="title">{{ t.security.mfaRow }} <span v-if="state.mfaEnabled || isAdmin()" class="badge" :class="state.mfaEnabled ? 'on' : 'off'">{{ state.mfaEnabled ? t.security.on : t.security.off }}</span></p>
+              <p class="sub">{{ state.mfaEnabled ? t.security.mfaOn : t.security.mfaOff }}</p>
+              <template v-if="state.mfaEnabled && isAdmin()">
+                <p class="sub">{{ t.security.remaining(state.recoveryCodesRemaining) }}</p>
+                <form @submit.prevent="regenerate">
+                  <p class="help">{{ t.security.regenerateLead }}</p>
+                  <div class="row-form">
+                    <input v-model="code" class="input" autocomplete="one-time-code" :aria-label="t.mfa.codeLabel" required />
+                    <AppButton type="submit" :disabled="busy"><AppIcon name="refresh" :size="20" />{{ t.security.regenerate }}</AppButton>
+                  </div>
+                </form>
+                <ul v-if="codes.length" class="codes"><li v-for="c in codes" :key="c">{{ c }}</li></ul>
+              </template>
+            </div>
+          </div>
+          <div class="item">
+            <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="monitor" :size="20" /></span>
+            <div class="item-text">
+              <p class="title">{{ t.security.devicesRow }} · {{ state.devices.length }}</p>
+              <p class="sub">{{ t.security.trustedHint }}</p>
+              <ul class="trusted">
+                <li v-for="d in state.devices" :key="d.id">
+                  <span><strong>{{ d.label }}</strong> <span v-if="d.current" class="badge on">{{ t.security.current }}</span><br /><small>{{ t.security.lastUsed(date(d.last_used_at)) }}</small></span>
+                  <AppButton variant="ghost" small :disabled="busy" @click="revokeDevice(d.id)">{{ t.security.revoke }}</AppButton>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+        <section class="card block" aria-labelledby="pref-title">
+          <h2 id="pref-title" class="block-title">{{ t.security.sectionPrefs }}</h2>
+          <div class="item">
+            <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="globe" :size="20" /></span>
+            <div class="item-text inline"><p class="title">{{ t.security.langRow }}</p>
+              <select v-model="locale" class="input lang-select" :aria-label="t.parent.account.language">
+                <option v-for="l in LOCALE_LIST" :key="l" :value="l">{{ t.lang[l] }}</option>
+              </select>
+            </div>
+          </div>
+          <div class="item">
+            <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>
+            <div class="item-text">
+              <p class="title">{{ t.security.apps }}</p>
+              <p v-if="!apps.length" class="sub">{{ t.security.appsNone }}</p>
+              <ul v-else class="trusted">
+                <li v-for="d in apps" :key="d.id">
+                  <span><strong>{{ d.label || '—' }}</strong><br /><small>{{ t.security.lastUsed(date(d.last_seen_at)) }}</small></span>
+                  <AppButton variant="ghost" small :disabled="busy" @click="revokeApp(d.id)">{{ t.security.revoke }}</AppButton>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <RouterLink v-if="isAdmin()" class="item admin-link" :to="{ name: 'admin' }">
+            <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="gear" :size="20" /></span>
+            <span class="title">{{ t.security.admin }}</span>
+          </RouterLink>
+        </section>
+      </div>
+      <aside class="acc-side">
+        <section class="card block" aria-labelledby="session-title">
+          <h2 id="session-title" class="block-title plain">{{ t.security.session }}</h2>
+          <p class="sub">{{ t.security.sessionHint }}</p>
+          <AppButton variant="ghost" block @click="onLogout"><AppIcon name="logout" :size="20" />{{ t.security.logout }}</AppButton>
+        </section>
+        <NotificationsCard v-if="pushState !== 'off'" />
+        <DeleteConfirm v-if="state" id="delete-account" quiet :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
+          :items="t.deletion.accountItems" :action="t.deletion.accountAction" :confirm="t.deletion.accountConfirm" :busy="deleting" :error="deleteError"
+          @cancel="resetDelete" @confirm="removeAccount">
+          <div v-if="mustTransfer" class="error" role="alert">
+            <p>{{ t.deletion.ownerMustTransfer }}</p>
+            <RouterLink :to="{ name: 'famille' }">{{ t.deletion.toFamily }}</RouterLink>
+          </div>
+        </DeleteConfirm>
+      </aside>
+    </div>
+    <template v-else>
     <!-- Carte d'identité, puis la liste (PDF page 12). -->
     <div v-if="auth.user" class="card identity">
       <ChildAvatar :name="auth.user.name" color="blue" :size="52" />
@@ -196,6 +289,7 @@ onMounted(() => { load(); void loadFamily() })
         <RouterLink :to="{ name: 'famille' }">{{ t.deletion.toFamily }}</RouterLink>
       </div>
     </DeleteConfirm>
+    </template>
   </section>
 </template>
 
@@ -331,5 +425,91 @@ small {
 /* Espace entre « Se déconnecter » et la suppression du compte (comme Famille). */
 .delete {
   margin-top: var(--space-5);
+}
+.acc-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--space-4);
+}
+.acc-main,
+.acc-side {
+  display: grid;
+  gap: var(--space-4);
+}
+.acc-main .identity {
+  margin: 0;
+}
+.block {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.block-title {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.block-title.plain {
+  color: var(--text);
+  font-size: 1.1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.block .sub {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.item + .item {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.item-text {
+  flex: 1;
+  min-width: 0;
+}
+.item-text.inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.item .title {
+  margin: 0;
+  font-weight: 800;
+}
+.lang-select {
+  width: auto;
+  min-width: 180px;
+}
+.trusted {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trusted li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.admin-link {
+  align-items: center;
+  color: var(--text);
+  text-decoration: none;
 }
 </style>

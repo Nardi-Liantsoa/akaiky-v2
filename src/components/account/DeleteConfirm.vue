@@ -9,7 +9,8 @@ import SectionCard from '../ui/SectionCard.vue'
 // confirmation passe par la feuille commune (NAR-184) avec le mot de passe du compte.
 // Le parent fait l'appel et renvoie l'erreur à afficher dans la feuille ; il ferme la
 // feuille en quittant l'écran (succès).
-defineProps<{ id: string, title: string, lead: string, items?: string[], action: string, confirm: string, busy: boolean, error: string }>()
+// quiet : carte grise et lien rouge « Supprimer … » (ordinateur, maquette web pages 3 et 5) au lieu du bouton rouge.
+defineProps<{ id: string, title: string, lead: string, items?: string[], action: string, confirm: string, busy: boolean, error: string, quiet?: boolean }>()
 const emit = defineEmits<{ confirm: [password: string], cancel: [] }>()
 const { target, opener, ask, close } = useConfirm<true>()
 
@@ -20,8 +21,9 @@ function cancel() {
 </script>
 
 <template>
-  <SectionCard class="danger-zone" :title="title" :help="lead">
-    <AppButton variant="danger" @click="ask(true, $event)"><AppIcon name="trash" :size="20" />{{ action }}</AppButton>
+  <SectionCard class="danger-zone" :class="{ quiet }" :title="title" :help="lead">
+    <button v-if="quiet" type="button" class="btn-danger-link quiet-link" @click="ask(true, $event)">{{ action }}…</button>
+    <AppButton v-else variant="danger" @click="ask(true, $event)"><AppIcon name="trash" :size="20" />{{ action }}</AppButton>
     <ConfirmSheet
       v-if="target" :id="id" :title="title" :items="items" :confirm="confirm" :busy="busy" :error="error"
       :opener="opener" require-password @close="cancel" @confirm="emit('confirm', $event)"
@@ -37,5 +39,18 @@ function cancel() {
 }
 .danger-zone :deep(.section-title) {
   color: var(--danger);
+}
+.danger-zone.quiet {
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  box-shadow: none;
+}
+.danger-zone.quiet :deep(.section-title) {
+  color: var(--text);
+}
+.quiet-link {
+  justify-self: start;
+  min-height: var(--tap);
+  text-decoration: underline;
 }
 </style>

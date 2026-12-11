@@ -543,3 +543,13 @@ flèches, décision du 02/12) et « Aujourd'hui » quand un autre jour est affic
 du … » (événements, alertes = SOS + appels bloqués, dernier passage du téléphone). Écarts : filtre en feuille plutôt qu'en puces
 (décision du 11/12) ; dernier passage du téléphone montré pour aujourd'hui seulement ; « À vérifier » d'un
 SOS sans réponse, « Marquer comme vu », « 6 SOS résolus » regroupés et « Jours avec activité » attendent NAR-288.
+
+**Famille, Inviter un proche, Mon compte (NAR-287, pages 3 à 5)** : pages larges. Famille : « Famille » puis le nom en titre
+(crayon), « + Inviter un proche » à droite ; « MEMBRES · N » dans sa carte, ce que permet chaque rôle sous le nom ; seul
+membre : carte « Vous êtes seul·e à recevoir les SOS » et « Inviter un proche » (retour utilisateur du 11/12) ; à droite
+« Qui peut faire quoi ? », Mon compte, Données de la famille, suppression en carte grise avec lien rouge. Inviter : formulaire
+en carte, Annuler / Envoyer en bas ; à droite « Déjà en attente » et « Déjà membres ». Mon compte : identité (adresse, rôle
+dans la famille), « SÉCURITÉ » (double authentification sans « Activer » pour un parent, navigateurs de confiance listés),
+« PRÉFÉRENCES » (langue en menu, application mobile) ; à droite « Session » et la suppression en carte grise. Écarts :
+« Céder mon rôle » (NAR-280) ; Mon compte et Données de la famille en deux cartes ; fil « ‹ Famille » remplacé par la flèche
+de retour habituelle.
