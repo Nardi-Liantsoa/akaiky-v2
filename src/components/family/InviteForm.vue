@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
+import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import AppIcon from '../ui/AppIcon.vue'
 import { ref, watch } from 'vue'
 import { inviteMember, type InviteRole } from '../../api/families'
@@ -11,6 +13,7 @@ import FormBar from '../ui/FormBar.vue'
 
 const emit = defineEmits<{ sent: [email: string] }>()
 const t = useT()
+const desktop = useMediaQuery(DESKTOP)
 const email = ref('')
 const role = ref<InviteRole>('member')
 const busy = ref(false)
@@ -64,6 +67,8 @@ async function submit() {
     </fieldset>
     <p class="note"><AppIcon name="info" :size="18" />{{ t.family.ownerOnly }}</p>
     <FormBar>
+      <!-- Ordinateur (maquette web page 4) : « Annuler » à côté de l'envoi, en bas de la carte. -->
+      <template v-if="desktop" #cancel><RouterLink class="btn btn-ghost" :to="{ name: 'famille' }">{{ t.family.cancel }}</RouterLink></template>
       <AppButton type="submit" :disabled="busy"><AppIcon name="navigate" :size="20" />{{ t.family.inviteSend }}</AppButton>
     </FormBar>
   </form>

@@ -44,12 +44,12 @@ const routes: RouteRecordRaw[] = [
           }))
         ]
       },
-      { path: 'famille', name: 'famille', component: () => import('./views/parent/FamilyView.vue'), meta: { requiresFamily: true } },
-      { path: 'famille/inviter', name: 'famille-inviter', component: () => import('./views/parent/InviteView.vue'), meta: { requiresFamily: true } },
+      { path: 'famille', name: 'famille', component: () => import('./views/parent/FamilyView.vue'), meta: { requiresFamily: true, wide: true } },
+      { path: 'famille/inviter', name: 'famille-inviter', component: () => import('./views/parent/InviteView.vue'), meta: { requiresFamily: true, wide: true } },
       // « Mon compte » (NAR-156, NAR-209 : langue, déconnexion, sécurité, suppression), ouvert depuis
       // l’onglet Famille : la page garde la barre d’onglets,
       // Famille y reste signalé. Sans requiresFamily : ouverte aussi avant la création.
-      { path: 'compte/securite', name: 'securite', component: () => import('./views/SecurityView.vue') },
+      { path: 'compte/securite', name: 'securite', component: () => import('./views/SecurityView.vue'), meta: { wide: true } },
       { path: 'enfant/nouveau', name: 'enfant-nouveau', component: () => import('./views/parent/ChildFormView.vue'), meta: { requiresFamily: true } },
       { path: 'enfant/:id', name: 'enfant', component: () => import('./views/parent/ChildFormView.vue'), meta: { requiresFamily: true } },
       // Position à la demande (NAR-205) : tout membre.

@@ -258,10 +258,11 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <p role="status" class="visually-hidden">{{ allowedMsg }}</p>
     </template>
     <StatusBlock v-if="loading" state="loading" fill />
-    <div v-else-if="listed && current" :class="{ 'desk-cols': desktop }">
+    <div v-else-if="listed && current" :class="{ 'desk-cols': desktop && (items.length || status === 'error') }">
       <div class="desk-main">
       <StatusBlock v-if="status === 'error'" state="error" :text="t.parent.log.loadError" @retry="load" />
-      <StatusBlock v-else-if="!items.length" state="empty" card :text="isToday && filter === 'all' ? t.parent.log.empty : t.parent.log.emptyDay" />
+      <!-- Jour vide (retour utilisateur du 11/12/2026) : pas de résumé, une grande carte qui occupe la place restante, le message au centre. -->
+      <StatusBlock v-else-if="!items.length" state="empty" card class="empty-big" :text="isToday && filter === 'all' ? t.parent.log.empty : t.parent.log.emptyDay" />
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
@@ -289,7 +290,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       </div>
       </div>
       <!-- Résumé du jour (maquette web page 2). « Jours avec activité » attend le serveur (NAR-288). -->
-      <aside v-if="desktop" class="desk-side">
+      <aside v-if="desktop && (items.length || status === 'error')" class="desk-side">
         <!-- Maquette web page 2 : titre dans la carte, haut de la carte au niveau du premier titre de gauche. -->
         <section class="card summary" aria-labelledby="sum-title">
           <h2 id="sum-title" class="sum-title">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
@@ -499,5 +500,17 @@ h1 {
   margin: var(--space-3) 0 0;
   color: var(--text-soft);
   font-size: var(--fs-small);
+}
+.empty-big {
+  display: grid;
+  place-items: center;
+  /* Téléphone : sous l'en-tête et les deux boutons du jour et du filtre, au-dessus des onglets. */
+  min-height: calc(100dvh - 300px - var(--safe-top) - var(--safe-bottom));
+  text-align: center;
+}
+@media (min-width: 1024px) {
+  .empty-big {
+    min-height: calc(100dvh - 260px);
+  }
 }
 </style>

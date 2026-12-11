@@ -20,9 +20,11 @@ import AppIcon from '../../components/ui/AppIcon.vue'
 import FormField from '../../components/ui/FormField.vue'
 import FamilyExport from '../../components/family/FamilyExport.vue'
 import DisclosureCard from '../../components/ui/DisclosureCard.vue'
+import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 
 const t = useT()
 const router = useRouter()
+const desktop = useMediaQuery(DESKTOP)
 const editing = ref(false)
 const name = ref('')
 const busy = ref(false)
@@ -105,42 +107,86 @@ async function save() {
 <template>
   <!-- Famille (refonte NAR-268, PDF pages 30 et 40) : nom en carte (crayon → boîte « Renommer »), membres,
        invitations en attente, « + Inviter un proche » (page à part), suppression en lien rouge. -->
-  <section>
-    <h1>{{ t.parent.family.title }}</h1>
+  <section :class="{ desk: desktop }">
+    <!-- Ordinateur (refonte web NAR-287, page 3) : « Famille » puis le nom de la famille en titre (crayon),
+         « + Inviter un proche » à droite ; membres, invitations et suppression à gauche ; Mon compte et Données
+         de la famille à droite (« Qui peut faire quoi ? » retiré, demande utilisateur du 11/12/2026). -->
+    <header v-if="desktop && family.data" class="desk-head">
+      <div>
+        <p class="over">{{ t.parent.family.title }}</p>
+        <h1 class="desk-title">{{ family.data.name }}<button v-if="canManage()" type="button" class="pen" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="20" /></button></h1>
+      </div>
+      <RouterLink v-if="canManage()" class="btn" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
+    </header>
+    <h1 v-else>{{ t.parent.family.title }}</h1>
     <p class="done" role="status">{{ sentNote }}</p>
     <LoadError v-if="family.status === 'error'" />
-    <template v-else-if="family.data">
-      <div class="card name-card">
-        <span class="name-text">
-          <span class="name-kicker">{{ t.family.nameKicker }}</span>
-          <h2 class="name">{{ family.data.name }}</h2>
-        </span>
-        <button v-if="canManage()" type="button" class="icon-button" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="20" /></button>
+    <div v-else-if="family.data" class="fam-cols">
+      <div class="fam-main">
+        <div v-if="!desktop" class="card name-card">
+          <span class="name-text">
+            <span class="name-kicker">{{ t.family.nameKicker }}</span>
+            <h2 class="name">{{ family.data.name }}</h2>
+          </span>
+          <button v-if="canManage()" type="button" class="icon-button" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="20" /></button>
+        </div>
+        <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
+        <h2 v-if="!desktop" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
+        <MembersList v-if="!desktop" @changed="sent++" />
+        <!-- Ordinateur : titre « MEMBRES · N » dans la carte, ce que permet chaque rôle sous le nom. -->
+        <section v-else class="card members-box" aria-labelledby="members-title">
+          <h2 id="members-title" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
+          <MembersList describe @changed="sent++" />
+        </section>
+        <!-- Seul dans la famille (retour utilisateur du 11/12/2026, écran trop vide) : pourquoi inviter ; le bouton reste celui de l'en-tête. -->
+        <section v-if="desktop && canManage() && family.data.members.length === 1" class="solo" aria-labelledby="solo-title">
+          <span class="solo-icon icon-chip soft" aria-hidden="true"><AppIcon name="users" :size="24" /></span>
+          <div>
+            <h2 id="solo-title">{{ t.children.desktop.soloTitle }}</h2>
+            <p>{{ t.family.soloLead }}</p>
+          </div>
+        </section>
+        <template v-if="canManage()">
+          <PendingInvitations :refresh="sent" @changed="sent++" />
+          <RouterLink v-if="!desktop" class="btn btn-block invite-link" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
+        </template>
+        <!-- Export de la famille (NAR-178) : absent du PDF mobile, gardé (droit d'accès aux données). -->
+        <DisclosureCard v-if="canManage() && !desktop" class="part" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
+          <FamilyExport />
+        </DisclosureCard>
+        <!-- Suppression sous les invitations (retour utilisateur du 11/12/2026). -->
+        <DeleteConfirm v-if="desktop && family.data.role === 'owner'" id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+          :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
+          :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </div>
-      <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
-      <h2 class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
-      <MembersList @changed="sent++" />
-      <template v-if="canManage()">
-        <PendingInvitations :refresh="sent" @changed="sent++" />
-        <RouterLink class="btn btn-block invite-link" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
+      <aside v-if="desktop" class="fam-side">
+        <RouterLink class="card account-link" :to="{ name: 'securite' }">
+          <span class="account-icon icon-chip soft" aria-hidden="true"><AppIcon name="user" /></span>
+          <span class="account-text">
+            <span class="account-title">{{ t.parent.account.title }}</span>
+            <span class="account-summary">{{ t.parent.account.summary }}</span>
+          </span>
+          <AppIcon name="chevron-right" :size="20" />
+        </RouterLink>
+        <DisclosureCard v-if="canManage()" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
+          <FamilyExport />
+        </DisclosureCard>
+      </aside>
+    </div>
+    <template v-if="!desktop || family.status === 'error'">
+      <RouterLink class="card account-link" :to="{ name: 'securite' }">
+        <span class="account-icon icon-chip" aria-hidden="true"><AppIcon name="user" /></span>
+        <span class="account-text">
+          <span class="account-title">{{ t.parent.account.title }}</span>
+          <span class="account-summary">{{ t.parent.account.summary }}</span>
+        </span>
+        <AppIcon name="chevron-right" :size="20" />
+      </RouterLink>
+      <template v-if="!desktop && family.status !== 'error' && family.data?.role === 'owner'">
+        <DeleteConfirm id="delete-family" class="delete" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+          :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
+          :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </template>
-      <!-- Export de la famille (NAR-178) : absent du PDF, gardé (droit d'accès aux données). -->
-      <DisclosureCard v-if="canManage()" class="part" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
-        <FamilyExport />
-      </DisclosureCard>
-    </template>
-    <RouterLink class="card account-link" :to="{ name: 'securite' }">
-      <span class="account-icon icon-chip" aria-hidden="true"><AppIcon name="user" /></span>
-      <span class="account-text">
-        <span class="account-title">{{ t.parent.account.title }}</span>
-        <span class="account-summary">{{ t.parent.account.summary }}</span>
-      </span>
-      <AppIcon name="chevron-right" :size="20" />
-    </RouterLink>
-    <template v-if="family.status !== 'error' && family.data?.role === 'owner'">
-      <DeleteConfirm id="delete-family" class="delete" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
-        :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
-        :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
     </template>
     <!-- Renommer (PDF page 40) : boîte centrée, champ, aide, Enregistrer / Annuler. -->
     <ChildSheet v-if="editing && family.data" centered :title="t.family.renameTitle" :opener="renameOpener" :close-disabled="busy" @close="editing = false">
@@ -289,6 +335,80 @@ h1 {
 }
 .account-link :deep(svg) {
   flex: none;
+  color: var(--text-soft);
+}
+.desk-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.over {
+  margin: 0;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.desk-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.pen {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent-deep);
+  cursor: pointer;
+}
+.pen:focus-visible {
+  outline: var(--focus-ring);
+}
+.desk .fam-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--space-4);
+}
+.fam-side {
+  display: grid;
+  gap: var(--space-4);
+}
+.fam-side > * {
+  margin: 0;
+}
+.fam-side .account-link {
+  margin-top: 0;
+}
+.members-box {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+.members-box .kicker {
+  margin: 0 0 var(--space-1);
+}
+.members-box :deep(.members) {
+  padding: 0;
+  box-shadow: none;
+}
+.solo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.solo h2 {
+  margin: 0 0 var(--space-2);
+}
+.solo p {
+  margin: 0;
   color: var(--text-soft);
 }
 </style>
