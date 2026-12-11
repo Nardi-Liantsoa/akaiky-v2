@@ -112,7 +112,8 @@ test('lien d’invitation sans session : jeton retiré de l’adresse, connexion
   await expect(page).toHaveURL(/\/invitation$/)
   // Qui invite, dans quelle famille, comme quoi (NAR-230).
   await expect(page.getByRole('heading', { level: 1, name: 'Hanta vous invite dans « Famille Rabe »' })).toBeVisible()
-  await expect(page.getByText('Rôle : Contact')).toBeVisible()
+  await expect(page.getByText('Comme contact')).toBeVisible()
+  await expect(page.getByText('Pas de modification des réglages')).toBeVisible()
   await page.getByRole('button', { name: 'Rejoindre la famille' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible()

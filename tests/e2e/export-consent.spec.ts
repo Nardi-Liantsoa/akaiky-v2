@@ -9,7 +9,7 @@ const signedIn = {
   'GET /api/auth/security': () => ({ body: { devices: [], mfaEnabled: false, recoveryCodesRemaining: 0 } }),
   'GET /api/auth/app-sessions': () => ({ body: [] })
 }
-const SIGNUP_CONSENT = /majeur·e et titulaire de l’autorité parentale/
+const SIGNUP_CONSENT = /majeur·e et j’ai l’autorité parentale/
 
 test('inscription : case de consentement exigée, puis envoyée avec le formulaire', async ({ page }) => {
   const calls = await mockApi(page, { ...anonymous, 'POST /api/auth/register': () => ({ status: 202, body: { confirmationRequired: true } }) })

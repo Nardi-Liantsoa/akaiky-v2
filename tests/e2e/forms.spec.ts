@@ -34,7 +34,9 @@ test('ajouter un enfant : bouton actif, erreurs sous le prénom et la case, focu
 test('créer sa famille sans nom : message sous le champ, rien n’est envoyé', async ({ page }) => {
   const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ status: 404, body: { error: 'x', code: 'no_family' } }) })
   await page.goto('/espace')
-  const create = page.getByRole('button', { name: 'Créer ma famille' })
+  // Le nom arrive pré-rempli (board 32) : on l'efface.
+  await page.getByLabel('Nom de la famille').fill('')
+  const create = page.getByRole('button', { name: 'Continuer' })
   await expect(create).toBeEnabled()
   await create.click()
   await expect(page.getByText('Saisissez le nom de la famille pour continuer.')).toBeVisible()

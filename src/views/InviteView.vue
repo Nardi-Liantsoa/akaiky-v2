@@ -7,7 +7,7 @@ import { ApiError } from '../api/http'
 import { useT } from '../composables/useT'
 import { familyErrorText } from '../lib/familyErrors'
 import { forgetInviteToken, takeInviteToken } from '../lib/inviteToken'
-import { auth } from '../store/auth'
+import { auth, logout } from '../store/auth'
 import { loadFamily } from '../store/family'
 import AppButton from '../components/ui/AppButton.vue'
 import StatusBlock from '../components/ui/StatusBlock.vue'
@@ -20,6 +20,8 @@ const state = ref<State>('loading')
 const familyName = ref('')
 const invitedBy = ref('')
 const role = ref<'manager' | 'member'>('member')
+// « Pas vous ? » : déconnexion puis connexion, l'invitation gardée (lien rouvert après).
+async function switchAccount() { await logout(); await router.replace({ name: 'connexion', query: { next: '/invitation' } }) }
 const error = ref('')
 const busy = ref(false)
 let token: string | null = null
@@ -73,7 +75,12 @@ async function accept() {
     <!-- Invitation (NAR-230, design créé d'après les cartes de l'app) : pastille enveloppe, qui
          invite, dans quelle famille et comme quoi, puis les actions avec leur icône. -->
     <section class="card invite">
-      <span class="badge-icon icon-chip" aria-hidden="true"><AppIcon name="mail" :size="28" /></span>
+      <!-- Canvas, board 31 (NAR-308) : qui invite et vous, côte à côte ; ni prénom ni photo d'enfant avant de rejoindre. -->
+      <span v-if="state === 'ready'" class="pair" aria-hidden="true">
+        <span class="p-av inviter">{{ (invitedBy || familyName).charAt(0).toLocaleUpperCase() }}</span>
+        <span class="p-av me">{{ (auth.user?.name ?? '?').charAt(0).toLocaleUpperCase() }}</span>
+      </span>
+      <span v-else class="badge-icon icon-chip" aria-hidden="true"><AppIcon name="mail" :size="28" /></span>
       <h1>{{ state === 'ready' ? (invitedBy ? t.invite.titleBy(invitedBy, familyName) : t.invite.titleNoBy(familyName)) : t.invite.title }}</h1>
       <StatusBlock v-if="state === 'loading'" state="loading" />
       <template v-else-if="state === 'missing'">
@@ -91,27 +98,93 @@ async function accept() {
       <!-- Invitation prête (refonte NAR-269, PDF page 11) : qui invite et où en titre, le rôle en pastille, ce
            qu'il permet (✓ / ✗), « Rejoindre la famille », puis le compte connecté. -->
       <template v-else-if="state === 'ready'">
-        <span class="role-badge">{{ t.invite.roleBadge(t.family.roles[role]) }}</span>
+        <span class="as-role">{{ t.invite.asRole(t.family.roles[role].toLocaleLowerCase()) }}</span>
         <div class="can">
-          <p>{{ t.invite.canDo(t.family.roles[role]) }}</p>
+          <p class="can-title">{{ t.invite.youCan }}</p>
           <ul>
-            <li class="yes"><AppIcon name="check" :size="16" />{{ t.invite.abilities.call }}</li>
-            <li class="yes"><AppIcon name="check" :size="16" />{{ t.invite.abilities.sos }}</li>
-            <li :class="role === 'manager' ? 'yes' : 'no'"><AppIcon :name="role === 'manager' ? 'check' : 'cross'" :size="16" />{{ t.invite.abilities.settings }}</li>
+            <li class="yes"><span class="mk" aria-hidden="true">✓</span>{{ t.invite.abilities.call }}</li>
+            <li class="yes"><span class="mk sos" aria-hidden="true">SOS</span>{{ t.invite.abilities.sos }}</li>
+            <li :class="role === 'manager' ? 'yes' : 'no'"><span class="mk" aria-hidden="true">{{ role === 'manager' ? '✓' : '✕' }}</span>{{ role === 'manager' ? t.invite.abilities.settings : t.invite.noSettings }}</li>
           </ul>
         </div>
-        <AppButton block :disabled="busy" @click="accept"><AppIcon name="check" :size="20" />{{ t.invite.accept }}</AppButton>
+        <AppButton block :disabled="busy" @click="accept">{{ t.invite.accept }}</AppButton>
       </template>
       <template v-else>
         <p class="error" role="alert">{{ error }}</p>
         <RouterLink v-if="auth.user" class="btn btn-ghost" :to="{ name: 'espace' }"><AppIcon name="home" :size="20" />{{ t.invite.goHome }}</RouterLink>
       </template>
     </section>
-    <p v-if="state === 'ready' && auth.user" class="signed">{{ t.invite.signedAs(auth.user.email ?? auth.user.phone ?? auth.user.name) }}</p>
+    <p v-if="state === 'ready' && auth.user" class="signed">{{ t.invite.signedAs(auth.user.email ?? auth.user.phone ?? auth.user.name) }} · <button type="button" class="not-me" @click="switchAccount">{{ t.invite.notYou }}</button></p>
   </main>
 </template>
 
 <style scoped>
+/* Canvas, board 31 (NAR-308). */
+.pair {
+  display: flex;
+  justify-content: center;
+}
+.p-av {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 26px;
+  font-weight: 900;
+}
+.p-av.inviter {
+  background: #2e6fd1;
+  color: #fff;
+}
+.p-av.me {
+  margin-left: -12px;
+  border: 3px solid #e4ddd3;
+  background: #fff;
+  color: #1f2330;
+  box-sizing: border-box;
+}
+.as-role {
+  color: #206b4a;
+  font-weight: 900;
+}
+.can-title {
+  margin: 0 0 6px;
+  font-weight: 900;
+}
+.mk {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #e3f2e8;
+  color: #206b4a;
+  font-size: 12px;
+  font-weight: 900;
+}
+.mk.sos {
+  border-radius: 8px;
+  background: #fde7e5;
+  color: #c7342b;
+  font-size: 10px;
+}
+.no .mk {
+  background: #efede6;
+  color: #8a8478;
+}
+.not-me {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #206b4a;
+  font: inherit;
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .invite {
   display: grid;
   justify-items: center;
