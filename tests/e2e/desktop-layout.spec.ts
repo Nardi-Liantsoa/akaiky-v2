@@ -72,11 +72,12 @@ test('un enregistrement dans la section met à jour son résumé dans la liste, 
   await mockApi(page, {
     ...api,
     [`GET /api/children/${FY.id}/message-templates`]: () => ({ body: [1, 2, 3, 4].map((slot) => ({ slot, text: texts[slot] })) }),
-    [`PUT /api/children/${FY.id}/message-templates/2`]: (req) => { texts[2] = req.postDataJSON().text; return { body: { slot: 2, text: texts[2] } } }
+    [`PUT /api/children/${FY.id}/message-templates/1`]: (req) => { texts[1] = req.postDataJSON().text; return { body: { slot: 1, text: texts[1] } } }
   })
   await page.goto('/espace/reglages/messages')
-  await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher')
-  await page.getByRole('button', { name: /^Modifier le message 2 :/ }).click()
+  // Tuile « Ses messages » (board 03) : le premier bouton en bulle.
+  await expect(row(page, 'Messages rapides')).toContainText('Je suis arrivé')
+  await page.getByRole('button', { name: /^Modifier le message 1 :/ }).click()
   await page.getByLabel('Texte', { exact: true }).fill('Viens à l’école')
   await page.getByRole('button', { name: /^Mettre sur le téléphone de / }).click()
   await expect(row(page, 'Messages rapides')).toContainText('Viens à l’école')

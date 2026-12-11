@@ -226,7 +226,7 @@ test('fiche contact : « ‹ Contacts », Enregistrer et le retour de l’histor
   await expect(page.getByRole('meter', { name: '2 sur 6' })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
-  await expect(row(page, 'Contacts autorisés')).toContainText('2 sur 6')
+  await expect(row(page, 'Contacts autorisés')).toContainText('2 contacts sur 6')
 })
 
 test('fiche contact ouverte par son adresse (« Autoriser » du journal, autre enfant) : l’enregistrement mène à la section Contacts de cet enfant', async ({ page }) => {

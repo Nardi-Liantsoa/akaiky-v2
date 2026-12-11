@@ -102,7 +102,7 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           v-for="c in children.items" :key="c.id" type="button" class="kid" :class="{ on: c.id === current?.id }" :aria-pressed="c.id === current?.id"
           :style="c.id === current?.id ? { background: tintToken(c.avatarColor) } : undefined" @click="selectChild(c.id)"
         >
-          <span class="kid-av" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': accentToken(c.avatarColor), background: c.phoneLastSeenAt ? accentToken(c.avatarColor) : 'transparent' }">{{ initial(c.firstName) }}</span>
+          <span class="kid-av" aria-hidden="true" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': accentToken(c.avatarColor), background: c.phoneLastSeenAt ? accentToken(c.avatarColor) : 'transparent' }">{{ initial(c.firstName) }}</span>
           <span class="kid-text"><strong>{{ c.firstName }}</strong><span>{{ c.phoneLastSeenAt ? t.parent.settings.linked : t.parent.settings.toLink }}</span></span>
         </button>
       </div>

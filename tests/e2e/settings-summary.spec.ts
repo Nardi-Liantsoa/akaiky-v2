@@ -28,21 +28,19 @@ const base = {
 }
 const tabs = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Navigation principale' })
 
-test('le résumé montre l’état réel de chaque section, en trois groupes, lignes d’au moins 48 px à 360 px', async ({ page }) => {
+test('le résumé montre l’état réel de chaque section, en tuiles et en lignes d’au moins 48 px à 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await mockApi(page, base)
   await page.goto('/espace/reglages')
   await expect(page.getByRole('heading', { level: 1, name: 'Réglages' })).toBeVisible()
-  // Refonte (NAR-267, maquette page 19) : trois groupes, dans cet ordre.
-  await expect(summary(page).getByRole('heading', { level: 2 })).toHaveText(['Qui peut joindre Fy', 'Ce que Fy peut utiliser', 'Sécurité'])
+  // Canvas, board 03 (NAR-295) : quatre tuiles, puis le code et le SOS en lignes.
   const expected = [
-    ['Contacts autorisés', '3 sur 6'],
-    // Résumé vivant (NAR-291) : messages en pastilles, applications par nom, plage sans les jours (en cases dessous).
-    ['Messages rapides', 'Viens me chercher'],
-    ['Applications', '2 sur 4'],
-    ['Plages horaires', 'École 08:00 → 16:00 · lun–ven'],
-    ['Code parent', 'Défini le 12 novembre'],
-    ['SOS', 'Sirène désactivée']
+    ['Qui l’appelle', '3 contacts sur 6'],
+    ['Ses messages', '4 boutons'],
+    ['Ses applis', '2 sur 4 · cachées pendant « École »'],
+    ['Ses horaires', 'École'],
+    ['Code parent', 'Verrouillé · défini le 12 novembre'],
+    ['Si Fy appuie sur SOS', 'SMS']
   ]
   const links = summary(page).getByRole('link')
   await expect(links).toHaveCount(6)
@@ -50,10 +48,7 @@ test('le résumé montre l’état réel de chaque section, en trois groupes, li
     await expect(links.nth(i)).toContainText(title)
     await expect(links.nth(i)).toContainText(text)
   }
-  await expect(row(page, 'Applications')).toContainText('Appareil photo')
-  await expect(row(page, 'Applications')).toContainText('Calculatrice')
-  // Six lignes d'au moins 48 px ; la page défile sous la barre d'onglets (groupes de la maquette),
-  // sans défilement horizontal.
+  // Six cibles d'au moins 48 px, sans défilement horizontal.
   await expect(tabs(page)).toBeVisible()
   for (const box of await links.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
     expect(box.height).toBeGreaterThanOrEqual(48)
@@ -86,20 +81,20 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
   fail = false
   await alert.getByRole('button', { name: 'Réessayer' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(row(page, 'Plages horaires')).toContainText('École 08:00 → 16:00 · lun–ven')
-  await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher')
+  await expect(row(page, 'Plages horaires')).toContainText('École')
+  await expect(row(page, 'Messages rapides')).toContainText('4 boutons')
 })
 
 test('ouvrir une section, revenir (contrôle de retour, puis retour de l’historique) : l’enfant choisi est gardé', async ({ page }) => {
   await mockApi(page, { ...base, 'GET /api/children': () => ({ body: [FY, TIANA] }) })
   await page.goto('/espace/reglages')
-  await expect(row(page, 'Contacts autorisés')).toContainText('3 sur 6')
-  // Tiana choisie sur le résumé : ses propres états.
-  await page.getByRole('button', { name: /Enfant affiché : Fy/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /^Tiana/ }).click()
-  await expect(page.getByRole('button', { name: /Enfant affiché : Tiana/ })).toBeVisible()
-  await expect(row(page, 'Contacts autorisés')).toContainText('1 sur 6')
-  await expect(row(page, 'SOS')).toContainText('Sirène activée')
+  await expect(row(page, 'Contacts autorisés')).toContainText('3 contacts sur 6')
+  // Plusieurs enfants (board 24) : une rangée pour choisir sur le résumé ; Tiana, ses propres états.
+  const kids = page.getByRole('group', { name: 'Choisir l’enfant' })
+  await kids.getByRole('button', { name: /^Tiana/ }).click()
+  await expect(kids.getByRole('button', { name: /^Tiana/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'Contacts autorisés')).toContainText('1 contact sur 6')
+  await expect(row(page, 'SOS')).toContainText('Sirène')
   await expect(row(page, 'Code parent')).toContainText('Pas encore défini')
 
   // Section SOS : page dédiée, Réglages reste l'onglet actif, Tiana toujours affichée.
@@ -111,8 +106,8 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await expect(tabs(page).getByRole('link', { name: 'Réglages' })).toHaveAttribute('aria-current', 'page')
   await page.getByRole('link', { name: 'Retour aux réglages' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
-  await expect(page.getByRole('button', { name: /Enfant affiché : Tiana/ })).toBeVisible()
-  await expect(row(page, 'SOS')).toContainText('Sirène activée')
+  await expect(kids.getByRole('button', { name: /^Tiana/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'SOS')).toContainText('Sirène')
   // Le contrôle de retour est un retour dans l'historique (pas de doublon empilé) : la
   // section est devant, et non derrière.
   await page.goForward()
@@ -129,8 +124,8 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await expect(page.getByRole('button', { name: /Enfant affiché : Fy/ })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
-  await expect(page.getByRole('button', { name: /Enfant affiché : Fy/ })).toBeVisible()
-  await expect(row(page, 'Plages horaires')).toContainText('École 08:00 → 16:00 · lun–ven')
+  await expect(kids.getByRole('button', { name: /^Fy/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'Plages horaires')).toContainText('École')
 })
 
 test('une section ouverte par son adresse : le retour mène au résumé, sans quitter Réglages', async ({ page }) => {
@@ -152,12 +147,12 @@ test('page de section sans enfant : un seul h1, au nom de la section', async ({ 
 })
 
 // Carte du téléphone retirée de Réglages (11/12/2026) : le téléphone s'ouvre depuis la carte de l'enfant.
-test('Réglages : plus de carte du téléphone en tête, « ‹ Accueil » en tête', async ({ page }) => {
+test('Réglages : la date et le titre en tête (board 03), ni carte du téléphone ni « ‹ Accueil »', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages')
   await expect(row(page, 'Contacts autorisés')).toBeVisible()
   await expect(page.getByRole('link', { name: /^Téléphone de Fy/ })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Retour à l’accueil' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Retour à l’accueil' })).toHaveCount(0)
 })
 
 // Revue NAR-232 : un seul enfant, son prénom reste affiché à la place du sélecteur.
