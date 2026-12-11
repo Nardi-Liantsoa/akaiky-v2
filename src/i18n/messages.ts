@@ -479,6 +479,8 @@ const fr = {
     loadError: 'Impossible de charger les plages horaires.'
   },
   templates: {
+    // Canvas, boards 06 et 16 (NAR-298).
+    sosOnPhone: 'SOS', putOnPhone: (child: string) => `Mettre sur le téléphone de ${child}`, soon: 'Il change en moins d’une minute s’il est allumé.',
     title: 'Messages rapides',
     // Refonte (NAR-267, maquette page 28).
     preview: (child: string) => `Aperçu sur le téléphone de ${child}`, custom: 'Personnalisé', restore: 'Rétablir', restoreLabel: 'Rétablir le texte par défaut',
@@ -1629,6 +1631,7 @@ const mg: Messages = {
     loadError: 'Tsy azo nalaina ny fotoana voafetra.'
   },
   templates: {
+    sosOnPhone: 'SOS', putOnPhone: (child: string) => `Apetraho ao amin’ny findain’i ${child}`, soon: 'Miova ao anatin’ny iray minitra raha mirehitra izy.',
     title: 'Hafatra haingana',
     preview: (child: string) => `Topimaso eo amin’ny findain’i ${child}`, custom: 'Novaina', restore: 'Averina', restoreLabel: 'Averina ny lahatsoratra voalohany',
     saveShort: 'Tehirizo', cancel: 'Hanafoana',
@@ -2727,6 +2730,7 @@ const en: Messages = {
     loadError: 'Could not load the time slots.'
   },
   templates: {
+    sosOnPhone: 'SOS', putOnPhone: (child: string) => `Put it on ${child}’s phone`, soon: 'It changes within a minute if the phone is on.',
     title: 'Quick messages',
     preview: (child: string) => `Preview on ${child}’s phone`, custom: 'Custom', restore: 'Restore', restoreLabel: 'Restore the default text',
     saveShort: 'Save', cancel: 'Cancel',
