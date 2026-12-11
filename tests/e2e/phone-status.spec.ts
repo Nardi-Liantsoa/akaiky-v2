@@ -139,14 +139,18 @@ for (const c of CASES) {
     // Pastille de l'avatar : orange pour une alerte du téléphone (batterie faible, carte SIM absente).
     await expect(page.locator('.child .presence.warn')).toHaveCount(1)
     const banner = page.getByRole('alert')
-    await expect(banner).toHaveCount(1)
-    await expect(banner.locator('strong')).toHaveText(c.banner)
-    await expect(banner).toContainText('Signalé il y a 5 minutes')
-    await expect(banner).not.toContainText('Fy')
-    await expect(banner.locator('svg')).toHaveCount(1)
-    // Une alerte ouverte : plus « En ligne », la ligne d'état dit la dernière connexion.
-    await expect(online(page)).toHaveCount(0)
-    await expect(page.locator('.child .status')).toContainText(/vu à \d\d:\d\d$/)
+    if (c.kind === 'battery_low') {
+      // Batterie faible : pas de bandeau sur la carte (la notification `battery_low` prévient), ni bordure.
+      await expect(banner).toHaveCount(0)
+    } else {
+      await expect(banner).toHaveCount(1)
+      await expect(banner.locator('strong')).toHaveText(c.banner)
+      await expect(banner).toContainText('Signalé il y a 5 minutes')
+      await expect(banner).not.toContainText('Fy')
+      await expect(banner.locator('svg')).toHaveCount(1)
+    }
+    // Batterie faible ou carte SIM absente : le téléphone vu récemment reste « En ligne » (bug du 11/12/2026).
+    await expect(online(page)).toHaveText('En ligne')
     if (c.kind === 'battery_low') await expect(page.getByRole('link', { name: 'Batterie 12 % · Téléphone de Fy' })).toHaveClass(/\blow\b/)
     // Ordinateur : pastille « À vérifier » et relevé en défaut en tête de ligne.
     await page.setViewportSize(DESKTOP)
@@ -159,8 +163,8 @@ for (const c of CASES) {
     await page.setViewportSize(PHONE)
     await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
     await page.reload()
-    await expect(page.getByRole('alert').locator('strong')).toHaveText(c.mg)
-    await expect(page.locator('.child .status')).toContainText(/hita tamin’ny \d\d:\d\d$/)
+    if (c.kind !== 'battery_low') await expect(page.getByRole('alert').locator('strong')).toHaveText(c.mg)
+    await expect(online(page)).toHaveText('An-tserasera')
   })
 }
 

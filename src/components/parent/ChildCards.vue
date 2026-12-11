@@ -74,7 +74,9 @@ function presenceTone(c: Child): 'sos' | 'warn' | 'on' | 'off' {
   if (level(c) === 'warn') return 'warn'
   return onlineOf(c) ? 'on' : 'off'
 }
-function onlineOf(c: Child) { return level(c) === 'ok' && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000 }
+// En ligne : vu depuis moins de 20 min et pas « ne répond plus ». Une batterie faible ou une carte SIM absente ne
+// rend pas le téléphone hors ligne (bug du 11/12/2026 : « Téléphone hors ligne » affiché avec 11 % de batterie).
+function onlineOf(c: Child) { return alertsFor[c.id] !== undefined && alertsFor[c.id] !== null && !silentOf(c) && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000 }
 // Pas « en ligne » et état connu : la frise et la carte parlent de dernière connexion (jamais pendant le chargement).
 function sinceText(c: Child) {
   const ms = now.value.getTime() - Date.parse(c.phoneLastSeenAt ?? '')
@@ -160,7 +162,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       </div>
       <PhoneStatus
         v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : 'none'"
-        :skip-silent="!sosOf(c) && silentOf(c)" @alerts="alertsFor[c.id] = $event" @battery="batteryFor[c.id] = $event" @reading="readingFor[c.id] = $event"
+        :skip-silent="!sosOf(c) && silentOf(c)" skip-battery @alerts="alertsFor[c.id] = $event" @battery="batteryFor[c.id] = $event" @reading="readingFor[c.id] = $event"
       >
         <template #actions>
           <div class="body">
@@ -458,10 +460,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   transition: box-shadow 0.15s;
 }
 /* Carte sélectionnée (NAR-192) : sans bord (maquette page 1, NAR-262) ; elle se distingue par « Aujourd'hui ». */
-/* Bord de la couleur de l'alerte (maquette 01, NAR-227) : à vérifier en jaune, ne répond plus en rouge. */
-.child.level-warn {
-  box-shadow: 0 0 0 2px var(--accent-yellow);
-}
+/* Plus de bordure jaune pour une alerte du téléphone (décision utilisateur du 11/12/2026) : la pastille de l'avatar suffit. */
 /* Bordure rouge pour un SOS en cours seulement ; un téléphone qui ne répond plus garde sa pastille et
    son anneau rouges, sans bordure (demande utilisateur du 11/12/2026). */
 .child.level-sos {
