@@ -55,18 +55,24 @@ async function submit() {
     <p v-if="done" class="done" role="status">{{ done }}</p>
     <div class="card block">
       <FormField id="invite-email" :label="t.family.emailLabel" :help="t.family.inviteHelp" :error="emailError" v-slot="{ control }">
-        <input v-bind="control" v-model="email" class="input" type="email" autocomplete="off" required data-selectable />
+        <input v-bind="control" v-model="email" class="input" type="email" autocomplete="off" required :placeholder="t.family.emailPlaceholder" data-selectable />
       </FormField>
     </div>
+    <!-- Canvas, board 22 (NAR-303) : deux cartes côte à côte, ce que chaque rôle permet en coches. -->
     <fieldset class="roles">
-      <legend class="kicker">{{ t.family.whichRole }}</legend>
-      <label v-for="r in (['member', 'manager'] as const)" :key="r" class="choice" :class="{ on: role === r }">
-        <input v-model="role" type="radio" name="invite-role" :value="r">
-        <span><strong>{{ t.family.roles[r] }}</strong><span>{{ t.family.inviteRoleHints[r] }}</span></span>
+      <legend class="visually-hidden">{{ t.family.whichRole }}</legend>
+      <label v-for="r in (['member', 'manager'] as const)" :key="r" class="role-card" :class="{ on: role === r }">
+        <input v-model="role" class="visually-hidden" type="radio" name="invite-role" :value="r">
+        <strong>{{ t.family.roles[r] }}</strong>
+        <span class="perms">
+          <span v-for="p in t.family.rolePerms[r].yes" :key="p">{{ `✓ ${p}` }}</span>
+          <span v-for="p in t.family.rolePerms[r].no" :key="p" class="no">{{ `✕ ${p}` }}</span>
+        </span>
       </label>
     </fieldset>
-    <p class="note"><AppIcon name="info" :size="18" />{{ t.family.ownerOnly }}</p>
-    <FormBar>
+    <p class="note-plain">{{ t.family.ownerOnly }}</p>
+    <AppButton v-if="!desktop" type="submit" block class="send" :disabled="busy">{{ t.family.inviteSend }}</AppButton>
+    <FormBar v-else>
       <!-- Ordinateur (maquette web page 4) : « Annuler » à côté de l'envoi, en bas de la carte. -->
       <template v-if="desktop" #cancel><RouterLink class="btn btn-ghost" :to="{ name: 'famille' }">{{ t.family.cancel }}</RouterLink></template>
       <AppButton type="submit" :disabled="busy"><AppIcon name="navigate" :size="20" />{{ t.family.inviteSend }}</AppButton>
@@ -76,6 +82,57 @@ async function submit() {
 
 
 <style scoped>
+/* Canvas, board 22 (NAR-303). */
+.roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.role-card.on {
+  background: #e3f2e8;
+  box-shadow: inset 0 0 0 2px #206b4a;
+}
+.role-card:focus-within {
+  outline: 3px solid var(--focus, #2e6fd1);
+  outline-offset: 2px;
+}
+.role-card strong {
+  font-size: 16px;
+  font-weight: 900;
+}
+.perms {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #3f5a4b;
+  font-size: 12px;
+  font-weight: 800;
+}
+.perms .no {
+  color: #8a8478;
+}
+.note-plain {
+  margin: 12px 0;
+  color: #5b5f6b;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.send {
+  min-height: 54px;
+}
 .invite {
   display: grid;
   gap: var(--space-3);

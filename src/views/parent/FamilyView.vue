@@ -21,10 +21,19 @@ import FormField from '../../components/ui/FormField.vue'
 import FamilyExport from '../../components/family/FamilyExport.vue'
 import DisclosureCard from '../../components/ui/DisclosureCard.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
+import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import { children, loadChildren } from '../../store/children'
+import { formatLongDate } from '../../lib/format'
+import { locale } from '../../composables/useT'
 
 const t = useT()
 const router = useRouter()
 const desktop = useMediaQuery(DESKTOP)
+const todayLine = (() => { const d = formatLongDate(new Date(), locale.value); return d.charAt(0).toLocaleUpperCase() + d.slice(1) })()
+onMounted(() => { void loadChildren() })
+const exporting = ref(false)
+const exportOpener = ref<HTMLElement | null>(null)
+function openExport(e: Event) { exportOpener.value = e.currentTarget as HTMLElement; exporting.value = true }
 const editing = ref(false)
 const name = ref('')
 const busy = ref(false)
@@ -118,21 +127,27 @@ async function save() {
       </div>
       <RouterLink v-if="canManage()" class="btn" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
     </header>
-    <h1 v-else>{{ t.parent.family.title }}</h1>
+    <!-- Canvas, board 10 (NAR-303) : la date au-dessus du titre. -->
+    <div v-else class="m-head"><span class="m-over">{{ todayLine }}</span><h1>{{ t.parent.family.title }}</h1></div>
     <p class="done" role="status">{{ sentNote }}</p>
     <LoadError v-if="family.status === 'error'" />
     <div v-else-if="family.data" class="fam-cols">
       <div class="fam-main">
-        <div v-if="!desktop" class="card name-card">
-          <span class="name-text">
-            <span class="name-kicker">{{ t.family.nameKicker }}</span>
-            <h2 class="name">{{ family.data.name }}</h2>
+        <!-- Portrait de famille (board 10) : adultes grands, enfants plus petits ; un enfant ouvre son profil (gestionnaires). -->
+        <div v-if="!desktop" class="card portrait">
+          <span class="faces">
+            <span v-for="m in family.data.members" :key="m.userId" class="face adult"><ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="58" /></span>
+            <template v-for="c in children.items" :key="c.id">
+              <RouterLink v-if="canManage()" class="face kid" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" /></RouterLink>
+              <span v-else class="face kid"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" /></span>
+            </template>
           </span>
-          <button v-if="canManage()" type="button" class="icon-button" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="20" /></button>
+          <span class="p-name"><h2 class="name">{{ family.data.name }}</h2><button v-if="canManage()" type="button" class="p-pen" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="16" /></button></span>
+          <span class="p-count">{{ t.family.adultsKids(family.data.members.length, children.items.length) }}</span>
         </div>
         <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
-        <h2 v-if="!desktop" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
-        <MembersList v-if="!desktop" @changed="sent++" />
+        <h2 v-if="!desktop" class="visually-hidden">{{ t.family.membersKicker(family.data.members.length) }}</h2>
+        <MembersList v-if="!desktop" describe @changed="sent++" />
         <!-- Ordinateur : titre « MEMBRES · N » dans la carte, ce que permet chaque rôle sous le nom. -->
         <section v-else class="card members-box" aria-labelledby="members-title">
           <h2 id="members-title" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
@@ -148,12 +163,19 @@ async function save() {
         </section>
         <template v-if="canManage()">
           <PendingInvitations :refresh="sent" @changed="sent++" />
-          <RouterLink v-if="!desktop" class="btn btn-block invite-link" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
+          <RouterLink v-if="!desktop" class="invite-card" :to="{ name: 'famille-inviter' }">
+            <span class="ic-plus" aria-hidden="true">+</span>
+            <span class="ic-text"><strong>{{ t.family.inviteButton }}</strong><span>{{ t.family.inviteHint }}</span></span>
+            <span class="chev" aria-hidden="true">›</span>
+          </RouterLink>
         </template>
         <!-- Export de la famille (NAR-178) : absent du PDF mobile, gardé (droit d'accès aux données). -->
-        <DisclosureCard v-if="canManage() && !desktop" class="part" :title="t.dataExport.title" icon="download" :summary="t.family.dataSummary">
-          <FamilyExport />
-        </DisclosureCard>
+        <!-- Board 10 : Mon compte, l'export et la suppression en lignes ; la confirmation s'ouvre à part. -->
+        <nav v-if="!desktop" class="card links" :aria-label="t.parent.family.title">
+          <RouterLink class="link-row" :to="{ name: 'securite' }"><span class="lr-label">{{ t.parent.account.title }}</span><span class="lr-sub">{{ t.family.accountSub }}</span><span class="chev" aria-hidden="true">›</span></RouterLink>
+          <button v-if="canManage()" type="button" class="link-row" aria-haspopup="dialog" @click="openExport($event)"><span class="lr-label">{{ t.family.exportRow }}</span><span class="chev" aria-hidden="true">›</span></button>
+        </nav>
+        <ChildSheet v-if="exporting" :title="t.dataExport.title" :opener="exportOpener" @close="exporting = false"><FamilyExport /></ChildSheet>
         <!-- Suppression sous les invitations (retour utilisateur du 11/12/2026). -->
         <DeleteConfirm v-if="desktop && family.data.role === 'owner'" id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
           :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
@@ -174,7 +196,7 @@ async function save() {
       </aside>
     </div>
     <template v-if="!desktop || family.status === 'error'">
-      <RouterLink class="card account-link" :to="{ name: 'securite' }">
+      <RouterLink v-if="family.status === 'error'" class="card account-link" :to="{ name: 'securite' }">
         <span class="account-icon icon-chip" aria-hidden="true"><AppIcon name="user" /></span>
         <span class="account-text">
           <span class="account-title">{{ t.parent.account.title }}</span>
@@ -183,7 +205,7 @@ async function save() {
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
       <template v-if="!desktop && family.status !== 'error' && family.data?.role === 'owner'">
-        <DeleteConfirm id="delete-family" class="delete" :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
+        <DeleteConfirm id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
           :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
           :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
       </template>
@@ -203,6 +225,159 @@ async function save() {
 </template>
 
 <style scoped>
+/* Canvas, board 10 (NAR-303). */
+.m-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+.m-over {
+  color: #5b5f6b;
+  font-size: 14px;
+  font-weight: 800;
+}
+.m-head h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 900;
+}
+.portrait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 20px 16px;
+  border-radius: 24px;
+}
+.faces {
+  display: flex;
+  align-items: flex-end;
+}
+.face {
+  display: inline-flex;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.face + .adult {
+  margin-left: -12px;
+}
+.face + .kid {
+  margin-left: -10px;
+}
+.p-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.p-name .name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+.p-pen {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #f6f3ee;
+  color: #206b4a;
+  cursor: pointer;
+}
+.p-pen :deep(svg) {
+  color: inherit !important;
+}
+.p-count {
+  color: #464a55;
+  font-size: 14px;
+  font-weight: 700;
+}
+.invite-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 22px;
+  background: #e3f2e8;
+  color: #1f2330;
+  text-decoration: none;
+}
+.ic-plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px dashed #8cbfa2;
+  border-radius: 50%;
+  background: #fff;
+  color: #206b4a;
+  font-size: 22px;
+  font-weight: 900;
+  box-sizing: border-box;
+}
+.ic-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.ic-text strong {
+  font-size: 16px;
+  font-weight: 900;
+}
+.ic-text span {
+  color: #3f5a4b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.chev {
+  color: #8a8478;
+  font-size: 18px;
+  font-weight: 900;
+}
+.invite-card .chev {
+  color: #206b4a;
+  font-size: 20px;
+}
+.links {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+  padding: 4px 14px;
+  border-radius: 22px;
+}
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid #efe9e1;
+  background: none;
+  color: #1f2330;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.link-row:last-child {
+  border-bottom: 0;
+}
+.lr-label {
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 900;
+}
+.lr-sub {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 700;
+}
 .name-card {
   display: flex;
   align-items: center;

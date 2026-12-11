@@ -18,8 +18,8 @@ test('même langue que l’app : rien n’est envoyé ; changement de langue : e
   await page.goto('/espace/compte/securite')
   await expect(page.getByRole('heading', { name: 'Mon compte', level: 1 })).toBeVisible()
   expect(langPuts(calls)).toEqual([])
-  await page.getByRole('button', { name: /^Langue/ }).click()
-  await page.getByLabel('Langue', { exact: true }).selectOption('mg')
+  // Canvas, board 23 (NAR-303) : carte « Langue de l'app », trois boutons radio.
+  await page.getByRole('radiogroup', { name: 'Langue de l’app' }).getByRole('radio', { name: 'Malagasy' }).click()
   await expect.poll(() => langPuts(calls)).toEqual([{ lang: 'mg' }])
 })
 
@@ -41,11 +41,10 @@ test('langue choisie sur cet appareil, autre que celle du compte : envoyée au c
 test('changements rapides : envoyés un par un, le dernier choix gagne', async ({ page }) => {
   const calls = await mockApi(page, { ...base, 'GET /api/auth/me': () => ({ body: { user: USER } }) })
   await page.goto('/espace/compte/securite')
-  // Liste dépliable (refonte NAR-270) : la ligne « Langue » ouvre le seul menu de la page.
-  await page.getByRole('button', { name: /^Langue/ }).click()
-  const select = page.getByRole('combobox')
-  await select.selectOption('mg')
-  await select.selectOption('en')
+  // Carte « Langue de l'app » (canvas, board 23, NAR-303) : un bouton radio par langue, noms identiques dans toutes les langues.
+  await page.getByRole('radio', { name: 'Malagasy' }).click()
+  await page.getByRole('radio', { name: 'English' }).click()
+  await expect(page.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
   await expect.poll(() => langPuts(calls).at(-1)).toEqual({ lang: 'en' })
 })
 
@@ -71,8 +70,7 @@ test('envoi refusé (429) : retenté plus tard', async ({ page }) => {
     'PUT /api/auth/me/lang': (req: { postDataJSON(): { lang: string } }) => refuse ? { status: 429, body: { error: '…' } } : { body: { lang: req.postDataJSON().lang } }
   })
   await page.goto('/espace/compte/securite')
-  await page.getByRole('button', { name: /^Langue/ }).click()
-  await page.getByRole('combobox').selectOption('en')
+  await page.getByRole('radio', { name: 'English' }).click()
   await expect.poll(() => langPuts(calls).length).toBe(1)
   refuse = false
   await page.clock.runFor(31_000)
