@@ -354,10 +354,9 @@ async function sendTest() {
   cursor: pointer;
 }
 .ic.on {
-  border-color: var(--journal-green);
+  border: 3px solid var(--journal-green);
   background: #fff;
   color: var(--journal-green);
-  box-shadow: 0 0 0 1px var(--journal-green);
 }
 .colors {
   display: flex;

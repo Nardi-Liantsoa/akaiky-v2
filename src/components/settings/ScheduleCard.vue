@@ -492,10 +492,11 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
   color: var(--text);
   cursor: pointer;
 }
+/* Icône choisie : comme les messages rapides (fond blanc, bord vert épais, icône verte). */
 .ic.on {
-  border-color: var(--journal-green);
-  background: var(--journal-green);
-  color: #fff;
+  border: 3px solid var(--journal-green);
+  background: #fff;
+  color: var(--journal-green);
 }
 .ic :deep(svg),
 .name-icon :deep(svg),
