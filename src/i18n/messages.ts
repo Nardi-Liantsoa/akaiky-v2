@@ -115,6 +115,9 @@ const fr = {
     recoverySaved: 'Je les ai notés'
   },
   security: {
+    // Mon compte en liste (refonte NAR-270, PDF page 12).
+    langRow: 'Langue', mfaRow: 'Double authentification', mfaHint: 'Protège votre compte si votre mot de passe fuit', on: 'Activée', off: 'Désactivée',
+    devicesRow: 'Appareils connectés', appsNone: 'Aucune installée', appsCount: (n: number) => `${n} téléphone${n > 1 ? 's' : ''}`, logout: 'Se déconnecter', admin: 'Administration',
     mfaOn: 'Double authentification activée.',
     mfaOff: 'Double authentification non activée.',
     remaining: (n: number) => `${n} code(s) de secours restant(s).`,
@@ -470,6 +473,7 @@ const fr = {
     menu: (name: string) => `Où est ${name} ?`,
     title: (name: string) => `Où est ${name} ?`,
     seen: (name: string) => `${name} verra que vous consultez sa position.`,
+    refresh: 'Actualiser la position',
     asking: (name: string) => `Demande envoyée au téléphone de ${name}…`,
     updated: (ago: string, acc: number) => `Relevée il y a ${ago} · ±${acc} m`,
     old: (ago: string) => `Dernière position connue, il y a ${ago}. En attente d’une nouvelle…`,
@@ -517,6 +521,8 @@ const fr = {
     back: 'Retour à l’accueil',
     open: 'Voir l’alerte',
     openAlert: 'Ouvrir l’alerte',
+    // Écran de l'alerte (refonte NAR-270, PDF page 2).
+    whoTitle: 'Qui s’en occupe', callChild: (name: string) => `Appeler ${name}`, handleMine: 'Je m’en occupe', handleNote: 'Les autres parents verront que vous prenez le relais.', runningFor: (ago: string) => `SOS en cours · ${ago}`,
     kicker: (ago: string) => `SOS en cours · il y a ${ago}`,
     nobodyYet: 'Personne n’a encore pris en charge',
     bannerLabel: 'Alertes SOS en cours',
@@ -536,6 +542,8 @@ const fr = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    // Refonte (NAR-270, PDF page 29).
+    whatHappened: 'Ce qui s’est passé',
     back: 'Journal',
     title: 'SOS sans Internet',
     titleOnline: 'SOS',
@@ -1171,6 +1179,8 @@ const mg: Messages = {
     recoverySaved: 'Efa voasoratro'
   },
   security: {
+    langRow: 'Fiteny', mfaRow: 'Fanamarinana roa sosona', mfaHint: 'Miaro ny kaontinao raha miparitaka ny tenimiafinao', on: 'Mandeha', off: 'Tsy mandeha',
+    devicesRow: 'Fitaovana mifandray', appsNone: 'Tsy misy napetraka', appsCount: (n: number) => `finday ${n}`, logout: 'Hivoaka', admin: 'Fitantanana',
     mfaOn: 'Mandeha ny fanamarinana roa sosona.',
     mfaOff: 'Tsy mandeha ny fanamarinana roa sosona.',
     remaining: (n: number) => `Kaody famonjena ${n} sisa.`,
@@ -1489,6 +1499,7 @@ const mg: Messages = {
     loadError: 'Tsy azo nalaina ny hafatra haingana.'
   },
   locate: {
+    refresh: 'Havaozy ny toerana',
     menu: (name: string) => `Aiza i ${name} ?`,
     title: (name: string) => `Aiza i ${name} ?`,
     seen: (name: string) => `Ho hitan’i ${name} fa mijery ny toerany ianao.`,
@@ -1538,6 +1549,7 @@ const mg: Messages = {
     back: 'Hiverina amin’ny fandraisana',
     open: 'Jereo ny fampitandremana',
     openAlert: 'Sokafy ny fampitandremana',
+    whoTitle: 'Iza no mikarakara', callChild: (name: string) => `Antsoy i ${name}`, handleMine: 'Izaho no mikarakara', handleNote: 'Ho hitan’ny ray aman-dreny hafa fa ianao no mandray an-tanana.', runningFor: (ago: string) => `SOS mandeha · ${ago}`,
     kicker: (ago: string) => `SOS mandeha · ${ago} lasa`,
     nobodyYet: 'Mbola tsy nisy nandray an-tanana',
     bannerLabel: 'Fampitandremana SOS mandeha',
@@ -1557,6 +1569,7 @@ const mg: Messages = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    whatHappened: 'Ny zava-nitranga',
     back: 'Tantara',
     title: 'SOS tsy nisy Internet',
     titleOnline: 'SOS',
@@ -2150,6 +2163,8 @@ const en: Messages = {
     recoverySaved: 'I have saved them'
   },
   security: {
+    langRow: 'Language', mfaRow: 'Two-factor authentication', mfaHint: 'Protects your account if your password leaks', on: 'On', off: 'Off',
+    devicesRow: 'Connected devices', appsNone: 'None installed', appsCount: (n: number) => `${n} phone${n === 1 ? '' : 's'}`, logout: 'Sign out', admin: 'Administration',
     mfaOn: 'Two-factor authentication is on.',
     mfaOff: 'Two-factor authentication is off.',
     remaining: (n: number) => `${n} recovery code(s) left.`,
@@ -2467,6 +2482,7 @@ const en: Messages = {
     loadError: 'Could not load the quick messages.'
   },
   locate: {
+    refresh: 'Refresh the location',
     menu: (name: string) => `Where is ${name}?`,
     title: (name: string) => `Where is ${name}?`,
     seen: (name: string) => `${name} will see that you are checking their location.`,
@@ -2516,6 +2532,7 @@ const en: Messages = {
     back: 'Back to home',
     open: 'See the alert',
     openAlert: 'Open the alert',
+    whoTitle: 'Who is on it', callChild: (name: string) => `Call ${name}`, handleMine: 'I’ll handle it', handleNote: 'The other parents will see that you are taking over.', runningFor: (ago: string) => `SOS in progress · ${ago}`,
     kicker: (ago: string) => `SOS in progress · ${ago} ago`,
     nobodyYet: 'Nobody has taken charge yet',
     bannerLabel: 'Ongoing SOS alerts',
@@ -2535,6 +2552,7 @@ const en: Messages = {
   },
   // SOS resté hors ligne (NAR-256) : déroulé du SOS natif, ouvert depuis le journal.
   sosRun: {
+    whatHappened: 'What happened',
     back: 'Log',
     title: 'SOS without Internet',
     titleOnline: 'SOS',

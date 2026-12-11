@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { getPosition, requestLocate, type PositionState } from '../../api/location'
 import AppIcon from '../../components/ui/AppIcon.vue'
-import BackLink from '../../components/ui/BackLink.vue'
+import PageHeader from '../../components/ui/PageHeader.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -93,8 +93,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 
 <template>
   <section class="locate">
-    <BackLink :to="{ name: 'espace' }" :label="t.locate.back" />
-    <h1>{{ t.locate.title(name) }}</h1>
+    <!-- Refonte (NAR-270, PDF page 14) : « ‹ Où est Fy ? », note, carte, position, « Actualiser la position ». -->
+    <PageHeader :back="{ name: 'espace' }" :back-label="t.locate.back" :title="t.locate.title(name)" />
     <p class="seen"><AppIcon name="info" :size="18" />{{ t.locate.seen(name) }}</p>
 
     <StatusBlock v-if="missing" state="empty" card :text="t.locate.notFound" />
@@ -115,7 +115,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button v-if="(asked && !watching && !fresh) || failed" type="button" class="btn" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.retry }}</button>
+      <button v-if="(asked && !watching && !fresh) || failed" type="button" class="btn btn-tinted" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.retry }}</button>
+      <button v-else-if="fresh" type="button" class="btn btn-tinted" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.refresh }}</button>
     </template>
   </section>
 </template>
@@ -134,6 +135,9 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   align-items: center;
   gap: 8px;
   margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
   color: var(--text-soft);
   font-weight: 700;
 }

@@ -10,12 +10,13 @@ import { useT, locale } from '../composables/useT'
 import { errorText } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
 import { family, loadFamily } from '../store/family'
-import AccountSection from '../components/parent/AccountSection.vue'
+import ChildAvatar from '../components/parent/ChildAvatar.vue'
+import { auth } from '../store/auth'
+import { LOCALE_LIST } from '../composables/useT'
 import NotificationsCard from '../components/parent/NotificationsCard.vue'
 import { pushState } from '../lib/parentPush'
 import AppButton from '../components/ui/AppButton.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
-import SectionCard from '../components/ui/SectionCard.vue'
 
 interface Device { id: string, label: string | null, last_used_at?: string, last_seen_at?: string, current: boolean }
 interface Security { devices: Device[], mfaEnabled: boolean, recoveryCodesRemaining: number }
@@ -23,6 +24,13 @@ interface Security { devices: Device[], mfaEnabled: boolean, recoveryCodesRemain
 const t = useT()
 const state = ref<Security | null>(null)
 const apps = ref<Device[]>([])
+// Mon compte en liste (refonte NAR-270, PDF page 12) : une ligne par réglage, dépliée sur place.
+const open = ref<'lang' | 'mfa' | 'devices' | 'apps' | null>(null)
+const toggle = (k: 'lang' | 'mfa' | 'devices' | 'apps') => { open.value = open.value === k ? null : k }
+async function onLogout() {
+  await logout()
+  await router.push({ name: 'accueil' })
+}
 const code = ref('')
 const codes = ref<string[]>([])
 const busy = ref(false)
@@ -93,50 +101,95 @@ onMounted(() => { load(); void loadFamily() })
       :back="family.status !== 'none' ? { name: 'famille' } : { name: 'espace' }"
       :back-label="family.status !== 'none' ? t.parent.family.backLabel : t.parent.home.backLabel" :title="t.parent.account.title"
     />
-    <AccountSection on-account-page />
+    <!-- Carte d'identité, puis la liste (PDF page 12). -->
+    <div v-if="auth.user" class="card identity">
+      <ChildAvatar :name="auth.user.name" color="blue" :size="52" />
+      <span class="id-text"><strong>{{ auth.user.name }}</strong><span>{{ auth.user.email ?? auth.user.phone }}</span></span>
+    </div>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <ul class="card rows">
+      <li>
+        <button type="button" class="row" :aria-expanded="open === 'lang'" aria-controls="acc-lang" @click="toggle('lang')">
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="globe" :size="20" /></span>
+          <span class="text"><span class="title">{{ t.security.langRow }}</span></span>
+          <span class="value">{{ t.lang[locale] }}</span>
+          <AppIcon class="chevron" :name="open === 'lang' ? 'chevron-down' : 'chevron-right'" :size="20" />
+        </button>
+        <div v-if="open === 'lang'" id="acc-lang" class="panel">
+          <select v-model="locale" class="input" :aria-label="t.parent.account.language">
+            <option v-for="l in LOCALE_LIST" :key="l" :value="l">{{ t.lang[l] }}</option>
+          </select>
+        </div>
+      </li>
+      <li v-if="state">
+        <button type="button" class="row" :aria-expanded="open === 'mfa'" aria-controls="acc-mfa" @click="toggle('mfa')">
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="shield" :size="20" /></span>
+          <span class="text"><span class="title">{{ t.security.mfaRow }}</span><span class="sub">{{ t.security.mfaHint }}</span></span>
+          <span class="badge" :class="state.mfaEnabled ? 'on' : 'off'">{{ state.mfaEnabled ? t.security.on : t.security.off }}</span>
+          <AppIcon class="chevron" :name="open === 'mfa' ? 'chevron-down' : 'chevron-right'" :size="20" />
+        </button>
+        <div v-if="open === 'mfa'" id="acc-mfa" class="panel">
+          <p>{{ state.mfaEnabled ? t.security.mfaOn : t.security.mfaOff }}</p>
+          <template v-if="state.mfaEnabled && isAdmin()">
+            <p>{{ t.security.remaining(state.recoveryCodesRemaining) }}</p>
+            <form @submit.prevent="regenerate">
+              <p class="help">{{ t.security.regenerateLead }}</p>
+              <div class="row-form">
+                <input v-model="code" class="input" autocomplete="one-time-code" :aria-label="t.mfa.codeLabel" required />
+                <AppButton type="submit" :disabled="busy"><AppIcon name="refresh" :size="20" />{{ t.security.regenerate }}</AppButton>
+              </div>
+            </form>
+            <template v-if="codes.length">
+              <p>{{ t.mfa.recoveryLead }}</p>
+              <ul class="codes"><li v-for="c in codes" :key="c">{{ c }}</li></ul>
+            </template>
+          </template>
+        </div>
+      </li>
+      <li v-if="state">
+        <button type="button" class="row" :aria-expanded="open === 'devices'" aria-controls="acc-devices" @click="toggle('devices')">
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="monitor" :size="20" /></span>
+          <span class="text"><span class="title">{{ t.security.devicesRow }}</span><span class="sub">{{ state.devices.find((d) => d.current)?.label ? `${state.devices.find((d) => d.current)?.label} · ${t.security.current}` : t.security.none }}</span></span>
+          <AppIcon class="chevron" :name="open === 'devices' ? 'chevron-down' : 'chevron-right'" :size="20" />
+        </button>
+        <div v-if="open === 'devices'" id="acc-devices" class="panel">
+          <p v-if="!state.devices.length" class="help">{{ t.security.none }}</p>
+          <ul class="devices">
+            <li v-for="d in state.devices" :key="d.id">
+              <span>{{ d.label }}<em v-if="d.current"> · {{ t.security.current }}</em><br /><small>{{ t.security.lastUsed(date(d.last_used_at)) }}</small></span>
+              <AppButton variant="ghost" small :disabled="busy" @click="revokeDevice(d.id)">{{ t.security.revoke }}</AppButton>
+            </li>
+          </ul>
+          <AppButton v-if="state.devices.length > 1" variant="ghost" small :disabled="busy" @click="revokeDevice('all')">{{ t.security.revokeAll }}</AppButton>
+        </div>
+      </li>
+      <li v-if="state">
+        <button type="button" class="row" :aria-expanded="open === 'apps'" aria-controls="acc-apps" @click="toggle('apps')">
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>
+          <span class="text"><span class="title">{{ t.security.apps }}</span><span class="sub">{{ apps.length ? t.security.appsCount(apps.length) : t.security.appsNone }}</span></span>
+          <AppIcon class="chevron" :name="open === 'apps' ? 'chevron-down' : 'chevron-right'" :size="20" />
+        </button>
+        <div v-if="open === 'apps'" id="acc-apps" class="panel">
+          <p v-if="!apps.length" class="help">{{ t.security.none }}</p>
+          <ul class="devices">
+            <li v-for="d in apps" :key="d.id">
+              <span>{{ d.label || '—' }}<em v-if="d.current"> · {{ t.security.current }}</em><br /><small>{{ t.security.lastUsed(date(d.last_seen_at)) }}</small></span>
+              <AppButton variant="ghost" small :disabled="busy" @click="revokeApp(d.id)">{{ t.security.revoke }}</AppButton>
+            </li>
+          </ul>
+        </div>
+      </li>
+      <li v-if="isAdmin()">
+        <RouterLink class="row" :to="{ name: 'admin' }">
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="gear" :size="20" /></span>
+          <span class="text"><span class="title">{{ t.security.admin }}</span></span>
+          <AppIcon class="chevron" name="chevron-right" :size="20" />
+        </RouterLink>
+      </li>
+    </ul>
     <!-- App native seulement (NAR-179) : le web n'a pas de notifications. -->
     <NotificationsCard v-if="pushState !== 'off'" />
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-
-    <SectionCard v-if="state" :title="t.mfa.title" icon="shield">
-      <p>{{ state.mfaEnabled ? t.security.mfaOn : t.security.mfaOff }}</p>
-      <template v-if="state.mfaEnabled && isAdmin()">
-        <p>{{ t.security.remaining(state.recoveryCodesRemaining) }}</p>
-        <form @submit.prevent="regenerate">
-          <p class="help">{{ t.security.regenerateLead }}</p>
-          <div class="row">
-            <input v-model="code" class="input" autocomplete="one-time-code" :aria-label="t.mfa.codeLabel" required />
-            <AppButton type="submit" :disabled="busy"><AppIcon name="refresh" :size="20" />{{ t.security.regenerate }}</AppButton>
-          </div>
-        </form>
-        <template v-if="codes.length">
-          <p>{{ t.mfa.recoveryLead }}</p>
-          <ul class="codes"><li v-for="c in codes" :key="c">{{ c }}</li></ul>
-        </template>
-      </template>
-    </SectionCard>
-
-    <SectionCard v-if="state" :title="t.security.devices" icon="monitor">
-      <p v-if="!state.devices.length" class="help">{{ t.security.none }}</p>
-      <ul class="devices">
-        <li v-for="d in state.devices" :key="d.id">
-          <span>{{ d.label }}<em v-if="d.current"> · {{ t.security.current }}</em><br /><small>{{ t.security.lastUsed(date(d.last_used_at)) }}</small></span>
-          <AppButton variant="ghost" :disabled="busy" @click="revokeDevice(d.id)"><AppIcon name="cross" :size="18" />{{ t.security.revoke }}</AppButton>
-        </li>
-      </ul>
-      <AppButton v-if="state.devices.length > 1" variant="ghost" :disabled="busy" @click="revokeDevice('all')"><AppIcon name="cross" :size="18" />{{ t.security.revokeAll }}</AppButton>
-    </SectionCard>
-
-    <SectionCard v-if="state" :title="t.security.apps" icon="smartphone">
-      <p v-if="!apps.length" class="help">{{ t.security.none }}</p>
-      <ul class="devices">
-        <li v-for="d in apps" :key="d.id">
-          <span>{{ d.label || '—' }}<em v-if="d.current"> · {{ t.security.current }}</em><br /><small>{{ t.security.lastUsed(date(d.last_seen_at)) }}</small></span>
-          <AppButton variant="ghost" :disabled="busy" @click="revokeApp(d.id)"><AppIcon name="cross" :size="18" />{{ t.security.revoke }}</AppButton>
-        </li>
-      </ul>
-    </SectionCard>
-
+    <AppButton variant="ghost" block class="logout" @click="onLogout"><AppIcon name="logout" :size="20" />{{ t.security.logout }}</AppButton>
     <DeleteConfirm v-if="state" id="delete-account" :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
       :items="t.deletion.accountItems" :action="t.deletion.accountAction" :confirm="t.deletion.accountConfirm" :busy="deleting" :error="deleteError"
       @cancel="resetDelete" @confirm="removeAccount">
@@ -183,5 +236,103 @@ small {
 .codes {
   columns: 2;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+}
+.id-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.id-text strong {
+  font-size: 1.15rem;
+}
+.id-text span {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.rows {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  list-style: none;
+}
+.rows > li + li {
+  border-top: 1px solid var(--border);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.title {
+  font-weight: 800;
+}
+.sub,
+.value {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.badge {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-small);
+  font-weight: 800;
+}
+.badge.on {
+  background: var(--tint-mint);
+  color: var(--call);
+}
+.badge.off {
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+.chevron {
+  flex: none;
+  color: var(--text-soft);
+}
+.panel {
+  padding: 0 0 var(--space-3) calc(40px + var(--space-3));
+}
+.row-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.logout {
+  margin-top: var(--space-4);
 }
 </style>

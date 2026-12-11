@@ -5,7 +5,7 @@ import { ApiError } from '../../api/http'
 import { getSosRun, type SosRunDetails } from '../../api/sos'
 import SosRunSteps from '../../components/sos/SosRunSteps.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
-import BackLink from '../../components/ui/BackLink.vue'
+import PageHeader from '../../components/ui/PageHeader.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -57,25 +57,23 @@ onMounted(() => { void loadChildren(); void load() })
 
 <template>
   <section class="sos-run">
-    <BackLink :to="{ name: 'journal' }" :label="t.sosRun.back" />
+    <!-- Refonte (NAR-270, PDF page 29) : « ‹ SOS de Fy » daté, carte de l'issue, « Ce qui s'est passé », note. -->
+    <PageHeader :back="{ name: 'journal' }" :back-label="t.sosRun.back" :title="run ? t.sosRun.heading(name) : t.sosRun.title" :subtitle="run ? formatDateTime(run.startedAt, locale) : undefined" />
     <StatusBlock v-if="status === 'loading'" state="loading" />
     <template v-else-if="status === 'missing' || status === 'error'">
-      <h1>{{ t.sosRun.title }}</h1>
       <StatusBlock :state="status === 'missing' ? 'empty' : 'error'" card :text="status === 'missing' ? t.sosRun.notFound : loadError" @retry="load" />
     </template>
     <template v-else-if="run">
       <header class="head">
-        <p class="kicker"><AppIcon name="warning" :size="22" />{{ run.alertId ? t.sosRun.titleOnline : t.sosRun.title }}</p>
-        <h1>{{ t.sosRun.heading(name) }}</h1>
-        <p class="meta">{{ t.sosRun.started(formatDateTime(run.startedAt, locale)) }}</p>
+        <p class="kicker"><AppIcon name="warning" :size="18" />{{ run.alertId ? t.sosRun.titleOnline : t.sosRun.title }}</p>
+        <p class="outcome" role="status">{{ outcome }}</p>
       </header>
-      <p class="outcome" role="status">{{ outcome }}</p>
       <section class="card" aria-labelledby="sos-run-steps">
-        <h2 id="sos-run-steps" class="steps-title"><AppIcon name="smartphone" :size="20" />{{ t.sosAlert.runTitle(name) }}</h2>
+        <h2 id="sos-run-steps" class="steps-title">{{ t.sosRun.whatHappened }}</h2>
         <SosRunSteps v-if="run.steps.length" :runs="[run]" :child-name="name" />
         <p v-else class="empty">{{ t.sosRun.noSteps }}</p>
       </section>
-      <p class="note">{{ t.sosRun.offlineNote }}</p>
+      <p class="note"><AppIcon name="info" :size="18" />{{ t.sosRun.offlineNote }}</p>
       <RouterLink v-if="run.alertId" class="btn" :to="{ name: 'sos', params: { id: run.alertId } }">{{ t.sosRun.openAlert }}</RouterLink>
     </template>
   </section>
@@ -89,9 +87,8 @@ onMounted(() => { void loadChildren(); void load() })
 }
 .head {
   padding: var(--space-4);
-  border-left: 4px solid var(--sos);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--sos) 6%, var(--surface));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--sos) 12%, var(--surface));
 }
 .kicker {
   display: flex;
@@ -113,8 +110,8 @@ onMounted(() => { void loadChildren(); void load() })
 }
 .outcome {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 800;
+  font-size: 1.3rem;
+  font-weight: 900;
 }
 .card {
   padding: var(--space-3) var(--space-4);
@@ -123,11 +120,12 @@ onMounted(() => { void loadChildren(); void load() })
   box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
 }
 .steps-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 var(--space-2);
-  font-size: 1rem;
+  margin: 0 0 var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 .empty,
 .note {
@@ -135,6 +133,14 @@ onMounted(() => { void loadChildren(); void load() })
   color: var(--text-soft);
   font-size: var(--fs-small);
   font-weight: 600;
+}
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
 }
 .btn {
   text-align: center;

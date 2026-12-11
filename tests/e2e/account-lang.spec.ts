@@ -18,7 +18,8 @@ test('même langue que l’app : rien n’est envoyé ; changement de langue : e
   await page.goto('/espace/compte/securite')
   await expect(page.getByRole('heading', { name: 'Mon compte', level: 1 })).toBeVisible()
   expect(langPuts(calls)).toEqual([])
-  await page.getByRole('region', { name: 'Langue et session' }).getByLabel('Langue').selectOption('mg')
+  await page.getByRole('button', { name: /^Langue/ }).click()
+  await page.getByLabel('Langue', { exact: true }).selectOption('mg')
   await expect.poll(() => langPuts(calls)).toEqual([{ lang: 'mg' }])
 })
 
@@ -40,7 +41,8 @@ test('langue choisie sur cet appareil, autre que celle du compte : envoyée au c
 test('changements rapides : envoyés un par un, le dernier choix gagne', async ({ page }) => {
   const calls = await mockApi(page, { ...base, 'GET /api/auth/me': () => ({ body: { user: USER } }) })
   await page.goto('/espace/compte/securite')
-  // Le nom de la carte change avec la langue : le seul menu de la page.
+  // Liste dépliable (refonte NAR-270) : la ligne « Langue » ouvre le seul menu de la page.
+  await page.getByRole('button', { name: /^Langue/ }).click()
   const select = page.getByRole('combobox')
   await select.selectOption('mg')
   await select.selectOption('en')
@@ -69,6 +71,7 @@ test('envoi refusé (429) : retenté plus tard', async ({ page }) => {
     'PUT /api/auth/me/lang': (req: { postDataJSON(): { lang: string } }) => refuse ? { status: 429, body: { error: '…' } } : { body: { lang: req.postDataJSON().lang } }
   })
   await page.goto('/espace/compte/securite')
+  await page.getByRole('button', { name: /^Langue/ }).click()
   await page.getByRole('combobox').selectOption('en')
   await expect.poll(() => langPuts(calls).length).toBe(1)
   refuse = false

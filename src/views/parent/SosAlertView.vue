@@ -157,10 +157,11 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
       <RouterLink class="back" :to="{ name: 'espace' }">{{ t.sosAlert.back }}</RouterLink>
     </template>
     <template v-else-if="alert">
+      <!-- Refonte (NAR-270, PDF page 2) : retour en haut à gauche, « • SOS EN COURS · 1 MIN » à droite. -->
       <header class="head">
         <p class="kicker">
-          <span><AppIcon name="warning" :size="24" />{{ t.sosAlert.label }}</span>
-          <span class="since">{{ t.sosAlert.ago(ago(alert.startedAt)) }}</span>
+          <RouterLink class="head-back" :to="{ name: 'espace' }" :aria-label="t.sosAlert.back"><AppIcon name="chevron-left" :size="24" /></RouterLink>
+          <span class="since"><span class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : t.sosAlert.ago(ago(alert.startedAt)) }}</span>
         </p>
         <h1>{{ t.sosAlert.title(name) }}</h1>
         <p class="meta">
@@ -170,6 +171,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 
       <!-- Carte auto-hébergée (NAR-205) ; sans position, ou carte impossible sur ce téléphone :
            l'enfant et son cercle, la position reste en texte dessous. -->
+      <div class="sheet">
+      <div class="map-card card">
       <div class="map">
         <MapView
           v-if="alert.position && !mapOff" :lat="alert.position.lat" :lng="alert.position.lng" :accuracy-m="alert.position.accuracyM"
@@ -182,8 +185,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         </template>
       </div>
 
-      <div class="sheet">
-        <div class="place card" role="status">
+        <div class="place" role="status">
           <span class="dot" :class="{ off: !alert.position || !open }" aria-hidden="true" />
           <div v-if="alert.position">
             <strong>{{ t.sosAlert.coords(formatCoord(alert.position.lat, locale), formatCoord(alert.position.lng, locale)) }}</strong>
@@ -191,6 +193,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
           </div>
           <div v-else><strong>{{ t.sosAlert.waiting }}</strong></div>
         </div>
+      </div>
 
         <p v-if="alert.status === 'cancelled'" class="state cancelled" role="status">{{ t.sosAlert.cancelled(name) }}</p>
         <p v-else-if="alert.status === 'handled'" class="state handled" role="status">
@@ -199,6 +202,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         <p v-else-if="alert.status === 'ended'" class="state" role="status">{{ t.sosAlert.ended }}</p>
 
         <ul v-if="people.length" class="people card">
+          <li class="who-title" aria-hidden="true">{{ t.sosAlert.whoTitle }}</li>
           <li v-for="(p, i) in people" :key="p.isMe ? 'me' : p.name">
             <ChildAvatar :name="p.isMe ? t.sosAlert.meInitial : p.name || '?'" :color="PEOPLE_COLORS[i % PEOPLE_COLORS.length]" :size="28" />
             <span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span>
@@ -216,16 +220,16 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 
         <!-- Annulée ou échue (15 min) : plus d'action, seulement l'appel (handled : J'arrive grisé). -->
         <div v-if="alert.status !== 'cancelled'" class="actions">
-          <a v-if="child?.phone" class="btn call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.call }}</a>
-          <button v-if="alert.status !== 'ended'" type="button" class="btn coming" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">
-            <AppIcon name="navigate" :size="22" />{{ t.sosAlert.comingAction }}
-          </button>
+          <a v-if="child?.phone" class="btn call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
           <button v-if="alert.status === 'active'" type="button" class="btn handle" :disabled="busy !== null" @click="act('handle')">
-            <AppIcon name="shield" :size="22" />{{ t.sosAlert.handle }}
+            <AppIcon name="shield" :size="22" />{{ t.sosAlert.handleMine }}
+          </button>
+          <!-- « J'arrive » (NAR-248) : gardé, discret (absent du PDF). -->
+          <button v-if="alert.status !== 'ended'" type="button" class="coming-link" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">
+            <AppIcon name="navigate" :size="18" />{{ t.sosAlert.comingAction }}
           </button>
         </div>
-        <p v-if="alert.status === 'active'" class="hint">{{ t.sosAlert.handleHint }}</p>
-        <RouterLink class="back" :to="{ name: 'espace' }">{{ t.sosAlert.back }}</RouterLink>
+        <p v-if="alert.status === 'active'" class="hint">{{ t.sosAlert.handleNote }}</p>
       </div>
     </template>
   </section>
@@ -314,7 +318,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: -36px;
+  margin-top: var(--space-3);
   padding: 0 calc(var(--gutter) + var(--safe-right)) calc(var(--space-5) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
   position: relative;
 }
@@ -429,5 +433,73 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 }
 .error {
   margin: 0;
+}
+.head-back {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-left: calc(-1 * var(--space-2));
+  color: inherit;
+}
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.head .since {
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.map-card {
+  padding: 0;
+  overflow: hidden;
+}
+.map-card .map {
+  height: 200px;
+}
+.map-card .place {
+  padding: var(--space-3) var(--space-4);
+}
+.who-title {
+  color: var(--text-soft) !important;
+  font-size: var(--fs-small);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.actions {
+  display: grid !important;
+  gap: var(--space-2);
+}
+.actions .btn {
+  width: 100%;
+}
+.actions .handle {
+  border: 1.5px solid var(--text);
+  background: var(--surface);
+  color: var(--text);
+}
+.coming-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.coming-link:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 </style>
