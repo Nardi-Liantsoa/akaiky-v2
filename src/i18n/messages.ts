@@ -116,6 +116,7 @@ const fr = {
   },
   security: {
     // Mon compte en liste (refonte NAR-270, PDF page 12).
+    appLang: 'Langue de l’app',
     langRow: 'Langue', mfaRow: 'Double authentification', mfaHint: 'Protège votre compte si votre mot de passe fuit', on: 'Activée', off: 'Désactivée',
     sectionSecurity: 'Sécurité', sectionPrefs: 'Préférences', session: 'Session', sessionHint: 'Vous êtes connecté·e sur ce navigateur.', trustedHint: 'Ils ne redemandent pas de code à la connexion.', roleIn: (role: string, family: string): string => `${role} · ${family}`, devicesRow: 'Navigateurs de confiance', trustedCount: (n: number): string => n ? `${n} navigateur${n > 1 ? 's' : ''}` : 'Aucun', appsNone: 'Aucune installée', appsCount: (n: number) => `${n} téléphone${n > 1 ? 's' : ''}`, logout: 'Se déconnecter', admin: 'Administration',
     mfaOn: 'Double authentification activée.',
@@ -150,6 +151,9 @@ const fr = {
     dataSummary: 'Exporter toutes les données dans un fichier',
     you: 'vous',
     // Refonte (NAR-268, PDF pages 30, 31, 40, 41).
+    adultsKids: (a: number, k: number) => `${a} adulte${a > 1 ? 's' : ''} · ${k} enfant${k > 1 ? 's' : ''}`, inviteHint: 'Grand-parent, nounou : il recevra les SOS', accountSub: 'Langue, connexion', exportRow: 'Exporter les données',
+    emailPlaceholder: 'adresse@exemple.fr', inFamily: (name: string) => `Dans la ${name.toLocaleLowerCase().startsWith('famille') ? name.charAt(0).toLocaleLowerCase() + name.slice(1) : `famille ${name}`}`,
+    rolePerms: { member: [{ yes: true, text: 'Appelle les enfants' }, { yes: true, text: 'Reçoit les SOS' }, { yes: false, text: 'Ne change rien' }], manager: [{ yes: true, text: 'Tout comme un contact' }, { yes: true, text: 'Règle les téléphones' }, { yes: true, text: 'Invite d’autres proches' }] },
     roleHints: { owner: 'Peut tout régler et supprimer la famille', manager: 'Peut changer tous les réglages', member: 'Appelle et reçoit les SOS, sans rien modifier' },
     saveRole: 'Enregistrer le rôle', removeFrom: (name: string) => `Retirer ${name} de la famille`, membersKicker: (n: number) => `Membres · ${n}`,
     pendingKicker: (n: number): string => (n > 1 ? 'Invitations en attente' : 'Invitation en attente'), nameKicker: 'Nom de la famille', renameTitle: 'Renommer la famille',
@@ -158,11 +162,11 @@ const fr = {
     roles: { owner: 'Parent principal', manager: 'Gestionnaire', member: 'Contact' },
     loadError: 'Impossible de charger votre famille.',
     inviteTitle: 'Inviter un proche',
-    backLabel: 'Retour à la famille', inviteHelp: 'La personne reçoit un lien valable 7 jours.', whichRole: 'Quel rôle ?', inviteSend: 'Envoyer l’invitation',
+    backLabel: 'Retour à la famille', inviteHelp: 'Le lien reste valable 7 jours.', whichRole: 'Quel rôle ?', inviteSend: 'Envoyer l’invitation',
     inviteRoleHints: { member: 'Appelle les enfants et reçoit leurs SOS. Ne peut rien modifier.', manager: 'Peut aussi changer tous les réglages, ajouter des enfants et inviter.' },
     ownerOnly: 'Seul le parent principal peut supprimer la famille ou céder son rôle.',
     inviteLead: 'Un gestionnaire peut tout régler. Un contact appelle l’enfant et reçoit les SOS, sans rien modifier.',
-    emailLabel: 'Adresse e-mail',
+    emailLabel: 'Son adresse e-mail',
     roleLabel: 'Rôle',
     invite: 'Envoyer l’invitation',
     invited: (email: string) => `Invitation envoyée à ${email}.`,
@@ -1353,6 +1357,7 @@ const mg: Messages = {
     recoverySaved: 'Efa voasoratro'
   },
   security: {
+    appLang: 'Fitenin’ny app',
     langRow: 'Fiteny', mfaRow: 'Fanamarinana roa sosona', mfaHint: 'Miaro ny kaontinao raha miparitaka ny tenimiafinao', on: 'Mandeha', off: 'Tsy mandeha',
     sectionSecurity: 'Fiarovana', sectionPrefs: 'Safidy', session: 'Fidirana', sessionHint: 'Tafiditra amin’ity mpitety ity ianao.', trustedHint: 'Tsy mangataka kaody intsony izy ireo rehefa miditra.', roleIn: (role: string, family: string): string => `${role} · ${family}`, devicesRow: 'Mpitety azo itokisana', trustedCount: (n: number): string => n ? `mpitety ${n}` : 'Tsy misy', appsNone: 'Tsy misy napetraka', appsCount: (n: number) => `finday ${n}`, logout: 'Hivoaka', admin: 'Fitantanana',
     mfaOn: 'Mandeha ny fanamarinana roa sosona.',
@@ -1384,6 +1389,9 @@ const mg: Messages = {
     membersSummary: (n: number) => `Mpikambana ${n}`,
     dataSummary: 'Haondrana ao anaty rakitra iray ny angona rehetra',
     you: 'ianao',
+    adultsKids: (a: number, k: number) => `Olon-dehibe ${a} · zaza ${k}`, inviteHint: 'Dadibe, mpitaiza : handray ny SOS izy', accountSub: 'Fiteny, fidirana', exportRow: 'Haondrana ny angona',
+    emailPlaceholder: 'adiresy@ohatra.mg', inFamily: (name: string) => `Ao amin’ny ${name}`,
+    rolePerms: { member: [{ yes: true, text: 'Miantso ny ankizy' }, { yes: true, text: 'Mandray ny SOS' }, { yes: false, text: 'Tsy manova na inona na inona' }], manager: [{ yes: true, text: 'Toy ny olona akaiky' }, { yes: true, text: 'Mandrindra ny finday' }, { yes: true, text: 'Manasa olon-kafa' }] },
     roleHints: { owner: 'Afaka mandrindra ny zavatra rehetra sy mamafa ny fianakaviana', manager: 'Afaka manova ny fandrindrana rehetra', member: 'Miantso sy mahazo ny SOS, tsy manova na inona na inona' },
     saveRole: 'Tehirizo ny andraikitra', removeFrom: (name: string) => `Esory amin’ny fianakaviana i ${name}`, membersKicker: (n: number) => `Mpikambana · ${n}`,
     pendingKicker: (_n: number) => 'Fanasana miandry', nameKicker: 'Anaran’ny fianakaviana', renameTitle: 'Ovay ny anaran’ny fianakaviana',
@@ -2502,6 +2510,7 @@ const en: Messages = {
     recoverySaved: 'I have saved them'
   },
   security: {
+    appLang: 'App language',
     langRow: 'Language', mfaRow: 'Two-factor authentication', mfaHint: 'Protects your account if your password leaks', on: 'On', off: 'Off',
     sectionSecurity: 'Security', sectionPrefs: 'Preferences', session: 'Session', sessionHint: 'You are signed in on this browser.', trustedHint: 'They do not ask for a code when you sign in.', roleIn: (role: string, family: string): string => `${role} · ${family}`, devicesRow: 'Trusted browsers', trustedCount: (n: number): string => n ? `${n} browser${n === 1 ? '' : 's'}` : 'None', appsNone: 'None installed', appsCount: (n: number) => `${n} phone${n === 1 ? '' : 's'}`, logout: 'Sign out', admin: 'Administration',
     mfaOn: 'Two-factor authentication is on.',
@@ -2533,6 +2542,9 @@ const en: Messages = {
     membersSummary: (n: number) => `${n} member${n === 1 ? '' : 's'}`,
     dataSummary: 'Export all the data to a file',
     you: 'you',
+    adultsKids: (a: number, k: number) => `${a} adult${a > 1 ? 's' : ''} · ${k} child${k > 1 ? 'ren' : ''}`, inviteHint: 'Grandparent, nanny: they will get SOS alerts', accountSub: 'Language, sign-in', exportRow: 'Export the data',
+    emailPlaceholder: 'address@example.com', inFamily: (name: string) => `In ${name}`,
+    rolePerms: { member: [{ yes: true, text: 'Calls the children' }, { yes: true, text: 'Gets SOS alerts' }, { yes: false, text: 'Changes nothing' }], manager: [{ yes: true, text: 'Everything a contact does' }, { yes: true, text: 'Sets up the phones' }, { yes: true, text: 'Invites other people' }] },
     roleHints: { owner: 'Can set everything and delete the family', manager: 'Can change all settings', member: 'Calls and receives SOS, changes nothing' },
     saveRole: 'Save the role', removeFrom: (name: string) => `Remove ${name} from the family`, membersKicker: (n: number) => `Members · ${n}`,
     pendingKicker: (n: number) => (n > 1 ? 'Pending invitations' : 'Pending invitation'), nameKicker: 'Family name', renameTitle: 'Rename the family',

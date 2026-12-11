@@ -197,25 +197,24 @@ onMounted(() => { load(); void loadFamily() })
     </div>
     <template v-else>
     <!-- Carte d'identité, puis la liste (PDF page 12). -->
-    <div v-if="auth.user" class="card identity">
-      <ChildAvatar :name="auth.user.name" color="blue" :size="52" />
-      <span class="id-text"><strong>{{ auth.user.name }}</strong><span>{{ auth.user.email ?? auth.user.phone }}</span></span>
+    <!-- Canvas, board 23 (NAR-303) : l'identité, les notifications, la langue en trois boutons, puis les lignes. -->
+    <div v-if="auth.user" class="card identity big">
+      <span class="id-av"><ChildAvatar :name="auth.user.name" color="blue" :size="64" /></span>
+      <span class="id-text">
+        <strong>{{ auth.user.name }}</strong>
+        <span>{{ auth.user.email ?? auth.user.phone }}</span>
+        <span v-if="family.data" class="id-role">{{ t.security.roleIn(t.family.roles[family.data.role], family.data.name) }}</span>
+      </span>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <NotificationsCard v-if="pushState !== 'off'" />
+    <section class="card lang-card" aria-labelledby="lang-title">
+      <h2 id="lang-title" class="lang-title">{{ t.security.appLang }}</h2>
+      <div class="seg" role="radiogroup" :aria-labelledby="'lang-title'">
+        <button v-for="l in LOCALE_LIST" :key="l" type="button" role="radio" class="seg-btn" :aria-checked="locale === l" @click="locale = l">{{ t.lang[l] }}</button>
+      </div>
+    </section>
     <ul class="card rows">
-      <li>
-        <button type="button" class="row" :aria-expanded="open === 'lang'" aria-controls="acc-lang" @click="toggle('lang')">
-          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="globe" :size="20" /></span>
-          <span class="text"><span class="title">{{ t.security.langRow }}</span></span>
-          <span class="value">{{ t.lang[locale] }}</span>
-          <AppIcon class="chevron" :name="open === 'lang' ? 'chevron-down' : 'chevron-right'" :size="20" />
-        </button>
-        <div v-if="open === 'lang'" id="acc-lang" class="panel">
-          <select v-model="locale" class="input" :aria-label="t.parent.account.language">
-            <option v-for="l in LOCALE_LIST" :key="l" :value="l">{{ t.lang[l] }}</option>
-          </select>
-        </div>
-      </li>
       <li v-if="state">
         <button type="button" class="row" :aria-expanded="open === 'mfa'" aria-controls="acc-mfa" @click="toggle('mfa')">
           <span class="icon icon-chip" aria-hidden="true"><AppIcon name="shield" :size="20" /></span>
@@ -281,11 +280,15 @@ onMounted(() => { load(); void loadFamily() })
           <AppIcon class="chevron" name="chevron-right" :size="20" />
         </RouterLink>
       </li>
+      <li>
+        <button type="button" class="row" @click="onLogout">
+          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="logout" :size="20" /></span>
+          <span class="text"><span class="title">{{ t.security.logout }}</span></span>
+          <AppIcon class="chevron" name="chevron-right" :size="20" />
+        </button>
+      </li>
     </ul>
-    <!-- App native seulement (NAR-179) : le web n'a pas de notifications. -->
-    <NotificationsCard v-if="pushState !== 'off'" />
-    <AppButton variant="ghost" block class="logout" @click="onLogout"><AppIcon name="logout" :size="20" />{{ t.security.logout }}</AppButton>
-    <DeleteConfirm v-if="state" id="delete-account" class="delete" :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
+    <DeleteConfirm v-if="state" id="delete-account" class="delete" quiet :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
       :items="t.deletion.accountItems" :action="t.deletion.accountAction" :confirm="t.deletion.accountConfirm" :busy="deleting" :error="deleteError"
       @cancel="resetDelete" @confirm="removeAccount">
       <div v-if="mustTransfer" class="error" role="alert">
@@ -298,6 +301,70 @@ onMounted(() => { load(); void loadFamily() })
 </template>
 
 <style scoped>
+/* Canvas, board 23 (NAR-303). */
+.identity.big {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 24px;
+}
+.id-av {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px #c9d9f3;
+}
+.identity.big .id-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.identity.big .id-text strong {
+  font-size: 20px;
+  font-weight: 900;
+}
+.id-role {
+  color: #206b4a !important;
+  font-size: 13px;
+  font-weight: 800;
+}
+.lang-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 22px;
+}
+.lang-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+}
+.seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #f6f3ee;
+}
+.seg-btn {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #464a55;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.seg-btn[aria-checked='true'] {
+  background: #fff;
+  color: #206b4a;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
 .error p {
   margin: 0 0 8px;
 }

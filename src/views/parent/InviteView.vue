@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { listInvitations, type Invitation } from '../../api/families'
 import AppIcon from '../../components/ui/AppIcon.vue'
+import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { formatDay } from '../../lib/format'
 import InviteForm from '../../components/family/InviteForm.vue'
@@ -31,12 +32,17 @@ async function sent(email: string) {
 
 <template>
   <section>
-    <PageHeader :back="{ name: 'famille' }" :back-label="t.family.backLabel" :title="t.family.inviteTitle" :subtitle="family.data?.name" />
+    <PageHeader :back="{ name: 'famille' }" :back-label="t.family.backLabel" :title="t.family.inviteTitle" :subtitle="family.data ? t.family.inFamily(family.data.name) : undefined" />
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="family.status !== 'ready'" state="loading" fill />
     <!-- Ordinateur (refonte web NAR-287, page 4) : formulaire en carte ; à droite les invitations en attente et
          les membres. Un seul formulaire, quelle que soit la largeur (rien de perdu au redimensionnement). -->
     <div v-else :class="{ 'inv-cols': desktop }">
+      <!-- Canvas, board 22 : la famille, et la place du proche en pointillés. -->
+      <div v-if="!desktop && family.data" class="faces" aria-hidden="true">
+        <span v-for="m in family.data.members" :key="m.userId" class="face"><ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="54" /></span>
+        <span class="face plus">+</span>
+      </div>
       <div :class="{ 'card inv-card': desktop }"><InviteForm @sent="sent" /></div>
       <aside v-if="desktop" class="inv-side">
         <section v-if="pending" class="card side-card" aria-labelledby="inv-pending">
@@ -56,6 +62,32 @@ async function sent(email: string) {
 </template>
 
 <style scoped>
+.faces {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 18px 0 12px;
+}
+.face {
+  display: inline-flex;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--bg, #f6f3ee);
+}
+.face + .face {
+  margin-left: -10px;
+}
+.face.plus {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 3px dashed #8cbfa2;
+  background: #fff;
+  color: #206b4a;
+  font-size: 26px;
+  font-weight: 900;
+  box-sizing: border-box;
+}
 .inv-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
