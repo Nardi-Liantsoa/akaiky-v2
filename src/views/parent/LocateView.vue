@@ -45,6 +45,10 @@ const fresh = computed(() => {
   return !!p && !!req && Date.parse(p.recordedAt) >= Date.parse(req)
 })
 const watching = computed(() => !!state.value?.watchingUntil && Date.parse(state.value.watchingUntil) > now.value)
+// Canvas (NAR-310, animation 18) : ondes d'attente sur la carte tant que la demande court sans relevé neuf ;
+// le point se pose (0,6 → 1) à l'arrivée du relevé. Sous prefers-reduced-motion : le texte « Demande
+// envoyée… » seul, puis le point fixe. Aucune donnée ni requête de plus.
+const pending = computed(() => asked.value && watching.value && !fresh.value && !failed.value)
 const ago = (iso: string) => shortDuration(now.value - Date.parse(iso), t.value)
 const statusText = computed(() => {
   const p = position.value
@@ -109,6 +113,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
     <StatusBlock v-if="missing" state="empty" card :text="t.locate.notFound" />
     <template v-else>
       <div class="map panel">
+        <span v-if="pending" class="ripples" aria-hidden="true"><span class="rip" /><span class="rip late" /></span>
         <MapView
           v-if="position && !mapOff && inMadagascar(position.lat, position.lng)" :lat="position.lat" :lng="position.lng" :accuracy-m="position.accuracyM"
           :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" @unavailable="mapOff = true"
@@ -117,7 +122,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
       </div>
       <div class="sheet-card">
         <div class="place" role="status">
-          <span class="dot" :class="{ off: !fresh }" aria-hidden="true" />
+          <span :key="fresh ? 'fresh' : 'wait'" class="dot" :class="{ off: !fresh, settle: fresh }" aria-hidden="true" />
           <div class="place-text">
             <strong>{{ position ? (fresh ? t.locate.isHere(name) : t.locate.wasHere(name)) : t.locate.waitingFor(name) }}</strong>
             <span v-if="statusText">{{ statusText }}</span>
@@ -231,6 +236,41 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   background: var(--surface);
   border-radius: var(--radius-sm);
   box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
+}
+.map {
+  position: relative;
+}
+.ripples {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  pointer-events: none;
+}
+.rip {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--call);
+  border-radius: 50%;
+  opacity: 0;
+  animation: akaiky-wave 2s var(--courbe-sortie) infinite;
+}
+.rip.late {
+  animation-delay: -1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ripples {
+    display: none;
+  }
+}
+.dot.settle {
+  animation: locate-settle var(--duree-feuille) var(--courbe-entree);
+}
+@keyframes locate-settle {
+  from { transform: scale(0.6); }
 }
 .map {
   height: min(60vh, 420px);
