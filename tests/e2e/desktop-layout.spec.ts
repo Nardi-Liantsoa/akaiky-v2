@@ -42,7 +42,7 @@ test('accueil (board H) : date complète, carte avec Appeler / Où est / Réglag
   const main = page.getByRole('main')
   await expect(main.locator('.over')).toHaveText(/^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \d{1,2} \S+ · \d\d:\d\d$/)
   const card = main.locator('article.fiche')
-  await expect(card.getByRole('link')).toHaveText(['Appeler Fy', 'Où est Fy ?', 'Réglages'])
+  await expect(card.getByRole('link')).toHaveText(['Ajouter un horaire', 'Appeler Fy', 'Où est Fy ?', 'Réglages'])
   await expect(main.getByRole('heading', { level: 2, name: 'Sa journée' })).toBeVisible()
   await expect(main.getByRole('link', { name: 'Journal ›' })).toBeVisible()
   // Une seule enfant reliée : pas de rangée à choisir.

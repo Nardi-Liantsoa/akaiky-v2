@@ -205,7 +205,7 @@ const done = computed(() => {
   color: var(--k-soft, #464a55);
 }
 .line.all {
-  color: var(--k-green, #206b4a);
+  color: var(--k-green-ink, #206b4a);
 }
 .none {
   border-style: dashed;
@@ -225,7 +225,7 @@ const done = computed(() => {
   padding: 0 16px;
   border-radius: 14px;
   background: var(--k-green-soft, #e3f2e8);
-  color: var(--k-green, #206b4a);
+  color: var(--k-green-ink, #206b4a);
   font-weight: 900;
   text-decoration: none;
 }
