@@ -348,6 +348,8 @@ onMounted(async () => {
     } catch { /* hors ligne : on reste sur la connexion */ }
   }
 })
+// Famille dessinée de l'en-tête (board 30) : décor, lettres seules.
+const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }]
 </script>
 
 <template>
@@ -361,8 +363,13 @@ onMounted(async () => {
     <!-- Connexion (refonte NAR-269, PDF page 7) : titre d'accueil hors de la carte, « Mot de passe oublié ? »
          sous le mot de passe, « Créer un compte » en bas. -->
     <template v-if="mode === 'login'">
+    <!-- Canvas, board 30 (NAR-308) : en-tête vert, une famille en avatars et la promesse de l'app. -->
+    <div class="brand-head" aria-hidden="true">
+      <span class="fam"><span v-for="f in FAMILY_FACES" :key="f.c" class="fa" :class="f.c">{{ f.l }}</span></span>
+      <strong>Akaiky</strong>
+      <span>{{ t.auth.promise }}</span>
+    </div>
     <h1 class="hero">{{ t.auth.welcomeBack }}</h1>
-    <p class="hero-lead">{{ t.auth.welcomeLead }}</p>
     <form class="card" @submit.prevent="submitLogin">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="errorCode === 'phone_unverified'" class="links">
@@ -378,25 +385,24 @@ onMounted(async () => {
       <FormField id="password" :label="t.auth.password" v-slot="{ control }">
         <PasswordInput v-bind="control" v-model="password" autocomplete="current-password" />
       </FormField>
-      <p class="forgot"><AppButton variant="link" @click="go('forgot')">{{ t.auth.toForgot }}</AppButton></p>
-      <label v-if="!native" class="check boxed"><input v-model="remember" type="checkbox" /> {{ t.auth.rememberDevice }}</label>
+      <div class="remember-row">
+        <label v-if="!native" class="check"><input v-model="remember" type="checkbox" /> {{ t.auth.rememberShort }}</label>
+        <AppButton variant="link" class="forgot-link" :aria-label="t.auth.toForgot" @click="go('forgot')">{{ t.auth.forgotShort }}</AppButton>
+      </div>
       <AppButton block type="submit" :disabled="busy">{{ busy ? t.auth.wait : t.auth.submitLogin }}</AppButton>
     </form>
-    <div class="signup">
-      <p>{{ t.auth.noAccount }}</p>
-      <AppButton block variant="ghost" @click="go('register')">{{ t.auth.createAccount }}</AppButton>
-    </div>
+    <p class="signup-line">{{ t.auth.newHere }} <AppButton variant="link" @click="go('register')">{{ t.auth.createAccount }}</AppButton></p>
     </template>
 
     <!-- Inscription (PDF page 8) : « ‹ Créer un compte », règles du mot de passe en direct, consentement hors carte. -->
     <form v-else-if="mode === 'register'" class="flow" @submit.prevent="submitRegister">
       <div class="auth-head">
         <button type="button" class="back" :aria-label="t.auth.backToLogin" @click="go('login')"><AppIcon name="chevron-left" :size="24" /></button>
-        <h1>{{ t.auth.registerTitle }}</h1>
+        <span class="reg-titles"><h1>{{ t.auth.registerTitle }}</h1><span class="reg-sub">{{ t.auth.registerSub }}</span></span>
       </div>
       <div class="card">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <FormField id="name" :label="t.auth.name" v-slot="{ control }">
+      <FormField id="name" :label="t.auth.firstName" :help="t.auth.firstNameHelp" v-slot="{ control }">
         <input v-bind="control" v-model="name" class="input" autocomplete="name" maxlength="80" required />
       </FormField>
       <LoginMethodSwitch v-if="PHONE_AUTH" :model-value="method" :disabled="busy" @update:model-value="chooseMethod" />
@@ -411,8 +417,9 @@ onMounted(async () => {
       </FormField>
       <PasswordRules id="password-rules" :password="password" />
       </div>
-      <ConsentCheckbox id="signup-consent" v-model="consent" :label="t.consent.signup" v-model:error="consentError" />
+      <ConsentCheckbox id="signup-consent" v-model="consent" :label="t.consent.signupShort" v-model:error="consentError" />
       <AppButton block type="submit" :disabled="busy">{{ busy ? t.auth.wait : t.auth.submitRegister }}</AppButton>
+      <p class="signup-line">{{ t.auth.haveAccount }} <AppButton variant="link" @click="go('login')">{{ t.auth.submitLogin }}</AppButton></p>
     </form>
 
     <div v-else-if="mode === 'sent'" class="card">
@@ -523,6 +530,70 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* Canvas, boards 30 et 29 (NAR-308). */
+.brand-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--space-4, 16px)) 16px;
+  padding: 26px 16px 22px;
+  border-radius: 0 0 28px 28px;
+  background: #206b4a;
+  color: #fff;
+  text-align: center;
+}
+.brand-head strong {
+  font-size: 26px;
+  font-weight: 900;
+}
+.brand-head > span:last-child {
+  color: #cfe7d9;
+  font-size: 15px;
+  font-weight: 700;
+}
+.fam {
+  display: flex;
+}
+.fa {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #206b4a;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+}
+.fa + .fa {
+  margin-left: -10px;
+}
+.fa.o { background: #e07b39; }
+.fa.r { width: 38px; height: 38px; align-self: flex-end; background: #7a5bd1; }
+.fa.b { background: #2e6fd1; }
+.remember-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.signup-line {
+  margin: 14px 0 0;
+  color: #464a55;
+  font-weight: 700;
+  text-align: center;
+}
+.reg-titles {
+  display: flex;
+  flex-direction: column;
+}
+.reg-sub {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 700;
+}
 /* Refonte (NAR-269, PDF pages 7 à 9). */
 .hero {
   margin: var(--space-3) 0 var(--space-1);

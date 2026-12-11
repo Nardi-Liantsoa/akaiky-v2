@@ -38,13 +38,14 @@ const fr = {
   status: { loading: 'Chargement…' },
   auth: {
     // Refonte (NAR-269, PDF pages 7 à 9).
+    promise: 'Toujours joignable par ses parents.', rememberShort: 'Rester connecté 30 jours', forgotShort: 'Oublié ?', newHere: 'Nouveau ici ?', haveAccount: 'Déjà un compte ?', registerSub: '1 minute · puis votre famille', firstName: 'Votre prénom', firstNameHelp: 'Vos proches le verront', stillChars: (n: number) => `Encore ${n} caractère${n > 1 ? 's' : ''}. Astuce : une petite phrase.`, longEnough: 'Mot de passe assez long.',
     welcomeBack: 'Content de vous revoir', welcomeLead: 'Suivez vos enfants et recevez leurs alertes, où que vous soyez.',
     noAccount: 'Pas encore de compte ?', createAccount: 'Créer un compte', backToLogin: 'Retour à la connexion',
     forgotLead: 'Indiquez l’email de votre compte. Nous vous envoyons un lien pour choisir un nouveau mot de passe.',
     spamNote: 'Lien envoyé ? Pensez à regarder dans les courriers indésirables.',
     ruleLength: (left: number) => (left > 0 ? `12 caractères minimum (encore ${left})` : '12 caractères minimum'), ruleTip: 'Astuce : une phrase facile à retenir',
     loginTitle: 'Connexion',
-    registerTitle: 'Créer un compte',
+    registerTitle: 'Créer votre compte',
     forgotTitle: 'Mot de passe oublié',
     resetTitle: 'Nouveau mot de passe',
     name: 'Nom',
@@ -154,6 +155,8 @@ const fr = {
     adultsKids: (a: number, k: number) => `${a} adulte${a > 1 ? 's' : ''} · ${k} enfant${k > 1 ? 's' : ''}`, inviteHint: 'Grand-parent, nounou : il recevra les SOS', accountSub: 'Langue, connexion', exportRow: 'Exporter les données',
     emailPlaceholder: 'adresse@exemple.fr', inFamily: (name: string) => { const n = String(name); return `Dans la ${/^famille\b/i.test(n) ? `f${n.slice(1)}` : `famille ${n}`}` },
     rolePerms: { member: { yes: ['Appelle les enfants', 'Reçoit les SOS'], no: ['Ne change rien'] }, manager: { yes: ['Tout comme un contact', 'Règle les téléphones', 'Invite d’autres proches'], no: [] } },
+    defaultName: (last: string) => `Famille ${last}`,
+    installSteps: 'On installe Akaiky en 3 étapes', stepName: 'Nommer votre famille', stepChild: 'Ajouter un enfant', stepChildSub: 'Prénom et couleur', stepPhone: 'Relier son téléphone', stepPhoneSub: 'QR code, 5 minutes', continue: 'Continuer',
     roleHints: { owner: 'Peut tout régler et supprimer la famille', manager: 'Peut changer tous les réglages', member: 'Appelle et reçoit les SOS, sans rien modifier' },
     saveRole: 'Enregistrer le rôle', removeFrom: (name: string) => `Retirer ${name} de la famille`, membersKicker: (n: number) => `Membres · ${n}`,
     pendingKicker: (n: number): string => (n > 1 ? 'Invitations en attente' : 'Invitation en attente'), nameKicker: 'Nom de la famille', renameTitle: 'Renommer la famille',
@@ -220,6 +223,7 @@ const fr = {
     title: 'Invitation',
     // Refonte (NAR-269, PDF page 11).
     titleBy: (inviter: string, family: string) => `${inviter} vous invite dans « ${family} »`, titleNoBy: (family: string) => `Invitation dans « ${family} »`,
+    asRole: (role: string) => `Comme ${role}`, youCan: 'Vous pourrez', noSettings: 'Pas de modification des réglages', notYou: 'Pas vous ?',
     roleBadge: (role: string) => `Rôle : ${role}`, canDo: (role: string) => `En tant que ${role}, vous pourrez :`,
     abilities: { call: 'appeler les enfants', sos: 'recevoir leurs alertes SOS', settings: 'modifier leurs réglages' },
     signedAs: (who: string) => `Connecté en tant que ${who}`,
@@ -1100,6 +1104,7 @@ const fr = {
     account: { title: 'Mon compte', security: 'Sécurité', admin: 'Administration', language: 'Langue', logout: 'Déconnexion', summary: 'Sécurité, langue, déconnexion', session: 'Langue et session' }
   },
   consent: {
+    signupShort: 'Je suis majeur·e et j’ai l’autorité parentale sur les enfants que j’ajouterai.',
     signup: 'Je suis majeur·e et titulaire de l’autorité parentale sur les enfants que j’ajouterai.',
     child: 'Je suis titulaire de l’autorité parentale sur cet enfant et j’accepte que ses appels et messages soient journalisés (90 jours).',
     required: 'Cochez cette case pour continuer.'
@@ -1281,6 +1286,7 @@ const mg: Messages = {
   },
   status: { loading: 'Eo am-pakana…' },
   auth: {
+    promise: 'Azon’ny ray aman-dreniny antsoina foana.', rememberShort: 'Mijanona tafiditra 30 andro', forgotShort: 'Adino ?', newHere: 'Vaovao eto ?', haveAccount: 'Efa manana kaonty ?', registerSub: '1 minitra · avy eo ny fianakavianao', firstName: 'Ny fanampin’anaranao', firstNameHelp: 'Ho hitan’ny olon-tianao', stillChars: (n: number) => `Mbola litera ${n}. Torohevitra : fehezanteny fohy.`, longEnough: 'Ampy halava ny tenimiafina.',
     welcomeBack: 'Faly mahita anao indray', welcomeLead: 'Arahinao ny zanakao ary raiso ny fampitandremany, na aiza na aiza misy anao.',
     noAccount: 'Mbola tsy manana kaonty ?', createAccount: 'Hamorona kaonty', backToLogin: 'Hiverina amin’ny fidirana',
     forgotLead: 'Ampidiro ny mailaky ny kaontinao. Handefa rohy hisafidianana tenimiafina vaovao izahay.',
@@ -1392,6 +1398,8 @@ const mg: Messages = {
     adultsKids: (a: number, k: number) => `Olon-dehibe ${a} · zaza ${k}`, inviteHint: 'Dadibe, mpitaiza : handray ny SOS izy', accountSub: 'Fiteny, fidirana', exportRow: 'Haondrana ny angona',
     emailPlaceholder: 'adiresy@ohatra.mg', inFamily: (name: string) => `Ao amin’ny ${name}`,
     rolePerms: { member: { yes: ['Miantso ny ankizy', 'Mandray ny SOS'], no: ['Tsy manova na inona na inona'] }, manager: { yes: ['Toy ny olona akaiky', 'Mandrindra ny finday', 'Manasa olon-kafa'], no: [] } },
+    defaultName: (last: string) => `Fianakaviana ${last}`,
+    installSteps: 'Apetraka amin’ny dingana 3 ny Akaiky', stepName: 'Omeo anarana ny fianakavianao', stepChild: 'Hanampy zaza', stepChildSub: 'Anarana sy loko', stepPhone: 'Ampifandraiso ny findainy', stepPhoneSub: 'QR code, 5 minitra', continue: 'Tohizo',
     roleHints: { owner: 'Afaka mandrindra ny zavatra rehetra sy mamafa ny fianakaviana', manager: 'Afaka manova ny fandrindrana rehetra', member: 'Miantso sy mahazo ny SOS, tsy manova na inona na inona' },
     saveRole: 'Tehirizo ny andraikitra', removeFrom: (name: string) => `Esory amin’ny fianakaviana i ${name}`, membersKicker: (n: number) => `Mpikambana · ${n}`,
     pendingKicker: (_n: number) => 'Fanasana miandry', nameKicker: 'Anaran’ny fianakaviana', renameTitle: 'Ovay ny anaran’ny fianakaviana',
@@ -1456,6 +1464,7 @@ const mg: Messages = {
   invite: {
     title: 'Fanasana',
     titleBy: (inviter: string, family: string) => `Manasa anao ho ao amin’ny « ${family} » i ${inviter}`, titleNoBy: (family: string) => `Fanasana ho ao amin’ny « ${family} »`,
+    asRole: (role: string) => `Amin’ny maha ${role}`, youCan: 'Ho afaka ianao', noSettings: 'Tsy manova ny fikirana', notYou: 'Tsy ianao ?',
     roleBadge: (role: string) => `Andraikitra : ${role}`, canDo: (role: string) => `Amin’ny maha ${role} anao, afaka :`,
     abilities: { call: 'miantso ny ankizy', sos: 'mahazo ny SOS-ny', settings: 'manova ny fandrindrana' },
     signedAs: (who: string) => `Tafiditra amin’ny anarana ${who}`,
@@ -2263,6 +2272,7 @@ const mg: Messages = {
     account: { title: 'Ny kaontiko', security: 'Fiarovana', admin: 'Fitantanana', language: 'Fiteny', logout: 'Hivoaka', summary: 'Fiarovana, fiteny, fivoahana', session: 'Fiteny sy fidirana' }
   },
   consent: {
+    signupShort: 'Efa lehibe aho ary manana fahefana ray aman-dreny amin’ireo ankizy hampidiriko.',
     signup: 'Efa olon-dehibe aho ary manana ny fahefana ray aman-dreny amin’ireo ankizy hampidiriko.',
     child: 'Manana ny fahefana ray aman-dreny amin’ity ankizy ity aho ary manaiky fa voasoratra ny antso sy hafatra ataony (90 andro).',
     required: 'Asio marika ity efajoro ity raha hanohy.'
@@ -2434,6 +2444,7 @@ const en: Messages = {
   },
   status: { loading: 'Loading…' },
   auth: {
+    promise: 'Always reachable by their parents.', rememberShort: 'Stay signed in for 30 days', forgotShort: 'Forgot?', newHere: 'New here?', haveAccount: 'Already have an account?', registerSub: '1 minute · then your family', firstName: 'Your first name', firstNameHelp: 'Your family will see it', stillChars: (n: number) => `${n} more character${n > 1 ? 's' : ''}. Tip: a short sentence.`, longEnough: 'Password long enough.',
     welcomeBack: 'Welcome back', welcomeLead: 'Follow your children and get their alerts, wherever you are.',
     noAccount: 'No account yet?', createAccount: 'Create an account', backToLogin: 'Back to sign in',
     forgotLead: 'Enter your account email. We will send you a link to choose a new password.',
@@ -2545,6 +2556,8 @@ const en: Messages = {
     adultsKids: (a: number, k: number) => `${a} adult${a > 1 ? 's' : ''} · ${k} child${k > 1 ? 'ren' : ''}`, inviteHint: 'Grandparent, nanny: they will get SOS alerts', accountSub: 'Language, sign-in', exportRow: 'Export the data',
     emailPlaceholder: 'address@example.com', inFamily: (name: string) => `In ${name}`,
     rolePerms: { member: { yes: ['Calls the children', 'Gets SOS alerts'], no: ['Changes nothing'] }, manager: { yes: ['Everything a contact does', 'Sets up the phones', 'Invites other people'], no: [] } },
+    defaultName: (last: string) => `The ${last} family`,
+    installSteps: 'Setting up Akaiky in 3 steps', stepName: 'Name your family', stepChild: 'Add a child', stepChildSub: 'First name and colour', stepPhone: 'Link their phone', stepPhoneSub: 'QR code, 5 minutes', continue: 'Continue',
     roleHints: { owner: 'Can set everything and delete the family', manager: 'Can change all settings', member: 'Calls and receives SOS, changes nothing' },
     saveRole: 'Save the role', removeFrom: (name: string) => `Remove ${name} from the family`, membersKicker: (n: number) => `Members · ${n}`,
     pendingKicker: (n: number) => (n > 1 ? 'Pending invitations' : 'Pending invitation'), nameKicker: 'Family name', renameTitle: 'Rename the family',
@@ -2609,6 +2622,7 @@ const en: Messages = {
   invite: {
     title: 'Invitation',
     titleBy: (inviter: string, family: string) => `${inviter} invites you to “${family}”`, titleNoBy: (family: string) => `Invitation to “${family}”`,
+    asRole: (role: string) => `As ${role}`, youCan: 'You will be able to', noSettings: 'No changes to settings', notYou: 'Not you?',
     roleBadge: (role: string) => `Role: ${role}`, canDo: (role: string) => `As a ${role}, you will be able to:`,
     abilities: { call: 'call the children', sos: 'get their SOS alerts', settings: 'change their settings' },
     signedAs: (who: string) => `Signed in as ${who}`,
@@ -3415,6 +3429,7 @@ const en: Messages = {
     account: { title: 'My account', security: 'Security', admin: 'Administration', language: 'Language', logout: 'Sign out', summary: 'Security, language, sign out', session: 'Language and session' }
   },
   consent: {
+    signupShort: 'I am an adult and have parental authority over the children I will add.',
     signup: 'I am an adult and hold parental authority over the children I will add.',
     child: 'I hold parental authority over this child and agree that their calls and messages are logged (90 days).',
     required: 'Tick this box to continue.'
