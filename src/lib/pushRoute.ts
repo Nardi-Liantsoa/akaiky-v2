@@ -10,6 +10,8 @@ const ROUTES: Record<string, RouteLocationRaw> = {
   battery_low: { name: 'espace' },
   sim_absent: { name: 'espace' },
   silent: { name: 'espace' },
+  // « Me prévenir quand il revient » (NAR-311) : le téléphone répond à nouveau ; sa carte sur l'accueil.
+  back_online: { name: 'espace' },
   test: { name: 'espace' }
 }
 const HOME: RouteLocationRaw = { name: 'espace' }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
+import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo, type PhoneReading } from '../../api/devices'
 import { ApiError } from '../../api/http'
 import { locale, useT } from '../../composables/useT'
 import { formatDay, relativeTime } from '../../lib/format'
@@ -24,7 +24,9 @@ import type { IconName } from '../ui/icons'
 // layout (carte du téléphone, maquette « Carte Rasoa », NAR-289) : « tiles » = tuiles Batterie, Réseau, Carte SIM ;
 // « offline » = encadré « Dernier état connu · date » et « Réessayer de joindre ».
 const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' | 'none' }>()
-const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null], battery: [info: { pct: number | null, charging: boolean | null } | null] }>()
+// reading (NAR-311) : dernier relevé connu (« Ce qu'on savait à 12:15 ») et la demande « Me prévenir
+// quand il revient » de ce membre ; null tant que rien n'est lu ou sans relevé.
+const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null], battery: [info: { pct: number | null, charging: boolean | null } | null], reading: [info: PhoneReading | null] }>()
 const t = useT()
 const devices = ref<DeviceStatusInfo[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -44,6 +46,7 @@ async function load() {
     status.value = 'ready'
     emit('alerts', res.devices.some((d) => d.statusAt) ? res.devices.flatMap((d) => d.alerts.map((a) => a.kind)) : null)
     { const d = res.devices.find((x) => x.statusAt); emit('battery', d ? { pct: d.batteryPct, charging: d.charging } : null) }
+    { const d = res.devices.find((x) => x.statusAt); emit('reading', d?.statusAt ? { statusAt: d.statusAt, batteryPct: d.batteryPct, network: d.network, backOnlineWatch: res.backOnlineWatch === true } : null) }
   } catch {
     if (mine !== generation) return
     emit('alerts', null)

@@ -6,7 +6,9 @@ import { formatClock } from '../../lib/format'
 
 // « Sa journée » (canvas, board 01, NAR-293) : les derniers échanges du jour en puces colorées,
 // appels par contact, messages entre guillemets. Rien aujourd'hui : la section n'apparaît pas.
-const props = defineProps<{ childId: string }>()
+// pending (NAR-311, board A) : le téléphone du parent est sans Internet ; « Sa journée · en attente » et des
+// formes grises à la place des puces, jamais un vide.
+const props = defineProps<{ childId: string, pending?: boolean }>()
 const t = useT()
 const items = ref<JournalItem[]>([])
 let gen = 0
@@ -26,7 +28,11 @@ const chips = computed(() => items.value.flatMap((i) => {
 </script>
 
 <template>
-  <div v-if="chips.length" class="day">
+  <div v-if="pending" class="day">
+    <span class="kicker">{{ t.homeStates.dayPending }}</span>
+    <span class="bars" aria-hidden="true"><span style="width: 80%" /><span style="width: 60%" /><span style="width: 70%" /></span>
+  </div>
+  <div v-else-if="chips.length" class="day">
     <span class="kicker">{{ t.children.card.hisDay }}</span>
     <ul class="chips">
       <li v-for="c in chips" :key="c.id" class="chip"><span class="dot" :class="c.tone" aria-hidden="true" />{{ c.time }} {{ c.text }}</li>
@@ -84,5 +90,15 @@ const chips = computed(() => items.value.flatMap((i) => {
 }
 .dot.blocked {
   background: #c2412c;
+}
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bars span {
+  height: 14px;
+  border-radius: 7px;
+  background: #efede6;
 }
 </style>

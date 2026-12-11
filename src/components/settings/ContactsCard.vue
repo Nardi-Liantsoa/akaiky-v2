@@ -14,7 +14,8 @@ import { contactErrorText } from '../../lib/contactErrors'
 import { formatPhone } from '../../lib/phone'
 import { children } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
-import { canManage } from '../../store/family'
+import { canManage, family } from '../../store/family'
+import { AVATAR_COLORS } from '../../lib/avatar'
 
 const props = defineProps<{ childId: string }>()
 const t = useT()
@@ -45,6 +46,8 @@ const places = computed(() => Array.from({ length: contacts.max }, (_, i) => {
 }))
 const busy = ref(false)
 const error = ref('')
+// Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.
+const familyMembers = computed(() => (family.data?.members ?? []).map((m, i) => ({ ...m, color: AVATAR_COLORS[(i + 1) % AVATAR_COLORS.length] })))
 
 // Changement d'enfant : la liste précédente reste affichée, estompée et inactive, le
 // temps que celle du nouvel enfant arrive (pas de carte qui disparaît puis revient).
@@ -183,8 +186,24 @@ async function save(ids: string[]): Promise<boolean> {
         </span>
       </li>
     </ol>
+    <!-- Canvas « Encore plus loin », board G (NAR-311) : liste vide, la famille d'abord, en un toucher
+         (nom et lien au membre préremplis ; le numéro reste à saisir : l'API n'en connaît pas pour un membre). -->
+    <div v-else-if="canManage() && fresh" class="start">
+      <p class="start-title">{{ t.homeStates.contactsEmpty.title }}</p>
+      <template v-if="familyMembers.length">
+        <h3 class="start-family">{{ t.homeStates.contactsEmpty.family }}</h3>
+        <ul class="members">
+          <li v-for="m in familyMembers" :key="m.userId" class="member">
+            <ChildAvatar :name="m.name" :color="m.color" :size="40" />
+            <span class="m-who"><strong>{{ m.isMe ? t.homeStates.contactsEmpty.you(m.name) : m.name }}</strong><span>{{ t.family.roles[m.role] }}</span></span>
+            <RouterLink class="m-add" :to="{ name: 'contact-nouveau', params: { childId }, query: { name: m.name, member: m.userId } }" :aria-label="t.homeStates.contactsEmpty.addNamed(m.name)">{{ t.homeStates.contactsEmpty.add }}</RouterLink>
+          </li>
+        </ul>
+      </template>
+      <RouterLink class="other" :to="{ name: 'contact-nouveau', params: { childId } }">{{ t.homeStates.contactsEmpty.other }}</RouterLink>
+    </div>
     <StatusBlock v-else state="empty" :text="t.contacts.empty" />
-    <RouterLink v-if="canManage() && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
+    <RouterLink v-if="canManage() && shown.length && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
       {{ t.contacts.addPerson(contacts.max - shown.length) }}
     </RouterLink>
   </SectionCard>
@@ -372,5 +391,83 @@ async function save(ids: string[]): Promise<boolean> {
   font-size: 16px;
   font-weight: 900;
   text-decoration: none;
+}
+/* Canvas « Encore plus loin », board G (NAR-311) : la famille d'abord. */
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.start-title {
+  margin: 0;
+  color: #5b5f6b;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+.start-family {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+}
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 18px;
+  background: #fff;
+}
+.m-who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.m-who strong {
+  font-size: 15px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.m-who span {
+  color: #5b5f6b;
+  font-size: 12px;
+  font-weight: 700;
+}
+.m-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #e3f2e8;
+  color: #206b4a;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.other {
+  align-self: center;
+  padding: 10px;
+  color: #206b4a;
+  font-size: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.m-add:focus-visible,
+.other:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 </style>

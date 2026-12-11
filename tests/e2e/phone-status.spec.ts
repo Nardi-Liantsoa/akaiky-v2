@@ -119,16 +119,16 @@ for (const c of CASES) {
     await home(page, () => ({ body: { devices: [device({ ...c.over, alerts: [{ kind: c.kind, openedAt: minutesAgo(5) }] })] } }))
     await page.goto('/espace')
     if (c.kind === 'silent') {
-      // Carte du téléphone hors ligne (NAR-289) : « Hors ligne depuis … », sans bandeau.
-      await expect(page.locator('.child .state.offline')).toContainText('Hors ligne depuis')
+      // Carte du téléphone muet (NAR-289, NAR-311) : « Muet depuis … », sans bandeau.
+      await expect(page.locator('.child .state.offline')).toContainText('Muet depuis')
       // Annoncé (role=alert) avec ce qu'il faut faire, sans bandeau.
       await expect(page.getByRole('alert')).toHaveCount(1)
-      await expect(page.getByRole('alert')).toContainText('Hors ligne depuis')
+      await expect(page.getByRole('alert')).toContainText('Muet depuis')
       // Plus d'encadré « Dernier état connu » sur la carte hors ligne (retour utilisateur du 11/12/2026).
       await expect(stateRegion(page)).toHaveCount(0)
       await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
       await page.reload()
-      await expect(page.locator('.child .state.offline')).toContainText('Tsy an-tserasera')
+      await expect(page.locator('.child .state.offline')).toContainText('Mangina nanomboka')
       return
     }
     const banner = page.getByRole('alert')

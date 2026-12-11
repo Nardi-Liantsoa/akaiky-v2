@@ -12,7 +12,8 @@ import { selectChild } from '../../store/children'
 // maintenant (heure de Madagascar), la première en tête avec le temps restant, les autres nommées dessous ; le
 // bandeau ouvre les plages de l'enfant. Téléphone hors ligne : en gris, « prévue jusqu'à », état non confirmé
 // (le téléphone applique ses plages hors ligne, mais rien ne dit qu'il est allumé). Rien quand aucune plage ne court.
-const props = defineProps<{ child: Child, online: boolean }>()
+// planned (NAR-311) : le téléphone du parent est sans Internet ; la plage est dite « prévue jusqu'à ».
+const props = defineProps<{ child: Child, online: boolean, planned?: boolean }>()
 const t = useT()
 const list = ref<Schedule[]>([])
 let gen = 0
@@ -50,8 +51,9 @@ const done = computed(() => {
   <!-- Canvas, board 01 (NAR-293) : la plage en barre qui avance, avec la règle qu'elle applique en clair. -->
   <RouterLink v-if="running.length" class="strip" :class="{ off: !online }" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
     <span class="top">
-      <strong>{{ running[0].label }}</strong>
-      <span class="left">{{ online ? t.children.card.remaining(Math.floor(left / 60), left % 60) : s.unconfirmed }}</span>
+      <!-- Parent sans Internet (NAR-311, board A) : « École prévue jusqu'à 16:00 », sans prétendre la vérifier. -->
+      <strong>{{ planned ? s.planned(running[0].label, clock2(running[0].endMin)) : running[0].label }}</strong>
+      <span v-if="!planned" class="left">{{ online ? t.children.card.remaining(Math.floor(left / 60), left % 60) : s.unconfirmed }}</span>
     </span>
     <span class="track" aria-hidden="true"><span class="fill" :style="{ transform: `scaleX(${done / 100})` }" /></span>
     <span class="foot"><span>{{ clock2(running[0].startMin) }}</span><span>{{ t.children.card.onlyParents }}</span><span>{{ clock2(running[0].endMin) }}</span></span>

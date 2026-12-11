@@ -20,7 +20,7 @@
 // Un téléphone qui n'a jamais envoyé de signal (status_at NULL) n'est jamais « silencieux ».
 import { HttpError } from './lib.js'
 import { withTransaction } from './db.js'
-import { notifyFamily } from './push.js'
+import { notifyFamily, notifyMember } from './push.js'
 
 export const BATTERY_LOW = 15
 export const BATTERY_OK = 20
@@ -96,8 +96,22 @@ export function applyHeartbeat(db, device, s) {
       if (await openAlert(conn, device, 'sim_absent')) opened.push('sim_absent')
     } else if (s.simState === 'ready') close.push('sim_absent')
     await closeAlerts(conn, device.id, close)
+    await consumeBackOnline(conn, device)
     return opened
   })
+}
+
+// « Me prévenir quand il revient » (NAR-311) : le signal d'un téléphone actif de l'enfant consomme
+// toutes les demandes posées pour cet enfant (usage unique) et prévient chaque demandeur, lui seul,
+// s'il est encore membre (notifyMember). Une demande de plus de BACK_ONLINE_MAX_DAYS jours est
+// effacée sans notification.
+export const BACK_ONLINE_MAX_DAYS = 7
+async function consumeBackOnline(conn, device) {
+  const { rows } = await conn.query(
+    `DELETE FROM back_online_watches WHERE child_id = $1 AND family_id = $2
+      RETURNING user_id, created_at > now() - make_interval(days => $3) AS fresh`,
+    [device.childId, device.familyId, BACK_ONLINE_MAX_DAYS])
+  for (const r of rows) if (r.fresh) await notifyMember(conn, device.familyId, r.user_id, 'back_online', device.childId)
 }
 
 // Tâche « batterie » (NAR-260, jobs.js, toutes les 5 minutes) : alerte ouverte d'après le

@@ -10,6 +10,7 @@ import CreateFamily from '../../components/family/CreateFamily.vue'
 import LoadError from '../../components/family/LoadError.vue'
 import ChildCards from '../../components/parent/ChildCards.vue'
 import DesktopHome from '../../components/parent/DesktopHome.vue'
+import HomeSkeleton from '../../components/parent/HomeSkeleton.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { LOCALE_LIST, locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -113,7 +114,9 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         </template>
       </StatusBlock>
     </template>
-    <StatusBlock v-else state="loading" fill />
+    <!-- Canvas « Encore plus loin », board A (NAR-311) : formes grises à la taille des cartes. Ordinateur : l'indicateur commun. -->
+    <StatusBlock v-else-if="desktop" state="loading" fill />
+    <HomeSkeleton v-else />
   </section>
 </template>
 

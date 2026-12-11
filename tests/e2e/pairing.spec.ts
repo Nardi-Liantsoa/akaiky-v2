@@ -40,8 +40,11 @@ test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, 
 
   // Le téléphone s'appaire : au relevé suivant (5 s), il apparaît et le QR utilisé disparaît.
   phones = [PHONE]
-  await expect(page.getByText('Téléphone appairé.')).toBeVisible({ timeout: 10000 })
+  // Écran de réussite (NAR-311, board G), puis « Voir son téléphone » mène à sa carte.
+  await expect(page.getByRole('heading', { name: 'Le téléphone de Fy est relié' })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Téléphone appairé.' })).toHaveCount(1)
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Voir son téléphone' }).click()
   await expect(page.getByText('Pixel 3a')).toBeVisible()
 
   // Retrait confirmé sur place (maquette « Téléphone de Rasoa — mobile », 11/12/2026) : « Annuler » ne retire rien.

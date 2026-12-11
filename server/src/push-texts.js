@@ -33,6 +33,13 @@ const TEXTS = {
     fr: (n) => ({ title: `Le téléphone de ${n} ne répond plus`, body: 'Aucun signal depuis plus d’une heure.' }),
     en: (n) => ({ title: `${n}’s phone is not responding`, body: 'No signal for more than an hour.' })
   },
+  // « Me prévenir quand il revient » (NAR-311) : le téléphone muet a de nouveau envoyé un signal ;
+  // au seul membre qui l'a demandé. `id` = l'enfant ; l'app ouvre l'accueil.
+  back_online: {
+    mg: (n) => ({ title: `Mamaly indray ny findain’i ${n}`, body: 'Sokafy ny Akaiky hijerena ny toetry ny findainy.' }),
+    fr: (n) => ({ title: `Le téléphone de ${n} répond à nouveau`, body: 'Ouvrez Akaiky pour voir son état.' }),
+    en: (n) => ({ title: `${n}’s phone is responding again`, body: 'Open Akaiky to check it.' })
+  },
   // SOS en ligne (NAR-248) : `id` = l'alerte ; l'app ouvre son écran (tranche 2). Prénom seul,
   // jamais de position.
   sos: {
@@ -56,7 +63,7 @@ const TEXTS = {
 // `status` (02/12/2026) : un membre demande l'état du téléphone ; `id` = l'enfant.
 const DATA_EVENTS = new Set(['config', 'locate', 'status'])
 // Événements dont `ref` est l'enfant (prénom lu sur l'enfant, NAR-147).
-export const CHILD_EVENTS = new Set(['battery_low', 'sim_absent', 'silent'])
+export const CHILD_EVENTS = new Set(['battery_low', 'sim_absent', 'silent', 'back_online'])
 // Événements dont `ref` est une alerte SOS (prénom lu sur son enfant, NAR-248).
 export const SOS_EVENTS = new Set(['sos', 'sos_cancelled'])
 export const EVENTS = new Set([...Object.keys(TEXTS), ...DATA_EVENTS])

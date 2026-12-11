@@ -291,6 +291,19 @@ export function notifyFamily(conn, familyId, event, ref = null, { exceptUserId =
     [familyId, exceptUserId, suffix], event, ref)
 }
 
+// Un seul membre de la famille (`back_online`, NAR-311) : ses sessions encore valables, à la même
+// règle que notifyFamily ; rien s'il a quitté la famille. Plafond horaire de son compte.
+export function notifyMember(conn, familyId, userId, event, ref = null) {
+  return enqueue(conn,
+    `SELECT t.id, 'user:' || s.user_id AS owner FROM push_tokens t
+       JOIN sessions s ON s.id = t.session_id
+       JOIN users u ON u.id = s.user_id
+       JOIN memberships m ON m.user_id = s.user_id AND m.family_id = $1
+      WHERE s.user_id = $2 AND COALESCE(s.refresh_expires_at, s.expires_at) > now() AND ${SESSION_RULE}
+      ORDER BY t.id`,
+    [familyId, userId], event, ref)
+}
+
 // Téléphone de l'enfant (non révoqué). Réveils silencieux : `config`, `locate` (demande de
 // position, NAR-203), `status` (état du téléphone demandé par un parent, 02/12/2026).
 // `cap` : plafond horaire à part ; par défaut celui de l'événement pour `locate`, `status` et `config`.
