@@ -58,7 +58,7 @@ onMounted(() => { void loadChildren(); void load() })
 <template>
   <section class="sos-run">
     <!-- Refonte (NAR-270, PDF page 29) : « ‹ SOS de Fy » daté, carte de l'issue, « Ce qui s'est passé », note. -->
-    <PageHeader :back="{ name: 'journal' }" :back-label="t.sosRun.back" :title="run ? t.sosRun.heading(name) : t.sosRun.title" :subtitle="run ? formatDateTime(run.startedAt, locale) : undefined" />
+    <PageHeader :back="{ name: 'journal' }" :back-label="t.sosRun.back" :title="run ? t.sosRun.heading(name) : t.sosAlert.label" :subtitle="run ? formatDateTime(run.startedAt, locale) : undefined" />
     <StatusBlock v-if="status === 'loading'" state="loading" />
     <template v-else-if="status === 'missing' || status === 'error'">
       <StatusBlock :state="status === 'missing' ? 'empty' : 'error'" card :text="status === 'missing' ? t.sosRun.notFound : loadError" @retry="load" />

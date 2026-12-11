@@ -32,6 +32,8 @@ const askedAt = ref<string | null>(null)
 const failed = ref(false)
 const missing = ref(false)
 const mapOff = ref(false)
+// Une demande à la fois : un double appui n'use pas le quota (10 par 10 min).
+const busy = ref(false)
 const now = ref(Date.now())
 
 const position = computed(() => state.value?.position ?? null)
@@ -64,6 +66,11 @@ async function read() {
   }
 }
 async function ask() {
+  if (busy.value) return
+  busy.value = true
+  try { await askOnce() } finally { busy.value = false }
+}
+async function askOnce() {
   error.value = ''
   failed.value = false
   try {
@@ -115,8 +122,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button v-if="(asked && !watching && !fresh) || failed" type="button" class="btn btn-tinted" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.retry }}</button>
-      <button v-else-if="fresh" type="button" class="btn btn-tinted" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.refresh }}</button>
+      <button v-if="(asked && !watching && !fresh) || failed" type="button" class="btn btn-tinted" :disabled="busy" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.retry }}</button>
+      <button v-else-if="fresh" type="button" class="btn btn-tinted" :disabled="busy" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.refresh }}</button>
     </template>
   </section>
 </template>

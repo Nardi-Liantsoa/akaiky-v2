@@ -4,15 +4,13 @@ import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, ApiError } from '../api/http'
 import DeleteConfirm from '../components/account/DeleteConfirm.vue'
-import { isAdmin, logout } from '../store/auth'
+import { auth, isAdmin, logout } from '../store/auth'
 import { notice } from '../store/notice'
-import { useT, locale } from '../composables/useT'
+import { LOCALE_LIST, useT, locale } from '../composables/useT'
 import { errorText } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
 import { family, loadFamily } from '../store/family'
 import ChildAvatar from '../components/parent/ChildAvatar.vue'
-import { auth } from '../store/auth'
-import { LOCALE_LIST } from '../composables/useT'
 import NotificationsCard from '../components/parent/NotificationsCard.vue'
 import { pushState } from '../lib/parentPush'
 import AppButton from '../components/ui/AppButton.vue'
@@ -124,8 +122,8 @@ onMounted(() => { load(); void loadFamily() })
       <li v-if="state">
         <button type="button" class="row" :aria-expanded="open === 'mfa'" aria-controls="acc-mfa" @click="toggle('mfa')">
           <span class="icon icon-chip" aria-hidden="true"><AppIcon name="shield" :size="20" /></span>
-          <span class="text"><span class="title">{{ t.security.mfaRow }}</span><span class="sub">{{ t.security.mfaHint }}</span></span>
-          <span class="badge" :class="state.mfaEnabled ? 'on' : 'off'">{{ state.mfaEnabled ? t.security.on : t.security.off }}</span>
+          <span class="text"><span class="title">{{ t.security.mfaRow }}</span><span v-if="isAdmin()" class="sub">{{ t.security.mfaHint }}</span></span>
+          <span v-if="state.mfaEnabled || isAdmin()" class="badge" :class="state.mfaEnabled ? 'on' : 'off'">{{ state.mfaEnabled ? t.security.on : t.security.off }}</span>
           <AppIcon class="chevron" :name="open === 'mfa' ? 'chevron-down' : 'chevron-right'" :size="20" />
         </button>
         <div v-if="open === 'mfa'" id="acc-mfa" class="panel">
@@ -149,7 +147,7 @@ onMounted(() => { load(); void loadFamily() })
       <li v-if="state">
         <button type="button" class="row" :aria-expanded="open === 'devices'" aria-controls="acc-devices" @click="toggle('devices')">
           <span class="icon icon-chip" aria-hidden="true"><AppIcon name="monitor" :size="20" /></span>
-          <span class="text"><span class="title">{{ t.security.devicesRow }}</span><span class="sub">{{ state.devices.find((d) => d.current)?.label ? `${state.devices.find((d) => d.current)?.label} · ${t.security.current}` : t.security.none }}</span></span>
+          <span class="text"><span class="title">{{ t.security.devicesRow }}</span><span class="sub">{{ t.security.trustedCount(state.devices.length) }}</span></span>
           <AppIcon class="chevron" :name="open === 'devices' ? 'chevron-down' : 'chevron-right'" :size="20" />
         </button>
         <div v-if="open === 'devices'" id="acc-devices" class="panel">
@@ -211,12 +209,7 @@ onMounted(() => { load(); void loadFamily() })
 small {
   color: var(--text-mute);
 }
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.row .input {
+.row-form .input {
   flex: 1 1 180px;
   width: auto;
 }

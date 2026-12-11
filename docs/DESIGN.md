@@ -496,7 +496,7 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
 
 **Tranches 7 et 8 (NAR-270) : Mon compte, alerte SOS, « Où est … ? », déroulé d'un SOS (pages 2, 12, 14, 29).**
 - **Mon compte** : carte d'identité (initiale, nom, adresse ou numéro), liste dépliable (Langue et sa valeur, Double
-  authentification et sa pastille, Appareils connectés, Application mobile, Administration pour l'équipe), notifications
+  authentification et sa pastille, Navigateurs de confiance (libellé exact : ce sont les navigateurs de la double authentification, pas les sessions), Application mobile, Administration pour l’équipe ; pastille « Désactivée » seulement pour l’équipe, seule à pouvoir l’activer), notifications
   (app), « Se déconnecter » bordé, puis la suppression du compte. Écarts : les lignes se déplient sur place (pas de pages) ;
   la suppression garde sa carte (mot de passe redemandé), « Céder mon rôle à Rivo » (page 42) attend NAR-264.
 - **Alerte SOS** : retour en haut à gauche, « • SOS EN COURS · 1 MIN », carte et position dans une même carte, « QUI S'EN

@@ -161,7 +161,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
       <header class="head">
         <p class="kicker">
           <RouterLink class="head-back" :to="{ name: 'espace' }" :aria-label="t.sosAlert.back"><AppIcon name="chevron-left" :size="24" /></RouterLink>
-          <span class="since"><span class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : t.sosAlert.ago(ago(alert.startedAt)) }}</span>
+          <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <h1>{{ t.sosAlert.title(name) }}</h1>
         <p class="meta">
@@ -201,13 +201,15 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         </p>
         <p v-else-if="alert.status === 'ended'" class="state" role="status">{{ t.sosAlert.ended }}</p>
 
-        <ul v-if="people.length" class="people card">
-          <li class="who-title" aria-hidden="true">{{ t.sosAlert.whoTitle }}</li>
+        <section v-if="people.length" class="card" aria-labelledby="sos-who">
+        <h2 id="sos-who" class="who-title">{{ t.sosAlert.whoTitle }}</h2>
+        <ul class="people">
           <li v-for="(p, i) in people" :key="p.isMe ? 'me' : p.name">
             <ChildAvatar :name="p.isMe ? t.sosAlert.meInitial : p.name || '?'" :color="PEOPLE_COLORS[i % PEOPLE_COLORS.length]" :size="28" />
             <span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span>
           </li>
         </ul>
+        </section>
 
         <!-- Déroulé sur le téléphone (NAR-255), reçu au retour du réseau : SMS et appels, sans position. -->
         <section v-if="alert.runs?.some((r) => r.steps.length)" class="run card" aria-labelledby="sos-run-title">
@@ -404,14 +406,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   background: var(--call);
   color: var(--on-color);
 }
-.btn.coming {
-  background: var(--navy);
-  color: var(--on-color);
-}
 /* Seul (pas de numéro de l'enfant) : J'arrive prend la ligne. */
-.btn.coming:first-child {
-  grid-column: 1 / -1;
-}
 .btn.handle {
   grid-column: 1 / -1;
   background: var(--ink);
@@ -467,7 +462,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   padding: var(--space-3) var(--space-4);
 }
 .who-title {
-  color: var(--text-soft) !important;
+  margin: 0 0 var(--space-2);
+  color: var(--text-soft);
   font-size: var(--fs-small);
   font-weight: 900;
   letter-spacing: 0.05em;
@@ -475,6 +471,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 }
 .actions {
   display: grid !important;
+  grid-template-columns: 1fr !important;
   gap: var(--space-2);
 }
 .actions .btn {
