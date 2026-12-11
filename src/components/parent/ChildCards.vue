@@ -17,7 +17,7 @@ import DayChips from './DayChips.vue'
 import { formatClock, formatDay } from '../../lib/format'
 import type { PhoneReading } from '../../api/devices'
 import { netOnline } from '../../lib/netOnline'
-import BackOnlineToggle from './BackOnlineToggle.vue'
+import { getPosition } from '../../api/location'
 import { shortDuration } from '../../lib/sosTime'
 import AppIcon from '../ui/AppIcon.vue'
 
@@ -49,17 +49,20 @@ const offline = computed(() => !netOnline.value)
 // Téléphone de l'enfant muet (et parent en ligne) : avatar gris, durée du silence, dernier état connu.
 const mutedOf = (c: Child) => !offline.value && !sosOf(c) && silentOf(c)
 const sameDay = (iso: string) => formatDay(iso, locale.value) === formatDay(now.value.toISOString(), locale.value)
-function mutedText(c: Child) {
-  const at = c.phoneLastSeenAt ?? ''
-  return sameDay(at) ? t.value.homeStates.mutedAt(sinceText(c), formatClock(new Date(at))) : t.value.homeStates.mutedDay(sinceText(c), formatDay(at, locale.value))
+// Revue « Cartes enfants » (page 2) : « Aucun signal depuis 15:16 » et une phrase selon la dernière batterie connue.
+function silentTitle(c: Child) { return t.value.children.card.silent.title(formatClock(new Date(c.phoneLastSeenAt ?? ''))) }
+function silentLine(c: Child) {
+  const s = t.value.children.card.silent, pct = readingFor[c.id]?.batteryPct ?? batteryFor[c.id]?.pct ?? null
+  return pct === null ? s.other : pct >= 80 ? s.full : pct < 20 ? s.low : s.other
 }
-function knewTitle(r: PhoneReading) {
-  return sameDay(r.statusAt) ? t.value.homeStates.knewAt(formatClock(new Date(r.statusAt))) : t.value.homeStates.knewDay(formatDay(r.statusAt, locale.value))
-}
-function knewLine(r: PhoneReading) {
-  const s = t.value.homeStates
-  const net = r.network && r.network !== 'unknown' ? s.networks[r.network] : s.unknownNetwork
-  return [r.batteryPct === null ? null : s.battery(r.batteryPct), net].filter(Boolean).join(' · ')
+// Dernière position connue du jour, pour « Sa journée » d'un téléphone muet (lue une fois quand il devient muet).
+const positionAt = reactive<Record<string, string | null>>({})
+async function loadPosition(id: string) {
+  if (id in positionAt) return
+  positionAt[id] = null
+  const p = await getPosition(id).catch(() => null)
+  const at = p?.position?.recordedAt ?? null
+  positionAt[id] = at && sameDay(at) ? at : null
 }
 function onlineOf(c: Child) { return level(c) === 'ok' && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000 }
 // Pas « en ligne » et état connu : la frise et la carte parlent de dernière connexion (jamais pendant le chargement).
@@ -111,9 +114,11 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             :is="canManage() ? RouterLink : 'button'" :type="canManage() ? undefined : 'button'" class="select" :to="canManage() ? { name: 'enfant', params: { id: c.id } } : undefined"
             :aria-current="c.id === children.selectedId ? 'true' : undefined" :aria-label="canManage() ? t.children.card.editOf(c.firstName) : undefined" @click="selectChild(c.id)"
           >
-            <span class="avatar" :class="{ dashed: !c.phoneLastSeenAt, muted: mutedOf(c) }" :style="{ '--ring': colorToken(c.avatarColor), '--tint': tintToken(c.avatarColor) }">
+            <span class="avatar" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': colorToken(c.avatarColor), '--tint': tintToken(c.avatarColor) }">
               <ChildAvatar v-if="c.phoneLastSeenAt" :name="c.firstName" :color="c.avatarColor" :size="60" />
               <span v-else class="ghost" aria-hidden="true">{{ initial(c.firstName) }}</span>
+              <!-- Revue « Cartes enfants » : pastille d'état sur l'avatar, verte en ligne, grise sinon. -->
+              <span v-if="c.phoneLastSeenAt && !sosOf(c)" class="presence" :class="{ on: onlineOf(c) && !offline }" aria-hidden="true" />
             </span>
             <span class="who">
               <span class="name">{{ c.firstName }}</span>
@@ -123,15 +128,15 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
               </template>
               <span v-else-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ `${t.children.card.sos} · ${t.children.card.liveSos.toLocaleLowerCase()}` }}</span>
               <span v-else-if="offline" class="state stale">{{ t.homeStates.unverified(formatClock(new Date(c.phoneLastSeenAt))) }}</span>
-              <span v-else-if="silentOf(c)" class="state offline" role="alert">{{ mutedText(c) }}<span class="visually-hidden">{{ ` ${t.children.desktop.offlineHint(c.firstName)}` }}</span></span>
-              <span v-else-if="onlineOf(c)" class="state online"><span class="dot" aria-hidden="true" />{{ t.children.card.onlineSeen(formatClock(new Date(c.phoneLastSeenAt))) }}</span>
+              <span v-else-if="silentOf(c)" class="state offline" role="alert">{{ t.children.card.offlineFor(sinceText(c)) }}<span class="visually-hidden">{{ ` ${t.children.desktop.offlineHint(c.firstName)}` }}</span></span>
+              <span v-else-if="onlineOf(c)" class="state online">{{ t.children.card.online }}</span>
               <span v-else class="status">{{ lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
             </span>
           </component>
         </h2>
-        <span v-if="c.phoneLastSeenAt && batteryFor[c.id]?.pct != null && !mutedOf(c)" class="pile" :class="{ low: (batteryFor[c.id]?.pct ?? 100) < 20, stale: offline }" :aria-label="t.children.card.battery(batteryFor[c.id]!.pct!)" role="img">
-          <span aria-hidden="true">{{ batteryFor[c.id]!.pct }} %</span>
+        <span v-if="c.phoneLastSeenAt && batteryFor[c.id]?.pct != null" class="pile" :class="{ low: (batteryFor[c.id]?.pct ?? 100) < 20, stale: offline }" :aria-label="t.children.card.battery(batteryFor[c.id]!.pct!)" role="img">
           <span class="cell" aria-hidden="true"><span :style="{ width: `${batteryFor[c.id]!.pct}%` }" /></span>
+          <span aria-hidden="true">{{ batteryFor[c.id]!.pct }} %</span>
         </span>
         <RouterLink v-if="!c.phoneLastSeenAt && canManage()" class="link-btn" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="t.children.card.pairOf(c.firstName)">{{ t.children.card.link }}</RouterLink>
       </div>
@@ -143,19 +148,19 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           <div class="body">
             <ActivityStrip v-if="!sosOf(c) && !mutedOf(c)" :child="c" :online="onlineOf(c) && !offline" :planned="offline" />
             <!-- Board A (NAR-311) : ce qu'on savait au dernier signal, daté. -->
-            <div v-if="mutedOf(c) && readingFor[c.id]" class="knew">
-              <strong>{{ knewTitle(readingFor[c.id]!) }}</strong>
-              <span>{{ knewLine(readingFor[c.id]!) }}. {{ t.homeStates.maybeOff }}</span>
+            <!-- Revue « Cartes enfants » (page 2) : encadré pêche, l'heure du dernier signal et ce qu'on en déduit. -->
+            <div v-if="mutedOf(c)" class="knew">
+              <AppIcon name="alert-circle" :size="22" />
+              <span class="k-text"><strong>{{ silentTitle(c) }}</strong><span>{{ silentLine(c) }}</span></span>
             </div>
             <div class="actions">
-              <a v-if="c.phone" class="btn call" :href="`tel:${c.phone}`">{{ t.children.card.callChild(c.firstName) }}</a>
-              <RouterLink v-else-if="canManage()" class="btn call" :to="{ name: 'enfant', params: { id: c.id }, query: { focus: 'phone' } }" :aria-label="t.children.addPhoneToCall(c.firstName)">{{ t.children.card.callChild(c.firstName) }}</RouterLink>
+              <a v-if="c.phone" class="btn call" :href="`tel:${c.phone}`"><AppIcon name="phone" :size="18" />{{ t.children.card.callChild(c.firstName) }}</a>
+              <RouterLink v-else-if="canManage()" class="btn call" :to="{ name: 'enfant', params: { id: c.id }, query: { focus: 'phone' } }" :aria-label="t.children.addPhoneToCall(c.firstName)"><AppIcon name="phone" :size="18" />{{ t.children.card.callChild(c.firstName) }}</RouterLink>
               <!-- Sans Internet, la position ne peut pas être demandée : seul « Appeler » reste (board A). -->
-              <RouterLink v-if="!offline || sosOf(c)" class="btn soft" :to="{ name: 'position', params: { id: c.id } }">{{ mutedOf(c) ? t.homeStates.lastPosition : t.locate.menu(c.firstName) }}</RouterLink>
+              <RouterLink v-if="!offline || sosOf(c)" class="btn soft" :to="{ name: 'position', params: { id: c.id } }"><AppIcon name="pin" :size="18" />{{ t.locate.menu(c.firstName) }}</RouterLink>
             </div>
             <p v-if="offline && c.phone" class="call-note center">{{ t.homeStates.callNoInternet }}</p>
-            <BackOnlineToggle v-if="mutedOf(c)" :child-id="c.id" :watching="readingFor[c.id]?.backOnlineWatch ?? false" />
-            <DayChips v-if="!sosOf(c) && !mutedOf(c)" :child-id="c.id" :pending="offline" />
+            <DayChips v-if="!sosOf(c)" :child-id="c.id" :pending="offline" :muted="mutedOf(c)" :position-at="mutedOf(c) ? (loadPosition(c.id), positionAt[c.id]) : null" />
           </div>
         </template>
       </PhoneStatus>
@@ -207,7 +212,20 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   padding: 0;
   border: 0;
   border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--tint);
+}
+/* Revue « Cartes enfants » : pastille d'état en bas à droite de l'avatar, verte en ligne, grise sinon. */
+.presence {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: #9aa0aa;
+}
+.presence.on {
+  background: #2f9e64;
 }
 .head .avatar.dashed {
   box-shadow: none;
@@ -281,17 +299,18 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .pile {
   display: flex;
   flex: none;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 6px;
   color: var(--k-mute, #5b5f6b);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 900;
 }
 .cell {
   display: block;
-  width: 34px;
-  height: 14px;
-  margin-top: 3px;
+  width: 30px;
+  height: 16px;
   padding: 1px;
   border: 2px solid #8f8a80;
   border-radius: 4px;
@@ -333,11 +352,13 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   min-height: 52px;
-  padding: 0 10px;
+  padding: 0 6px;
+  letter-spacing: -0.01em;
   border: 0;
   border-radius: 16px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 900;
   text-align: center;
   text-decoration: none;
@@ -467,7 +488,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   color: var(--call);
 }
 .state.offline {
-  color: var(--accent-orange-deep);
+  color: var(--k-orange, #b4500f);
 }
 .call-note {
   margin: calc(-1 * var(--space-1)) 0 0;
@@ -822,12 +843,24 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .knew {
   display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--k-peach-soft, #fdf0e6);
+  color: var(--k-brown, #6b4a3a);
+}
+.knew > :deep(svg) {
+  flex: none;
+  color: var(--k-orange, #b4500f) !important;
+}
+.k-text {
+  display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-  border-radius: 16px;
-  background: #fff1d6;
-  color: #5c4300;
+  gap: 4px;
+}
+.k-text strong {
+  color: var(--k-ink, #1f2330);
 }
 .knew strong {
   font-size: 15px;
@@ -844,5 +877,12 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   font-size: 12px;
   font-weight: 700;
   text-align: center;
+}
+</style>
+<style>
+/* Icônes des boutons de la carte (revue « Cartes enfants ») : couleur du texte du bouton. */
+.cards .actions .btn svg {
+  flex: none;
+  color: inherit !important;
 }
 </style>

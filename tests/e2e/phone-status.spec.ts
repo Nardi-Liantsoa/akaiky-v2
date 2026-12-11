@@ -29,11 +29,11 @@ async function home(page: Page, status: () => Reply | Promise<Reply>, child: Rec
   })
 }
 
-// Téléphone : « En ligne · vu à HH:MM » (avec un point) quand tout va bien et que le passage est récent.
+// Téléphone : « En ligne » et la pastille verte sur l'avatar (revue « Cartes enfants », 11/12/2026).
 const online = (page: Page) => page.locator('.child .state.online')
 async function expectOnline(page: Page) {
-  await expect(online(page)).toHaveText(/^En ligne · vu à \d\d:\d\d$/)
-  await expect(online(page).locator('.dot')).toHaveCount(1)
+  await expect(online(page)).toHaveText('En ligne')
+  await expect(page.locator('.child .presence.on')).toHaveCount(1)
 }
 // Ordinateur : pastille de l'enfant sur sa carte (texte et teinte du niveau ; board H, NAR-311).
 const chip = (page: Page) => page.locator('.fiche .kid-state')
@@ -119,16 +119,16 @@ for (const c of CASES) {
     await home(page, () => ({ body: { devices: [device({ ...c.over, alerts: [{ kind: c.kind, openedAt: minutesAgo(5) }] })] } }))
     await page.goto('/espace')
     if (c.kind === 'silent') {
-      // Carte du téléphone muet (NAR-289, NAR-311) : « Muet depuis … », sans bandeau.
-      await expect(page.locator('.child .state.offline')).toContainText('Muet depuis')
+      // Carte du téléphone muet (revue « Cartes enfants ») : « Hors ligne depuis … », sans bandeau.
+      await expect(page.locator('.child .state.offline')).toContainText('Hors ligne depuis')
       // Annoncé (role=alert) avec ce qu'il faut faire, sans bandeau.
       await expect(page.getByRole('alert')).toHaveCount(1)
-      await expect(page.getByRole('alert')).toContainText('Muet depuis')
+      await expect(page.getByRole('alert')).toContainText('Hors ligne depuis')
       // Plus d'encadré « Dernier état connu » sur la carte hors ligne (retour utilisateur du 11/12/2026).
       await expect(stateRegion(page)).toHaveCount(0)
       await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
       await page.reload()
-      await expect(page.locator('.child .state.offline')).toContainText('Mangina nanomboka')
+      await expect(page.locator('.child .state.offline')).toContainText('Tsy an-tserasera nanomboka')
       return
     }
     const banner = page.getByRole('alert')

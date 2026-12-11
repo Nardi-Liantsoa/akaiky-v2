@@ -45,14 +45,14 @@ test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; « Où
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
   const top = page.locator('li.child').first()
-  // Carte hors ligne (NAR-289) : « Muet depuis … » (NAR-311) et « Appeler » visibles sans défiler.
-  await expect(top.locator('.state.offline')).toContainText('Muet depuis')
+  // Carte hors ligne (revue « Cartes enfants ») : « Hors ligne depuis … » et « Appeler » visibles sans défiler.
+  await expect(top.locator('.state.offline')).toContainText('Hors ligne depuis')
   await expect(top.locator('.state.offline')).toBeInViewport({ ratio: 1 })
   await expect(top.getByRole('link', { name: /^Appeler/ })).toBeInViewport({ ratio: 1 })
   // Canvas, board 01 (NAR-293) : « Appeler » et « Où est … ? » sur chaque carte reliée, rien sur celle à relier ;
-  // le téléphone muet propose « Dernière position » (NAR-311, board A).
-  await expect(page.getByRole('link', { name: /^Où est / })).toHaveCount(1)
-  const where = top.getByRole('link', { name: 'Dernière position' })
+  // le téléphone muet aussi (revue « Cartes enfants », page 2).
+  await expect(page.getByRole('link', { name: /^Où est / })).toHaveCount(2)
+  const where = top.getByRole('link', { name: /^Où est / })
   expect((await where.boundingBox())?.height).toBeGreaterThanOrEqual(48)
 })
 

@@ -8,6 +8,11 @@ import { useT } from '../../composables/useT'
 import { TZ } from '../../lib/format'
 import { activeWindow, toTimeInput, weekMinute } from '../../lib/schedule'
 import { selectChild } from '../../store/children'
+import { canManage } from '../../store/family'
+import { plageAround } from '../../lib/plageAround'
+import { formatLongDate } from '../../lib/format'
+import { locale } from '../../composables/useT'
+import AppIcon from '../ui/AppIcon.vue'
 
 // Activités en cours sur la carte de l'enfant (retour utilisateur du 11/12/2026) : les plages horaires actives
 // maintenant (heure de Madagascar), la première en tête avec le temps restant, les autres nommées dessous ; le
@@ -17,12 +22,15 @@ import { selectChild } from '../../store/children'
 const props = defineProps<{ child: Child, online: boolean, planned?: boolean }>()
 const t = useT()
 const list = ref<Schedule[]>([])
+// Plages lues (revue « Cartes enfants ») : « Aucune activité prévue » seulement une fois la liste connue.
+const loaded = ref(false)
 let gen = 0
 watch(() => props.child.id, async (id) => {
   const mine = ++gen
   list.value = []
+  loaded.value = false
   const res = await getSchedules(id).catch(() => null)
-  if (mine === gen && res) list.value = res
+  if (mine === gen && res) { list.value = res; loaded.value = true }
 }, { immediate: true })
 const now = ref(Date.now())
 const timer = setInterval(() => { now.value = Date.now() }, 30_000)
@@ -38,6 +46,18 @@ const left = computed(() => {
   return (first.endMin - m + 1440) % 1440
 })
 const s = computed(() => t.value.children.card.activity)
+// Hors plage (revue « Cartes enfants », pages 5 et 6) : « Temps libre » avec la plage finie et la suivante ;
+// sans plage active du tout, « Aucune activité prévue ».
+const enabled = computed(() => list.value.filter((x) => x.enabled))
+const around = computed(() => plageAround(new Date(now.value), enabled.value, TZ))
+const nextWhen = computed(() => {
+  const n = around.value.next
+  if (!n) return ''
+  const f = t.value.children.card.free, time = clock2(n.startMin)
+  if (n.dayOffset === 0) return f.todayAt(time)
+  if (n.dayOffset === 1) return f.tomorrowAt(time)
+  return f.dayAt(formatLongDate(new Date(now.value + n.dayOffset * 86_400_000), locale.value), time)
+})
 const clock2 = toTimeInput
 // Canvas, board 01 et animation 2 (NAR-293) : la plage en cours avance en barre (part écoulée).
 const done = computed(() => {
@@ -49,7 +69,7 @@ const done = computed(() => {
 </script>
 
 <template>
-  <!-- Canvas, board 01 (NAR-293) : la plage en barre qui avance, avec la règle qu'elle applique en clair. -->
+  <!-- Revue « Cartes enfants » (page 1) : la plage en barre qui avance, les heures aux deux bouts, la règle en clair. -->
   <RouterLink v-if="running.length" class="strip" :class="{ off: !online }" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
     <span class="top">
       <!-- Parent sans Internet (NAR-311, board A) : « École prévue jusqu'à 16:00 », sans prétendre la vérifier. -->
@@ -57,8 +77,24 @@ const done = computed(() => {
       <span v-if="!planned" class="left">{{ online ? t.children.card.remaining(Math.floor(left / 60), left % 60) : s.unconfirmed }}</span>
     </span>
     <span class="track" aria-hidden="true"><span class="fill" :style="{ transform: `scaleX(${done / 100})` }" /></span>
-    <span class="foot"><span>{{ clock2(running[0].startMin) }}</span><span>{{ t.children.card.onlyParents }}</span><span>{{ clock2(running[0].endMin) }}</span></span>
+    <span class="foot"><span>{{ clock2(running[0].startMin) }}</span><span>{{ clock2(running[0].endMin) }}</span></span>
+    <span class="rule"><AppIcon name="lock" :size="16" />{{ t.children.card.onlyParents }}</span>
   </RouterLink>
+  <!-- Page 5 : temps libre, la plage finie, la suivante, tous ses contacts. -->
+  <RouterLink v-else-if="loaded && enabled.length" class="free" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
+    <span class="top">
+      <strong>{{ t.children.card.free.title }}</strong>
+      <span v-if="around.ended" class="ended">{{ t.children.card.free.ended(around.ended.label.toLocaleLowerCase(), clock2(around.ended.endMin)) }}</span>
+    </span>
+    <span v-if="around.next" class="line"><AppIcon name="calendar" :size="18" />{{ t.children.card.free.next(around.next.label, nextWhen) }}</span>
+    <span class="line all"><AppIcon name="unlock" :size="18" />{{ t.children.card.free.allContacts }}</span>
+  </RouterLink>
+  <!-- Page 6 : aucune plage. -->
+  <div v-else-if="loaded" class="none">
+    <strong>{{ t.children.card.noPlage.title }}</strong>
+    <span>{{ t.children.card.noPlage.text }}</span>
+    <RouterLink v-if="canManage()" class="add" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)"><AppIcon name="plus" :size="20" />{{ t.children.card.noPlage.add }}</RouterLink>
+  </div>
 </template>
 
 <style scoped>
@@ -123,7 +159,74 @@ const done = computed(() => {
   justify-content: space-between;
   gap: 6px;
   color: var(--k-green-deep-ink, #3f5a4b);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
+}
+.rule,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.rule {
+  color: var(--k-green-deep-ink, #3f5a4b);
+}
+.rule :deep(svg),
+.line :deep(svg),
+.add :deep(svg) {
+  flex: none;
+  color: inherit !important;
+}
+/* Revue « Cartes enfants », pages 5 et 6. */
+.free,
+.none {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 2px solid var(--k-line, #ece6df);
+  border-radius: 18px;
+  color: var(--k-ink, #1f2330);
+  text-decoration: none;
+}
+.free .top strong,
+.none strong {
+  font-size: 18px;
+  font-weight: 900;
+}
+.ended {
+  color: var(--k-mute, #5b5f6b);
+  font-size: 14px;
+  font-weight: 900;
+}
+.line {
+  color: var(--k-soft, #464a55);
+}
+.line.all {
+  color: var(--k-green, #206b4a);
+}
+.none {
+  border-style: dashed;
+}
+.none span {
+  color: var(--k-mute, #5b5f6b);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.add {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green, #206b4a);
+  font-weight: 900;
+  text-decoration: none;
 }
 </style>
