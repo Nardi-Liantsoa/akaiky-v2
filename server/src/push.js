@@ -203,7 +203,7 @@ export function createPushProvider(push) {
 // supprimée (sa file n'est plus envoyée : token_id à NULL), il n'est jamais dupliqué. Un seul
 // jeton par session ou téléphone (index uniques) : un jeton rafraîchi remplace le précédent.
 // Dans une transaction.
-export async function registerToken(conn, config, owner, { token, platform, lang }) {
+export async function registerToken(conn, config, owner, { token, platform, lang, nativeDisplay = false }) {
   const index = tokenIndex(config, token)
   const sessionId = owner.sessionId ?? null, deviceId = owner.deviceId ?? null, familyId = owner.familyId ?? null
   // Verrous toujours dans le même ordre, propriétaire puis jeton : deux enregistrements
@@ -218,11 +218,12 @@ export async function registerToken(conn, config, owner, { token, platform, lang
     'DELETE FROM push_tokens WHERE token_index <> $1 AND (session_id = $2::uuid OR device_id = $3::uuid)', [index, sessionId, deviceId])
   const id = randomUUID()
   const { rows: [row] } = await conn.query(
-    `INSERT INTO push_tokens(id, session_id, device_id, family_id, platform, lang, token_enc, token_index)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT (token_index) DO UPDATE SET platform = EXCLUDED.platform, lang = EXCLUDED.lang, last_seen_at = now()
+    `INSERT INTO push_tokens(id, session_id, device_id, family_id, platform, lang, token_enc, token_index, native_display)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (token_index) DO UPDATE SET platform = EXCLUDED.platform, lang = EXCLUDED.lang,
+       native_display = EXCLUDED.native_display, last_seen_at = now()
      RETURNING id`,
-    [id, sessionId, deviceId, familyId, platform, lang, sealField(token, config.dataKey, tokenAad(id)), index])
+    [id, sessionId, deviceId, familyId, platform, lang, sealField(token, config.dataKey, tokenAad(id)), index, nativeDisplay === true && platform === 'android'])
   return row.id
 }
 
@@ -338,7 +339,7 @@ export async function runPushWorker(db, provider, config, log, { batch = 50, con
   if (!claimed.length) return summary
 
   const { rows: tokens } = await db.query(
-    `SELECT t.id, t.token_enc, t.lang, t.session_id, t.device_id, t.family_id, s.user_id
+    `SELECT t.id, t.token_enc, t.lang, t.platform, t.native_display, t.session_id, t.device_id, t.family_id, s.user_id
        FROM push_tokens t LEFT JOIN sessions s ON s.id = t.session_id WHERE t.id = ANY($1::uuid[])`,
     [[...new Set(claimed.map((c) => c.token_id).filter(Boolean))]])
   const tokenById = new Map(tokens.map((t) => [t.id, t]))
@@ -392,7 +393,10 @@ export async function runPushWorker(db, provider, config, log, { batch = 50, con
       if (t.session_id ? !isMember(t.user_id, m.family_id) : t.family_id !== m.family_id) return finish(row, 'failed', 'not_member')
       name = openField(m.first_name_enc, config.dataKey, childAad(m.child_id))
     }
-    const message = buildPayload({ event: row.event, ref: row.ref, lang: t.lang, name })
+    // Coque parent Android qui construit la notification (NAR-311) : session de compte seulement.
+    const native = t.native_display === true && t.platform === 'android' && !!t.session_id
+    const child = row.event === 'message' ? messageById.get(row.ref)?.child_id ?? null : null
+    const message = buildPayload({ event: row.event, ref: row.ref, lang: t.lang, name, child, native })
     let result
     try { result = await provider.send(openField(t.token_enc, config.dataKey, tokenAad(t.id)), message) } catch { result = { ok: false, outcome: 'retry', error: 'provider exception' } }
     if (result.ok) return finish(row, 'sent')

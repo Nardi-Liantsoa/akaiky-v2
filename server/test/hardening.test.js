@@ -197,7 +197,7 @@ test('PostgreSQL : parcours restreint, élévation et DDL refusés', async () =>
     const state = await call(app, 'GET', `/api/children/${kid.id}/status`, { cookie: user.cookie })
     assert.deepEqual(state.json().devices[0].alerts.map((a) => a.kind), ['battery_low'])
     assert.equal((await runPushWorker(pool, pushes, config, quiet)).sent, 1)
-    assert.equal(pushes.sent.at(-1).message.notification.title, 'Batterie faible : téléphone de Tiana')
+    assert.equal(pushes.sent.at(-1).message.notification.title, 'Batterie faible chez Tiana')
     await admin.db.query("UPDATE child_devices SET status_at = now() - interval '61 minutes' WHERE id = $1", [phone.json().device.id])
     assert.equal(await runSilentWatch(pool), 1)
     assert.equal(await runSilentWatch(pool), 0)

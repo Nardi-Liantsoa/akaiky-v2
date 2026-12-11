@@ -118,7 +118,7 @@ test('batterie < 15 % hors charge : une alerte et une notification (prénom seul
   assert.deepEqual(await outbox(), [{ event: 'battery_low', ref: kid.id }])
   assert.equal((await work()).sent, 1)
   const { message } = fake.sent[0]
-  assert.deepEqual(message.notification, { title: 'Batterie faible : téléphone de Fy', body: 'Ouvrez Akaiky pour voir son état.' })
+  assert.deepEqual(message.notification, { title: 'Batterie faible chez Fy', body: 'Ouvrez Akaiky pour voir son état.' })
   assert.deepEqual(message.data, { type: 'battery_low', id: kid.id }, 'type et enfant seulement')
   // Hors identifiant de l'enfant (un UUID peut contenir « 14 ») : ni le niveau ni aucune autre donnée.
   assert.ok(!JSON.stringify({ ...message, data: { ...message.data, id: undefined } }).includes('14'), 'ni le niveau ni aucune autre donnée')

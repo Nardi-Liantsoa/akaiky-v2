@@ -16,6 +16,8 @@ import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { formatClock } from '../../lib/format'
 import { removeSosNotification } from '../../lib/sosNotifications'
+import { dial } from '../../lib/dial'
+import { sosScreenAction } from '../../lib/pushRoute'
 import { formatCoord, shortDuration } from '../../lib/sosTime'
 import { children, loadChildren } from '../../store/children'
 
@@ -151,6 +153,18 @@ watch(id, () => { alert.value = null; status.value = 'loading'; seenSent = ''; s
 onMounted(() => { void loadChildren(); start(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', onVisible) })
 const router = useRouter()
+// Bouton de la notification (NAR-311, ?action=) : « J'arrive » envoyé dès l'alerte lue (en cours,
+// pas déjà envoyé ni prise en charge) ; « Appeler » ouvre le composeur dès le numéro de l'enfant
+// connu (relu par l'API, jamais venu de la notification). Une fois, puis le paramètre est retiré :
+// un retour en arrière ou un rechargement ne le rejoue pas.
+watch(() => [sosScreenAction(route.query.action), alert.value?.id, alert.value?.status, child.value?.phone] as const, ([action, alertId]) => {
+  if (!action || !alertId || alertId !== id.value || !alert.value) return
+  if (action === 'coming') {
+    if (alert.value.status === 'active' && !mine('coming') && !mine('handled')) void act('coming')
+  } else if (!child.value) return // liste des enfants pas encore lue : attendre
+  else dial(child.value.phone)
+  void router.replace({ query: { ...route.query, action: undefined } })
+}, { immediate: true })
 // Ouvert depuis le journal (retour utilisateur du 11/12/2026) : le retour ramène au journal (même filtre, même jour, gardés
 // par journalView), sinon à l'accueil. Retour de l'historique quand l'écran précédent est la cible (backTo).
 const backPath = router.options.history.state.back

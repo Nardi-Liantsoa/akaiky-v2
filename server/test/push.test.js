@@ -188,7 +188,7 @@ test('message rapide : une notification par jeton des membres, prénom sans text
   for (const s of [fr, en]) {
     const json = JSON.stringify(s.message)
     assert.ok(!json.includes('Viens') && !json.includes('chercher') && !/"slot"/.test(json), json)
-    assert.deepEqual(s.message.data, { type: 'message', id })
+    assert.deepEqual(s.message.data, { type: 'message', id, child: kid.id }, 'type, message et son enfant (bouton « Appeler »)')
     assert.equal(s.message.android.notification.channel_id, 'alertes')
     assert.equal(s.message.android.priority, 'high')
     assert.ok(Buffer.byteLength(JSON.stringify(fcmRequestBody(s.token, s.message))) < MAX_PAYLOAD_BYTES)
@@ -533,6 +533,81 @@ test('SOS prioritaire (NAR-250) : canal Android « sos », iOS time-sensitive et
     assert.equal(p.android.notification.channel_id, 'alertes', event)
     assert.equal(p.apns.payload.aps['interruption-level'], undefined, event)
   }
+})
+
+test('notifications utiles (NAR-311) : coque Android qui construit la notification → message « data » avec textes, écran verrouillé neutre et boutons ; jamais de numéro', () => {
+  const id = randomUUID(), child = randomUUID()
+  const sos = buildPayload({ event: 'sos', ref: id, lang: 'fr', name: 'Rasoa', native: true })
+  assert.equal(sos.notification, undefined, 'Android ne l’affiche pas seul : la coque la construit')
+  assert.equal(sos.apns, undefined)
+  assert.equal(sos.android.priority, 'high')
+  assert.deepEqual(sos.data, {
+    type: 'sos', id, title: 'SOS : Rasoa a besoin d’aide', body: 'Ouvrez Akaiky maintenant.', channel: 'sos', tag: `sos-${id}`,
+    lock_title: 'Alerte importante', lock_body: 'Déverrouillez pour voir.', a_call: 'Appeler Rasoa', a_coming: 'J’arrive'
+  })
+  for (const v of Object.values(sos.data)) assert.equal(typeof v, 'string', 'FCM : valeurs de data en texte')
+  const msg = buildPayload({ event: 'message', ref: id, lang: 'en', name: 'Rasoa', child, native: true })
+  assert.deepEqual(msg.data, {
+    type: 'message', id, child, title: 'Rasoa sent a message', body: 'Open Akaiky to read it.', channel: 'alertes',
+    lock_title: 'Important alert', lock_body: 'Unlock to see it.', a_read: 'Mark as seen', a_call: 'Call'
+  })
+  // Message sans enfant connu : pas de bouton « Appeler ».
+  assert.equal(buildPayload({ event: 'message', ref: id, lang: 'fr', name: 'Rasoa', native: true }).data.a_call, undefined)
+  // Ni boutons ni étiquette pour le reste ; même texte verrouillé.
+  const battery = buildPayload({ event: 'battery_low', ref: child, lang: 'mg', name: 'Rasoa', native: true })
+  assert.deepEqual(Object.keys(battery.data).filter((k) => k.startsWith('a_') || k === 'tag'), [])
+  assert.equal(battery.data.lock_title, 'Fampandrenesana manan-danja')
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Rasoa', native: true }).data.tag, `sos-${id}`)
+  assert.equal(buildPayload({ event: 'sos_cancelled', ref: id, lang: 'fr', name: 'Rasoa', native: true }).data.channel, 'alertes')
+  // Réveils silencieux inchangés.
+  assert.deepEqual(buildPayload({ event: 'config', ref: child, lang: 'fr', native: true }).data, { type: 'config', id: child })
+  // Aucun numéro de téléphone, aucune position, prénom seul.
+  for (const p of [sos, msg, battery]) assert.ok(!/"(lat|lng|phone|position)"|\+\d{8,}|geo:/.test(JSON.stringify(p)), JSON.stringify(p))
+})
+
+test('notifications utiles (NAR-311) : catégorie iOS (boutons, « Alerte importante » verrouillé) ; texte batterie « Batterie faible chez … »', () => {
+  const id = randomUUID()
+  const cat = (event, lang = 'fr') => buildPayload({ event, ref: id, lang, name: 'Rasoa' }).apns.payload.aps.category
+  assert.equal(cat('sos'), 'AKAIKY_SOS')
+  assert.equal(cat('message'), 'AKAIKY_MESSAGE')
+  for (const e of ['sos_cancelled', 'battery_low', 'sim_absent', 'silent', 'test']) assert.equal(cat(e), 'AKAIKY_ALERT', e)
+  // Coque ordinaire : notification privée, comme avant ; aucun texte de bouton dans la charge.
+  const sos = buildPayload({ event: 'sos', ref: id, lang: 'fr', name: 'Rasoa' })
+  assert.equal(sos.android.notification.visibility, 'PRIVATE')
+  assert.ok(!JSON.stringify(sos).includes('J’arrive'))
+  assert.deepEqual(buildPayload({ event: 'battery_low', ref: id, lang: 'fr', name: 'Rasoa' }).notification.title, 'Batterie faible chez Rasoa')
+  assert.equal(buildPayload({ event: 'battery_low', ref: id, lang: 'en', name: 'Rasoa' }).notification.title, 'Low battery on Rasoa’s phone')
+})
+
+test('notifications utiles (NAR-311) : nativeDisplay déclaré par la coque parent Android seulement ; le worker choisit la forme par jeton', async () => {
+  const { owner, device } = await familyWithChild('Rasoa')
+  const manager = await join(owner, 'manager')
+  const member = await join(owner, 'member')
+  for (const bad of ['oui', 1, null]) assert.equal((await putToken(owner, fcmToken(), { nativeDisplay: bad })).statusCode, 400, String(bad))
+  const tNative = fcmToken(), tOld = fcmToken(), tIos = fcmToken()
+  assert.equal((await putToken(owner, tNative, { nativeDisplay: true })).statusCode, 200)
+  assert.equal((await putToken(manager, tOld)).statusCode, 200)
+  // iOS : rien à construire, le drapeau n'est pas gardé.
+  assert.equal((await putToken(member, tIos, { platform: 'ios', nativeDisplay: true })).statusCode, 200)
+  const flag = async (t) => (await ctx.db.query('SELECT native_display FROM push_tokens WHERE token_index = $1', [tokenIndex(ctx.app.config, t)])).rows[0].native_display
+  assert.deepEqual([await flag(tNative), await flag(tOld), await flag(tIos)], [true, false, false])
+  // Le téléphone de l'enfant n'affiche rien : champ refusé.
+  assert.equal((await native(ctx.app, 'PUT', '/api/device/push/token', { token: device.accessToken, body: { token: fcmToken(), platform: 'android', nativeDisplay: true } })).statusCode, 400)
+
+  const id = randomUUID()
+  assert.equal((await sendMessage(device, id, 1)).statusCode, 200)
+  await work()
+  const [n] = sentTo(tNative), [o] = sentTo(tOld), [i] = sentTo(tIos)
+  assert.equal(n.message.notification, undefined)
+  assert.equal(n.message.data.title, 'Rasoa a envoyé un message')
+  assert.equal(n.message.data.a_read, 'Marquer comme vu')
+  assert.equal(n.message.data.child, (await ctx.db.query('SELECT child_id FROM quick_messages WHERE id = $1', [id])).rows[0].child_id)
+  assert.equal(o.message.notification.title, 'Rasoa a envoyé un message')
+  assert.equal(o.message.data.a_read, undefined)
+  assert.equal(i.message.apns.payload.aps.category, 'AKAIKY_MESSAGE')
+  // Réenregistré sans le drapeau (coque remplacée par une antérieure) : notification ordinaire.
+  assert.equal((await putToken(owner, tNative)).statusCode, 200)
+  assert.equal(await flag(tNative), false)
 })
 
 // ---------------------------------------------------------------- FCM sans réseau
