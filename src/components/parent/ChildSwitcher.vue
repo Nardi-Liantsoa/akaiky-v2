@@ -34,12 +34,12 @@ function pick(id: string) {
 </script>
 
 <template>
-  <button v-if="current" type="button" class="switch" :class="{ log: props.context === 'log' }" :aria-label="t.children.switchLabel(current.firstName) + (props.context === 'log' ? ` (${t.children.switcher.phoneState[phoneState]})` : '')" aria-haspopup="dialog" @click="show">
+  <button v-if="current" type="button" class="switch" :class="{ log: true }" :aria-label="t.children.switchLabel(current.firstName) + ` (${t.children.switcher.phoneState[phoneState]})`" aria-haspopup="dialog" @click="show">
     <span class="av">
       <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
-      <!-- Journal (« Journal plus vivant ») : état du téléphone sur l'avatar : vert s'il a été vu depuis moins de 20 min,
+      <!-- Journal et Réglages (« Journal plus vivant », 11/12/2026) : état du téléphone sur l'avatar : vert s'il a été vu depuis moins de 20 min,
            orange au-delà, gris s'il n'est pas relié (dit aussi dans le nom du bouton). -->
-      <span v-if="props.context === 'log'" class="online" :class="phoneState" aria-hidden="true" />
+      <span class="online" :class="phoneState" aria-hidden="true" />
     </span>
     <span class="name">{{ current.firstName }}</span>
     <AppIcon name="chevron-down" :size="18" />
