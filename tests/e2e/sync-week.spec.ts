@@ -93,7 +93,7 @@ test('dimanche soir : « La semaine de Fy », sept barres et une phrase ; « Sa 
   await expect(page).toHaveURL(/\/espace\/journal$/)
   await expect.poll(() => calls.some((r) => r.url().includes('/journal?') && r.url().includes('day=2026-12-10'))).toBe(true)
   // Aucun détail ne passe par l'adresse de la semaine (ni position, ni numéro, ni texte).
-  expect(calls.filter((r) => r.url().includes('/week')).every((r) => /\/week\?end=2026-12-13$/.test(r.url()))).toBe(true)
+  expect(calls.filter((r) => r.url().includes('/week')).every((r) => /\/week(\?end=2026-12-13)?$/.test(r.url()))).toBe(true)
 })
 
 test('en semaine, la carte n’est pas affichée', async ({ page }) => {

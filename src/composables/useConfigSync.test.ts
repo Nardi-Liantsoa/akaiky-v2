@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const store = vi.hoisted(() => ({ children: { items: [] as Record<string, unknown>[] }, script: [] as Record<string, unknown>[], reads: 0 }))
 vi.mock('../store/children', () => ({
   children: store.children,
-  loadChildren: vi.fn(async () => {
+  upsertChild: vi.fn((c: Record<string, unknown>) => { store.children.items = [c] })
+}))
+vi.mock('../api/children', () => ({
+  listChildren: vi.fn(async () => {
     store.reads++
     const next = store.script.shift()
-    if (next) store.children.items = [next]
+    return next ? [next] : store.children.items
   })
 }))
 

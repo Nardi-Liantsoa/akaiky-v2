@@ -1,6 +1,7 @@
 import { reactive, readonly } from 'vue'
 import { configSync, saveStep, type SaveStep } from '../lib/configSync'
-import { children, loadChildren } from '../store/children'
+import { listChildren } from '../api/children'
+import { children, upsertChild } from '../store/children'
 
 // Suivi d'un enregistrement de réglage jusqu'au téléphone de l'enfant (NAR-311, board B) : après chaque
 // enregistrement (contacts, messages, plages, applications, code parent, sirène), GET /api/children relu
@@ -41,9 +42,24 @@ function hide(mine: number, after: number) {
 
 async function tick(mine: number, childId: string, until: number) {
   if (mine !== run) return
-  await loadChildren(true).catch(() => {})
+  // Relecture de la liste, mais seuls les champs de synchro sont repris dans l'enfant affiché : une
+  // modification locale encore en vol (sirène, code parent) n'est jamais défaite par ce suivi.
+  const fresh = await listChildren().catch(() => null)
   if (mine !== run) return
-  const child = children.items.find((c) => c.id === childId)
+  const read = fresh?.find((c) => c.id === childId)
+  const known = children.items.find((c) => c.id === childId)
+  if (read && known) {
+    const { configVersion, configSentVersion, configAppliedVersion, configAppliedAt, phoneLastSeenAt } = read
+    upsertChild({ ...known, configVersion, configSentVersion, configAppliedVersion, configAppliedAt, phoneLastSeenAt })
+  }
+  // Réseau en échec : nouvel essai au tour suivant, jusqu'à l'échéance.
+  if (!fresh) {
+    if (Date.now() >= until) { state.late = true; hide(mine, LATE_MS); return }
+    clear()
+    timer = setTimeout(() => { void tick(mine, childId, until) }, POLL_MS)
+    return
+  }
+  const child = read
   // Enfant retiré, serveur antérieur ou enfant sans téléphone : rien à suivre.
   if (!child || typeof child.configVersion !== 'number' || !child.phoneLastSeenAt) {
     Object.assign(state, { childId: null, target: null, step: 0, late: false })
