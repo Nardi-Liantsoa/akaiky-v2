@@ -140,6 +140,33 @@ onBeforeUnmount(() => { clearTimeout(timer); map?.remove(); map = null })
   color: var(--on-color);
   font-weight: 800;
   font-size: 18px;
+  isolation: isolate;
+}
+/* Écho autour de la pastille de l'enfant (retour utilisateur du 11/12/2026), comme sur le fond fictif. */
+.map-view :deep(.map-pin)::before,
+.map-view :deep(.map-pin)::after {
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: 50%;
+  background: inherit;
+  opacity: 0.5;
+  animation: pin-echo 2.4s ease-out infinite;
+  content: '';
+}
+.map-view :deep(.map-pin)::after {
+  animation-delay: 1.2s;
+}
+@keyframes pin-echo {
+  from { transform: scale(1); opacity: 0.5; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-view :deep(.map-pin)::before,
+  .map-view :deep(.map-pin)::after {
+    animation: none;
+    opacity: 0;
+  }
 }
 .map-view :deep(.maplibregl-ctrl-attrib) {
   font-size: 11px;

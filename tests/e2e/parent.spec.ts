@@ -201,7 +201,7 @@ test('accueil : ligne « Aujourd’hui », « ⋯ » et l’en-tête de la carte
   // Icône du jeu commun, sans texte « ⋯ » ; le nom vient d'aria-label.
   await expect(more.locator('svg')).toHaveCount(1)
   await expect(more).toHaveText('')
-  for (const target of [page.getByRole('link', { name: /^Aujourd’hui/ }), more, page.getByRole('button', { name: /^Fy / })]) {
+  for (const target of [page.getByRole('link', { name: 'Tout voir' }), more, page.getByRole('button', { name: /^Fy / })]) {
     const box = await target.boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(48)
     expect(box?.width).toBeGreaterThanOrEqual(48)

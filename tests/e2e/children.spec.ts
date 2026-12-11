@@ -67,7 +67,8 @@ test('owner sans enfant : ajouter deux enfants, cartes empilées, sélection gar
 })
 
 test('renommer puis retirer un enfant par le menu « ⋯ » (feuille de confirmation)', async ({ page }) => {
-  const api = childrenApi([kid(1, 'Fy'), kid(2, 'Tiana', 'blue')])
+  // Menu « ⋯ » : carte d'un enfant relié (NAR-289 : sans téléphone, un crayon le remplace).
+  const api = childrenApi([{ ...kid(1, 'Fy'), phoneLastSeenAt: new Date().toISOString() }, kid(2, 'Tiana', 'blue')])
   const fy = api.items()[0]
   const calls = await mockApi(page, {
     ...me,
@@ -84,7 +85,7 @@ test('renommer puis retirer un enfant par le menu « ⋯ » (feuille de confirma
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Actions pour Fy' })).toBeFocused()
   await page.getByRole('button', { name: 'Actions pour Fy' }).click()
-  await page.getByRole('link', { name: 'Modifier' }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Modifier' }).click()
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByLabel('Prénom')).toHaveValue('Fy')
   await page.getByLabel('Prénom').fill('Fyfy')
@@ -92,7 +93,7 @@ test('renommer puis retirer un enfant par le menu « ⋯ » (feuille de confirma
   await expect(cardButton(page, 'Fyfy')).toBeVisible()
 
   await page.getByRole('button', { name: 'Actions pour Fyfy' }).click()
-  await page.getByRole('link', { name: 'Modifier' }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Modifier' }).click()
   const isDelete = (r: import('@playwright/test').Request) => r.method() === 'DELETE'
   // Annuler, Échap, fond : rien n'est retiré, le focus revient sur « Retirer cet enfant ».
   const remove = page.getByRole('button', { name: 'Retirer Fyfy' })

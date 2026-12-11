@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo } from '../../api/devices'
 import { ApiError } from '../../api/http'
 import { locale, useT } from '../../composables/useT'
-import { relativeTime } from '../../lib/format'
+import { formatDay, relativeTime } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 
@@ -21,7 +21,9 @@ import type { IconName } from '../ui/icons'
 // chargement, la hauteur de la ligne d'état est réservée : la carte ne saute pas.
 // boxed : ligne d'état en encadré pointillé « Dernier état connu » (accueil ordinateur, maquette web page 1) ;
 // skipSilent : l'alerte « ne répond plus » est rendue par la fiche elle-même (avec ses actions).
-const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean }>()
+// layout (carte du téléphone, maquette « Carte Rasoa », NAR-289) : « tiles » = tuiles Batterie, Réseau, Carte SIM ;
+// « offline » = encadré « Dernier état connu · date » et « Réessayer de joindre ».
+const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' }>()
 const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null] }>()
 const t = useT()
 const devices = ref<DeviceStatusInfo[]>([])
@@ -201,6 +203,11 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
     <div v-if="status === 'loading' && boxed" class="tiles-region" aria-hidden="true">
       <div class="device"><div class="line"><span class="box-label">{{ t.children.desktop.lastState }}</span><span class="placeholder">&nbsp;</span></div></div>
     </div>
+    <!-- Tuiles : même hauteur pendant le chargement (la carte ne bouge pas à l'arrivée de l'état). -->
+    <div v-else-if="status === 'loading' && layout === 'tiles'" class="device" aria-hidden="true">
+      <div class="tiles"><div v-for="n in 3" :key="n" class="tile item"><span>&nbsp;</span><span class="tile-value">&nbsp;</span><span class="gauge" /></div></div>
+      <div class="meta tiles-meta"><span class="at">&nbsp;</span><span class="refresh ghost"><AppIcon name="refresh" :size="16" />{{ t.phoneState.refresh }}</span></div>
+    </div>
     <div v-else-if="status === 'loading'" class="device" aria-hidden="true">
       <p class="line placeholder">&nbsp;</p>
     </div>
@@ -208,7 +215,41 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
       <p v-if="status === 'error'" class="unavailable">{{ t.phoneState.loadError }}</p>
       <div v-for="(d, i) in devices" :key="d.id" class="device">
         <p v-if="devices.length > 1 && d.model" class="model">{{ d.model }}</p>
-        <template v-if="d.statusAt">
+        <!-- Tuiles (en ligne) : valeur, puis jauge de batterie ou barres du réseau. -->
+        <template v-if="d.statusAt && layout === 'tiles'">
+          <!-- Même ordre que la ligne : une valeur en défaut passe en tête. -->
+          <dl class="tiles">
+            <div v-for="it in items(d)" :key="it.key" class="tile item" :class="[it.key, { low: it.low }]">
+              <dt>{{ it.label }}</dt>
+              <dd><span v-if="it.low" class="visually-hidden">{{ t.phoneState.faulty }} </span>{{ it.text }}</dd>
+              <span v-if="it.key === 'battery'" class="gauge" aria-hidden="true"><span :style="{ width: `${Math.max(0, Math.min(100, d.batteryPct ?? 0))}%` }" /></span>
+              <span v-else-if="it.key === 'network'" class="bars" aria-hidden="true"><span v-for="n in 4" :key="n" :class="{ on: (d.network === 'wifi' || d.network === 'mobile') && n <= 3 }" /></span>
+            </div>
+          </dl>
+          <div class="meta tiles-meta">
+            <span v-if="readAt(d)" class="at" :class="{ old: readAt(d)?.old }">{{ readAt(d)?.text }}</span>
+            <button v-if="i === 0" type="button" class="refresh" :disabled="refreshing" :aria-label="t.phoneState.refreshLabel(name)" @click="refreshNow">
+              <AppIcon name="refresh" :size="16" :class="{ spin: refreshing }" />{{ refreshing ? t.phoneState.refreshing : t.phoneState.refresh }}
+            </button>
+          </div>
+        </template>
+        <!-- Hors ligne : le dernier relevé, daté, et « Réessayer de joindre » (réveil du téléphone). -->
+        <div v-else-if="d.statusAt && layout === 'offline'" class="offline-box">
+          <p class="offline-title">{{ t.phoneState.lastKnown(formatDay(d.statusAt, locale)) }}</p>
+          <dl class="items">
+            <div v-for="it in items(d)" :key="it.key" class="item" :class="[it.key, { low: it.low }]">
+              <dt class="visually-hidden">{{ it.label }}</dt>
+              <dd>
+                <AppIcon :name="it.key === 'battery' ? 'battery' : it.key === 'network' ? networkIcon(d) : (d.simState === 'absent' ? 'sim-off' : 'sim')" :size="18" class="icon" />
+                {{ it.text }}
+              </dd>
+            </div>
+          </dl>
+          <button v-if="i === 0" type="button" class="retry" :disabled="refreshing" :aria-label="t.phoneState.refreshLabel(name)" @click="refreshNow">
+            <AppIcon name="refresh" :size="20" :class="{ spin: refreshing }" />{{ refreshing ? t.phoneState.refreshing : t.phoneState.retryReach }}
+          </button>
+        </div>
+        <template v-else-if="d.statusAt">
           <!-- Une ligne discrète (et non des pavés qui ressemblent à des boutons) : icône et valeur ;
                le libellé reste lu (dt). Valeur en défaut : en tête, en rouge, encadrée, « en défaut » lu ;
                le bandeau d'alerte au-dessus la nomme en toutes lettres : jamais la couleur seule. -->
@@ -528,5 +569,116 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   .boxed .meta {
     margin-left: auto;
   }
+}
+.tile.item::before {
+  content: none !important;
+  display: none !important;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.tile {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.tile dt,
+.tile > span:first-child {
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.tile-value {
+  font-size: 1.05rem;
+}
+.tiles-meta {
+  margin-top: var(--space-1);
+}
+.refresh.ghost {
+  visibility: hidden;
+}
+.tile dd {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--accent-deep);
+}
+.tile.low dd {
+  color: var(--sos-deep);
+}
+.gauge {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.gauge span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 6px;
+  margin-top: 4px;
+}
+.bars span {
+  width: 6px;
+  border-radius: 1px;
+  background: var(--border);
+}
+.bars span:nth-child(1) { height: 3px; }
+.bars span:nth-child(2) { height: 4px; }
+.bars span:nth-child(3) { height: 5px; }
+.bars span:nth-child(4) { height: 6px; }
+.bars span.on {
+  background: var(--accent);
+}
+.offline-box {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.offline-title {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 800;
+}
+.offline-box .items {
+  color: var(--text-soft);
+}
+.retry {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.retry :deep(svg) {
+  color: var(--accent-deep) !important;
+}
+.retry:focus-visible {
+  outline: var(--focus-ring);
 }
 </style>

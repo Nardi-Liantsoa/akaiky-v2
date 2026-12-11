@@ -104,6 +104,8 @@ const network = (d: ChildDevice) => { const n = statusOf(d.id)?.network; return 
 
 // Icônes des trois étapes : réinitialiser, toucher l'écran de bienvenue, scanner le QR.
 const STEP_ICONS: readonly IconName[] = ['refresh', 'smartphone', 'qr']
+// Étape en cours (maquette) : la première tant que le QR n'est pas affiché, la troisième ensuite (scanner).
+const currentStep = computed(() => (qr.value ? 3 : 1))
 async function show() {
   if (busy.value) return
   busy.value = true
@@ -227,13 +229,18 @@ watch(childId, () => {
       <!-- Étapes en pastilles numérotées avec icône, QR à côté sur ordinateur (NAR-229, design
            créé sans maquette d'après les cartes de l'accueil). Le QR s'affiche au clic partout :
            un nouveau jeton annule celui d'un QR déjà affiché ailleurs (autre onglet, téléphone). -->
+      <!-- Maquette « Configurer le téléphone — mobile » (NAR-289) : « Étape N sur 3 · ≈ 5 min » et sa barre, les étapes
+           (titre et précision, l'étape en cours surlignée), le QR, la note en jaune, puis l'attente du téléphone. -->
+      <div class="progress">
+        <p><strong>{{ t.pairing.progress(currentStep, 3) }}</strong><span>{{ t.pairing.duration }}</span></p>
+        <div class="bar" role="progressbar" :aria-valuenow="currentStep" aria-valuemin="0" aria-valuemax="3" :aria-label="t.pairing.progress(currentStep, 3)"><span :style="{ width: currentStep === 1 ? '8%' : '100%' }" /></div>
+      </div>
       <div class="setup">
       <ol class="steps card">
-        <li v-for="(s, i) in t.pairing.steps" :key="i">
-          <span class="num" aria-hidden="true">{{ i + 1 }}</span>
-          <span class="step-icon icon-chip" aria-hidden="true"><AppIcon :name="STEP_ICONS[i] ?? 'qr'" :size="22" /></span>
+        <li v-for="(s, i) in t.pairing.stepTitles" :key="i" :class="{ current: i + 1 === currentStep }" :aria-current="i + 1 === currentStep ? 'step' : undefined">
+          <span class="step-icon icon-chip" aria-hidden="true"><AppIcon :name="STEP_ICONS[i] ?? 'qr'" :size="22" /><span class="num">{{ i + 1 }}</span></span>
           <span class="step-text">
-            <span class="visually-hidden">{{ t.pairing.step(i + 1, t.pairing.steps.length) }}</span>{{ s }}
+            <span class="visually-hidden">{{ t.pairing.step(i + 1, 3) }}</span><strong>{{ s }}</strong><span class="sub">{{ t.pairing.stepSubs[i] }}</span>
           </span>
         </li>
       </ol>
@@ -256,11 +263,14 @@ watch(childId, () => {
       </div>
       </div>
 
-      <p class="warning">{{ t.pairing.warning }}</p>
+      <p class="lock-box"><span class="lock-chip" aria-hidden="true"><AppIcon name="lock" :size="20" /></span><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
 
-      <h2 class="devices-title"><span class="title-icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>{{ t.pairing.devices }}</h2>
+      <h2 class="devices-title">{{ t.pairing.devices }}</h2>
       <StatusBlock v-if="devicesStatus === 'error'" state="error" :text="t.pairing.loadError" @retry="refreshDevices()" />
-      <p v-else-if="devicesStatus === 'ready' && !devices.length" class="help">{{ t.pairing.none }}</p>
+      <div v-else-if="devicesStatus === 'ready' && !devices.length" class="waiting">
+        <span class="waiting-icon" aria-hidden="true"><AppIcon name="smartphone" :size="22" /></span>
+        <span><strong>{{ t.pairing.waiting }}</strong><span class="sub">{{ t.pairing.none }}</span></span>
+      </div>
       <ul v-else-if="devicesStatus === 'ready'" class="devices">
         <li v-for="d in devices" :key="d.id" class="card device">
           <div class="device-text">
@@ -500,5 +510,145 @@ h2 {
 .lock-note :deep(svg) {
   flex: none;
   margin-top: 2px;
+}
+.progress p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-small);
+}
+.progress strong {
+  color: var(--accent-deep);
+}
+.progress span {
+  font-weight: 800;
+}
+.bar {
+  height: 8px;
+  margin-bottom: var(--space-4);
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  min-width: 20px;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.steps li {
+  position: relative;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.steps li.current {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.step-icon {
+  position: relative;
+}
+/* Les trois étapes de la même couleur (retour utilisateur du 11/12/2026) : celle des icônes téléphone et QR. */
+.steps li .step-icon.step-icon.icon-chip.icon-chip:not(.soft) {
+  background: var(--icon-device) !important;
+}
+.step-icon .num {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--text-mute);
+  color: var(--surface);
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+.steps li.current .num {
+  background: var(--accent-orange-deep);
+}
+.step-text strong,
+.step-text .sub {
+  display: block;
+}
+.step-text .sub,
+.waiting .sub {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.lock-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+.lock-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-yellow, #e0a526) 35%, var(--surface));
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  /* Place pour l'écho autour de l'icône (retour utilisateur du 11/12/2026). */
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6, 32px);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.waiting strong {
+  display: block;
+}
+.waiting-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  isolation: isolate;
+  /* Maquette : bleu nuit des icônes téléphone, icône blanche ; un écho s'élargit tant qu'on attend. */
+  background: var(--icon-device);
+}
+.waiting-icon :deep(svg) {
+  color: var(--on-color, #fff) !important;
+}
+.waiting-icon::before,
+.waiting-icon::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--icon-device) 35%, transparent);
+  z-index: -1;
+  animation: echo 2.4s ease-out infinite;
+  content: '';
+}
+.waiting-icon::after {
+  animation-delay: 1.2s;
+}
+@keyframes echo {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(1.8); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting-icon::before,
+  .waiting-icon::after {
+    animation: none;
+    opacity: 0;
+  }
 }
 </style>

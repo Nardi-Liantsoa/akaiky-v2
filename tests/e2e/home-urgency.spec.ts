@@ -45,16 +45,14 @@ test('3 enfants à 360×640 : le silence en haut, visible sans défiler ; ligne 
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
   const top = page.locator('li.child').first()
-  await expect(top.getByRole('alert')).toContainText('Le téléphone ne répond plus')
-  // L'alerte et « Appeler » visibles sans défiler ; depuis l'encadré pointillé de l'état (11/12/2026), le bas
-  // de la carte (raccourcis, déjà sous la barre d'onglets) peut dépasser de quelques pixels à 360 × 640.
-  await expect(top.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  // Carte hors ligne (NAR-289) : « Hors ligne depuis … » et « Appeler » visibles sans défiler.
+  await expect(top.locator('.state.offline')).toContainText('Hors ligne depuis')
+  await expect(top.locator('.state.offline')).toBeInViewport({ ratio: 1 })
   await expect(top.getByRole('link', { name: /^Appeler/ })).toBeInViewport({ ratio: 1 })
-  // Maquette 01 (NAR-227) : une ligne « Aujourd'hui · N appels, N bloqués › » par carte reliée,
-  // aucune sur la carte sans téléphone ; elle ouvre le journal de CET enfant.
-  const lines = page.getByRole('link', { name: /^Aujourd’hui/ })
+  // Frise de chaque carte reliée (NAR-289), aucune sur la carte sans téléphone ; « Tout voir » ouvre le journal de CET enfant.
+  const lines = page.getByRole('link', { name: 'Tout voir' })
   await expect(lines).toHaveCount(2)
-  const line = top.getByRole('link', { name: /^Aujourd’hui/ })
+  const line = top.getByRole('link', { name: 'Tout voir' })
   expect((await line.boundingBox())?.height).toBeGreaterThanOrEqual(48)
   await line.click()
   await expect(page).toHaveURL(/\/espace\/journal$/)
@@ -80,7 +78,7 @@ test('relecture aux mêmes états, ou en échec : l’ordre ne bouge pas', async
 test('un seul enfant : ligne « Aujourd’hui » vers son journal, sans rien à déplier', async ({ page }) => {
   await home(page, [kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3) }) })
   await page.goto('/espace')
-  await expect(page.getByRole('link', { name: /^Aujourd’hui/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Tout voir' })).toBeVisible()
   await expect(page.locator('[aria-expanded]')).toHaveCount(0)
 })
 
@@ -88,7 +86,7 @@ test('sans téléphone : un gestionnaire relie le téléphone en un toucher, san
   await page.setViewportSize({ width: 360, height: 640 })
   await home(page, [kid(1, 'Andry', false)])
   await page.goto('/espace')
-  await expect(page.getByText('Reliez son téléphone pour l’appeler et recevoir ses alertes (3 étapes, 5 min).')).toBeVisible()
+  await expect(page.locator('.pair-lead')).toHaveText('Reliez son téléphone pour l’appeler et recevoir ses alertes.')
   await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toHaveCount(0)
   const pair = page.getByRole('button', { name: 'Relier le téléphone' })
   const box = await pair.boundingBox()
@@ -107,21 +105,22 @@ test('sans téléphone, en malgache : « Ampifandraiso ny finday »', async ({ p
 test('sans téléphone : un contact (member) ne voit que le texte', async ({ page }) => {
   await home(page, [kid(1, 'Andry', false), kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3) }) }, 'member')
   await page.goto('/espace')
-  await expect(page.getByText('Reliez son téléphone pour l’appeler et recevoir ses alertes (3 étapes, 5 min).')).toBeVisible()
+  await expect(page.locator('.pair-lead')).toHaveText('Reliez son téléphone pour l’appeler et recevoir ses alertes.')
   await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toHaveCount(0)
 })
 
-test('alertes regroupées : un seul bandeau, le plus grave ; « +2 » déplie les autres', async ({ page }) => {
+test('alertes regroupées : un seul bandeau, le plus grave ; « +1 » déplie l’autre', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await home(page, [kid(3, 'Fy')], { [id(3)]: () => ({ body: device(3, [
-    { kind: 'battery_low', openedAt: minutesAgo(10) }, { kind: 'silent', openedAt: minutesAgo(5) }, { kind: 'sim_absent', openedAt: minutesAgo(20) }
+    { kind: 'battery_low', openedAt: minutesAgo(10) }, { kind: 'sim_absent', openedAt: minutesAgo(20) }
   ], { batteryPct: 9, simState: 'absent' }) }) })
   await page.goto('/espace')
+  // « Ne répond plus » n'est plus un bandeau sur téléphone (carte hors ligne, NAR-289) : deux alertes ici.
   const banner = page.getByRole('alert')
   await expect(banner).toHaveCount(1)
-  await expect(banner.locator('strong')).toHaveText('Le téléphone ne répond plus')
+  await expect(banner.locator('strong')).toHaveText('Pas de carte SIM')
   await expect(page.locator('.banner:visible')).toHaveCount(1)
-  const more = page.getByRole('button', { name: '+2 autres alertes' })
+  const more = page.getByRole('button', { name: /^\+1 / })
   await expect(more).toHaveAttribute('aria-expanded', 'false')
   const box = await more.boundingBox()
   expect(box?.height).toBeGreaterThanOrEqual(48)
@@ -129,8 +128,8 @@ test('alertes regroupées : un seul bandeau, le plus grave ; « +2 » déplie le
   await more.click()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
   const others = page.locator(`#${await more.getAttribute('aria-controls')}`)
-  await expect(others.locator('strong')).toHaveText(['Pas de carte SIM', 'Batterie faible · 9 %'])
-  await expect(page.locator('.banner:visible')).toHaveCount(3)
+  await expect(others.locator('strong')).toHaveText(['Batterie faible · 9 %'])
+  await expect(page.locator('.banner:visible')).toHaveCount(2)
   await more.click()
   await expect(page.locator('.banner:visible')).toHaveCount(1)
 })
@@ -147,7 +146,7 @@ test('ligne « Aujourd’hui » de la deuxième carte : le journal ouvert est ce
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
   const tiana = page.locator('li.child').nth(1)
-  await tiana.getByRole('link', { name: /^Aujourd’hui/ }).click()
+  await tiana.getByRole('link', { name: 'Tout voir' }).click()
   await expect(page).toHaveURL(/\/espace\/journal$/)
   await page.goBack()
   await expect(page.locator('li.child', { hasText: 'Tiana' }).getByRole('button', { name: /^Tiana / })).toHaveAttribute('aria-current', 'true')
@@ -159,7 +158,7 @@ test('focus clavier dans la liste : l’ordre attend que le focus en sorte', asy
   const calls = await home(page, MIXED, status)
   await page.goto('/espace')
   await expect(names(page)).toHaveText(['Fy', 'Tiana', 'Andry'])
-  const toggle = page.locator('li.child').nth(1).getByRole('link', { name: /^Aujourd’hui/ })
+  const toggle = page.locator('li.child').nth(1).getByRole('link', { name: 'Tout voir' })
   await toggle.focus()
   calm = true
   const before = calls.filter((r) => r.url().endsWith('/status')).length

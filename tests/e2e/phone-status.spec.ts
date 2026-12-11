@@ -24,8 +24,14 @@ async function home(page: import('@playwright/test').Page, status: () => Reply |
 }
 
 // Ligne d'état de la carte : la pastille (texte et icône) puis « vu à HH:MM ».
-const pill = (page: import('@playwright/test').Page) => page.locator('.child .pill:not(.pending)')
+// Carte « Carte Rasoa » (NAR-289) : tout va bien et passage récent = « En ligne » (avec un point) à la place de la pastille.
+const pill = (page: import('@playwright/test').Page) => page.locator('.child .pill:not(.pending), .child .state:not(.pending)')
 async function expectPill(page: import('@playwright/test').Page, text: string, level: string) {
+  if (level === 'ok') {
+    await expect(page.locator('.child .state.online')).toHaveText('En ligne')
+    await expect(page.locator('.child .state.online .dot')).toHaveCount(1)
+    return
+  }
   await expect(pill(page)).toHaveText(text)
   await expect(pill(page)).toHaveClass(new RegExp(`\\b${level}\\b`))
   // Refonte (NAR-265) : « En sécurité » a un point, les autres états une icône.
@@ -41,12 +47,12 @@ test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu)
   await expect(state.getByRole('definition')).toHaveText(['57 %', 'Wi-Fi', 'SIM OK'])
   await expectPill(page, 'En sécurité', 'ok')
   const card = page.getByRole('button', { name: /^Fy / })
-  await expect(card).toContainText(/En sécurité\s*vu à \d\d:\d\d$/)
+  await expect(card).toContainText(/En ligne\s*Active /)
   // Une seule ligne « vu » par carte : plus de « Vu il y a » sous les tuiles.
   await expect(page.getByText(/^Vu /)).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // Maquette 01 (NAR-227) : une icône par pastille ; aucune en défaut.
-  await expect(state.locator('dd svg')).toHaveCount(3)
+  // Tuiles (NAR-289) : trois ; aucune en défaut.
+  await expect(state.locator('.tile')).toHaveCount(3)
   await expect(state.locator('.item.low')).toHaveCount(0)
   // Rien de cliquable dans la ligne d'état, sauf « Actualiser » (02/12/2026) ; heure du relevé dessous.
   await expect(state.locator('button, a')).toHaveCount(1)
@@ -57,6 +63,8 @@ test('pastilles batterie · réseau · carte SIM (icône et valeur, libellé lu)
 // Les icônes suivent le relevé du téléphone de l'enfant : niveau de batterie, éclair en charge,
 // Wi-Fi / mobile / aucun réseau, carte SIM barrée si absente ; relevé de plus de 30 min « ancien ».
 test('icônes dynamiques : batterie remplie selon le pourcentage, charge, type de réseau, SIM absente ; ancien relevé', async ({ page }) => {
+  // Ligne d'icônes : accueil sur ordinateur (« Dernier état connu »), la carte du téléphone a des tuiles (NAR-289).
+  await page.setViewportSize({ width: 1280, height: 900 })
   let current = device({ batteryPct: 100, network: 'wifi' })
   await home(page, () => ({ body: { devices: [current] } }))
   await page.goto('/espace')
@@ -99,6 +107,18 @@ for (const c of CASES) {
   test(`alerte ${c.kind} : bandeau avec icône, pastille « ${c.pill} », tuile marquée ; malgache`, async ({ page }) => {
     await home(page, () => ({ body: { devices: [device({ ...c.over, alerts: [{ kind: c.kind, openedAt: minutesAgo(5) }] })] } }))
     await page.goto('/espace')
+    if (c.kind === 'silent') {
+      // Carte du téléphone hors ligne (NAR-289) : « Hors ligne depuis … » et l'encadré du dernier état, sans bandeau.
+      await expect(page.locator('.child .state.offline')).toContainText('Hors ligne depuis')
+      await expect(page.getByRole('alert')).toHaveCount(0)
+      const box = page.getByRole('region', { name: 'État du téléphone de Fy' })
+      await expect(box.locator('.item.network')).toHaveClass(/\blow\b/)
+      await expect(box.getByRole('button', { name: 'Actualiser l’état du téléphone de Fy' })).toHaveText('Réessayer de joindre')
+      await page.evaluate(() => localStorage.setItem('akaiky-v2.lang', 'mg'))
+      await page.reload()
+      await expect(page.locator('.child .state.offline')).toContainText('Tsy an-tserasera')
+      return
+    }
     const banner = page.getByRole('alert')
     await expect(banner).toHaveCount(1)
     await expect(banner.locator('strong')).toHaveText(c.banner)
@@ -119,11 +139,13 @@ for (const c of CASES) {
   })
 }
 
-test('sans téléphone : « Téléphone pas encore relié » en texte, sans pastille, heure ni tuiles', async ({ page }) => {
+test('sans téléphone : pastille « Téléphone pas encore relié », sans heure ni tuiles', async ({ page }) => {
   await home(page, () => ({ body: { devices: [] } }), { ...kid, phoneLastSeenAt: null })
   await page.goto('/espace')
   await expect(page.getByRole('button', { name: /^Fy / })).toContainText('Téléphone pas encore relié')
-  await expect(page.locator('.child .pill')).toHaveCount(0)
+  // Maquette « Carte Relier le téléphone » (NAR-289) : une pastille ambre, aucune autre.
+  await expect(page.locator('.child .pill')).toHaveCount(1)
+  await expect(page.locator('.child .pill.unlinked')).toHaveCount(1)
   await expect(page.getByRole('button', { name: /^Fy / })).not.toContainText('vu à')
   await expect(page.getByRole('region', { name: 'État du téléphone de Fy' })).toHaveCount(0)
 })
@@ -135,8 +157,8 @@ test('la carte ne bouge pas quand l’état du téléphone arrive', async ({ pag
   await page.goto('/espace')
   const card = page.locator('li.child').first()
   await expect(card.getByRole('heading', { name: /Fy/ })).toBeVisible()
-  // Ligne « Aujourd'hui » affichée : seule l'arrivée de l'état peut encore changer la carte.
-  await expect(card.getByRole('link', { name: /^Aujourd’hui/ })).toBeVisible()
+  // Frise « Aujourd'hui » affichée (NAR-289) : seule l'arrivée de l'état peut encore changer la carte.
+  await expect(card.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible()
   await expect(pill(page)).toHaveCount(0)
   const before = (await card.boundingBox())?.height
   release()
@@ -144,7 +166,8 @@ test('la carte ne bouge pas quand l’état du téléphone arrive', async ({ pag
   await expect(page.getByRole('region', { name: 'État du téléphone de Fy' }).getByRole('definition')).toHaveText(['57 %', 'Wi-Fi', 'SIM OK'])
   const after = (await card.boundingBox())?.height
   expect(before).toBeGreaterThan(0)
-  expect(after).toBe(before)
+  // Tuiles (NAR-289) : à 2 px près (arrondis de la police entre la réserve et les valeurs).
+  expect(Math.abs((after ?? 0) - (before ?? 0))).toBeLessThan(2)
 })
 
 test('relecture en échec : les derniers relevés restent ; jamais de signal : message', async ({ page }) => {

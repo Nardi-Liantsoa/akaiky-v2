@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FakeMap from '../../components/FakeMap.vue'
+import { inMadagascar } from '../../lib/mapArea'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '../../api/http'
@@ -175,12 +177,11 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
       <div class="map-card card">
       <div class="map">
         <MapView
-          v-if="alert.position && !mapOff" :lat="alert.position.lat" :lng="alert.position.lng" :accuracy-m="alert.position.accuracyM"
+          v-if="alert.position && !mapOff && inMadagascar(alert.position.lat, alert.position.lng)" :lat="alert.position.lat" :lng="alert.position.lng" :accuracy-m="alert.position.accuracyM"
           :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" attribution="top-right" @unavailable="mapOff = true"
         />
         <template v-else>
-          <span class="ring" aria-hidden="true" />
-          <ChildAvatar class="pin" :name="name" :color="child?.avatarColor ?? 'yellow'" :size="40" />
+          <FakeMap class="fake" :marker="alert.position ? 'pin' : 'none'" tone="sos" />
           <span v-if="mapOff" class="soon">{{ t.locate.mapUnavailable }}</span>
         </template>
       </div>
@@ -293,19 +294,6 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   height: 280px;
   background: var(--surface-muted);
   overflow: hidden;
-}
-.ring {
-  position: absolute;
-  width: 130px;
-  height: 130px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--sos) 18%, transparent);
-  border: 2px solid color-mix(in srgb, var(--sos) 55%, transparent);
-}
-.pin {
-  position: relative;
-  border: 3px solid var(--on-color);
-  box-shadow: var(--shadow-float);
 }
 .soon {
   position: absolute;
@@ -498,5 +486,9 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 .coming-link:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.map .fake {
+  position: absolute;
+  inset: 0;
 }
 </style>

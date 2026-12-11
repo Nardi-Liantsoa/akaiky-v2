@@ -34,8 +34,8 @@ test('menu « ⋯ » : fermé par ×, le fond ou Échap, focus rendu à « ⋯ �
   await setup(page)
   await page.goto('/espace')
   for (const how of ['icon', 'backdrop', 'escape'] as const) {
-    await more(page, 'Fy').click()
-    const sheet = menu(page, 'Fy')
+    await more(page, 'Tiana').click()
+    const sheet = menu(page, 'Tiana')
     await expect(sheet).toBeVisible()
     // Un seul bouton de fermeture : le ×, icône nommée, ≥ 48 px.
     const close = sheet.getByRole('button', { name: 'Fermer' })
@@ -49,7 +49,7 @@ test('menu « ⋯ » : fermé par ×, le fond ou Échap, focus rendu à « ⋯ �
     else if (how === 'backdrop') await page.mouse.click(4, 4)
     else await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(more(page, 'Fy'), `focus rendu (${how})`).toBeFocused()
+    await expect(more(page, 'Tiana'), `focus rendu (${how})`).toBeFocused()
   }
 })
 
@@ -58,13 +58,9 @@ test('menu « ⋯ » : « Téléphone » seulement quand un téléphone est reli
   await page.goto('/espace')
   // Fy, sans téléphone : la carte propose « Relier le téléphone », le menu ne le répète pas.
   await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toBeVisible()
-  await more(page, 'Fy').click()
-  await expect(menu(page, 'Fy').getByRole('link').locator('.label')).toHaveText(['Modifier le profil'])
-  // Chaque action dit ce qu'elle fait (02/12/2026).
-  await expect(menu(page, 'Fy').getByRole('link').locator('.hint')).toHaveText(['Prénom, couleur, numéro'])
-  // « Code parent » et « Où est … ? » retirés du menu (11/12/2026) : la carte les offre.
-  await expect(menu(page, 'Fy').getByRole('button', { name: 'Code parent' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  // Carte non reliée (NAR-289) : un crayon « Modifier le profil » à la place du menu « ⋯ ».
+  await expect(more(page, 'Fy')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toBeVisible()
   // Tiana, téléphone relié : son journal (refonte NAR-265) ;
   // « Téléphone » mène à l'appairage.
   await more(page, 'Tiana').click()
@@ -76,8 +72,7 @@ test('menu « ⋯ » : « Téléphone » seulement quand un téléphone est reli
 test('Modifier : « ‹ Accueil » en tête, ni « Annuler » ni « Configurer le téléphone » ; sans changement, on part sans question', async ({ page }) => {
   await setup(page)
   await page.goto('/espace')
-  await more(page, 'Fy').click()
-  await menu(page, 'Fy').getByRole('link', { name: 'Modifier' }).click()
+  await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Modifier Fy' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
   // Refonte (NAR-268, PDF page 16) : « Annuler » dans la barre du bas.
@@ -102,8 +97,7 @@ test('Modifier : « ‹ Accueil » en tête, ni « Annuler » ni « Configurer l
 test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le retour demandent confirmation', async ({ page }) => {
   const calls = await setup(page)
   await page.goto('/espace')
-  await more(page, 'Fy').click()
-  await menu(page, 'Fy').getByRole('link', { name: 'Modifier' }).click()
+  await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
   const url = new RegExp(`/espace/enfant/${FY.id}$`)
   await expect(page).toHaveURL(url)
   await page.getByLabel('Prénom').fill('Fyfy')
@@ -147,8 +141,7 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
 test('Modifier : « Enregistrer et quitter » enregistre puis poursuit la sortie demandée', async ({ page }) => {
   const calls = await setup(page)
   await page.goto('/espace')
-  await more(page, 'Fy').click()
-  await menu(page, 'Fy').getByRole('link', { name: 'Modifier' }).click()
+  await page.getByRole('link', { name: 'Modifier le profil de Fy' }).click()
   await page.getByLabel('Prénom').fill('Fyfy')
   await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
   await confirmSheet(page, 'Enregistrer avant de quitter ?').getByRole('button', { name: 'Enregistrer et quitter' }).click()
