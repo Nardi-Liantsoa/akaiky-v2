@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getSchedules, type Schedule } from '../../api/schedules'
+import { toTimeInput } from '../../lib/schedule'
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -17,6 +19,10 @@ import StatusBlock from '../ui/StatusBlock.vue'
 // téléphone. 4 au plus. Un contact (member) voit la liste sans pouvoir la changer. Pas
 // d'affichage anticipé : la liste suit la réponse du serveur.
 const props = defineProps<{ childId: string }>()
+// « Cachées pendant l'école, de 08:00 à 16:00 » (canvas, board 07) : la première plage active de l'enfant.
+const slots = ref<Schedule[]>([])
+watch(() => props.childId, async (id) => { slots.value = []; const list = await getSchedules(id).catch(() => null); if (list && id === props.childId) slots.value = list }, { immediate: true })
+const firstSlot = computed(() => slots.value.find((x) => x.enabled) ?? null)
 const t = useT()
 
 const data = ref<ChildApps | null>(null)
@@ -102,7 +108,7 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 </script>
 
 <template>
-  <SectionCard id="applications" class="apps" flat tabindex="-1" :title="t.allowedApps.title" :help="childName ? t.allowedApps.intro(childName, max) : t.allowedApps.hint(max)">
+  <SectionCard id="applications" class="apps" flat tabindex="-1" :title="t.allowedApps.title" :help="data ? t.allowedApps.placesTaken(allowed.length, max) : undefined">
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.allowedApps.loadError} ${loadError}`" @retry="load(childId)" />
     <p v-else-if="error && !picking" class="error" role="alert">{{ error }}</p>
     <template v-if="data">
@@ -111,7 +117,6 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
       <section class="screen" :aria-labelledby="`apps-chosen-${childId}`">
         <div class="screen-head">
           <h2 :id="`apps-chosen-${childId}`" ref="chosenTitle" class="screen-title" tabindex="-1">{{ t.allowedApps.onPhone(childName) }}</h2>
-          <span class="count">{{ t.allowedApps.count(allowed.length, max) }}</span>
         </div>
         <ul class="places">
           <li v-for="(a, i) in allowed" :key="a.package" class="app" :class="{ blocked: a.blocked }">
@@ -128,7 +133,7 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
             <span class="app-name" aria-hidden="true">{{ t.allowedApps.freeShort }}</span>
           </li>
         </ul>
-        <p class="screen-note"><AppIcon name="clock" :size="16" />{{ t.allowedApps.hiddenDuringSchedules }}</p>
+        <p class="screen-note"><AppIcon name="clock" :size="16" />{{ firstSlot ? t.allowedApps.hiddenDuring(firstSlot.label, toTimeInput(firstSlot.startMin), toTimeInput(firstSlot.endMin)) : t.allowedApps.hiddenDuringSchedules }}</p>
       </section>
       <p v-if="!allowed.length && data.inventory.length" class="state">{{ t.allowedApps.none }}</p>
       <p v-if="!allowed.length && !data.inventory.length" class="state">{{ t.allowedApps.noInventory }}</p>
@@ -137,7 +142,7 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
       <section v-if="canManage() && !full && addable.length" class="card suggest" :aria-labelledby="`apps-suggest-${childId}`">
         <h3 :id="`apps-suggest-${childId}`" class="suggest-title">{{ t.allowedApps.suggestTitle }}</h3>
         <ul class="choices">
-          <li v-for="a in addable.slice(0, 2)" :key="a.package" class="choice">
+          <li v-for="a in addable.slice(0, 1)" :key="a.package" class="choice">
             <img v-if="a.icon" class="app-icon" :src="`data:image/png;base64,${a.icon}`" alt="" width="40" height="40">
             <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
             <span class="app-name">{{ a.label }}<small>{{ t.allowedApps.installed }}</small></span>

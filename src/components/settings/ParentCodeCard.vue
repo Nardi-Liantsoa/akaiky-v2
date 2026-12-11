@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getJournal } from '../../api/journal'
+import { dayKey } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError } from '../../api/http'
@@ -214,12 +216,28 @@ async function relockNow() {
     if (child.id === props.child.id) unlockBusy.value = false
   }
 }
+// Dernière sortie du verrou (canvas, board 09) : la plus récente du journal, avec son origine et sa durée.
+const lastUnlock = ref<{ at: string, source: 'code' | 'remote', durationS: number | null } | null>(null)
+watch(() => props.child.id, async (id) => {
+  lastUnlock.value = null
+  const page = await getJournal(id, { kind: 'unlocks', limit: 1 }).catch(() => null)
+  const u = page?.items.find((x) => x.kind === 'unlock')
+  if (u && u.kind === 'unlock' && id === props.child.id) lastUnlock.value = { at: u.at, source: u.source, durationS: u.durationS }
+}, { immediate: true })
+const lastExit = computed(() => {
+  const u = lastUnlock.value
+  if (!u) return null
+  const d = new Date(u.at)
+  const when = dayKey(d) === dayKey(new Date()) ? t.value.parentCode.todayAt(formatClock(d)) : `${formatDay(u.at, locale.value)} ${formatClock(d)}`
+  const min = u.durationS ? Math.max(1, Math.round(u.durationS / 60)) : null
+  return { when, how: t.value.parentCode.exitHow(u.source, min) }
+})
 </script>
 
 <template>
   <!-- Refonte (NAR-267, maquette pages 23 et 45) : sortie en cours en tête (carte orange), puis le code,
        puis le déverrouillage à distance. -->
-  <SectionCard id="code-parent" class="parent-code" flat tabindex="-1" :title="t.parentCode.title">
+  <SectionCard id="code-parent" class="parent-code" flat tabindex="-1" :title="t.parentCode.title" :help="t.parentCode.forYouOnly(child.firstName)">
     <!-- Nouveau code demandé par l'équipe (NAR-200) : aux gestionnaires, qui seuls peuvent le choisir. -->
     <p v-if="canManage() && child.parentCodeResetRequestedAt" class="reset-requested" role="status">
       {{ t.parentCode.resetRequested(formatDay(child.parentCodeResetRequestedAt, locale)) }}
@@ -278,30 +296,30 @@ async function relockNow() {
       <strong class="vault-title">{{ child.parentCodeSetAt ? t.parentCode.vaultLocked : t.parentCode.sixDigits }}</strong>
       <div v-if="child.parentCodeSetAt" class="code-dots" aria-hidden="true"><span v-for="n in 6" :key="n" /></div>
       <span class="vault-sub" :class="{ missing: !child.parentCodeSetAt }">{{ child.parentCodeSetAt ? t.parentCode.setLong(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
-      <p class="intro on-dark">{{ t.parentCode.codeUse(child.firstName) }}</p>
+      <p class="visually-hidden">{{ t.parentCode.codeUse(child.firstName) }}</p>
       <p v-if="!child.parentCodeSetAt" class="intro on-dark">{{ t.parentCode.notSet }}</p>
       <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
       <AppButton v-if="canManage()" variant="ghost" class="change-btn" @click="open">
-        <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
+        {{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
       </AppButton>
     </section>
     <section v-if="child.parentCodeSetAt && !phoneOpen" class="card block" :aria-labelledby="`remote-${child.id}`">
-      <div class="b-head">
-        <span class="b-icon unlock" aria-hidden="true"><AppIcon name="unlock" :size="24" /></span>
-        <span class="b-titles">
-          <h2 :id="`remote-${child.id}`" class="b-title">{{ t.parentCode.remoteTitle }}</h2>
-          <span v-if="!unlockedUntil && child.phoneLastSeenAt" class="b-sub">{{ t.parentCode.phoneLocked }}</span>
-        </span>
-      </div>
-      <p class="intro">{{ t.parentCode.remoteText(child.firstName) }}</p>
+      <!-- Canvas, board 09 : « Lui ouvrir son téléphone », la durée en clair, une action, une phrase. -->
+      <h2 :id="`remote-${child.id}`" class="b-title">{{ t.parentCode.openTitle }}</h2>
+      <p class="visually-hidden">{{ t.parentCode.remoteText(child.firstName) }}</p>
       <p class="duration"><AppIcon name="clock" :size="20" />{{ t.parentCode.duration }}</p>
       <p v-if="unlockedUntil" class="state pending" role="status">{{ t.parentCode.unlockedUntil(formatClock(unlockedUntil)) }}</p>
       <p v-if="unlockError" class="error" role="alert">{{ unlockError }}</p>
       <template v-if="canManage() && !editing">
         <AppButton v-if="unlockedUntil" block :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
-        <AppButton v-else block class="unlock-btn" :disabled="unlockBusy" @click="askUnlock"><AppIcon name="clock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
-        <p class="help unlock-help"><AppIcon name="info" :size="18" />{{ unlockedUntil ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
+        <AppButton v-else block class="unlock-btn" :disabled="unlockBusy" @click="askUnlock">{{ t.parentCode.unlock }}</AppButton>
+        <p class="plain-help">{{ unlockedUntil ? t.parentCode.relockHint : t.parentCode.opensWhenOnline }}</p>
       </template>
+    </section>
+    <!-- Dernière sortie (canvas, board 09), d'après le journal. -->
+    <section v-if="lastExit" class="last-exit">
+      <span class="le-icon" aria-hidden="true"><AppIcon name="clock" :size="18" /></span>
+      <span class="le-text"><strong>{{ t.parentCode.lastExit(lastExit.when) }}</strong><span>{{ lastExit.how }}</span></span>
     </section>
     </template>
     <ConfirmSheet
@@ -316,6 +334,54 @@ async function relockNow() {
 </template>
 
 <style scoped>
+/* Canvas, board 09 (NAR-302). */
+.b-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+.plain-help {
+  margin: 0;
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.last-exit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+}
+.le-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f6f3ee;
+  color: #5b5f6b;
+}
+.le-icon :deep(svg) {
+  color: inherit !important;
+}
+.le-text {
+  display: flex;
+  flex-direction: column;
+}
+.le-text strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+.le-text span {
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 700;
+}
 /* Canvas, boards 09 et 18 (NAR-302) : le coffre sombre. */
 .vault {
   display: grid;

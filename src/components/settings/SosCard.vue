@@ -59,7 +59,7 @@ async function toggle() {
 </script>
 
 <template>
-  <SectionCard id="sos" class="sos" flat tabindex="-1" :title="t.sosSettings.title">
+  <SectionCard id="sos" class="sos" flat tabindex="-1" :title="t.sosSettings.title" :help="t.sosSettings.whatHappens(child.firstName)">
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <!-- Canvas « Akaiky parent, avant / après », board 04 (NAR-296) : le bouton tel que l'enfant le
          voit, puis les quatre étapes d'un SOS reliées. -->
@@ -76,13 +76,14 @@ async function toggle() {
         <span class="step-body">
           <span class="step-head">
             <strong id="siren-label" class="step-title"><span class="visually-hidden">{{ t.sosSettings.siren }} · </span>{{ t.sosSettings.step1 }}</strong>
-            <span class="state" :class="{ off: !child.sosSiren }">{{ child.sosSiren ? t.sosSettings.on : t.sosSettings.off }}</span>
+            <span class="state visually-hidden" :class="{ off: !child.sosSiren }">{{ child.sosSiren ? t.sosSettings.on : t.sosSettings.off }}</span>
             <button
               type="button" role="switch" class="siren-switch" :aria-checked="child.sosSiren" :aria-label="t.sosSettings.siren" aria-describedby="siren-text"
               :disabled="busy || !canManage()" @click="toggle"
             ><span class="track"><span class="knob" /></span></button>
           </span>
-          <span id="siren-text" class="sub">{{ t.sosSettings.sirenText(child.firstName) }}</span>
+          <span class="sub" aria-hidden="true">{{ t.sosSettings.sirenShort }}</span>
+          <span id="siren-text" class="visually-hidden">{{ t.sosSettings.sirenText(child.firstName) }}</span>
         </span>
       </li>
       <li class="step">
@@ -90,7 +91,7 @@ async function toggle() {
         <span class="step-body">
           <strong class="step-title">{{ t.sosSettings.step2 }}</strong>
           <span class="chips"><span class="chip net">{{ t.sosSettings.chipNet }}</span><span class="chip sms">{{ t.sosSettings.chipSms }}</span></span>
-          <span class="sub">{{ list && list.length ? `${list.some(isParent) ? t.sosSettings.smsToParents : t.sosSettings.smsToAll} : ${smsTo.map((c) => c.name).join(', ')}` : smsText }}</span>
+          <span class="visually-hidden">{{ list && list.length ? `${list.some(isParent) ? t.sosSettings.smsToParents : t.sosSettings.smsToAll} : ${smsTo.map((c) => c.name).join(', ')}` : smsText }}</span>
         </span>
       </li>
       <li class="step">
@@ -107,7 +108,7 @@ async function toggle() {
         </span>
       </li>
       <li class="step last">
-        <span class="num strong" aria-hidden="true">4</span>
+        <span class="num" aria-hidden="true">4</span>
         <span class="step-body">
           <strong class="step-title">{{ t.sosSettings.step4 }}</strong>
           <span class="sub">{{ t.sosSettings.step4Sub(child.firstName) }}</span>
