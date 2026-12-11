@@ -532,24 +532,22 @@ a[href]:active {
   border: 0;
 }
 
-/* Changer d'enfant (canvas, animation 11, NAR-310) : le nouveau contenu glisse dans le sens du
-   geste (280 ms), l'ancien part sans délai ; jour choisi (animation 16) : la chronologie revient en
-   fondu. Sous prefers-reduced-motion, coupées ; l'élément porte data-fade (fondu de 200 ms). */
-.kid-next-enter-active,
-.kid-prev-enter-active {
-  transition: transform var(--duree-feuille) var(--courbe-entree), opacity var(--duree-feuille) var(--courbe-entree);
+/* Changer d'enfant (canvas, animation 11, NAR-310) : le nouveau contenu (remonté par sa clé) glisse
+   dans le sens du geste (280 ms), l'ancien part aussitôt (jamais deux contenus à la fois) ; jour choisi
+   (animation 16) : la chronologie revient en fondu. Sous prefers-reduced-motion, coupées ; l'élément
+   porte data-fade (fondu de 200 ms). */
+.kid-next {
+  animation: akaiky-kid-next var(--duree-feuille) var(--courbe-entree);
 }
-.kid-next-enter-from {
-  transform: translateX(32px);
-  opacity: 0;
+.kid-prev {
+  animation: akaiky-kid-prev var(--duree-feuille) var(--courbe-entree);
 }
-.kid-prev-enter-from {
-  transform: translateX(-32px);
-  opacity: 0;
+.day-fade {
+  animation: akaiky-fade-in var(--duree-petit) var(--courbe-entree);
 }
-.day-fade-enter-active {
-  transition: opacity var(--duree-petit) var(--courbe-entree);
+@keyframes akaiky-kid-next {
+  from { transform: translateX(32px); opacity: 0; }
 }
-.day-fade-enter-from {
-  opacity: 0;
+@keyframes akaiky-kid-prev {
+  from { transform: translateX(-32px); opacity: 0; }
 }

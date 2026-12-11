@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { locale, useT } from '../../composables/useT'
+import { useT } from '../../composables/useT'
+import { formatClock } from '../../lib/format'
 import { auth } from '../../store/auth'
 
 // Perte et retour du réseau (canvas, animation 23, NAR-310). Hors ligne (navigator.onLine,
@@ -15,7 +16,7 @@ const lastOnline = ref(new Date())
 const back = ref(false)
 let backTimer: ReturnType<typeof setTimeout> | undefined
 
-const time = computed(() => new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(lastOnline.value))
+const time = computed(() => formatClock(lastOnline.value))
 
 watch(offline, (now) => {
   clearTimeout(backTimer)

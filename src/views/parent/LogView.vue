@@ -213,10 +213,10 @@ const chronology = computed(() => items.value)
 // jour → revient en fondu (animation 16) ; autre filtre → remplacée. Sous prefers-reduced-motion : fondu
 // de 200 ms (data-fade) pour l'enfant, sur place sinon.
 const childSlide = useChildSlide(computed(() => current.value?.id))
-const listTransition = ref('none')
+const listTransition = ref('')
 watch(() => current.value?.id, () => { listTransition.value = childSlide.name.value }, { flush: 'sync' })
 watch(shownDay, () => { listTransition.value = 'day-fade' }, { flush: 'sync' })
-watch(filter, () => { listTransition.value = 'none' }, { flush: 'sync' })
+watch(filter, () => { listTransition.value = '' }, { flush: 'sync' })
 const canAllowItem = (i: JournalItem) => i.kind === 'call_blocked' && (fallbackAllow.value || toHandle.value.some((x) => x.id === i.id))
 const week = ref<InstanceType<typeof WeekStrip> | null>(null)
 const summaryPart = computed<'morning' | 'day'>(() => (isToday.value && minuteOfDay(new Date()) < 12 * 60 ? 'morning' : 'day'))
@@ -387,11 +387,9 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
           </span>
           <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
         </div>
-        <Transition :name="listTransition" @after-enter="listTransition = 'none'">
-        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :aria-label="listLabel" :data-fade="listTransition.startsWith('kid') ? '' : undefined">
+        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :class="listTransition" :aria-label="listLabel" :data-fade="listTransition.startsWith('kid') ? '' : undefined" @animationend.self="listTransition = ''">
           <LogItem v-for="i in chronology" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="canAllowItem(i)" @allow="(it, e) => openAllow(it as Blocked, e as MouseEvent)" />
         </ul>
-        </Transition>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
       </div>

@@ -48,8 +48,8 @@ const current = computed(selectedChild)
 // geste ou du choix ; jamais dans une section ni sur ordinateur (rien n'y est remonté).
 const slide = useChildSlide(computed(() => current.value?.id))
 const bodyKey = computed(() => (!desktop.value && !section.value ? current.value?.id ?? '' : 'fixed'))
-const bodyTransition = ref<string>('none')
-watch(() => current.value?.id, () => { bodyTransition.value = !desktop.value && !section.value ? slide.name.value : 'none' }, { flush: 'sync' })
+const bodyTransition = ref<string>('')
+watch(() => current.value?.id, () => { bodyTransition.value = !desktop.value && !section.value ? slide.name.value : '' }, { flush: 'sync' })
 const section = computed(() => route.meta.settingsSection)
 // Page d'une section : sa carte porte le h1. Tant qu'elle n'est pas affichée (chargement,
 // erreur, aucun enfant), le cadre le pose lui-même : un h1 par page, toujours.
@@ -122,14 +122,12 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           <RouterLink class="btn" :to="{ name: 'enfant-nouveau' }">{{ t.children.add }}</RouterLink>
         </template>
       </StatusBlock>
-      <Transition v-else-if="current" :name="bodyTransition" @after-enter="bodyTransition = 'none'">
-      <div :key="bodyKey" class="body" data-fade>
+      <div v-else-if="current" :key="bodyKey" class="body" :class="bodyTransition" data-fade @animationend.self="bodyTransition = ''">
         <div v-if="desktop" class="master"><SettingsView :child="current" /></div>
         <div class="detail">
           <RouterView v-if="!desktop || route.name !== 'reglages'" :child="current" v-bind="section ? { level: desktop ? 2 : 1 } : {}" />
         </div>
       </div>
-      </Transition>
     </template>
     <StatusBlock v-else state="loading" fill />
   </section>
