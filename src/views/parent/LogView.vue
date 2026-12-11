@@ -20,12 +20,23 @@ import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
+import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
+import { lastSeen } from '../../lib/childStatus'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 // Journal de l'enfant (NAR-152, maquette écran 9) : appels, appels bloqués, déverrouillages
 // et messages d'un jour choisi (NAR-233), filtrables, par pages. Messages affichés = vus.
 const t = useT()
 const current = computed(selectedChild)
+// Ordinateur (refonte web NAR-286, page 2) : barre jour + filtres en puces, chronologie à gauche, résumé du jour à droite.
+const desktop = useMediaQuery(DESKTOP)
+const PARTS = ['sos', 'calls', 'blocked', 'messages', 'unlocks'] as const
+const chipCount = (key: JournalFilter): number | null => {
+  const d = today.value
+  if (!d) return null
+  return key === 'all' ? PARTS.reduce((n, k) => n + (d[k] ?? 0), 0) : d[key] ?? 0
+}
+const alertCount = computed(() => (today.value ? (today.value.sos ?? 0) + (today.value.blocked ?? 0) : null))
 // Filtre ouvert depuis l'accueil (« Message » de la carte, NAR-227) : ?kind=messages, lu une
 // fois puis retiré de l'adresse (le filtre vit ensuite à l'écran seulement : un rechargement ne
 // le rétablit pas). Valeur inconnue ignorée (entrée non fiable). Appliqué après le premier
@@ -222,14 +233,24 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
     <!-- Sélecteur d'enfant à droite du titre, sur la même ligne (maquette 05, NAR-231). -->
     <div class="log-head">
       <h1>{{ t.parent.log.title }}</h1>
-      <span v-if="listed && current && children.items.length > 1" class="head-switch"><ChildSwitcher context="log" /></span>
+      <span v-if="listed && current && children.items.length > 1" class="head-switch"><span v-if="desktop" class="switch-label">{{ t.parent.log.deskChild }}</span><ChildSwitcher context="log" /></span>
     </div>
     <template v-if="listed && current">
       <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
-      <div class="filters">
+      <div v-if="!desktop" class="filters">
         <DayPicker v-model="shownDay" :today-key="todayKey" />
         <LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" />
+      </div>
+      <!-- Ordinateur : une barre, le jour (calendrier, sans flèches : décision du 02/12) et « Aujourd'hui »,
+           puis le filtre du téléphone. -->
+      <div v-else class="bar">
+        <div class="bar-day">
+          <DayPicker v-model="shownDay" :today-key="todayKey" />
+          <button v-if="!isToday" type="button" class="today-link" @click="shownDay = todayKey">{{ t.parent.log.today }}</button>
+        </div>
+        <!-- Même filtre que sur téléphone (bouton et feuille de choix), demande utilisateur du 11/12/2026. -->
+        <div class="bar-filter"><LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" /></div>
       </div>
       <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
@@ -237,7 +258,8 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <p role="status" class="visually-hidden">{{ allowedMsg }}</p>
     </template>
     <StatusBlock v-if="loading" state="loading" fill />
-    <template v-else-if="listed && current">
+    <div v-else-if="listed && current" :class="{ 'desk-cols': desktop }">
+      <div class="desk-main">
       <StatusBlock v-if="status === 'error'" state="error" :text="t.parent.log.loadError" @retry="load" />
       <StatusBlock v-else-if="!items.length" state="empty" card :text="isToday && filter === 'all' ? t.parent.log.empty : t.parent.log.emptyDay" />
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
@@ -265,7 +287,20 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         </template>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
-    </template>
+      </div>
+      <!-- Résumé du jour (maquette web page 2). « Jours avec activité » attend le serveur (NAR-288). -->
+      <aside v-if="desktop" class="desk-side">
+        <!-- Maquette web page 2 : titre dans la carte, haut de la carte au niveau du premier titre de gauche. -->
+        <section class="card summary" aria-labelledby="sum-title">
+          <h2 id="sum-title" class="sum-title">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
+          <div class="sum-grid">
+            <p class="sum"><strong>{{ chipCount('all') ?? '—' }}</strong><span>{{ t.parent.log.deskEvents }}</span></p>
+            <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong>{{ alertCount ?? '—' }}</strong><span>{{ t.parent.log.deskAlerts }}</span></p>
+          </div>
+          <p v-if="isToday && current.phoneLastSeenAt" class="sum-note">{{ t.parent.log.deskLastSignal(lastSeen(current.phoneLastSeenAt, t, locale)) }}</p>
+        </section>
+      </aside>
+    </div>
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else state="empty" card :text="t.parent.log.empty" />
     <AllowNumberSheet
@@ -369,5 +404,100 @@ h1 {
 }
 .more {
   margin-top: 12px;
+}
+.switch-label {
+  margin-right: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.head-switch {
+  display: inline-flex;
+  align-items: center;
+}
+.bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.bar-day {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.today-link {
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.bar-filter {
+  flex: 0 1 320px;
+}
+.today-link:focus-visible {
+  outline: var(--focus-ring);
+}
+.desk-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: var(--space-4);
+}
+.desk-side {
+  display: grid;
+  gap: var(--space-4);
+  /* Même retrait que le premier titre de la colonne de gauche (.kicker) : hauts alignés. */
+  margin-top: var(--space-4);
+}
+.sum-title {
+  margin: 0 0 var(--space-3);
+}
+/* « Voir plus » : bouton pointillé sur toute la largeur (maquette web page 2). */
+.desk-cols .more {
+  width: 100%;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-deep);
+}
+.summary {
+  padding: var(--space-4);
+}
+.sum-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.sum {
+  display: grid;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.sum strong {
+  font-size: 1.5rem;
+}
+.sum span {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.sum.alerts.on {
+  background: color-mix(in srgb, var(--sos) 12%, var(--surface));
+  color: var(--sos-deep);
+}
+.sum-note {
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 </style>
