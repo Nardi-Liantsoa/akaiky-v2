@@ -342,7 +342,8 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <StatusBlock v-if="status === 'error'" state="error" :text="t.parent.log.loadError" @retry="load" />
       <!-- Jour vide (retour utilisateur du 11/12/2026) : pas de résumé, une grande carte qui occupe la place restante, le message au centre. -->
       <!-- Journée calme (« Journal plus vivant », page 2) : illustration, titre, texte et état du téléphone. -->
-      <section v-else-if="!items.length && filter === 'all'" class="calm card" :class="{ 'with-last': !!lastActive }" aria-labelledby="calm-title">
+      <!-- Journée sans aucun événement (quel que soit le filtre) : la journée calme, sans chronologie. -->
+      <section v-else-if="!items.length && (filter === 'all' || total === 0)" class="calm card" :class="{ 'with-last': !!lastActive }" aria-labelledby="calm-title">
         <svg class="calm-art" viewBox="0 0 160 110" aria-hidden="true">
           <circle cx="78" cy="56" r="46" fill="var(--accent-soft)" />
           <g stroke="#f2c14e" stroke-width="3" stroke-linecap="round"><line x1="122" y1="6" x2="122" y2="13" /><line x1="140" y1="22" x2="133" y2="25" /><line x1="104" y1="12" x2="108" y2="18" /><line x1="140" y1="40" x2="133" y2="38" /></g>
@@ -372,6 +373,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <!-- Filtre sans résultat : rien d'affiché (retour utilisateur du 11/12/2026), seulement l'en-tête de la
            chronologie pour changer de filtre ou tout afficher. -->
       <div v-else-if="!items.length" class="chrono-head">
+        <!-- Seulement si la journée a des événements que le filtre écarte. -->
         <span class="chrono-titles">
           <h2 class="chrono-title">{{ t.parent.log.live.chronology }}</h2>
           <span class="chrono-sub">{{ t.parent.log.events(0) }} · <button type="button" class="show-all" @click="filter = 'all'">{{ t.parent.log.live.showAll }}</button></span>
