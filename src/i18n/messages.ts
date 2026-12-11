@@ -637,10 +637,13 @@ const fr = {
     on: 'Activée',
     off: 'Désactivée',
     // Refonte (NAR-267, maquette page 27).
-    sirenText: (child: string) => `Le téléphone de ${child} sonne très fort, même en silencieux, jusqu’à ce que quelqu’un réponde ou que ${child} annule. 2 minutes au plus.`,
+    sirenText: (child: string) => `Le téléphone de ${child} sonne très fort, même en silencieux, jusqu’à ce que quelqu’un réponde ou que ${child} annule.`,
     order: 'Qui est appelé, et dans quel ordre', noContacts: 'Aucun contact pour l’instant',
     offline: 'Sans Internet', smsParents: (n: number) => `SMS envoyés aux ${n > 1 ? `${n} parents` : 'parent'}`, smsAll: (n: number) => `SMS envoyés ${n > 1 ? `aux ${n} contacts` : 'au contact'}`,
-    position: 'Position', positionText: 'En direct si le téléphone a Internet, sinon dans le SMS'
+    position: 'Position', positionText: 'En direct si le téléphone a Internet, sinon dans le SMS',
+    loud: 'Très fort', silent: 'Même en silencieux', max2: '2 minutes au plus',
+    smsToParents: 'SMS envoyés aux parents', smsToAll: 'SMS envoyés aux contacts',
+    live: 'En direct', liveSub: 'si le téléphone a Internet', inSms: 'Dans le SMS', inSmsSub: 'sinon'
   },
   child: {
     apps: {
@@ -1717,10 +1720,13 @@ const mg: Messages = {
     sirenHint: 'Maneno mafy dia mafy mandritra ny 2 minitra farafahabetsany ny findain’ny zaza, na dia mangina aza. Mijanona izy raha misy mamaly na raha manafoana ny zaza.',
     on: 'Mandeha',
     off: 'Tsy mandeha',
-    sirenText: (child: string) => `Maneno mafy ny findain’i ${child}, na dia mangina aza, mandra-pamaly ny olona na manafoana i ${child}. 2 minitra farafahabetsany.`,
+    sirenText: (child: string) => `Maneno mafy ny findain’i ${child}, na dia mangina aza, mandra-pamaly ny olona na manafoana i ${child}.`,
     order: 'Iza no antsoina, ary araka ny filaharana inona', noContacts: 'Mbola tsy misy olona',
     offline: 'Tsy misy Internet', smsParents: (n: number) => `SMS alefa amin’ny ray aman-dreny ${n}`, smsAll: (n: number) => `SMS alefa amin’ny olona ${n}`,
-    position: 'Toerana', positionText: 'Mivantana raha misy Internet ny finday, raha tsy izany ao amin’ny SMS'
+    position: 'Toerana', positionText: 'Mivantana raha misy Internet ny finday, raha tsy izany ao amin’ny SMS',
+    loud: 'Mafy be', silent: 'Na dia mangina aza', max2: '2 minitra farafahabetsany',
+    smsToParents: 'SMS alefa amin’ny ray aman-dreny', smsToAll: 'SMS alefa amin’ny olona',
+    live: 'Mivantana', liveSub: 'raha misy Internet ny finday', inSms: 'Ao amin’ny SMS', inSmsSub: 'raha tsy izany'
   },
   child: {
     apps: {
@@ -2759,10 +2765,13 @@ const en: Messages = {
     sirenHint: 'The child’s phone rings very loudly for up to 2 minutes, even when on silent. It stops as soon as someone answers or the child cancels.',
     on: 'On',
     off: 'Off',
-    sirenText: (child: string) => `${child}’s phone rings very loudly, even on silent, until someone answers or ${child} cancels. 2 minutes at most.`,
+    sirenText: (child: string) => `${child}’s phone rings very loudly, even on silent, until someone answers or ${child} cancels.`,
     order: 'Who is called, and in what order', noContacts: 'No contacts yet',
     offline: 'Without Internet', smsParents: (n: number) => `SMS sent to ${n > 1 ? `${n} parents` : 'the parent'}`, smsAll: (n: number) => `SMS sent to ${n > 1 ? `${n} contacts` : 'the contact'}`,
-    position: 'Location', positionText: 'Live if the phone has Internet, otherwise in the SMS'
+    position: 'Location', positionText: 'Live if the phone has Internet, otherwise in the SMS',
+    loud: 'Very loud', silent: 'Even on silent', max2: '2 minutes at most',
+    smsToParents: 'Texts sent to the parents', smsToAll: 'Texts sent to the contacts',
+    live: 'Live', liveSub: 'if the phone has Internet', inSms: 'In the text', inSmsSub: 'otherwise'
   },
   child: {
     apps: {

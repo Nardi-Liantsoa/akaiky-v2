@@ -21,6 +21,8 @@ export const ICONS = {
   // Barre d'onglets parent.
   home: { shapes: [path('M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z')] },
   list: { shapes: [path('M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01')] },
+  // Volume (SOS, « Très fort », NAR-291).
+  volume: { shapes: [path('M11 5 6 9H2v6h4l5 4V5z'), path('M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14')] },
   // Historique (« Tout voir » de la dernière activité, 11/12/2026) : horloge et flèche qui remonte le temps.
   history: { shapes: [path('M3 12a9 9 0 1 0 3-6.7L3 8'), path('M3 3v5h5'), path('M12 7v5l3 2')] },
   // Onglet Journal (choix utilisateur du 11/12/2026) : calendrier et horloge, la chronologie par jour.

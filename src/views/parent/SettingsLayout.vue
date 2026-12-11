@@ -155,7 +155,7 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   margin-bottom: 0;
 }
 .back-row {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 .back-row :deep(.back) {
   margin: 0;
