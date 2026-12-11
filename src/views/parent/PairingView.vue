@@ -227,6 +227,8 @@ watch(childId, () => {
             <dt>{{ t.phoneState.network }}</dt>
             <dd>
               <svg v-if="statusOf(d.id)?.network === 'wifi'" class="waves" width="22" height="18" viewBox="0 0 24 20" aria-hidden="true"><path class="w3" d="M2 7a15 15 0 0 1 20 0" /><path class="w2" d="M5.5 11a10 10 0 0 1 13 0" /><path class="w1" d="M9 15a5 5 0 0 1 6 0" /><circle cx="12" cy="18" r="1.4" /></svg>
+              <!-- Réseau mobile sans Wi-Fi : barres de signal qui s'allument l'une après l'autre (même animation que les ondes). -->
+              <svg v-else-if="statusOf(d.id)?.network === 'mobile'" class="waves cell" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><rect class="w1" x="1" y="12" width="4" height="6" rx="1" /><rect class="w2" x="7" y="8" width="4" height="10" rx="1" /><rect class="w3" x="13" y="4" width="4" height="14" rx="1" /></svg>
               <AppIcon v-else :name="statusOf(d.id)?.network === 'none' ? 'signal-off' : 'signal'" :size="20" class="net-icon" />
               {{ network(d) }}
             </dd>
@@ -826,25 +828,27 @@ h2 {
   animation: fill 1.4s cubic-bezier(0.3, 1, 0.4, 1) both;
 }
 .tile.network {
-  background: color-mix(in srgb, #6a4db0 10%, var(--surface));
+  /* Même vert que la batterie (retour utilisateur du 11/12/2026). */
+  background: color-mix(in srgb, var(--call) 12%, var(--surface));
 }
 .tile.network dt {
-  color: #533c86;
+  color: var(--accent-deep);
 }
 .waves path {
   fill: none;
-  stroke: #6a4db0;
+  stroke: var(--accent);
   stroke-width: 2.6;
   stroke-linecap: round;
 }
-.waves circle {
-  fill: #6a4db0;
+.waves circle,
+.waves.cell rect {
+  fill: var(--accent);
 }
 .waves .w1 { animation: wave 1.6s ease-in-out infinite; }
 .waves .w2 { animation: wave 1.6s ease-in-out 0.25s infinite; }
 .waves .w3 { animation: wave 1.6s ease-in-out 0.5s infinite; }
 .net-icon {
-  color: #6a4db0;
+  color: var(--text-mute);
 }
 .remove {
   display: flex;
@@ -976,7 +980,7 @@ h2 {
 @keyframes pop { 0% { transform: scale(0.85); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .ping, .batt-fill, .waves path, .swap, .confirm-inline, .wiggle {
+  .ping, .batt-fill, .waves path, .waves rect, .swap, .confirm-inline, .wiggle {
     animation: none;
   }
   .ping {
