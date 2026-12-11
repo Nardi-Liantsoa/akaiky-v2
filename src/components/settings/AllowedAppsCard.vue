@@ -106,42 +106,53 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.allowedApps.loadError} ${loadError}`" @retry="load(childId)" />
     <p v-else-if="error && !picking" class="error" role="alert">{{ error }}</p>
     <template v-if="data">
-      <!-- Toujours disponibles (maquette page 22). -->
-      <section class="card group" :aria-labelledby="`apps-always-${childId}`">
-        <h2 :id="`apps-always-${childId}`" class="kicker">{{ t.allowedApps.always }}</h2>
-        <ul class="always">
-          <li><AppIcon name="phone" :size="18" />{{ t.allowedApps.alwaysItems.phone }}</li>
-          <li><AppIcon name="chat" :size="18" />{{ t.allowedApps.alwaysItems.messages }}</li>
-          <li><AppIcon name="warning" :size="18" />{{ t.allowedApps.alwaysItems.sos }}</li>
-        </ul>
-      </section>
-      <!-- Choisies par vous : une ligne par application, puis les emplacements libres. -->
-      <section class="card group" :aria-labelledby="`apps-chosen-${childId}`">
-        <div class="group-head">
-          <h2 :id="`apps-chosen-${childId}`" ref="chosenTitle" class="kicker" tabindex="-1">{{ t.allowedApps.chosen }}</h2>
-          <!-- Une case par emplacement (maquette « Réglages – version vivante », page 5). -->
-          <span class="gauge" aria-hidden="true"><span v-for="n in max" :key="n" :class="{ on: n <= allowed.length }" /></span>
+      <!-- Canvas, board 07 (NAR-300) : l'écran de l'enfant en sombre, quatre places ; retirer par la
+           petite croix ; les places libres en pointillés, la première ouvre le choix. -->
+      <section class="screen" :aria-labelledby="`apps-chosen-${childId}`">
+        <div class="screen-head">
+          <h2 :id="`apps-chosen-${childId}`" ref="chosenTitle" class="screen-title" tabindex="-1">{{ t.allowedApps.onPhone(childName) }}</h2>
           <span class="count">{{ t.allowedApps.count(allowed.length, max) }}</span>
         </div>
-        <p v-if="!allowed.length && data.inventory.length" class="state">{{ t.allowedApps.none }}</p>
-        <ul class="chosen">
-          <li v-for="a in allowed" :key="a.package" class="app" :class="{ blocked: a.blocked }">
-            <img v-if="icons.get(a.package)" class="app-icon" :src="`data:image/png;base64,${icons.get(a.package)}`" alt="" width="48" height="48">
-            <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
+        <ul class="places">
+          <li v-for="(a, i) in allowed" :key="a.package" class="app" :class="{ blocked: a.blocked }">
+            <span class="tile" :class="`c${i % 4}`">
+              <img v-if="icons.get(a.package)" class="app-icon" :src="`data:image/png;base64,${icons.get(a.package)}`" alt="" width="48" height="48">
+              <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
+              <button v-if="canManage()" class="remove" type="button" :aria-label="t.allowedApps.remove(a.label)" :disabled="busy" @click="remove(a.package)"><AppIcon name="cross" :size="14" /></button>
+            </span>
             <span class="app-name">{{ a.blocked ? t.allowedApps.blocked(a.label) : a.label }}</span>
-            <button v-if="canManage()" class="remove" type="button" :aria-label="t.allowedApps.remove(a.label)" :disabled="busy" @click="remove(a.package)">{{ t.allowedApps.removeShort }}</button>
           </li>
-          <template v-if="canManage() && data.inventory.length">
-            <li v-if="free > 0">
-              <button class="slot" type="button" aria-haspopup="dialog" :disabled="busy" @click="openPicker"><AppIcon name="plus" :size="20" />{{ t.allowedApps.freeSlot }}</button>
-            </li>
-          </template>
+          <li v-for="n in free" :key="`free-${n}`" class="app free">
+            <button v-if="n === 1 && canManage() && data.inventory.length" class="tile slot" type="button" :aria-label="t.allowedApps.freeSlot" aria-haspopup="dialog" :disabled="busy" @click="openPicker"><AppIcon name="plus" :size="24" /></button>
+            <span v-else class="tile slot" aria-hidden="true" />
+            <span class="app-name" aria-hidden="true">{{ t.allowedApps.freeShort }}</span>
+          </li>
         </ul>
-        <p v-if="!allowed.length && !data.inventory.length" class="state">{{ t.allowedApps.noInventory }}</p>
-        <p v-if="canManage() && full" class="state">{{ t.allowedApps.full(max) }}</p>
+        <p class="screen-note"><AppIcon name="clock" :size="16" />{{ t.allowedApps.hiddenDuringSchedules }}</p>
       </section>
-      <!-- Navigateurs (maquette page 5) : une note à part, sous les applications. -->
-      <p class="browsers"><span class="globe" aria-hidden="true"><AppIcon name="globe" :size="20" /></span>{{ t.allowedApps.browsersBlocked }}</p>
+      <p v-if="!allowed.length && data.inventory.length" class="state">{{ t.allowedApps.none }}</p>
+      <p v-if="!allowed.length && !data.inventory.length" class="state">{{ t.allowedApps.noInventory }}</p>
+      <p v-if="canManage() && full" class="state">{{ t.allowedApps.full(max) }}</p>
+      <!-- Suggestions de l'inventaire, sous l'aperçu, tant qu'une place est libre. -->
+      <section v-if="canManage() && !full && addable.length" class="card suggest" :aria-labelledby="`apps-suggest-${childId}`">
+        <h3 :id="`apps-suggest-${childId}`" class="suggest-title">{{ t.allowedApps.suggestTitle }}</h3>
+        <ul class="choices">
+          <li v-for="a in addable.slice(0, 2)" :key="a.package" class="choice">
+            <img v-if="a.icon" class="app-icon" :src="`data:image/png;base64,${a.icon}`" alt="" width="40" height="40">
+            <span v-else class="glyph" aria-hidden="true">{{ [...a.label][0] }}</span>
+            <span class="app-name">{{ a.label }}<small>{{ t.allowedApps.installed }}</small></span>
+            <button class="btn btn-tinted btn-small" type="button" :aria-label="t.allowedApps.addOne(a.label)" :disabled="busy" @click="add(a.package)">{{ t.allowedApps.add }}</button>
+          </li>
+        </ul>
+      </section>
+      <!-- Toujours là et navigateurs bloqués, en une carte verte. -->
+      <section class="always-card" :aria-labelledby="`apps-always-${childId}`">
+        <span class="shield" aria-hidden="true"><AppIcon name="shield" :size="20" /></span>
+        <span class="always-text">
+          <strong :id="`apps-always-${childId}`">{{ t.allowedApps.alwaysLine }}</strong>
+          <span>{{ t.allowedApps.browsersBlocked }}</span>
+        </span>
+      </section>
       <ChildSheet v-if="picking && canManage() && !full" :title="t.allowedApps.sheetTitle" :subtitle="t.allowedApps.freeCount(free, max)" :opener="opener" @close="picking = false">
         <div class="picker">
           <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -169,19 +180,226 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
 </template>
 
 <style scoped>
-/* Maquette « Réglages – version vivante », page 5 (NAR-291). */
-.group {
-  margin-top: var(--space-3);
-  padding: 16px;
-  border-radius: 20px;
+/* Canvas, board 07 (NAR-300). Icônes : couleur imposée (le jeu commun teinte certaines icônes). */
+.screen-note :deep(svg),
+.slot :deep(svg) {
+  color: #d7dbe4 !important;
 }
-.group-head {
+.shield :deep(svg) {
+  color: #fff !important;
+}
+.screen {
+  display: grid;
+  gap: 14px;
+  margin-top: var(--space-3);
+  padding: 18px;
+  border-radius: 24px;
+  background: #1f2330;
+  color: #fff;
+}
+.screen-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.screen-title {
+  flex: 1;
+  margin: 0;
+  color: #d7dbe4;
+  font-size: var(--fs-small);
+  font-weight: 800;
+}
+.screen-title:focus {
+  outline: none;
+}
+.count {
+  color: #d7dbe4;
+  font-size: var(--fs-small);
+  font-weight: 900;
+}
+.places {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: #3c4f9c;
+}
+.tile.c1 { background: #2f8a5e; }
+.tile.c2 { background: #c4572c; }
+.tile.c3 { background: #7a5bd1; }
+.app-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.glyph {
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+.app-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app.blocked .app-name {
+  color: #f6b8ae;
+  white-space: normal;
+}
+.app.free .app-name {
+  color: #9aa1b0;
+}
+.remove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #1f2330;
+  cursor: pointer;
+}
+/* Zone tactile de 44 px autour de la petite croix. */
+.remove::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+.slot {
+  border: 2px dashed #5c6375;
+  background: transparent;
+  color: #d7dbe4;
+}
+button.slot {
+  cursor: pointer;
+}
+.remove:disabled,
+.slot:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.remove:focus-visible,
+.slot:focus-visible {
+  outline: 3px solid #8fd3ad;
+  outline-offset: 2px;
+}
+.screen-note {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: var(--space-3);
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #2b3040;
+  color: #d7dbe4;
+  font-size: var(--fs-small);
+  font-weight: 800;
 }
-.group-head .kicker {
+.suggest {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 22px;
+}
+.suggest-title {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 900;
+}
+.choices {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.choice .app-icon,
+.choice .glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 1rem;
+}
+.choice .app-name {
+  display: grid;
+  flex: 1;
+  color: var(--text);
+  font-size: 0.95rem;
+  text-align: left;
+  white-space: normal;
+}
+.choice .app-name small {
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.always-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--accent-soft);
+}
+.shield {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.always-text {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.always-text strong {
+  color: var(--text);
+  font-weight: 900;
+}
+.kicker {
   flex: 1;
   margin: 0;
 }
@@ -192,155 +410,6 @@ const remove = (pkg: string) => save(allowed.value.map((a) => a.package).filter(
   font-weight: 900;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-.gauge {
-  display: inline-flex;
-  gap: 4px;
-}
-.gauge span {
-  width: 22px;
-  height: 8px;
-  border-radius: 4px;
-  background: #e6e2da;
-}
-.gauge span.on {
-  background: var(--settings-days);
-}
-.count {
-  font-size: 0.88rem;
-  font-weight: 900;
-}
-.always {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.always li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 14px;
-  border-radius: 14px;
-  background: var(--surface-muted);
-  font-size: 1rem;
-  font-weight: 800;
-}
-.chosen,
-.choices {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.app,
-.choice {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: var(--tap);
-}
-.app.blocked .app-name {
-  color: var(--danger);
-}
-.app-icon,
-.glyph {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-}
-.choice .app-icon,
-.choice .glyph {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-}
-.glyph {
-  display: grid;
-  place-items: center;
-  background: var(--settings-days);
-  color: #fff;
-  font-size: 1.1rem;
-  font-weight: 900;
-}
-.app-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 1.1rem;
-  font-weight: 900;
-  overflow-wrap: anywhere;
-}
-.choice .app-name {
-  font-size: 1rem;
-}
-.remove {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 12px;
-  background: #fde8e6;
-  color: #a3261b;
-  font: inherit;
-  font-weight: 900;
-  cursor: pointer;
-}
-.slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 54px;
-  margin-top: 2px;
-  border: 2px dashed #a9b8ea;
-  border-radius: 16px;
-  background: #eef2ff;
-  color: var(--settings-days);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 900;
-  cursor: pointer;
-}
-.slot :deep(svg) {
-  color: inherit;
-}
-.remove:disabled,
-.slot:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.remove:focus-visible,
-.slot:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-.browsers {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: var(--space-3) 0 0;
-  padding: 14px;
-  border-radius: 18px;
-  background: #ece6df;
-  color: var(--text);
-  font-weight: 800;
-}
-.globe {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--surface);
-}
-.globe :deep(svg) {
-  color: var(--text);
 }
 .state {
   margin: var(--space-2) 0 0;
