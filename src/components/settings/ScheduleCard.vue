@@ -2,7 +2,7 @@
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { createSchedule, deleteSchedule, getSchedules, updateSchedule, type Schedule, type ScheduleInput } from '../../api/schedules'
+import { createSchedule, reorderSchedules, deleteSchedule, getSchedules, updateSchedule, type Schedule, type ScheduleInput } from '../../api/schedules'
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -153,7 +153,76 @@ async function remove() {
   if (confirming.target.value === s) confirming.close()
 }
 const summary = (s: Schedule) => t.value.schedules.summary(daysSummary(s.days, t.value.schedules.days, t.value.schedules.everyDay), clock(s.startMin), clock(s.endMin))
-const sorted = computed(() => [...items.value].sort((a, b) => a.startMin - b.startMin))
+// Ordre choisi par le parent (NAR-291), celui du serveur ; pendant un glisser, l'ordre provisoire.
+// Au doigt et à la souris : poignée ⠿ (évènements de pointeur) ; au clavier : Monter / Descendre, visibles au focus.
+const dragOrder = ref<string[] | null>(null)
+const dragging = ref<string | null>(null)
+const dragDy = ref(0)
+const listEl = ref<HTMLUListElement | null>(null)
+let startY = 0
+let rowMids: { id: string, mid: number }[] = []
+const sorted = computed(() => {
+  const order = dragOrder.value
+  if (!order) return items.value
+  return order.map((id) => items.value.find((s) => s.id === id)).filter((s): s is Schedule => !!s)
+})
+function dragStart(e: PointerEvent, id: string) {
+  if (busy.value || (e.pointerType === 'mouse' && e.button !== 0)) return
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  startY = e.clientY
+  rowMids = [...(listEl.value?.querySelectorAll<HTMLElement>('li[data-id]') ?? [])].map((li) => { const r = li.getBoundingClientRect(); return { id: li.dataset.id ?? '', mid: r.top + r.height / 2 } })
+  dragOrder.value = items.value.map((s) => s.id)
+  dragging.value = id
+  dragDy.value = 0
+}
+function dragMove(e: PointerEvent) {
+  if (!dragging.value || !dragOrder.value) return
+  dragDy.value = e.clientY - startY
+  const own = rowMids.find((r) => r.id === dragging.value)
+  if (!own) return
+  const y = own.mid + dragDy.value
+  const others = rowMids.filter((r) => r.id !== dragging.value)
+  const next = others.map((r) => r.id)
+  next.splice(others.filter((r) => r.mid < y).length, 0, dragging.value)
+  dragOrder.value = next
+}
+const heldShift = computed(() => {
+  const own = rowMids.find((r) => r.id === dragging.value)
+  const slot = dragOrder.value?.indexOf(dragging.value ?? '') ?? -1
+  if (!own || slot < 0 || !rowMids[slot]) return 0
+  return dragDy.value - (rowMids[slot].mid - own.mid)
+})
+function dragCancel() { dragging.value = null; dragDy.value = 0; dragOrder.value = null }
+async function dragEnd() {
+  const order = dragOrder.value
+  dragging.value = null
+  dragDy.value = 0
+  if (!order) return
+  if (order.every((id, i) => items.value[i]?.id === id)) { dragOrder.value = null; return }
+  await saveOrder(order)
+  dragOrder.value = null
+}
+async function moveSchedule(index: number, delta: number) {
+  const target = index + delta
+  if (busy.value || target < 0 || target >= items.value.length) return
+  const ids = items.value.map((s) => s.id)
+  ;[ids[index], ids[target]] = [ids[target], ids[index]]
+  await saveOrder(ids)
+}
+async function saveOrder(ids: string[]) {
+  const childId = props.childId
+  if (saving.value.has(childId)) return
+  saving.value.add(childId)
+  error.value = ''
+  try {
+    await reorderSchedules(childId, ids)
+    if (childId === props.childId) items.value = ids.map((id) => items.value.find((s) => s.id === id)).filter((s): s is Schedule => !!s)
+  } catch (e) {
+    if (childId === props.childId) { error.value = errorText(e, t.value); await load(childId) }
+  } finally {
+    saving.value.delete(childId)
+  }
+}
 // Refonte (NAR-267, maquette page 25) : « 07:30 → 16:30 · parents + SOS », « En cours jusqu'à 16:30 ».
 const hhmm = toTimeInput
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
@@ -175,11 +244,14 @@ const nowPct = computed(() => (nowMin.value / 1440) * 100)
 function segments(s: Schedule): { left: number, width: number, done: number }[] {
   const parts = s.endMin > s.startMin ? [[s.startMin, s.endMin]] : [[s.startMin, 1440], [0, s.endMin]]
   const on = !!activeUntil(s)
-  return parts.filter(([a, b]) => b > a).map(([a, b]) => ({
-    left: (a / 1440) * 100,
-    width: ((b - a) / 1440) * 100,
-    done: on ? Math.min(100, Math.max(0, ((nowMin.value - a) / (b - a)) * 100)) : 0
-  }))
+  // Temps écoulé depuis le début de la plage en cours (passage de minuit compris), réparti sur les morceaux.
+  let elapsed = on ? (nowMin.value - s.startMin + 1440) % 1440 : 0
+  return parts.filter(([a, b]) => b > a).map(([a, b]) => {
+    const len = b - a
+    const done = Math.min(len, Math.max(0, elapsed))
+    elapsed -= len
+    return { left: (a / 1440) * 100, width: (len / 1440) * 100, done: (done / len) * 100 }
+  })
 }
 const IDEAS = computed(() => [
   { label: t.value.schedules.ideaNight, days: 0b1111111, startMin: 21 * 60, endMin: 6 * 60 + 30, withTime: true },
@@ -198,11 +270,19 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="noParent" class="warning" role="status">{{ t.schedules.noParent }}</p>
       <!-- Une carte par plage (maquette page 25) : nom, « En cours », interrupteur ; heures ; jours ; actions. -->
-      <ul v-if="sorted.length && !editing" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
-        <li v-for="s in sorted" :key="s.id" class="item card" :class="{ off: !s.enabled }">
+      <ul v-if="sorted.length && !editing" ref="listEl" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
+        <li
+          v-for="(s, i) in sorted" :key="s.id" :data-id="s.id" class="item card" :class="{ off: !s.enabled, held: dragging === s.id }"
+          :style="dragging === s.id ? { transform: `translateY(${heldShift}px)` } : undefined"
+        >
           <!-- Maquette « Réglages – version vivante », page 6 : icône, nom et « En cours jusqu'à », interrupteur ;
                heures et « parents + SOS » ; frise de 24 h avec l'heure ; jours ; Modifier / Retirer. -->
           <div class="item-head">
+            <!-- Poignée ⠿ (comme les contacts) : cachée aux lecteurs d'écran, qui ont Monter / Descendre. -->
+            <span
+              v-if="canManage() && sorted.length > 1" class="grip" aria-hidden="true"
+              @pointerdown="dragStart($event, s.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
+            ><AppIcon name="grip" :size="20" /></span>
             <span class="s-icon" aria-hidden="true"><AppIcon name="book" :size="22" /></span>
             <span class="s-titles">
               <p class="name">{{ s.label }}</p>
@@ -219,10 +299,14 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
             <span v-for="(seg, k) in segments(s)" :key="k" class="seg" :style="{ left: `${seg.left}%`, width: `${seg.width}%`, '--done': `${seg.done}%` }" />
             <span v-if="activeUntil(s)" class="now" :style="{ left: `${nowPct}%` }" />
           </div>
-          <div class="frise-labels" aria-hidden="true"><span v-for="h in [0, 6, 12, 18, 24]" :key="h">{{ `${h}h` }}</span></div>
+          <div class="frise-labels" aria-hidden="true"><span v-for="h in [0, 6, 12, 18, 24]" :key="h">{{ t.schedules.hourMark(h) }}</span></div>
           <ul class="day-dots" aria-hidden="true">
             <li v-for="(letter, d) in t.schedules.dayLetters" :key="d" :class="{ on: !!(s.days & (1 << d)) }">{{ letter }}</li>
           </ul>
+          <span v-if="canManage() && sorted.length > 1" class="sr-move">
+            <button v-if="i > 0" type="button" :disabled="busy" :aria-label="t.schedules.moveUp(s.label)" @click="moveSchedule(i, -1)"><AppIcon name="chevron-up" :size="22" /></button>
+            <button v-if="i < sorted.length - 1" type="button" :disabled="busy" :aria-label="t.schedules.moveDown(s.label)" @click="moveSchedule(i, 1)"><AppIcon name="chevron-down" :size="22" /></button>
+          </span>
           <div v-if="canManage()" class="row-actions">
             <AppButton variant="ghost" small :disabled="busy" @click="open(s)"><AppIcon name="edit" :size="18" />{{ t.schedules.edit }}</AppButton>
             <AppButton variant="ghost" small class="danger" :disabled="busy" @click="confirming.ask(s, $event)"><AppIcon name="trash" :size="18" />{{ t.schedules.remove }}</AppButton>
@@ -268,6 +352,7 @@ const noParent = computed(() => items.value.some((s) => s.enabled) && contacts.c
         </FormBar>
       </form>
       <template v-else-if="canManage() && status === 'ready'">
+        <p v-if="sorted.length > 1" class="drag-hint">{{ t.contacts.dragHintBefore }}<AppIcon name="grip" :size="16" />{{ t.contacts.dragHintAfter }}</p>
         <button type="button" class="add" @click="open()"><AppIcon name="plus" :size="22" />{{ t.schedules.add }}</button>
         <p class="ideas-title">{{ t.schedules.ideasTitle }}</p>
         <p class="ideas">
@@ -541,6 +626,44 @@ h3 {
 }
 .item.card .row-actions :deep(svg) {
   color: inherit;
+}
+.grip {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: var(--tap);
+  margin: 0 -8px 0 -6px;
+  color: var(--text-mute);
+  cursor: grab;
+  touch-action: none;
+}
+.item.card.held {
+  position: relative;
+  z-index: 2;
+  box-shadow: var(--shadow-float);
+}
+.sr-move:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sr-move {
+  display: flex;
+  gap: 8px;
+}
+.drag-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 .add {
   display: flex;

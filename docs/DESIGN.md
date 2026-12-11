@@ -605,3 +605,18 @@ la place restante, « Les appels, messages et alertes apparaîtront ici » au ce
 - **Feuilles** (« Choisir une date », « Tous les filtres ») : titre appuyé, fermeture dans un rond gris (`ChildSheet bold`).
 - **Journée vide** : maison au soleil, « Journée calme pour X », « Téléphone protégé · vu il y a 5 min », carte « Dernière journée
   active » ; la carte calme occupe la place restante.
+
+## Réglages vivants (maquette du 11/12/2026, NAR-291)
+
+- **Couleurs relevées** : carte d'état orange `--settings-hero` #C4572C, jours des plages `--settings-days` #2E46A8, carte
+  de la sirène `--settings-sos` #C7342B ; les verts et rouges du Journal (`--journal-*`) pour les actions et alertes.
+- **En-têtes** : résumé « ‹ Accueil » + pastille de l'enfant, puis « Réglages » ; section : rond blanc de retour, titre
+  (1,45 rem, sur deux lignes au besoin), pastille.
+- **Résumé** : carte d'état (plage en cours, barre, « encore 2 h 35 », tuiles contacts / applis / SOS), puis une carte par
+  section avec son aperçu (avatars, messages en pastilles, applis, jours de la plage avec aujourd'hui entouré, points du code,
+  SOS teinté rouge).
+- **Sections** : SOS (sirène, ordre d'appel, sans Internet, position), Contacts (jauge par place, rang sur l'avatar, crayon,
+  ajout en pointillés), Messages rapides (aperçu 2 × 2 sur cadre sombre), Applications (toujours disponibles, jauge, Retirer,
+  emplacement libre, navigateurs), Plages (frise de 24 h avec l'heure, jours, Modifier / Retirer, idées), Code parent.
+- **Écarts** : sous-titres des applications (« Conduite », « Vidéos ») absents des données du téléphone ; noms d'applications
+  tels que le téléphone les donne (« Android Auto », pas « Auto »).

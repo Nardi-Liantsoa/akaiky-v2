@@ -20,7 +20,7 @@ test('le gestionnaire allume la sirène : l’interrupteur suit la réponse du s
   await expect(siren).toHaveAttribute('aria-checked', 'false')
   await expect(page.getByText(/sonne très fort, même en silencieux/)).toBeVisible()
   // Interrupteur commun (NAR-186) : décrit par son aide, zone tactile ≥ 48 px.
-  await expect(siren).toHaveAccessibleDescription(/sonne très fort, même en silencieux.*2 minutes au plus/)
+  await expect(siren).toHaveAccessibleDescription(/sonne très fort, même en silencieux/)
   expect((await siren.boundingBox())?.height).toBeGreaterThanOrEqual(48)
   await siren.click()
   await expect(siren).toHaveAttribute('aria-checked', 'true')

@@ -41,6 +41,12 @@ function schedulesApi(initial: S[] = []) {
       return { body: { ok: true } }
     }
   }
+  handlers[`PUT ${base}/order`] = (req) => {
+    const ids = req.postDataJSON().ids as string[]
+    sent.push({ method: 'ORDER', body: ids })
+    items = ids.map((id) => items.find((x) => x.id === id)!).filter(Boolean)
+    return { body: { ok: true } }
+  }
   return { handlers, sent }
 }
 
@@ -147,4 +153,21 @@ test('aucun contact relié à un parent : la carte prévient que personne ne pou
   await openSection(page, 'Plages horaires')
   await expect(page.locator('#plages').getByText('Lun–Ven · 8:00–16:00 · parents + SOS')).toBeVisible()
   await expect(page.locator('#plages').getByText('Aucun contact n’est relié à un parent')).toHaveCount(0)
+})
+
+// NAR-291 : ordre des plages, comme les contacts (poignée au doigt, Monter / Descendre au clavier).
+test('ordre des plages : « Descendre » envoie le nouvel ordre, la liste le suit', async ({ page }) => {
+  const api = schedulesApi([
+    { id: sid(1), label: 'École', days: 31, startMin: 480, endMin: 960, enabled: true },
+    { id: sid(2), label: 'Nuit', days: 127, startMin: 1260, endMin: 390, enabled: true }
+  ])
+  await mockApi(page, api.handlers)
+  await openSection(page, 'Plages horaires')
+  const names = page.locator('.item .name')
+  await expect(names).toHaveText(['École', 'Nuit'])
+  await expect(page.getByText('Maintenez')).toBeVisible()
+  await page.getByRole('button', { name: 'Descendre École' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(names).toHaveText(['Nuit', 'École'])
+  expect(api.sent.filter((x) => x.method === 'ORDER').map((x) => x.body)).toEqual([[sid(2), sid(1)]])
 })

@@ -439,7 +439,7 @@ const fr = {
     // Refonte (NAR-267, maquette page 25).
     intro: (child: string) => `Pendant une plage, le téléphone de ${child} ne montre que les parents et le SOS. Heure de Madagascar.`,
     line: (start: string, end: string) => `${start} → ${end} · parents + SOS`, span: (start: string, end: string) => `${start} → ${end}`, who: 'parents + SOS', ideasTitle: 'Idées', activeUntil: (time: string) => `En cours jusqu’à ${time}`, activeAlways: 'En cours',
-    dayLetters: ['L', 'M', 'M', 'J', 'V', 'S', 'D'], ideas: 'Idées :', ideaNight: 'Nuit', ideaHomework: 'Devoirs', idea: (label: string, start: string, end: string) => `${label} ${start} → ${end}`,
+    dayLetters: ['L', 'M', 'M', 'J', 'V', 'S', 'D'], hourMark: (h: number) => `${h}h`, moveUp: (label: string) => `Monter ${label}`, moveDown: (label: string) => `Descendre ${label}`, ideas: 'Idées :', ideaNight: 'Nuit', ideaHomework: 'Devoirs', idea: (label: string, start: string, end: string) => `${label} ${start} → ${end}`,
     label: 'Nom',
     daysLabel: 'Jours',
     days: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
@@ -982,7 +982,9 @@ const fr = {
         appsCount: (n: number, max: number) => `${n} sur ${max}`,
         more: (n: number) => `+${n}`,
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} en premier` : siren),
-        statusLabel: (name: string) => `État de ${name}`
+        statusLabel: (name: string) => `État de ${name}`,
+        schoolNames: ['école', 'ecole'],
+        scheduleShort: (label: string, start: string, end: string, more: number) => `${label} · ${start}–${end}${more ? ` · +${more}` : ''}`
       }
     },
     // backLabel : nom de la flèche de retour (PageHeader) de Mon compte (NAR-209, NAR-222).
@@ -1537,7 +1539,7 @@ const mg: Messages = {
     defaultLabel: 'Sekoly',
     intro: (child: string) => `Mandritra ny fotoana voafetra, ny ray aman-dreny sy ny SOS ihany no aseho amin’ny findain’i ${child}. Ora eto Madagasikara.`,
     line: (start: string, end: string) => `${start} → ${end} · ray aman-dreny + SOS`, span: (start: string, end: string) => `${start} → ${end}`, who: 'ray aman-dreny + SOS', ideasTitle: 'Hevitra', activeUntil: (time: string) => `Mandeha hatramin’ny ${time}`, activeAlways: 'Mandeha',
-    dayLetters: ['A', 'T', 'A', 'A', 'Z', 'A', 'A'], ideas: 'Hevitra :', ideaNight: 'Alina', ideaHomework: 'Lesona', idea: (label: string, start: string, end: string) => `${label} ${start} → ${end}`,
+    dayLetters: ['A', 'T', 'A', 'A', 'Z', 'A', 'A'], hourMark: (h: number) => `${h}o`, moveUp: (label: string) => `Akarina ${label}`, moveDown: (label: string) => `Ahidina ${label}`, ideas: 'Hevitra :', ideaNight: 'Alina', ideaHomework: 'Lesona', idea: (label: string, start: string, end: string) => `${label} ${start} → ${end}`,
     label: 'Anarana',
     daysLabel: 'Andro',
     days: ['Alt', 'Tal', 'Alr', 'Alk', 'Zom', 'Sab', 'Alh'],
@@ -2044,7 +2046,9 @@ const mg: Messages = {
         appsCount: (n: number, max: number) => `${n} amin’ny ${max}`,
         more: (n: number) => `+${n}`,
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} voalohany` : siren),
-        statusLabel: (name: string) => `Toetran’i ${name}`
+        statusLabel: (name: string) => `Toetran’i ${name}`,
+        schoolNames: ['sekoly', 'école', 'ecole'],
+        scheduleShort: (label: string, start: string, end: string, more: number) => `${label} · ${start}–${end}${more ? ` · +${more}` : ''}`
       }
     },
     family: { title: 'Fianakaviana', empty: 'Eto no hiseho ireo mpikambana ao amin’ny fianakavianao.', backLabel: 'Hiverina amin’ny fianakaviana' },
@@ -2586,7 +2590,7 @@ const en: Messages = {
     defaultLabel: 'School',
     intro: (child: string) => `During a time slot, ${child}’s phone only shows parents and SOS. Madagascar time.`,
     line: (start: string, end: string) => `${start} → ${end} · parents + SOS`, span: (start: string, end: string) => `${start} → ${end}`, who: 'parents + SOS', ideasTitle: 'Ideas', activeUntil: (time: string) => `On until ${time}`, activeAlways: 'On',
-    dayLetters: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], ideas: 'Ideas:', ideaNight: 'Night', ideaHomework: 'Homework', idea: (label: string, start: string, end: string) => `${label} ${start} → ${end}`,
+    dayLetters: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], hourMark: (h: number) => `${h}h`, moveUp: (label: string) => `Move ${label} up`, moveDown: (label: string) => `Move ${label} down`, ideas: 'Ideas:', ideaNight: 'Night', ideaHomework: 'Homework', idea: (label: string, start: string, end: string) => `${label} ${start} → ${end}`,
     label: 'Name',
     daysLabel: 'Days',
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
@@ -3093,7 +3097,9 @@ const en: Messages = {
         appsCount: (n: number, max: number) => `${n} of ${max}`,
         more: (n: number) => `+${n}`,
         sosLine: (siren: string, first: string | null) => (first ? `${siren} · ${first} first` : siren),
-        statusLabel: (name: string) => `${name}’s status`
+        statusLabel: (name: string) => `${name}’s status`,
+        schoolNames: ['school', 'école', 'ecole'],
+        scheduleShort: (label: string, start: string, end: string, more: number) => `${label} · ${start}–${end}${more ? ` · +${more}` : ''}`
       }
     },
     family: { title: 'Family', empty: 'Your family members will appear here.', backLabel: 'Back to the family' },

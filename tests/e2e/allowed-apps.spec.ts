@@ -42,7 +42,7 @@ test('le gestionnaire ajoute une application depuis la liste du téléphone puis
   await expect(page.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible()
   await expect(card.getByText('Aucune application autorisée pour l’instant.')).toBeVisible()
   // Refonte (NAR-267, maquette pages 22 et 34) : emplacements libres, feuille « Ajouter une application ».
-  await expect(card.getByRole('button', { name: 'Emplacement libre · ajouter' })).toHaveCount(4)
+  await expect(card.getByRole('button', { name: 'Emplacement libre · ajouter' })).toHaveCount(1)
   await card.getByRole('button', { name: 'Emplacement libre · ajouter' }).first().click()
   const picker = page.getByRole('dialog', { name: 'Ajouter une application' })
   await expect(picker).toContainText('4 emplacements libres sur 4')

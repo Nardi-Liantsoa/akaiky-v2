@@ -268,7 +268,7 @@ async function relockNow() {
         <span class="b-icon unlock" aria-hidden="true"><AppIcon name="unlock" :size="24" /></span>
         <span class="b-titles">
           <h2 :id="`remote-${child.id}`" class="b-title">{{ t.parentCode.remoteTitle }}</h2>
-          <span class="b-sub">{{ unlockedUntil ? t.parentCode.unlockedUntil(formatClock(unlockedUntil)) : t.parentCode.phoneLocked }}</span>
+          <span v-if="!unlockedUntil && child.phoneLastSeenAt" class="b-sub">{{ t.parentCode.phoneLocked }}</span>
         </span>
       </div>
       <p class="intro">{{ t.parentCode.remoteText(child.firstName) }}</p>

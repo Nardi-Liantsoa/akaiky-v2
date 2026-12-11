@@ -9,3 +9,5 @@ export const getSchedules = (childId: string) => api.get<Schedule[]>(base(childI
 export const createSchedule = (childId: string, s: ScheduleInput) => api.post<Schedule>(base(childId), s)
 export const updateSchedule = (childId: string, id: string, s: ScheduleInput) => api.put<Schedule>(`${base(childId)}/${encodeURIComponent(id)}`, s)
 export const deleteSchedule = (childId: string, id: string) => api.del<{ ok: true }>(`${base(childId)}/${encodeURIComponent(id)}`)
+// Nouvel ordre d'affichage (NAR-291) : la liste complète des plages de l'enfant.
+export const reorderSchedules = (childId: string, ids: string[]) => api.put<{ ok: true }>(`${base(childId)}/order`, { ids })

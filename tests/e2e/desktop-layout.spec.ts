@@ -75,10 +75,10 @@ test('un enregistrement dans la section met à jour son résumé dans la liste, 
     [`PUT /api/children/${FY.id}/message-templates/2`]: (req) => { texts[2] = req.postDataJSON().text; return { body: { slot: 2, text: texts[2] } } }
   })
   await page.goto('/espace/reglages/messages')
-  await expect(row(page, 'Messages rapides')).toContainText('Textes par défaut')
+  await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher')
   await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-  await expect(row(page, 'Messages rapides')).toContainText('1 sur 4 personnalisé')
+  await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher à l’école')
 })
 
 test('passer les 1024 px (tablette tournée) garde la section ouverte et la saisie en cours', async ({ page }) => {

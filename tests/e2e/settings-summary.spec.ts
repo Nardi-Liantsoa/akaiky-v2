@@ -37,9 +37,10 @@ test('le résumé montre l’état réel de chaque section, en trois groupes, li
   await expect(summary(page).getByRole('heading', { level: 2 })).toHaveText(['Qui peut joindre Fy', 'Ce que Fy peut utiliser', 'Sécurité'])
   const expected = [
     ['Contacts autorisés', '3 sur 6'],
-    ['Messages rapides', '1 sur 4 personnalisé'],
-    ['Applications', '2 sur 4 · Appareil photo, Calculatrice'],
-    ['Plages horaires', 'École · Lun–Ven 8:00–16:00'],
+    // Résumé vivant (NAR-291) : messages en pastilles, applications par nom, plage sans les jours (en cases dessous).
+    ['Messages rapides', 'Viens me chercher'],
+    ['Applications', '2 sur 4'],
+    ['Plages horaires', 'École · 8:00–16:00'],
     ['Code parent', 'Défini le 12 novembre'],
     ['SOS', 'Sirène désactivée']
   ]
@@ -49,6 +50,8 @@ test('le résumé montre l’état réel de chaque section, en trois groupes, li
     await expect(links.nth(i)).toContainText(title)
     await expect(links.nth(i)).toContainText(text)
   }
+  await expect(row(page, 'Applications')).toContainText('Appareil photo')
+  await expect(row(page, 'Applications')).toContainText('Calculatrice')
   // Six lignes d'au moins 48 px ; la page défile sous la barre d'onglets (groupes de la maquette),
   // sans défilement horizontal.
   await expect(tabs(page)).toBeVisible()
@@ -83,8 +86,8 @@ test('résumés en cours de chargement puis en échec : « Chargement… », « 
   fail = false
   await alert.getByRole('button', { name: 'Réessayer' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(row(page, 'Plages horaires')).toContainText('École · Lun–Ven 8:00–16:00')
-  await expect(row(page, 'Messages rapides')).toContainText('1 sur 4 personnalisé')
+  await expect(row(page, 'Plages horaires')).toContainText('École · 8:00–16:00')
+  await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher')
 })
 
 test('ouvrir une section, revenir (contrôle de retour, puis retour de l’historique) : l’enfant choisi est gardé', async ({ page }) => {
@@ -127,7 +130,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
   await expect(page.getByRole('button', { name: /Enfant affiché : Fy/ })).toBeVisible()
-  await expect(row(page, 'Plages horaires')).toContainText('École · Lun–Ven 8:00–16:00')
+  await expect(row(page, 'Plages horaires')).toContainText('École · 8:00–16:00')
 })
 
 test('une section ouverte par son adresse : le retour mène au résumé, sans quitter Réglages', async ({ page }) => {

@@ -154,7 +154,7 @@ async function save(ids: string[]): Promise<boolean> {
           <span class="who">
             <span class="name-line">
               <span class="name">{{ c.name }}</span>
-              <span v-if="c.memberRole === 'owner'" :id="`contact-role-${c.id}`" class="role">{{ t.family.roles.owner }}</span>
+              <span v-if="c.memberRole" :id="`contact-role-${c.id}`" class="role">{{ t.family.roles[c.memberRole] }}</span>
             </span>
             <span :id="`contact-phone-${c.id}`" class="phone" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>

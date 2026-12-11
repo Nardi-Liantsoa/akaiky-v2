@@ -74,7 +74,7 @@ async function toggle() {
         <button
           type="button" role="switch" class="siren-switch" :aria-checked="child.sosSiren" aria-labelledby="siren-label" aria-describedby="siren-text"
           :disabled="busy || !canManage()" @click="toggle"
-        ><span class="knob" /></button>
+        ><span class="track"><span class="knob" /></span></button>
       </div>
       <p id="siren-text" class="siren-text">{{ t.sosSettings.sirenText(child.firstName) }}</p>
       <ul class="tiles">
@@ -197,16 +197,24 @@ async function toggle() {
   opacity: 0.9;
 }
 .siren-switch {
-  position: relative;
+  display: grid;
   flex: none;
-  width: 60px;
-  height: 34px;
+  place-items: center;
+  width: 64px;
+  height: 48px;
+  padding: 0;
   border: none;
-  border-radius: 17px;
-  background: rgb(255 255 255 / 30%);
+  background: none;
   cursor: pointer;
 }
-.siren-switch[aria-checked='true'] {
+.track {
+  position: relative;
+  width: 60px;
+  height: 34px;
+  border-radius: 17px;
+  background: rgb(255 255 255 / 30%);
+}
+.siren-switch[aria-checked='true'] .track {
   background: #fff;
 }
 .knob {
@@ -232,12 +240,6 @@ async function toggle() {
 .siren-switch:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
-}
-/* Zone tactile ≥ 48 px autour de l'interrupteur. */
-.siren-switch::after {
-  position: absolute;
-  inset: -7px;
-  content: '';
 }
 .siren-text {
   position: relative;
@@ -319,6 +321,8 @@ async function toggle() {
 .order {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 12px;
   justify-content: space-around;
   margin: 0;
   padding: 0;
@@ -365,8 +369,12 @@ async function toggle() {
   font-size: 0.7rem;
 }
 .o-name {
+  max-width: 72px;
+  overflow: hidden;
   font-size: 0.88rem;
   font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sub {
   color: var(--text-soft);

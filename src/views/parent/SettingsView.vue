@@ -70,7 +70,8 @@ const current = computed(() => {
   const win = activeWindow(at, enabledSchedules.value, TZ)
   if (!win) return null
   const m = weekMinute(at, TZ) % 1440
-  const rule = enabledSchedules.value.find((r) => r.label === win.label) ?? enabledSchedules.value[0]
+  // La règle dont l'intervalle contient maintenant (des noms peuvent se répéter).
+  const rule = enabledSchedules.value.find((r) => activeWindow(at, [r], TZ)) ?? enabledSchedules.value[0]
   const span = (rule.endMin - rule.startMin + 1440) % 1440 || 1440
   const done = (m - rule.startMin + 1440) % 1440
   const left = win.until ? Math.max(0, Math.round((win.until.getTime() - at.getTime()) / 60_000)) : null
@@ -79,7 +80,7 @@ const current = computed(() => {
 const heroTitle = computed(() => {
   const c = current.value, name = props.child.firstName
   if (!c) return live.value.free(name)
-  return /^(é|e)cole$/i.test(c.label.trim()) ? live.value.atSchool(name) : live.value.inWindow(name, c.label)
+  return live.value.schoolNames.includes(c.label.trim().toLocaleLowerCase()) ? live.value.atSchool(name) : live.value.inWindow(name, c.label)
 })
 const online = computed(() => { const s = props.child.phoneLastSeenAt; return !!s && now.value - Date.parse(s) < 20 * 60_000 })
 const contactList = computed(() => (contacts.childId === props.child.id && contacts.status === 'ready' ? [...contacts.items].sort((a, b) => a.position - b.position) : []))
@@ -91,8 +92,13 @@ const templateTexts = computed(() => (state.templates.status === 'ready'
 const firstSchedule = computed(() => [...enabledSchedules.value].sort((a, b) => a.startMin - b.startMin)[0] ?? null)
 const scheduleDays = computed(() => firstSchedule.value?.days ?? 0)
 const todayIndex = computed(() => (Math.floor(weekMinute(new Date(now.value), TZ) / 1440)) % 7)
-const dayLetters = computed(() => t.value.schedules.days.map((d) => d.charAt(0).toLocaleUpperCase()))
-const sosFirst = computed(() => contactList.value[0]?.name ?? null)
+const dayLetters = computed(() => t.value.schedules.dayLetters)
+// Premier appelé d'un SOS : les contacts reliés à un parent d'abord (même ordre que la cascade, SosCard).
+const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+const sosFirst = computed(() => (contactList.value.find(isParent) ?? contactList.value[0])?.name ?? null)
+// Nombres de la carte d'état : « — » tant que la lecture n'est pas faite (jamais un 0 faux).
+const contactsReady = computed(() => contacts.childId === props.child.id && contacts.status === 'ready')
+const otherSchedules = computed(() => Math.max(0, enabledSchedules.value.length - 1))
 
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
 const failed = computed(() => rows.value.filter((r) => r.line.status === 'error'))
@@ -130,9 +136,9 @@ function retryAll() {
       </div>
     </template>
     <ul class="hero-stats">
-      <li><strong>{{ contactList.length }}</strong><span>{{ live.contacts(contactList.length) }}</span></li>
-      <li><strong>{{ appsData?.allowed.length ?? 0 }}</strong><span>{{ live.apps(appsData?.allowed.length ?? 0) }}</span></li>
-      <li><strong>{{ t.parent.settings.live.sosWord }}</strong><span>{{ contactList.length ? live.sosReady : live.sosTodo }}</span></li>
+      <li><strong>{{ contactsReady ? contactList.length : '—' }}</strong><span>{{ live.contacts(contactList.length) }}</span></li>
+      <li><strong>{{ appsData ? appsData.allowed.length : '—' }}</strong><span>{{ live.apps(appsData?.allowed.length ?? 0) }}</span></li>
+      <li><strong>{{ t.parent.settings.live.sosWord }}</strong><span>{{ !contactsReady ? '—' : contactList.length ? live.sosReady : live.sosTodo }}</span></li>
     </ul>
   </section>
   <nav :aria-label="t.parent.settings.sectionsLabel" :aria-busy="busy">
@@ -170,7 +176,11 @@ function retryAll() {
                 </span>
               </span>
               <!-- Plages : première plage active, puis ses jours (aujourd'hui entouré). -->
-              <span v-else-if="r.key === 'schedules'" class="summary">{{ firstSchedule ? `${firstSchedule.label} · ${clock(firstSchedule.startMin)}–${clock(firstSchedule.endMin)}` : r.line.text }}</span>
+              <span v-else-if="r.key === 'schedules'" class="summary">
+                <span aria-hidden="true">{{ firstSchedule ? live.scheduleShort(firstSchedule.label, clock(firstSchedule.startMin), clock(firstSchedule.endMin), otherSchedules) : r.line.text }}</span>
+                <!-- Résumé complet (jours compris) pour les lecteurs d'écran. -->
+                <span class="visually-hidden">{{ r.line.text }}</span>
+              </span>
               <!-- Code parent : points, puis la date. -->
               <span v-else-if="r.key === 'parentCode'" class="preview">
                 <span v-if="child.parentCodeSetAt" class="dots" aria-hidden="true"><span v-for="i in 4" :key="i" /></span>
@@ -336,6 +346,9 @@ function retryAll() {
   color: var(--text);
   text-decoration: none;
 }
+.row[aria-current='page'] {
+  box-shadow: inset 0 0 0 2px var(--journal-green);
+}
 .row:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
@@ -437,6 +450,9 @@ function retryAll() {
 }
 .chip {
   display: inline-flex;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
