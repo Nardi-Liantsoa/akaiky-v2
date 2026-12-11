@@ -24,7 +24,7 @@ import type { IconName } from '../ui/icons'
 // layout (carte du téléphone, maquette « Carte Rasoa », NAR-289) : « tiles » = tuiles Batterie, Réseau, Carte SIM ;
 // « offline » = encadré « Dernier état connu · date » et « Réessayer de joindre ».
 const props = defineProps<{ childId: string, name: string, boxed?: boolean, skipSilent?: boolean, layout?: 'line' | 'tiles' | 'offline' | 'none' }>()
-const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null] }>()
+const emit = defineEmits<{ alerts: [kinds: AlertKind[] | null], battery: [info: { pct: number | null, charging: boolean | null } | null] }>()
 const t = useT()
 const devices = ref<DeviceStatusInfo[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -43,6 +43,7 @@ async function load() {
     loadedFor.value = childId
     status.value = 'ready'
     emit('alerts', res.devices.some((d) => d.statusAt) ? res.devices.flatMap((d) => d.alerts.map((a) => a.kind)) : null)
+    { const d = res.devices.find((x) => x.statusAt); emit('battery', d ? { pct: d.batteryPct, charging: d.charging } : null) }
   } catch {
     if (mine !== generation) return
     emit('alerts', null)

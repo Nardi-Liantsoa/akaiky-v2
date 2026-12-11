@@ -21,7 +21,7 @@ test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, 
   })
   // Fy n'a pas de téléphone : la carte de l'accueil propose de le relier (NAR-193, NAR-195).
   await page.goto('/espace')
-  await page.getByRole('button', { name: 'Relier le téléphone' }).click()
+  await page.getByRole('link', { name: 'Relier le téléphone de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Configurer le téléphone de Fy' })).toBeVisible()
   await expect(page.getByText('Étape 3 sur 3')).toBeVisible()
   await expect(page.getByText('Aucun téléphone appairé pour l’instant.')).toBeVisible()

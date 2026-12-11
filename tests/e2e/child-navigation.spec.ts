@@ -59,7 +59,7 @@ test('menu « ⋯ » : « Téléphone » seulement quand un téléphone est reli
   await setup(page)
   await page.goto('/espace')
   // Fy, sans téléphone : la carte propose « Relier le téléphone », le menu ne le répète pas.
-  await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Relier le téléphone de Fy' })).toBeVisible()
   // Carte non reliée (NAR-289) : un crayon « Modifier le profil » à la place du menu « ⋯ ».
   await expect(more(page, 'Fy')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toBeVisible()
@@ -139,7 +139,7 @@ test('Modifier avec des changements : « ‹ Accueil », « Annuler » et le ret
   await back.click()
   await confirmSheet(page).getByRole('button', { name: 'Quitter sans enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace$/)
-  await expect(page.getByRole('button', { name: /^Fy / })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fy' })).toBeVisible()
   expect(calls.filter(isPatch)).toHaveLength(0)
 })
 
@@ -154,7 +154,7 @@ test('Modifier : « Enregistrer et quitter » enregistre puis poursuit la sortie
   const patch = calls.filter((r) => r.method() === 'PATCH')
   expect(patch).toHaveLength(1)
   expect(patch[0].postDataJSON()).toMatchObject({ firstName: 'Fyfy' })
-  await expect(page.getByRole('button', { name: /^Fyfy / })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fyfy' })).toBeVisible()
 })
 
 test('Modifier : après un enregistrement réussi, aucune question', async ({ page }) => {
@@ -164,7 +164,7 @@ test('Modifier : après un enregistrement réussi, aucune question', async ({ pa
   await page.locator('.form-bar').getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page).toHaveURL(/\/espace$/)
   await expect(confirmSheet(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Fyfy / })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Modifier le profil de Fyfy' })).toBeVisible()
   expect(calls.filter(isPatch)).toHaveLength(1)
 })
 
@@ -181,7 +181,7 @@ test('Ajouter : « ‹ Accueil » en tête, pas d’« Annuler »', async ({ pag
 test('Configurer le téléphone : « ‹ Accueil » en tête, plus d’« Annuler » en bas', async ({ page }) => {
   await setup(page)
   await page.goto('/espace')
-  await page.getByRole('button', { name: 'Relier le téléphone' }).click()
+  await page.getByRole('link', { name: 'Relier le téléphone de Fy' }).click()
   await expect(page.getByRole('heading', { name: 'Configurer le téléphone de Fy' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Afficher le QR code' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
