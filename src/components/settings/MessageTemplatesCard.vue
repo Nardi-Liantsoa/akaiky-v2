@@ -113,17 +113,18 @@ function reset(slot: QuickSlot) {
       <!-- Aperçu (maquette page 28) : les 4 tuiles du téléphone, texte en cours de saisie compris. -->
       <section class="card preview" :aria-labelledby="`preview-${childId}`">
         <h2 :id="`preview-${childId}`" class="kicker">{{ t.templates.preview(childName) }}</h2>
+        <!-- Écran du téléphone (maquette « Réglages – version vivante », page 4) : cadre sombre, 2 × 2 tuiles. -->
         <ul class="tiles" aria-hidden="true">
-          <li v-for="slot in QUICK_SLOTS" :key="slot" class="tile" :style="{ background: QUICK_TINT[slot] }">
-            <QuickIcon :kind="slot" :size="18" />
-            <span>{{ shown(slot) }}</span>
+          <li v-for="slot in QUICK_SLOTS" :key="slot" class="tile" :class="`s${slot}`" :style="{ background: QUICK_TINT[slot] }">
+            <span class="tile-icon"><QuickIcon :kind="slot" :size="18" /></span>
+            <span class="tile-text">{{ shown(slot) }}</span>
           </li>
         </ul>
       </section>
       <form ref="form" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <ul class="card slots">
-          <li v-for="slot in QUICK_SLOTS" :key="slot" class="slot">
+          <li v-for="slot in QUICK_SLOTS" :key="slot" class="slot" :class="`s${slot}`">
             <span class="icon" :style="{ background: QUICK_TINT[slot] }"><QuickIcon :kind="slot" :size="24" /></span>
             <div class="field">
               <div class="field-head">
@@ -146,8 +147,8 @@ function reset(slot: QuickSlot) {
         <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
         <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
         <FormBar v-if="canManage()">
-          <template #cancel><AppButton variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton></template>
-          <AppButton type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
+          <template #cancel><AppButton class="cancel-btn" variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton></template>
+          <AppButton class="save-btn" type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
         </FormBar>
       </form>
     </template>
@@ -158,6 +159,7 @@ function reset(slot: QuickSlot) {
 /* Maquette page 28 (NAR-267). */
 .preview {
   padding: var(--space-4);
+  border-radius: 20px;
 }
 .kicker {
   margin: 0 0 var(--space-3);
@@ -169,29 +171,48 @@ function reset(slot: QuickSlot) {
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin: 0;
-  padding: 0;
+  padding: 10px;
+  border-radius: 22px;
+  background: #24232b;
   list-style: none;
 }
 .tile {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 72px;
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  font-size: 0.78rem;
-  font-weight: 800;
-  line-height: 1.2;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 96px;
+  padding: 10px 12px;
+  border-radius: 16px;
   overflow: hidden;
 }
-.tile span {
+.tile-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 70%);
+}
+.tile-text {
   display: -webkit-box;
   overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 900;
+  line-height: 1.2;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+.s1 .tile-text, .s1 .tile-icon, .s1 .icon { color: #1f6b43; }
+.s2 .tile-text, .s2 .tile-icon, .s2 .icon { color: #9a3d12; }
+.s3 .tile-text, .s3 .tile-icon, .s3 .icon { color: #6b4a00; }
+.s4 .tile-text, .s4 .tile-icon, .s4 .icon { color: #1c3f9a; }
+.tile-icon :deep(svg),
+.icon :deep(svg) {
+  color: inherit;
 }
 .slots {
   margin: var(--space-3) 0 0;
@@ -201,8 +222,9 @@ function reset(slot: QuickSlot) {
 .slot {
   display: flex;
   align-items: flex-end;
+  /* Icône au niveau du champ. */
   gap: var(--space-3);
-  padding: var(--space-3) 0;
+  padding: 10px 0;
 }
 .slot + .slot {
   border-top: 1px solid var(--border);
@@ -256,6 +278,23 @@ function reset(slot: QuickSlot) {
 }
 .input {
   width: 100%;
+  min-height: 52px;
+  border: 2px solid #ddd6cb;
+  border-radius: 14px;
+  background: #faf8f3;
+  font-weight: 800;
+}
+.cancel-btn {
+  border: none;
+  background: #ece6df;
+  color: var(--text-soft);
+  font-weight: 900;
+}
+.save-btn {
+  border-radius: 16px;
+  background: var(--journal-green);
+  box-shadow: 0 6px 14px rgb(32 107 74 / 25%);
+  font-weight: 900;
 }
 /* Texte par défaut en encre normale (maquette page 28) : « Personnalisé » distingue un texte changé. */
 .input::placeholder {
