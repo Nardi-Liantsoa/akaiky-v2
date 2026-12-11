@@ -6,6 +6,8 @@ import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { formBars } from '../../store/formBar'
 import PushBanner from '../../components/parent/PushBanner.vue'
 import SosBanner from '../../components/parent/SosBanner.vue'
+import NetworkBanner from '../../components/parent/NetworkBanner.vue'
+import AppliedSteps from '../../components/settings/AppliedSteps.vue'
 import { auth } from '../../store/auth'
 import { family } from '../../store/family'
 
@@ -49,6 +51,9 @@ watch(() => auth.user, (user) => {
   <TabBar v-if="tabsVisible && !alert" />
   <!-- Notification reçue au premier plan (NAR-179). -->
   <PushBanner />
+  <!-- Réseau perdu ou revenu, et étapes d'un réglage enregistré (canvas, NAR-310). -->
+  <NetworkBanner />
+  <AppliedSteps />
 </template>
 
 <style scoped>
