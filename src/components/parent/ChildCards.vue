@@ -12,6 +12,7 @@ import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
 import PhoneStatus from './PhoneStatus.vue'
 import LastPositionCard from './LastPositionCard.vue'
+import PhoneLinkCard from './PhoneLinkCard.vue'
 import DayStrip from './DayStrip.vue'
 import RecentActivity from './RecentActivity.vue'
 import { formatClock, formatDay, relativeTime } from '../../lib/format'
@@ -175,6 +176,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
                pas pendant un SOS. -->
           <template v-if="!sosOf(c)">
             <LastPositionCard :child="c" :offline="staleOf(c)" />
+            <PhoneLinkCard v-if="canManage()" :child="c" />
             <nav class="duo" :aria-label="t.children.card.shortcuts(c.firstName)">
               <RouterLink v-if="canManage()" class="duo-btn" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
                 <AppIcon name="lock" :size="20" class="lock" />{{ t.children.parentCode }}
