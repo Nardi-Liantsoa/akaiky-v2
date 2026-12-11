@@ -131,6 +131,8 @@ for (const c of CASES) {
       await expect(page.locator('.child .state.offline')).toContainText('Tsy an-tserasera nanomboka')
       return
     }
+    // Pastille de l'avatar : orange pour une alerte du téléphone (batterie faible, carte SIM absente).
+    await expect(page.locator('.child .presence.warn')).toHaveCount(1)
     const banner = page.getByRole('alert')
     await expect(banner).toHaveCount(1)
     await expect(banner.locator('strong')).toHaveText(c.banner)

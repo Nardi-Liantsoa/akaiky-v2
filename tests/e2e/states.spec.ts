@@ -57,7 +57,7 @@ test('A · téléphone muet : « Aucun signal depuis », batterie pleine, deux a
   const card = page.locator('li.child').first()
   await expect(card.locator('.state.offline')).toContainText(/^Hors ligne depuis 1 h/)
   await expect(card.locator('.presence')).toHaveCount(1)
-  await expect(card.locator('.presence.on')).toHaveCount(0)
+  await expect(card.locator('.presence.off')).toHaveCount(1)
   await expect(card.getByText(/^Aucun signal depuis \d\d:\d\d$/)).toBeVisible()
   await expect(card.getByText('Sa batterie était pleine : son téléphone est sans doute éteint ou sans réseau.')).toBeVisible()
   await expect(card.getByRole('link', { name: 'Appeler Fy' })).toBeVisible()

@@ -65,6 +65,15 @@ async function loadPosition(id: string) {
   const at = p?.position?.recordedAt ?? null
   positionAt[id] = at && sameDay(at) ? at : null
 }
+// Pastille de l'avatar (décision utilisateur du 11/12/2026) : l'état du téléphone, comme la ligne sous le prénom.
+// SOS en cours : rouge ; batterie faible ou carte SIM absente : orange ; en ligne : vert ; muet, pas vu depuis
+// 20 min, état pas encore lu ou parent sans Internet : gris.
+function presenceTone(c: Child): 'sos' | 'warn' | 'on' | 'off' {
+  if (sosOf(c)) return 'sos'
+  if (offline.value) return 'off'
+  if (level(c) === 'warn') return 'warn'
+  return onlineOf(c) ? 'on' : 'off'
+}
 function onlineOf(c: Child) { return level(c) === 'ok' && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000 }
 // Pas « en ligne » et état connu : la frise et la carte parlent de dernière connexion (jamais pendant le chargement).
 function sinceText(c: Child) {
@@ -119,7 +128,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
               <ChildAvatar v-if="c.phoneLastSeenAt" :name="c.firstName" :color="c.avatarColor" :size="60" />
               <span v-else class="ghost" aria-hidden="true">{{ initial(c.firstName) }}</span>
               <!-- Revue « Cartes enfants » : pastille d'état sur l'avatar, verte en ligne, grise sinon. -->
-              <span v-if="c.phoneLastSeenAt && !sosOf(c)" class="presence" :class="{ on: onlineOf(c) && !offline }" aria-hidden="true" />
+              <span v-if="c.phoneLastSeenAt" class="presence" :class="presenceTone(c)" aria-hidden="true" />
             </span>
             <span class="who">
               <span class="name">{{ c.firstName }}</span>
@@ -229,6 +238,12 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .presence.on {
   background: #2f9e64;
+}
+.presence.warn {
+  background: var(--k-orange, #e07b39);
+}
+.presence.sos {
+  background: var(--sos, #c7342b);
 }
 .head .avatar.dashed {
   box-shadow: none;
