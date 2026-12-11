@@ -176,11 +176,11 @@ const goBack = () => backTo(router, backTarget)
         <span class="head-ok" aria-hidden="true" />
         <p class="kicker">
           <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
-          <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true"><span class="ring" /><span class="ring late" /></span>{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
+          <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <!-- Canvas, board 34 (NAR-307) : l'enfant à sa couleur, la batterie dans la phrase, Appeler en premier. -->
         <div class="who-row">
-          <span class="h-av"><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
+          <span class="h-av"><span v-if="alert.status === 'active'" class="ring" aria-hidden="true" /><span v-if="alert.status === 'active'" class="ring late" aria-hidden="true" /><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
           <span class="h-text">
             <h1>{{ t.sosAlert.title(name) }}</h1>
             <p class="meta">{{ [battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ') }}</p>
@@ -501,18 +501,20 @@ const goBack = () => backTo(router, backTarget)
   margin-left: calc(-1 * var(--space-2));
   color: inherit;
 }
-.live-dot {
+.h-av {
   position: relative;
+  display: inline-grid;
 }
-/* Ondes du SOS (canvas, animation 7) : deux anneaux décalés, boucle de 2 s, tant que l'alerte est
+/* Ondes du SOS (canvas, animation 7) : deux anneaux décalés autour de l'enfant, boucle de 2 s, tant que l'alerte est
    active ; immobiles (un anneau fixe) sous prefers-reduced-motion. */
 .ring {
   position: absolute;
-  inset: -2px;
+  z-index: -1;
+  inset: -4px;
   border: 2px solid currentColor;
   border-radius: 50%;
   opacity: 0.45;
-  transform: scale(1.8);
+  transform: scale(1.25);
   animation: sos-ring 2s var(--courbe-sortie) infinite;
 }
 .ring.late {
@@ -525,7 +527,7 @@ const goBack = () => backTo(router, backTarget)
 }
 @keyframes sos-ring {
   from { opacity: 0.7; transform: scale(1); }
-  to { opacity: 0; transform: scale(3.2); }
+  to { opacity: 0; transform: scale(1.7); }
 }
 .live-dot {
   display: inline-block;

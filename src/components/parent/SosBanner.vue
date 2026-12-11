@@ -228,6 +228,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
    tant que l'alerte est active ; un anneau fixe sous prefers-reduced-motion. */
 .b-av {
   position: relative;
+  display: inline-grid;
 }
 .ring {
   position: absolute;
