@@ -557,7 +557,7 @@ const fr = {
     noAnswer: (name: string) => `Le téléphone de ${name} n’a pas répondu. Il est peut-être éteint ou sans réseau.`,
     retry: 'Redemander',
     mapLabel: (name: string) => `Carte : position de ${name}`,
-    mapUnavailable: 'Carte indisponible sur ce téléphone : la position est donnée en texte.',
+    mapOutside: 'Hors de Madagascar : pas de carte, la position est donnée en texte.', mapUnavailable: 'Carte indisponible sur ce téléphone : la position est donnée en texte.',
     limited: 'Trop de demandes. Réessayez dans quelques minutes.',
     notFound: 'Enfant introuvable.',
     back: 'Retour'
@@ -1881,7 +1881,7 @@ const mg: Messages = {
     noAnswer: (name: string) => `Tsy namaly ny findain’i ${name}. Mety maty na tsy misy tambajotra izy.`,
     retry: 'Angataho indray',
     mapLabel: (name: string) => `Sarintany : toeran’i ${name}`,
-    mapUnavailable: 'Tsy mety eto amin’ity finday ity ny sarintany : soratra no anomezana ny toerana.',
+    mapOutside: 'Ivelan’i Madagasikara : tsy misy sarintany, soratra no anomezana ny toerana.', mapUnavailable: 'Tsy mety eto amin’ity finday ity ny sarintany : soratra no anomezana ny toerana.',
     limited: 'Be loatra ny fangatahana. Andramo indray afaka minitra vitsy.',
     notFound: 'Tsy hita ny zaza.',
     back: 'Hiverina'
@@ -3151,7 +3151,7 @@ const en: Messages = {
     noAnswer: (name: string) => `${name}’s phone did not answer. It may be off or without network.`,
     retry: 'Ask again',
     mapLabel: (name: string) => `Map: ${name}’s location`,
-    mapUnavailable: 'Map unavailable on this phone: the location is shown as text.',
+    mapOutside: 'Outside Madagascar: no map, the location is shown as text.', mapUnavailable: 'Map unavailable on this phone: the location is shown as text.',
     limited: 'Too many requests. Try again in a few minutes.',
     notFound: 'Child not found.',
     back: 'Back'

@@ -113,7 +113,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
     <StatusBlock v-if="missing" state="empty" card :text="t.locate.notFound" />
     <template v-else>
       <div class="map panel">
-        <span v-if="pending" class="ripples" aria-hidden="true"><span class="rip" /><span class="rip late" /></span>
+        <!-- Ondes d'attente au centre, seulement sans position affichée : jamais par-dessus l'épingle (bug du 11/12/2026). -->
+        <span v-if="pending && !position" class="ripples" aria-hidden="true"><span class="rip" /><span class="rip late" /></span>
         <MapView
           v-if="position && !mapOff && inMadagascar(position.lat, position.lng)" :lat="position.lat" :lng="position.lng" :accuracy-m="position.accuracyM"
           :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" @unavailable="mapOff = true"
@@ -127,7 +128,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
             <strong>{{ position ? (fresh ? t.locate.isHere(name) : t.locate.wasHere(name)) : t.locate.waitingFor(name) }}</strong>
             <span v-if="statusText">{{ statusText }}</span>
             <!-- Carte indisponible ou hors de Madagascar : les coordonnées, seule façon de lire la position. -->
-            <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="coords">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }} · {{ t.locate.mapUnavailable }}</span>
+            <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="coords">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }} · {{ inMadagascar(position.lat, position.lng) ? t.locate.mapUnavailable : t.locate.mapOutside }}</span>
           </div>
         </div>
         <p class="seen"><AppIcon name="info" :size="18" />{{ t.locate.childSees(name) }}</p>
