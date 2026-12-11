@@ -107,12 +107,12 @@ async function submit() {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #efede6;
-  color: #5b5f6b;
+  background: var(--k-empty, #efede6);
+  color: var(--k-mute, #5b5f6b);
   font-weight: 900;
 }
 .on .n {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
 }
 .p-body {
@@ -123,7 +123,7 @@ async function submit() {
   min-width: 0;
 }
 .p-body > span {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }
@@ -139,7 +139,7 @@ async function submit() {
   padding: 14px;
   border-radius: 18px;
   background: var(--surface);
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
 }
 .ic {
@@ -149,7 +149,7 @@ async function submit() {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #e7eefb;
+  background: var(--k-blue-soft, #e7eefb);
   color: #2e6fd1;
 }
 .ic :deep(svg) {
@@ -160,7 +160,7 @@ async function submit() {
   flex-direction: column;
 }
 .ic-text span {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }

@@ -138,7 +138,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   border-radius: 24px;
 }
 .verdict.warn {
-  background: #fbe3d2;
+  background: var(--k-peach, #fbe3d2);
 }
 .mini {
   position: relative;
@@ -149,7 +149,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   height: 124px;
   border-radius: 16px;
   background: #1f2330;
-  box-shadow: 0 0 0 4px #f3c6a6;
+  box-shadow: 0 0 0 4px var(--k-ring-orange, #f3c6a6);
 }
 .sig {
   position: absolute;
@@ -177,15 +177,15 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   min-width: 0;
 }
 .v-title {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-size: 20px;
   font-weight: 900;
 }
 .warn .v-title {
-  color: #a3261b;
+  color: var(--k-red-deep-ink, #a3261b);
 }
 .v-sub {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
@@ -197,7 +197,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   stroke-width: 2.5;
 }
 .warn .pulse {
-  stroke: #c2412c;
+  stroke: var(--k-red-ink, #c2412c);
 }
 .measures {
   display: grid;
@@ -224,7 +224,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   display: grid;
   place-items: center;
   height: 44px;
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 .m-ic :deep(svg) {
   color: inherit !important;
@@ -241,10 +241,10 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   stroke-linecap: round;
 }
 .ring-fg.low {
-  stroke: #c2412c;
+  stroke: var(--k-red-ink, #c2412c);
 }
 .bat text {
-  fill: #1f2330;
+  fill: var(--k-ink, #1f2330);
   font-size: 12px;
   font-weight: 900;
 }
@@ -265,7 +265,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   font-weight: 900;
 }
 .d-head span {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 800;
 }
@@ -276,7 +276,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   display: flex;
   gap: 12px;
   margin: 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 12px;
   font-weight: 800;
 }
@@ -291,10 +291,10 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   border-radius: 3px;
 }
 .sq.on {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
 }
 .sq.before {
-  background: #efede6;
+  background: var(--k-empty, #efede6);
 }
 .np-btn {
   width: 100%;
@@ -302,8 +302,8 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   margin-top: 12px;
   border: 0 !important;
   border-radius: 16px;
-  background: #ece6df !important;
-  color: #1f2330 !important;
+  background: var(--k-soft-fill, #ece6df) !important;
+  color: var(--k-ink, #1f2330) !important;
   font: inherit;
   font-size: 16px;
   font-weight: 900;
@@ -316,7 +316,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
   border: 0 !important;
   box-shadow: none !important;
   background: none !important;
-  color: #a3261b;
+  color: var(--k-red-deep-ink, #a3261b);
   font: inherit;
   font-size: 14px;
   font-weight: 900;

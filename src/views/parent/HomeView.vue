@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
-import { formatClock, minuteOfDay, TZ } from '../../lib/format'
+import { formatClock, formatDay, minuteOfDay, TZ } from '../../lib/format'
 import { weekMinute } from '../../lib/schedule'
 import { auth } from '../../store/auth'
 import { RouterLink } from 'vue-router'
@@ -32,7 +32,11 @@ const now = ref(new Date())
 const clock = setInterval(() => { now.value = new Date() }, 60_000)
 onBeforeUnmount(() => clearInterval(clock))
 const night = computed(() => { const h = Math.floor(minuteOfDay(now.value) / 60); return h < 6 || h >= 18 })
-const greetLine = computed(() => `${t.value.schedules.dayNames[Math.floor(weekMinute(now.value, TZ) / 1440) % 7]} · ${formatClock(now.value)}`)
+// Ordinateur (canvas « Encore plus loin », board H, NAR-311) : le jour et la date (« Vendredi 11 décembre · 13:25 »).
+const greetLine = computed(() => {
+  const day = t.value.schedules.dayNames[Math.floor(weekMinute(now.value, TZ) / 1440) % 7]
+  return `${desktop.value ? `${day} ${formatDay(now.value.toISOString(), locale.value)}` : day} · ${formatClock(now.value)}`
+})
 onMounted(() => { void loadFamily() })
 // Liste relue à chaque arrivée sur l'accueil (un autre parent a pu ajouter ou
 // retirer un enfant) ; la liste connue reste affichée pendant l'appel.
@@ -79,11 +83,18 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
       <div>
         <!-- Canvas, board 01 (NAR-293) : soleil le jour, lune le soir, et l'heure de Madagascar. -->
         <p class="over"><AppIcon :name="night ? 'moon' : 'sun'" :size="16" class="sky" />{{ greetLine }}</p>
-        <h1>{{ t.parent.home.hello(firstName) }}</h1>
+        <h1>{{ night ? t.parent.home.helloEvening(firstName) : t.parent.home.hello(firstName) }}</h1>
       </div>
-      <RouterLink v-if="desktop && family.status === 'ready' && canManage() && children.items.length" class="btn btn-ghost" :to="{ name: 'enfant-nouveau' }">
-        <AppIcon name="plus" :size="20" />{{ t.children.add }}
-      </RouterLink>
+      <!-- Ordinateur (board H, NAR-311) : l'alerte « à traiter » à droite du titre, puis « Ajouter un enfant ». -->
+      <div v-if="desktop && family.status === 'ready'" class="head-side">
+        <RouterLink v-if="todo && children.status === 'ready'" class="todo todo-desk" :to="{ name: 'journal', query: { kind: 'blocked' } }" @click="selectChild(todo.childId)">
+          <span class="todo-text"><strong>{{ `${t.parent.log.homeTodo.unknownCalled(todo.childName)} · ${formatClock(new Date(todo.at))}` }}</strong></span>
+          <span class="todo-see">{{ t.parent.log.homeTodo.see }}</span>
+        </RouterLink>
+        <RouterLink v-if="canManage() && children.items.length" class="btn btn-ghost" :to="{ name: 'enfant-nouveau' }">
+          <AppIcon name="plus" :size="20" />{{ t.children.add }}
+        </RouterLink>
+      </div>
       <RouterLink v-else-if="!desktop && auth.user" class="me" :to="{ name: 'securite' }" :aria-label="t.parent.account.title">
         <ChildAvatar :name="auth.user.name" color="blue" :size="48" />
       </RouterLink>
@@ -96,7 +107,7 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
       <!-- « N À TRAITER » (maquette page 1) : le dernier appel bloqué à autoriser ; ouvre le journal de l'enfant. -->
       <!-- Ouvre le journal d'aujourd'hui de l'enfant, filtré sur les appels bloqués. -->
       <!-- Canvas, board 01 : l'alerte parle de l'enfant (« Un inconnu a appelé Rasoa »). -->
-      <RouterLink v-if="todo" class="todo" :to="{ name: 'journal', query: { kind: 'blocked' } }" @click="selectChild(todo.childId)">
+      <RouterLink v-if="todo && !desktop" class="todo" :to="{ name: 'journal', query: { kind: 'blocked' } }" @click="selectChild(todo.childId)">
         <span class="todo-icon" aria-hidden="true"><AppIcon name="blocked" :size="18" /></span>
         <span class="todo-text">
           <strong>{{ t.parent.log.homeTodo.unknownCalled(todo.childName) }}</strong>
@@ -130,7 +141,7 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: #8a5a00;
+  color: var(--k-gold-ink, #8a5a00);
   font-size: 14px;
   font-weight: 800;
 }
@@ -157,9 +168,36 @@ h1 {
   margin-bottom: 14px;
   padding: 12px 14px;
   border-radius: 18px;
-  background: #fbe3d2;
-  color: #1f2330;
+  background: var(--k-peach, #fbe3d2);
+  color: var(--k-ink, #1f2330);
   text-decoration: none;
+}
+.head-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.todo-desk {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+.todo-desk .todo-text strong {
+  font-size: 14px;
+}
+.todo-desk .todo-see {
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+@media (min-width: 1024px) {
+  .head {
+    align-items: flex-end;
+  }
+  h1 {
+    font-size: 32px;
+  }
 }
 .todo:focus-visible {
   outline: var(--focus-ring);
@@ -172,7 +210,7 @@ h1 {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #c2412c;
+  background: var(--k-red, #c2412c);
 }
 .todo-icon :deep(svg) {
   color: #fff !important;
@@ -188,7 +226,7 @@ h1 {
   font-weight: 900;
 }
 .todo-sub {
-  color: #6b4a3a;
+  color: var(--k-peach-ink, #6b4a3a);
   font-size: 13px;
   font-weight: 700;
 }
@@ -196,8 +234,8 @@ h1 {
   flex: none;
   padding: 8px 12px;
   border-radius: 12px;
-  background: #fff;
-  color: #a3261b;
+  background: var(--k-card, #fff);
+  color: var(--k-red-deep-ink, #a3261b);
   font-size: 13px;
   font-weight: 900;
 }
@@ -239,7 +277,7 @@ h1 {
   height: 32px;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--on-color);
+  color: var(--accent-ink);
   font-size: 1rem;
 }
 </style>

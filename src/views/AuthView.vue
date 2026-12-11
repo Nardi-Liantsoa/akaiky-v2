@@ -539,7 +539,7 @@ const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }
   margin: 0 calc(-1 * var(--space-4, 16px)) 16px;
   padding: 26px 16px 22px;
   border-radius: 0 0 28px 28px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   text-align: center;
 }
@@ -561,7 +561,7 @@ const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  box-shadow: 0 0 0 3px #206b4a;
+  box-shadow: 0 0 0 3px var(--k-green, #206b4a);
   color: #fff;
   font-size: 18px;
   font-weight: 900;
@@ -581,7 +581,7 @@ const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }
 }
 .signup-line {
   margin: 14px 0 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-weight: 700;
   text-align: center;
 }
@@ -590,7 +590,7 @@ const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }
   flex-direction: column;
 }
 .reg-sub {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
 }

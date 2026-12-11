@@ -81,7 +81,7 @@ const t = useT()
   border: 2px solid var(--surface);
   border-radius: 50%;
   background: var(--ink);
-  color: var(--on-color);
+  color: var(--k-on-ink, var(--on-color));
 }
 .label {
   font-size: var(--fs-small);

@@ -275,8 +275,8 @@ const goBack = () => backTo(router, backTarget)
   min-height: 54px;
   margin-top: 14px;
   border-radius: 16px;
-  background: #fff;
-  color: #c7342b;
+  background: var(--k-card, #fff);
+  color: var(--k-sos-ink, #c7342b);
   font-size: 17px;
   font-weight: 900;
   text-decoration: none;
@@ -294,8 +294,8 @@ const goBack = () => backTo(router, backTarget)
   font-weight: 900;
 }
 .actions.two .coming {
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
 }
 .sos-alert {
   min-height: 100dvh;
@@ -450,13 +450,13 @@ const goBack = () => backTo(router, backTarget)
 }
 .btn.call {
   background: var(--call);
-  color: var(--on-color);
+  color: var(--accent-ink);
 }
 /* Seul (pas de numéro de l'enfant) : J'arrive prend la ligne. */
 .btn.handle {
   grid-column: 1 / -1;
   background: var(--ink);
-  color: var(--on-color);
+  color: var(--k-on-ink, var(--on-color));
 }
 .btn:disabled {
   opacity: 0.55;

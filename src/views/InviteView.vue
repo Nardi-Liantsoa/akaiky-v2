@@ -139,13 +139,13 @@ async function accept() {
 }
 .p-av.me {
   margin-left: -12px;
-  border: 3px solid #e4ddd3;
-  background: #fff;
-  color: #1f2330;
+  border: 3px solid var(--k-line, #e4ddd3);
+  background: var(--k-card, #fff);
+  color: var(--k-ink, #1f2330);
   box-sizing: border-box;
 }
 .as-role {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font-weight: 900;
 }
 .can-title {
@@ -159,27 +159,27 @@ async function accept() {
   height: 26px;
   margin-right: 8px;
   border-radius: 50%;
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
   font-size: 12px;
   font-weight: 900;
 }
 .mk.sos {
   border-radius: 8px;
-  background: #fde7e5;
-  color: #c7342b;
+  background: var(--k-red-soft, #fde7e5);
+  color: var(--k-sos-ink, #c7342b);
   font-size: 10px;
 }
 .no .mk {
-  background: #efede6;
-  color: #8a8478;
+  background: var(--k-empty, #efede6);
+  color: var(--k-faint, #8a8478);
 }
 .not-me {
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
   font: inherit;
   font-weight: 900;
   text-decoration: underline;

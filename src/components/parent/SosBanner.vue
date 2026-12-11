@@ -129,8 +129,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   text-decoration: none;
 }
 .b-btn.call {
-  background: #fff;
-  color: #c7342b;
+  background: var(--k-card, #fff);
+  color: var(--k-sos-ink, #c7342b);
 }
 .b-btn.see {
   background: rgb(255 255 255 / 0.18);

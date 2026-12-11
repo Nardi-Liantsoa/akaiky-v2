@@ -139,7 +139,7 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   flex-direction: column;
 }
 .over {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 14px;
   font-weight: 800;
 }
@@ -162,7 +162,7 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   border: 0;
   border-radius: 16px;
   background: none;
-  color: #1f2330;
+  color: var(--k-ink, #1f2330);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -186,19 +186,24 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* Prénom long en malgache (board C, NAR-311) : le texte passe sous l'initiale plutôt que d'être coupé. */
+  flex: 1 1 auto;
+}
+.kid {
+  flex-wrap: wrap;
 }
 .kid-text strong {
   font-size: 16px;
   font-weight: 900;
 }
 .kid-text span {
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 12px;
   font-weight: 800;
 }
 .swipe-hint {
   margin: 0 0 12px;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 700;
   text-align: center;

@@ -79,7 +79,7 @@ const steps = computed(() => {
   flex: none;
   width: 40px;
   padding-top: 8px;
-  color: #5b5f6b;
+  color: var(--k-mute, #5b5f6b);
   font-size: 13px;
   font-weight: 900;
 }
@@ -90,22 +90,22 @@ const steps = computed(() => {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
   font-size: 14px;
   font-weight: 900;
 }
 .tl-mark.press {
   border-radius: 10px;
-  background: #c7342b;
+  background: var(--k-sos, #c7342b);
   color: #fff;
   font-size: 11px;
 }
 .tl-mark.sms {
-  background: #fff1d6;
+  background: var(--k-butter, #fff1d6);
 }
 .ok .tl-mark.call {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
 }
 .tl-body {
@@ -119,7 +119,7 @@ const steps = computed(() => {
   font-weight: 900;
 }
 .tl-body > span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 700;
 }
@@ -128,7 +128,7 @@ const steps = computed(() => {
   opacity: 0.6;
 }
 .ok .tl-body > span {
-  color: #206b4a;
+  color: var(--k-green-ink, #206b4a);
 }
 .chips {
   display: flex;
@@ -139,13 +139,13 @@ const steps = computed(() => {
 .chip {
   padding: 4px 10px;
   border-radius: 999px;
-  background: #efede6;
+  background: var(--k-empty, #efede6);
   font-size: 12px;
   font-weight: 900;
 }
 .chip.ok {
-  background: #e3f2e8;
-  color: #206b4a;
+  background: var(--k-green-soft, #e3f2e8);
+  color: var(--k-green-ink, #206b4a);
 }
 .run-steps {
   display: grid;

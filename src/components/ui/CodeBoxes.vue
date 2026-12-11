@@ -90,7 +90,7 @@ function input(e: Event) {
   background: #8fd3ad;
 }
 .dots.focused .box.current {
-  border-color: #fff;
+  border-color: var(--k-card, #fff);
   box-shadow: none;
 }
 .dots:has(.real[aria-invalid='true']) .box.filled {

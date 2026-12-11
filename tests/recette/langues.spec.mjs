@@ -7,9 +7,11 @@
 import { test, expect, newClient, api } from './support.mjs'
 import { MESSAGES } from '../../src/i18n/messages.ts'
 
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 const PAGES = [
-  // Accueil (refonte NAR-265) : « Bonjour » et le prénom du compte de la recette.
-  ['/espace', (t, name) => t.parent.home.hello(name)],
+  // Accueil (refonte NAR-265) : « Bonjour » (« Bonsoir » le soir, NAR-311) et le prénom du compte de la recette.
+  ['/espace', (t, name) => new RegExp(`^(${esc(t.parent.home.hello(name))}|${esc(t.parent.home.helloEvening(name))})$`)],
   ['/espace/journal', (t) => t.parent.log.title],
   ['/espace/reglages', (t) => t.parent.settings.title],
   ['/espace/famille', (t) => t.parent.family.title],

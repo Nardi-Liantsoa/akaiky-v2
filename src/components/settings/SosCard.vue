@@ -143,7 +143,7 @@ async function toggle() {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--k-card, #fff);
 }
 .sos-label {
   position: relative;
@@ -155,7 +155,7 @@ async function toggle() {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 3px solid #fff;
+  border: 3px solid var(--k-card, #fff);
   animation: sos-wave 2s var(--courbe-entree, ease-out) infinite;
 }
 .wave.late {
@@ -328,7 +328,7 @@ async function toggle() {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--k-card, #fff);
   transition: transform var(--duree-tap, 100ms) var(--courbe-entree, ease-out);
 }
 .siren-switch[aria-checked='true'] .knob {

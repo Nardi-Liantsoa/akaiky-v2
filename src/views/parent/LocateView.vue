@@ -164,7 +164,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   font-weight: 900;
 }
 .place-text span {
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 14px;
   font-weight: 700;
 }
@@ -178,8 +178,8 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   margin: 0;
   padding: 10px 12px;
   border-radius: 14px;
-  background: #f6f3ee;
-  color: #464a55;
+  background: var(--k-bg, #f6f3ee);
+  color: var(--k-soft, #464a55);
   font-size: 13px;
   font-weight: 800;
 }
@@ -201,12 +201,12 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
   cursor: pointer;
 }
 .act.call {
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
 }
 .act.again {
-  background: #ece6df;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6df);
+  color: var(--k-ink, #1f2330);
 }
 .locate {
   display: flex;

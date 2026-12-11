@@ -35,11 +35,11 @@ async function expectOnline(page: Page) {
   await expect(online(page)).toHaveText(/^En ligne · vu à \d\d:\d\d$/)
   await expect(online(page).locator('.dot')).toHaveCount(1)
 }
-// Ordinateur : pastille de l'enfant dans la liste (texte et teinte du niveau).
-const chip = (page: Page) => page.locator('.kids .kid-state')
+// Ordinateur : pastille de l'enfant sur sa carte (texte et teinte du niveau ; board H, NAR-311).
+const chip = (page: Page) => page.locator('.fiche .kid-state')
 async function expectChip(page: Page, text: string, level: string) {
   await expect(chip(page)).toHaveText(text)
-  await expect(page.locator('.kids .kid')).toHaveClass(new RegExp(`\\btone-${level}\\b`))
+  await expect(chip(page)).toHaveClass(new RegExp(`\\btone-${level}\\b`))
 }
 const stateRegion = (page: Page) => page.getByRole('region', { name: 'État du téléphone de Fy' })
 
@@ -242,7 +242,7 @@ test('jamais de relevé du téléphone : ni « En ligne » ni « En sécurité �
   await page.setViewportSize(DESKTOP)
   await expect(page.getByText('Pas encore de nouvelles du téléphone')).toBeVisible()
   await expect(chip(page)).toHaveCount(0)
-  await expect(page.locator('.kids .kid')).not.toHaveAccessibleName(/En sécurité/)
+  await expect(page.locator('.fiche')).not.toContainText('En sécurité')
 })
 
 // « Actualiser » (02/12/2026, ordinateur) : le serveur réveille le téléphone, l'état est relu
