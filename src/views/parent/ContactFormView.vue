@@ -85,7 +85,12 @@ const prefilled = () => {
   const q = route.query.phone
   return !id.value && isE164(q) ? formatPhone(q) : ''
 }
-watch([childId, id], () => { filledFor = null; name.value = ''; phone.value = prefilled(); color.value = null; suggested.value = null; memberUserId.value = null; confirming.close(); error.value = ''; nameError.value = ''; phoneError.value = '' }, { immediate: true })
+// Ajout depuis « Commencez par la famille » (NAR-311) : nom et membre lié lus dans l'adresse et vérifiés
+// (uuid, 40 caractères au plus) ; le numéro reste à saisir. Le serveur valide le lien de toute façon.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const prefilledMember = () => { const q = route.query.member; return !id.value && typeof q === 'string' && UUID.test(q) ? q.toLowerCase() : null }
+const prefilledName = () => { const q = route.query.name; return !id.value && typeof q === 'string' && length(q.trim()) <= 40 ? q.trim() : '' }
+watch([childId, id], () => { filledFor = null; name.value = prefilledName(); phone.value = prefilled(); color.value = null; suggested.value = null; memberUserId.value = prefilledMember(); confirming.close(); error.value = ''; nameError.value = ''; phoneError.value = '' }, { immediate: true })
 watch(existing, (c) => {
   if (c && c.id !== filledFor) {
     filledFor = c.id

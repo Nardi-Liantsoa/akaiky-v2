@@ -28,6 +28,9 @@
 //                              STATUS_REFRESH_WINDOW_MS, par membre et par enfant. Rend
 //                              { requestedAt, devices, woken, pending } (heure du serveur ; si un
 //                              réveil récent est réutilisé, l'heure de ce réveil).
+//   PUT|DELETE /children/:id/back-online  tout membre, aucun champ (NAR-311) : pose ou retire SA
+//                              demande « Me prévenir quand il revient » ; rend { watching }. Lue dans
+//                              `backOnlineWatch` de GET …/status. BACK_ONLINE_MAX par heure.
 import { HttpError, audit, isUuid } from '../lib.js'
 import { withTransaction } from '../db.js'
 import { ROLES, requireOwnFamily } from '../families.js'
@@ -42,6 +45,9 @@ export const HEARTBEAT_MAX = 10
 // Demande d'état par un parent : 6 par 10 minutes, par membre et par enfant.
 export const STATUS_REFRESH_MAX = 6
 export const STATUS_REFRESH_WINDOW_MS = 10 * 60_000
+// « Me prévenir quand il revient » (NAR-311) : 20 changements par heure, par membre et par enfant.
+export const BACK_ONLINE_MAX = 20
+export const BACK_ONLINE_WINDOW_MS = 60 * 60_000
 // Un téléphone déjà réveillé depuis moins de 20 s n'est pas réveillé une seconde fois.
 const STATUS_WAKE_DEDUP_S = 20
 export const HEARTBEAT_WINDOW_MS = 5 * 60_000
@@ -203,6 +209,29 @@ export async function childStatusRoutes(app) {
       return { requestedAt, devices: devices.length, woken, pending }
     })
   })
+  // « Me prévenir quand il revient » (NAR-311) : tout membre, aucun champ ; PUT pose la demande de CE
+  // membre (idempotent), DELETE la retire. Consommée par le prochain signal d'un téléphone actif de
+  // l'enfant (applyHeartbeat), qui le prévient par une notification `back_online`. Autre famille → 404.
+  const watchLimit = createLimiter({ max: BACK_ONLINE_MAX, windowMs: BACK_ONLINE_WINDOW_MS })
+  const backOnline = (watch) => async (req) => {
+    if (req.body != null && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) throw new HttpError(400, 'Requête invalide.')
+    if (Object.keys(req.query ?? {}).length) throw new HttpError(400, 'Requête invalide.')
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rowCount: known } = await db.query('SELECT 1 FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!known) throw childNotFound()
+    if (!watchLimit(`${req.user.id}:${req.params.id}`)) throw new HttpError(429, 'Trop de demandes. Réessayez plus tard.', 'back_online_rate_limited')
+    if (watch) {
+      await db.query(
+        `INSERT INTO back_online_watches(family_id, child_id, user_id) VALUES ($1, $2, $3)
+         ON CONFLICT (child_id, user_id) DO UPDATE SET created_at = now()`, [own.familyId, req.params.id, req.user.id])
+    } else {
+      await db.query('DELETE FROM back_online_watches WHERE child_id = $1 AND family_id = $2 AND user_id = $3', [req.params.id, own.familyId, req.user.id])
+    }
+    return { watching: watch }
+  }
+  app.put('/children/:id/back-online', backOnline(true))
+  app.delete('/children/:id/back-online', backOnline(false))
   app.get('/children/:id/status', async (req) => {
     if (!isUuid(req.params.id)) throw childNotFound()
     const own = await requireOwnFamily(db, req, ROLES)
@@ -215,8 +244,12 @@ export async function childStatusRoutes(app) {
       `SELECT device_id, kind, opened_at FROM device_alerts
         WHERE child_id = $1 AND family_id = $2 AND closed_at IS NULL AND device_id = ANY($3::uuid[])
         ORDER BY opened_at, kind`, [child.id, own.familyId, devices.map((d) => d.id)]) : { rows: [] }
+    // « Me prévenir quand il revient » (NAR-311) : la demande de CE membre seulement.
+    const { rowCount: watching } = await db.query(
+      'SELECT 1 FROM back_online_watches WHERE child_id = $1 AND family_id = $2 AND user_id = $3', [child.id, own.familyId, req.user.id])
     // Champ par champ : ni famille, ni enfant, ni version du téléphone.
     return {
+      backOnlineWatch: watching > 0,
       devices: devices.map((d) => ({
         id: d.id,
         model: d.model,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
+import PairedSuccess from '../../components/parent/PairedSuccess.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import DrawnCheck from '../../components/ui/DrawnCheck.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -188,9 +189,13 @@ watch(childId, () => {
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else-if="family.status !== 'ready' || children.status !== 'ready'" state="loading" fill />
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
+    <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
+    <template v-else-if="linkedView && justPaired">
+      <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
+      <PairedSuccess :child="child" @dismiss="justPaired = false" />
+    </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="justPaired" class="ok" role="status"><DrawnCheck />{{ t.pairing.paired }}</p>
       <!-- Maquette « Téléphone de Rasoa – refonte vivante » et sa spécification (11/12/2026). -->
       <LinkedPhone
         v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"

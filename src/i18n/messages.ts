@@ -1329,6 +1329,47 @@ const fr = {
       states: { active: 'actif', silent: 'silencieux', revoked: 'retiré' },
       empty: 'Aucun téléphone.'
     }
+  },
+  // Canvas « Encore plus loin » (NAR-311) : hors ligne et injoignable (board A), réussites et pages vides (board G).
+  homeStates: {
+    unverified: (time: string): string => `En ligne à ${time} · non vérifié depuis`,
+    callNoInternet: 'L’appel passe par le réseau téléphonique : il marche sans Internet.',
+    dayPending: 'Sa journée · en attente',
+    mutedAt: (since: string, time: string): string => `Muet depuis ${since} · vu à ${time}`,
+    mutedDay: (since: string, day: string): string => `Muet depuis ${since} · vu le ${day}`,
+    knewAt: (time: string): string => `Ce qu’on savait à ${time}`,
+    knewDay: (day: string): string => `Ce qu’on savait le ${day}`,
+    battery: (n: number): string => `Batterie ${n} %`,
+    networks: { wifi: 'Wi-Fi', mobile: 'réseau mobile', none: 'aucun réseau' },
+    unknownNetwork: 'réseau inconnu',
+    maybeOff: 'Il est peut-être éteint ou sans réseau.',
+    lastPosition: 'Dernière position',
+    notifyBack: 'Me prévenir quand il revient',
+    notifyBackError: 'Impossible d’enregistrer. Réessayez.',
+    paired: {
+      title: (name: string): string => `Le téléphone de ${name} est relié`,
+      lead: 'Il est verrouillé et vous envoie déjà son état.',
+      left: (n: number): string => (n === 0 ? 'Tout est prêt' : `Encore ${n} chose${n > 1 ? 's' : ''} pour qu’il soit prêt`),
+      contacts: 'Qui peut l’appeler',
+      code: 'Son code parent',
+      schedules: 'Ses horaires d’école',
+      done: 'fait',
+      start: 'Commencer',
+      seePhone: 'Voir son téléphone'
+    },
+    contactsEmpty: {
+      title: 'Personne ne peut encore l’appeler',
+      family: 'Commencez par la famille',
+      add: 'Ajouter',
+      addNamed: (name: string): string => `Ajouter ${name}`,
+      other: 'Ou un autre numéro',
+      you: (name: string): string => `${name} (vous)`
+    },
+    schedulesEmpty: {
+      question: 'L’école commence à quelle heure ?',
+      hint: 'Du lundi au vendredi, jusqu’à 16:00. Vous pourrez tout changer.',
+      startAt: (time: string): string => `L’école commence à ${time}`
+    }
   }
 }
 
@@ -2562,6 +2603,46 @@ const mg: Messages = {
       states: { active: 'miasa', silent: 'mangina', revoked: 'nesorina' },
       empty: 'Tsy misy finday.'
     }
+  },
+  homeStates: {
+    unverified: (time: string): string => `An-tserasera tamin’ny ${time} · tsy voamarina hatramin’izay`,
+    callNoInternet: 'Mandalo amin’ny tambajotran’ny finday ny antso : mandeha na tsy misy Internet aza.',
+    dayPending: 'Ny androny · miandry',
+    mutedAt: (since: string, time: string): string => `Mangina nanomboka ${since} · hita tamin’ny ${time}`,
+    mutedDay: (since: string, day: string): string => `Mangina nanomboka ${since} · hita ny ${day}`,
+    knewAt: (time: string): string => `Izay fantatra tamin’ny ${time}`,
+    knewDay: (day: string): string => `Izay fantatra ny ${day}`,
+    battery: (n: number): string => `Bateria ${n} %`,
+    networks: { wifi: 'Wi-Fi', mobile: 'tambajotra finday', none: 'tsy misy tambajotra' },
+    unknownNetwork: 'tambajotra tsy fantatra',
+    maybeOff: 'Mety maty na tsy misy tambajotra izy.',
+    lastPosition: 'Toerana farany',
+    notifyBack: 'Ampahafantaro ahy rehefa miverina izy',
+    notifyBackError: 'Tsy voatahiry. Andramo indray.',
+    paired: {
+      title: (name: string): string => `Mifandray ny findain’i ${name}`,
+      lead: 'Mihidy izy ary efa mandefa ny toetrany aminao.',
+      left: (n: number): string => (n === 0 ? 'Vonona daholo' : `Zavatra ${n} sisa vao vonona izy`),
+      contacts: 'Iza no afaka miantso azy',
+      code: 'Ny kaody ray aman-dreniny',
+      schedules: 'Ny ora fianarany',
+      done: 'vita',
+      start: 'Hanomboka',
+      seePhone: 'Jereo ny findainy'
+    },
+    contactsEmpty: {
+      title: 'Mbola tsy misy afaka miantso azy',
+      family: 'Atombohy amin’ny fianakaviana',
+      add: 'Ampio',
+      addNamed: (name: string): string => `Ampio i ${name}`,
+      other: 'Na laharana hafa',
+      you: (name: string): string => `${name} (ianao)`
+    },
+    schedulesEmpty: {
+      question: 'Amin’ny firy no manomboka ny sekoly ?',
+      hint: 'Alatsinainy ka hatramin’ny zoma, hatramin’ny 16:00. Azonao ovaina avokoa.',
+      startAt: (time: string): string => `Manomboka amin’ny ${time} ny sekoly`
+    }
   }
 }
 
@@ -3791,6 +3872,46 @@ const en: Messages = {
       state: 'State',
       states: { active: 'active', silent: 'silent', revoked: 'removed' },
       empty: 'No phones.'
+    }
+  },
+  homeStates: {
+    unverified: (time: string): string => `Online at ${time} · not checked since`,
+    callNoInternet: 'Calls go through the phone network: they work without Internet.',
+    dayPending: 'Their day · waiting',
+    mutedAt: (since: string, time: string): string => `Silent for ${since} · seen at ${time}`,
+    mutedDay: (since: string, day: string): string => `Silent for ${since} · seen on ${day}`,
+    knewAt: (time: string): string => `What we knew at ${time}`,
+    knewDay: (day: string): string => `What we knew on ${day}`,
+    battery: (n: number): string => `Battery ${n}%`,
+    networks: { wifi: 'Wi-Fi', mobile: 'mobile network', none: 'no network' },
+    unknownNetwork: 'network unknown',
+    maybeOff: 'It may be switched off or out of signal.',
+    lastPosition: 'Last position',
+    notifyBack: 'Tell me when it’s back',
+    notifyBackError: 'Couldn’t save. Try again.',
+    paired: {
+      title: (name: string): string => `${name}’s phone is linked`,
+      lead: 'It is locked and already sends you its status.',
+      left: (n: number): string => (n === 0 ? 'All set' : `${n} more thing${n > 1 ? 's' : ''} to get it ready`),
+      contacts: 'Who can call',
+      code: 'Parent code',
+      schedules: 'School hours',
+      done: 'done',
+      start: 'Start',
+      seePhone: 'See the phone'
+    },
+    contactsEmpty: {
+      title: 'No one can call yet',
+      family: 'Start with the family',
+      add: 'Add',
+      addNamed: (name: string): string => `Add ${name}`,
+      other: 'Or another number',
+      you: (name: string): string => `${name} (you)`
+    },
+    schedulesEmpty: {
+      question: 'What time does school start?',
+      hint: 'Monday to Friday, until 16:00. You can change everything.',
+      startAt: (time: string): string => `School starts at ${time}`
     }
   }
 }
