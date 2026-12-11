@@ -102,10 +102,10 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
 
 <template>
   <section class="locate">
-    <!-- Refonte (NAR-270, PDF page 14) : « ‹ Où est Fy ? », note, carte, position, « Actualiser la position ». -->
+    <!-- Canvas, board 33 (NAR-306) : la carte en grand (fond auto-hébergé), l'enfant à sa couleur entouré de sa
+         précision ; dessous, la réponse en une phrase, l'âge et la précision du relevé, la transparence envers
+         l'enfant, puis Appeler à côté de Redemander. Rien de plus n'est montré ni envoyé qu'avant. -->
     <PageHeader :back="{ name: 'espace' }" :back-label="t.locate.back" :title="t.locate.title(name)" />
-    <p class="seen"><AppIcon name="info" :size="18" />{{ t.locate.seen(name) }}</p>
-
     <StatusBlock v-if="missing" state="empty" card :text="t.locate.notFound" />
     <template v-else>
       <div class="map panel">
@@ -115,22 +115,99 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         />
         <FakeMap v-else :marker="position ? (fresh ? 'dot' : 'pin') : 'none'" :tone="position && !fresh ? 'offline' : 'ok'" />
       </div>
-      <div class="place panel" role="status">
-        <span class="dot" :class="{ off: !fresh }" aria-hidden="true" />
-        <div>
-          <strong v-if="position">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }}</strong>
-          <span v-if="statusText">{{ statusText }}</span>
-          <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="note">{{ t.locate.mapUnavailable }}</span>
+      <div class="sheet-card">
+        <div class="place" role="status">
+          <span class="dot" :class="{ off: !fresh }" aria-hidden="true" />
+          <div class="place-text">
+            <strong>{{ position ? (fresh ? t.locate.isHere(name) : t.locate.wasHere(name)) : t.locate.waitingFor(name) }}</strong>
+            <span v-if="statusText">{{ statusText }}</span>
+            <!-- Carte indisponible ou hors de Madagascar : les coordonnées, seule façon de lire la position. -->
+            <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="coords">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }} · {{ t.locate.mapUnavailable }}</span>
+          </div>
+        </div>
+        <p class="seen"><AppIcon name="info" :size="18" />{{ t.locate.childSees(name) }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <div class="acts">
+          <a v-if="child?.phone" class="act call" :href="`tel:${child.phone}`">{{ t.children.card.callChild(name) }}</a>
+          <button v-if="(asked && !watching && !fresh) || failed || fresh" type="button" class="act again" :disabled="busy" @click="ask">{{ t.locate.askAgain }}</button>
         </div>
       </div>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button v-if="(asked && !watching && !fresh) || failed" type="button" class="btn btn-tinted" :disabled="busy" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.retry }}</button>
-      <button v-else-if="fresh" type="button" class="btn btn-tinted" :disabled="busy" @click="ask"><AppIcon name="refresh" :size="20" />{{ t.locate.refresh }}</button>
     </template>
   </section>
 </template>
 
 <style scoped>
+/* Canvas, board 33 (NAR-306). */
+.locate .map {
+  height: min(56vh, 520px);
+  overflow: hidden;
+  border-radius: 24px;
+}
+.sheet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: -24px;
+  position: relative;
+  padding: 18px 16px;
+  border-radius: 24px 24px 22px 22px;
+  background: var(--surface);
+  box-shadow: 0 -6px 18px rgb(31 35 48 / 0.08);
+}
+.place-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.place-text strong {
+  font-size: 20px;
+  font-weight: 900;
+}
+.place-text span {
+  color: #464a55;
+  font-size: 14px;
+  font-weight: 700;
+}
+.coords {
+  font-size: 13px !important;
+}
+.locate .seen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f6f3ee;
+  color: #464a55;
+  font-size: 13px;
+  font-weight: 800;
+}
+.acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 10px;
+}
+.act {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  text-decoration: none;
+  cursor: pointer;
+}
+.act.call {
+  background: #206b4a;
+  color: #fff;
+}
+.act.again {
+  background: #ece6df;
+  color: #1f2330;
+}
 .locate {
   display: flex;
   flex-direction: column;
