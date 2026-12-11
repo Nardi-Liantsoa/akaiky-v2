@@ -60,3 +60,19 @@ export const getJournalDays = (childId: string, from: string, to: string) =>
 // sur 12 jours de Madagascar, les jours où le téléphone s'est manifesté. Des nombres seulement.
 export interface ChildUsage { messages: Record<string, number>, calls: { contactId: string, count: number, lastAt: string }[], activeDays: string[] }
 export const getUsage = (childId: string) => api.get<ChildUsage>(`/children/${encodeURIComponent(childId)}/usage`)
+
+// « La semaine de Rasoa » (NAR-311) : bilan du lundi au dimanche (jour de Madagascar), des nombres seulement.
+// end : un jour de la semaine voulue ; sans lui, la semaine qui finit le dimanche le plus récent.
+export interface WeekDay { day: string, count: number, sos: number }
+export interface ChildWeek {
+  start: string
+  end: string
+  days: WeekDay[]
+  totals: { calls: number, messages: number, sos: number, sosHandled: number, blocked: number, unlocks: number }
+  sosDays: string[]
+  busiestDay: string | null
+  favouriteSlot: QuickSlot | null
+  unlockMinutes: number
+}
+export const getWeek = (childId: string, end?: string) =>
+  api.get<ChildWeek>(`/children/${encodeURIComponent(childId)}/week${end ? `?end=${end}` : ''}`)

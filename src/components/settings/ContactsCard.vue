@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { reorderContacts } from '../../api/contacts'
+import { afterSave, useConfigSync, type RowChange } from '../../composables/useConfigSync'
 import ChildAvatar from '../parent/ChildAvatar.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
@@ -32,6 +33,10 @@ watch(() => props.childId, async (id) => {
   lastCall.value = map
 }, { immediate: true })
 const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+// Ligne modifiée à l'instant (NAR-311, board B) : liseré vert et ce qui a changé, à la place du dernier échange.
+const { rowChange } = useConfigSync()
+const CHANGE_TEXT: Record<RowChange, 'rowName' | 'rowPhone' | 'rowAdded' | 'rowOther'> = { name: 'rowName', phone: 'rowPhone', added: 'rowAdded', other: 'rowOther' }
+const changeOf = (id: string) => { const c = rowChange(props.childId, id); return c ? t.value.sync[CHANGE_TEXT[c]] : null }
 function lineOf(c: { id: string, memberRole: string | null }): string {
   const call = lastCall.value[c.id]
   if (call && (call.kind === 'call_in' || call.kind === 'call_out')) return contactExchange(call.at, call.durationS, childName.value, t.value, locale.value)
@@ -136,6 +141,7 @@ async function save(ids: string[]): Promise<boolean> {
   error.value = ''
   try {
     await reorderContacts(props.childId, ids)
+    afterSave(props.childId)
   } catch (e) {
     error.value = contactErrorText(e, t.value)
     if (!(e instanceof ApiError && e.code === 'order_mismatch')) { busy.value = false; return false }
@@ -163,7 +169,7 @@ async function save(ids: string[]): Promise<boolean> {
     <span class="visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging }">
-      <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" class="row" :class="{ held: dragging === c.id }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
+      <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" class="row" :class="{ held: dragging === c.id, changed: !!changeOf(c.id) }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
         <!-- Rang SOS en carré (foncé : parent, sable : autre) ; glissé pour changer l'ordre. -->
         <span
           class="rank" :class="{ parent: isParent(c), grab: canManage() && shown.length > 1 }" aria-hidden="true"
@@ -173,7 +179,8 @@ async function save(ids: string[]): Promise<boolean> {
           <ChildAvatar :name="c.name" :color="c.avatarColor" :size="40" />
           <span class="who">
             <strong class="name">{{ c.name }}<span v-if="isParent(c)" :id="`contact-role-${c.id}`" class="role">{{ t.contacts.parentPill }}</span></strong>
-            <span class="line">{{ lineOf(c) }}</span>
+            <span v-if="changeOf(c.id)" class="line changed-line">{{ changeOf(c.id) }}</span>
+            <span v-else class="line">{{ lineOf(c) }}</span>
             <span :id="`contact-phone-${c.id}`" class="visually-hidden" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>
         </component>
@@ -272,6 +279,13 @@ async function save(ids: string[]): Promise<boolean> {
   padding: 10px 12px;
   border-radius: 18px;
   background: var(--surface);
+}
+.row.changed {
+  box-shadow: inset 0 0 0 2px #8cbfa2;
+}
+.changed-line {
+  color: #206b4a;
+  font-weight: 800;
 }
 .row.held {
   z-index: 1;

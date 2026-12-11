@@ -6,6 +6,7 @@ import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { formBars } from '../../store/formBar'
 import PushBanner from '../../components/parent/PushBanner.vue'
 import SosBanner from '../../components/parent/SosBanner.vue'
+import SyncSteps from '../../components/settings/SyncSteps.vue'
 import { auth } from '../../store/auth'
 import { family } from '../../store/family'
 
@@ -49,6 +50,8 @@ watch(() => auth.user, (user) => {
   <TabBar v-if="tabsVisible && !alert" />
   <!-- Notification reçue au premier plan (NAR-179). -->
   <PushBanner />
+  <!-- Réglage enregistré, en route vers le téléphone de l'enfant (NAR-311) : suit l'enregistrement d'écran en écran. -->
+  <SyncSteps v-if="!alert" />
 </template>
 
 <style scoped>

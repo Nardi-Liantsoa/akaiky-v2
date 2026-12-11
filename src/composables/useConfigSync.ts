@@ -1,0 +1,107 @@
+import { reactive, readonly } from 'vue'
+import { configSync, saveStep, type SaveStep } from '../lib/configSync'
+import { children, loadChildren } from '../store/children'
+
+// Suivi d'un enregistrement de réglage jusqu'au téléphone de l'enfant (NAR-311, board B) : après chaque
+// enregistrement (contacts, messages, plages, applications, code parent, sirène), GET /api/children relu
+// toutes les 2 s, 30 s au plus, jusqu'à ce que le téléphone ait relu la version qui suit l'enregistrement.
+// État de module : la pastille (SyncSteps, dans la coquille parent) survit au changement d'écran
+// (fiche contact → section Contacts). Rien n'est stocké.
+export const POLL_MS = 2_000
+export const WATCH_MS = 30_000
+// Pastille gardée un instant une fois l'issue connue, puis rangée.
+export const DONE_MS = 4_000
+export const LATE_MS = 8_000
+// Ligne modifiée (liseré vert, « Nom modifié à l'instant ») : 2 minutes.
+export const ROW_MS = 120_000
+
+export type RowChange = 'name' | 'phone' | 'added' | 'other'
+
+const state = reactive({
+  childId: null as string | null,
+  // Version relue juste après l'enregistrement : celle que le téléphone doit atteindre.
+  target: null as number | null,
+  step: 0 as 0 | SaveStep,
+  // Pas appliqué au bout de 30 s : il s'appliquera dès que le téléphone se rallume.
+  late: false,
+  // Ligne modifiée, pour le liseré vert des contacts.
+  row: null as { childId: string, id: string, change: RowChange, at: number } | null
+})
+// Enregistrements faits ici et pas encore appliqués, par enfant (« 1 changement en attente »).
+const saves = reactive<Record<string, number>>({})
+
+let run = 0
+let timer: ReturnType<typeof setTimeout> | null = null
+const clear = () => { if (timer) { clearTimeout(timer); timer = null } }
+
+function hide(mine: number, after: number) {
+  clear()
+  timer = setTimeout(() => { if (mine === run) Object.assign(state, { childId: null, target: null, step: 0, late: false }) }, after)
+}
+
+async function tick(mine: number, childId: string, until: number) {
+  if (mine !== run) return
+  await loadChildren(true).catch(() => {})
+  if (mine !== run) return
+  const child = children.items.find((c) => c.id === childId)
+  // Enfant retiré, serveur antérieur ou enfant sans téléphone : rien à suivre.
+  if (!child || typeof child.configVersion !== 'number' || !child.phoneLastSeenAt) {
+    Object.assign(state, { childId: null, target: null, step: 0, late: false })
+    saves[childId] = 0
+    return
+  }
+  if (state.target === null) state.target = child.configVersion
+  const step = saveStep(child, state.target)
+  state.step = step
+  if (step === 3) {
+    saves[childId] = 0
+    hide(mine, DONE_MS)
+    return
+  }
+  if (Date.now() >= until) {
+    state.late = true
+    hide(mine, LATE_MS)
+    return
+  }
+  clear()
+  timer = setTimeout(() => { void tick(mine, childId, until) }, POLL_MS)
+}
+
+// Appelée après chaque enregistrement réussi d'un réglage de l'enfant. row : la ligne modifiée (contacts).
+export function afterSave(childId: string, row?: { id: string, change: RowChange }): void {
+  const mine = ++run
+  clear()
+  // Téléphone à jour avant cet enregistrement : le compte repart de zéro.
+  const known = children.items.find((c) => c.id === childId)
+  if (known && configSync(known).state === 'synced') saves[childId] = 0
+  saves[childId] = (saves[childId] ?? 0) + 1
+  Object.assign(state, { childId, target: null, step: 1, late: false })
+  if (row) state.row = { childId, ...row, at: Date.now() }
+  void tick(mine, childId, Date.now() + WATCH_MS)
+}
+
+// Pastille fermée à la main : le suivi s'arrête (l'état global de Réglages reste juste).
+export function dismissSync(): void {
+  run++
+  clear()
+  Object.assign(state, { childId: null, target: null, step: 0, late: false })
+}
+
+export function useConfigSync() {
+  return {
+    sync: readonly(state),
+    // Suivi en cours pour cet enfant (« en cours d'envoi » dans l'état global de Réglages).
+    watching: (childId: string) => state.childId === childId && state.step > 0 && state.step < 3 && !state.late,
+    savesOf: (childId: string) => saves[childId] ?? 0,
+    // Ligne modifiée il y a moins de 2 minutes.
+    rowChange: (childId: string, id: string, now = Date.now()): RowChange | null =>
+      (state.row && state.row.childId === childId && state.row.id === id && now - state.row.at < ROW_MS ? state.row.change : null)
+  }
+}
+
+// Tests : état remis à zéro.
+export function resetConfigSync(): void {
+  dismissSync()
+  state.row = null
+  for (const k of Object.keys(saves)) delete saves[k]
+}
