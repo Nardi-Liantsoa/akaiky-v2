@@ -357,6 +357,12 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   `GET /api/children/:id/journal/days?from&to` (tout membre, 62 jours au plus, jours avec activité et `sos`, aucun détail ; autre
   famille 404) et `hours` (par heure de Madagascar, toutes pages) dans la réponse `counts=1` du journal. Écart : filtre « Batterie
   faible » absent (les alertes du téléphone ne sont pas au journal). OTA parent après le serveur.
+  **Comptes d'usage (NAR-299, 11/12/2026)** : `GET /api/children/:id/usage` (`server/src/routes/journal.js`, tout membre, autre
+  famille ou inconnu 404, aucun paramètre sinon 400) : sur 7 jours glissants, messages par emplacement et appels (passés et reçus)
+  par contact de la liste de l'enfant avec l'heure du dernier ; sur 12 jours de Madagascar, les jours où le téléphone s'est
+  manifesté (appel, appel bloqué, sortie du verrou, message, SOS). Nombres et identifiants de contact seulement : ni nom, ni
+  numéro, ni texte, ni position ; aucune table ni migration (journal déjà gardé 90 jours). Écrans : « Cette semaine » (messages
+  rapides), « N appels / 7 j » (fiche contact). Tests : `server/test/journal.test.js`. Serveur puis OTA parent.
 - **Applications autorisées (NAR-143, 19/11/2026)** : inventaire envoyé par le téléphone (`PUT /api/device/apps`,
   paquet, nom, icône PNG 48 px ≤ 4 Ko ; aucune donnée d'usage ; envoyé quand son empreinte change), 4 applications au
   plus choisies par un `owner`/`manager` parmi l'inventaire de l'enfant, reçues dans `allowedApps` de `/api/device/config`.

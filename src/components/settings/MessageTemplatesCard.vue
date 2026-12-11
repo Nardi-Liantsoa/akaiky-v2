@@ -2,7 +2,7 @@
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/http'
-import { getJournal } from '../../api/journal'
+import { getUsage } from '../../api/journal'
 import { getTemplates, putTemplate, type MessageTemplate } from '../../api/messages'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -31,12 +31,10 @@ let weekGen = 0
 watch(() => props.childId, async (id) => {
   const mine = ++weekGen
   week.value = {}
-  const page = await getJournal(id, { kind: 'messages', limit: 100 }).catch(() => null)
-  if (mine !== weekGen || !page) return
-  const since = Date.now() - 7 * 86_400_000
-  const counts: Record<number, number> = {}
-  for (const i of page.items) if (i.kind === 'message' && Date.parse(i.at) >= since) counts[i.slot] = (counts[i.slot] ?? 0) + 1
-  week.value = counts
+  // Comptes du serveur (NAR-299), sur 7 jours, toutes pages confondues.
+  const usage = await getUsage(id).catch(() => null)
+  if (mine !== weekGen || !usage) return
+  week.value = Object.fromEntries(Object.entries(usage.messages).map(([slot, n]) => [Number(slot), n]))
 }, { immediate: true })
 const weekTotal = computed(() => Object.values(week.value).reduce((n, c) => n + c, 0))
 const weekMax = computed(() => Math.max(1, ...Object.values(week.value)))

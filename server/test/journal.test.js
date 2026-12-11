@@ -331,3 +331,45 @@ test('jours avec activité (NAR-290) : jours seulement, SOS signalé, autre fami
   await family(stranger)
   assert.equal((await call(ctx.app, 'GET', `/api/children/${fy.kid.id}/journal/days?from=${today}&to=${today}`, { cookie: stranger.cookie })).statusCode, 404)
 })
+
+test('comptes d’usage (NAR-299) : messages par bouton, appels par contact, jours actifs ; nombres seuls ; autre famille 404', async () => {
+  const owner = await newUser(ctx)
+  await family(owner)
+  const member = await join(owner, 'member')
+  const fy = await pairedChild(owner, 'Fy')
+  const maman = (await call(ctx.app, 'POST', `/api/children/${fy.kid.id}/contacts`, { cookie: owner.cookie, body: { name: 'Maman', phone: '034 12 345 67' } })).json()
+  const papa = (await call(ctx.app, 'POST', `/api/children/${fy.kid.id}/contacts`, { cookie: owner.cookie, body: { name: 'Papa', phone: '034 76 543 21' } })).json()
+  const list = [
+    { id: randomUUID(), kind: 'call_out', contactId: maman.id, name: 'Maman', phone: '+261341234567', startedAt: secondsAgo(30), durationS: 42 },
+    { id: randomUUID(), kind: 'call_in', contactId: maman.id, name: 'Maman', phone: '+261341234567', startedAt: secondsAgo(20), durationS: 10 },
+    { id: randomUUID(), kind: 'call_out', contactId: papa.id, name: 'Papa', phone: '+261347654321', startedAt: secondsAgo(10), durationS: 0 },
+    // Hors de la fenêtre de 7 jours : pas compté.
+    { id: randomUUID(), kind: 'call_out', contactId: papa.id, name: 'Papa', phone: '+261347654321', startedAt: new Date(Date.now() - 8 * 86_400_000).toISOString(), durationS: 5 },
+    { id: randomUUID(), kind: 'call_blocked', phone: '+261329876543', startedAt: secondsAgo(5) }
+  ]
+  assert.equal((await events(fy.device, list)).statusCode, 200)
+  for (const slot of [1, 1, 3]) assert.equal((await message(fy.device, slot)).statusCode, 200)
+
+  const usage = (u, id = fy.kid.id, q = '') => call(ctx.app, 'GET', `/api/children/${id}/usage${q}`, { cookie: u.cookie })
+  const res = await usage(member)
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual(body.messages, { 1: 2, 3: 1 })
+  const byContact = Object.fromEntries(body.calls.map((c) => [c.contactId, c.count]))
+  assert.deepEqual(byContact, { [maman.id]: 2, [papa.id]: 1 })
+  const { rows: [{ today }] } = await ctx.db.query("SELECT to_char(now() AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS today")
+  assert.ok(body.activeDays.includes(today))
+  assert.ok(body.activeDays.length <= 12)
+  // Égaux au journal sur les mêmes 7 jours : appels de Maman.
+  const calls = (await journal(member, fy.kid.id, '?kind=calls&limit=100')).json().items.filter((i) => i.contactId === maman.id)
+  assert.equal(calls.length, byContact[maman.id])
+  // Des nombres et des identifiants seulement : ni nom, ni numéro, ni texte, ni position.
+  assert.doesNotMatch(res.body, /Maman|Papa|\+261|lat|lng|text/)
+
+  // Paramètre inconnu : 400 ; autre famille ou enfant inconnu : 404.
+  assert.equal((await usage(member, fy.kid.id, '?days=30')).statusCode, 400)
+  const stranger = await newUser(ctx)
+  await family(stranger)
+  assert.equal((await usage(stranger)).statusCode, 404)
+  assert.equal((await usage(member, randomUUID())).statusCode, 404)
+})

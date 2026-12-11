@@ -56,3 +56,7 @@ export const getJournal = (childId: string, { kind = 'all', before, limit = 30, 
 export interface JournalDay { day: string, sos: boolean }
 export const getJournalDays = (childId: string, from: string, to: string) =>
   api.get<{ days: JournalDay[] }>(`/children/${encodeURIComponent(childId)}/journal/days?from=${from}&to=${to}`)
+// Comptes d'usage (NAR-299) : sur 7 jours, messages par emplacement et appels par contact (avec le dernier) ;
+// sur 12 jours de Madagascar, les jours où le téléphone s'est manifesté. Des nombres seulement.
+export interface ChildUsage { messages: Record<string, number>, calls: { contactId: string, count: number, lastAt: string }[], activeDays: string[] }
+export const getUsage = (childId: string) => api.get<ChildUsage>(`/children/${encodeURIComponent(childId)}/usage`)
