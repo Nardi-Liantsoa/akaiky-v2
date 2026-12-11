@@ -16,10 +16,18 @@ import AppIcon from '../ui/AppIcon.vue'
 // SOS resté hors ligne (NAR-256) : « SOS sans Internet » et son issue ; la ligne ouvre son déroulé.
 // timeline : ligne de frise de la carte de l'enfant (maquette « Carte Rasoa », NAR-289) : point, titre, heure ;
 // withDate : le jour avant l'heure (dernière activité d'un autre jour).
-const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean, timeline?: boolean, withDate?: boolean }>()
+// rail : chronologie du journal (« Journal plus vivant », NAR-290) : heure, grande pastille reliée aux suivantes par un
+// trait, « Pris en charge en N min » sous un SOS résolu.
+const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean, timeline?: boolean, withDate?: boolean, rail?: boolean }>()
 const t = useT()
 
 const time = computed(() => formatClock(new Date(props.item.at)))
+// Délai de prise en charge d'un SOS résolu, en minutes (au moins 1), pour la chronologie.
+const handledIn = computed(() => {
+  const i = props.item
+  if (!props.rail || i.kind !== 'sos' || i.offline || i.status !== 'handled' || !i.handledAt) return null
+  return Math.max(1, Math.round((Date.parse(i.handledAt) - Date.parse(i.at)) / 60000))
+})
 // Titres et détails selon la maquette (NAR-262, page 3) : « SOS résolu · Hanta a pris en charge à 16:02 »,
 // « « Je suis arrivé » · Message rapide · vu par Maman », « Appel de Maman · Décroché · 2 min 14 s »,
 // « Sortie du verrou · Code parent · 10 min ».
@@ -79,17 +87,19 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
       <time class="tl-at" :datetime="item.at">{{ withDate ? `${formatDay(item.at, locale)} · ${time}` : time }}</time>
     </span>
   </li>
-  <li v-else class="item" :class="view.tone">
+  <li v-else class="item" :class="[view.tone, { rail, msg: item.kind === 'message' }]">
     <!-- Heure à gauche (refonte NAR-266, maquette page 3). -->
     <time class="at" :datetime="item.at">{{ time }}</time>
-    <span class="icon" :class="{ 'icon-chip soft': item.kind !== 'message' }" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
-      <QuickIcon v-if="item.kind === 'message'" :kind="item.slot" :size="20" />
+    <span class="icon" :class="{ 'icon-chip soft': item.kind !== 'message' || rail }" aria-hidden="true" :style="item.kind === 'message' && !rail ? { background: QUICK_TINT[item.slot] } : undefined">
+      <AppIcon v-if="item.kind === 'message' && rail" name="mail" :size="20" />
+      <QuickIcon v-else-if="item.kind === 'message'" :kind="item.slot" :size="20" />
       <AppIcon v-else :size="20" :name="item.kind === 'call_blocked' ? 'blocked' : item.kind === 'unlock' ? 'unlock' : item.kind === 'sos' ? 'warning' : 'phone'" />
     </span>
     <span class="body">
       <!-- SOS : le lien couvre toute la ligne (::after), nommé pour les lecteurs d'écran. -->
       <RouterLink v-if="item.kind === 'sos'" class="title open" :to="{ name: item.offline ? 'sos-run' : 'sos', params: { id: item.id } }" :aria-label="'open' in view ? view.open : undefined">{{ view.title }}</RouterLink>
       <span v-else class="title">{{ view.title }}</span>
+      <span v-if="handledIn !== null" class="handled-in">{{ t.parent.log.live.handledIn(handledIn) }}</span>
       <span v-if="view.detail" class="detail" data-selectable><template v-if="'number' in view && view.number"><span class="number">{{ view.number }}</span>{{ ` · ${view.detail}` }}</template><template v-else>{{ view.detail }}</template></span>
     </span>
     <span v-if="item.kind === 'sos'" class="side"><AppIcon name="chevron-right" :size="20" /></span>
@@ -246,5 +256,59 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 .tl-at {
   color: var(--text-soft);
   font-size: var(--fs-small);
+}
+/* Chronologie (« Journal plus vivant », NAR-290). */
+.rail {
+  position: relative;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-bottom: none;
+}
+.rail .at {
+  width: 48px;
+  padding-top: 11px;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.rail .icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.rail.call .icon { background: var(--tint-sky); color: var(--accent-blue, #2f6fd6); }
+.rail.msg .icon { background: var(--tint-mint); color: var(--accent); }
+.rail.unlock .icon { background: color-mix(in srgb, var(--accent-orange-deep) 14%, transparent); color: var(--accent-orange-deep); }
+.rail .body {
+  padding-top: 2px;
+}
+.rail .title {
+  font-size: 1.02rem;
+}
+.rail:not(:last-child)::before {
+  position: absolute;
+  top: 60px;
+  bottom: -8px;
+  left: calc(48px + 12px + 21px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+  content: '';
+}
+.rail .side {
+  align-self: center;
+}
+.handled-in {
+  order: 3;
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.rail .detail {
+  order: 2;
 }
 </style>

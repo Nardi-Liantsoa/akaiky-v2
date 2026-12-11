@@ -15,11 +15,12 @@ import type { IconName } from '../ui/icons'
 // Refonte (NAR-266, maquette pages 3 et 43) : bouton « Tout · 7 événements » sous le jour, sur toute la
 // largeur, nombre de SOS et d'appels bloqués en pastille rouge ; feuille « Filtrer le journal » (enfant et
 // jour en sous-titre), nombres en pastilles, SOS en rouge et bloqués en orange dès 1.
-const props = defineProps<{ modelValue: JournalFilter, today: JournalToday | null, dayLabel: string, childName: string }>()
+// « Journal plus vivant » (NAR-290) : compact = bouton « Filtrer » de la chronologie ; feuille « Tous les filtres »
+// avec recherche et trois groupes (vue d'ensemble, ce qui demande votre attention, activité), pastilles de couleur.
+const props = defineProps<{ modelValue: JournalFilter, today: JournalToday | null, dayLabel: string, childName: string, compact?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [JournalFilter] }>()
 const t = useT()
-const OPTIONS = ['all', 'sos', 'calls', 'blocked', 'messages', 'unlocks'] as const satisfies readonly JournalFilter[]
-const ICONS: Record<(typeof OPTIONS)[number], IconName> = { all: 'list', sos: 'warning', calls: 'phone', blocked: 'blocked', messages: 'mail', unlocks: 'unlock' }
+const ICONS: Record<JournalFilter, IconName> = { all: 'list', sos: 'warning', calls: 'phone', blocked: 'blocked', messages: 'mail', unlocks: 'unlock' }
 const label = (key: JournalFilter) => (key === 'all' ? t.value.parent.log.filterAll : t.value.parent.log.summary[key])
 const PARTS = ['sos', 'calls', 'blocked', 'messages', 'unlocks'] as const
 const count = (key: JournalFilter) => {
@@ -32,9 +33,18 @@ const hasAlerts = computed(() => alarming('blocked') || alarming('sos'))
 const alerts = computed(() => (count('blocked') ?? 0) + (count('sos') ?? 0))
 const shown = computed(() => { const n = count(props.modelValue); return n === null ? current.value : `${current.value} · ${t.value.parent.log.events(n)}` })
 const current = computed(() => label(props.modelValue))
+const GROUPS = [
+  { key: 'overview', items: ['all'] },
+  { key: 'attention', items: ['sos', 'unlocks'] },
+  { key: 'activity', items: ['calls', 'messages', 'blocked'] }
+] as const
+const query = ref('')
+const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+const groups = computed(() => GROUPS.map((g) => ({ key: g.key, items: g.items.filter((k) => norm(label(k)).includes(norm(query.value.trim()))) })).filter((g) => g.items.length))
 const open = ref(false)
 const opener = ref<HTMLElement | null>(null)
 function show(e: MouseEvent) {
+  query.value = ''
   opener.value = e.currentTarget as HTMLElement
   open.value = true
 }
@@ -46,7 +56,14 @@ function pick(key: JournalFilter) {
 
 <template>
   <button
-    type="button" class="pick" :class="{ active: modelValue !== 'all' }" aria-haspopup="dialog"
+    v-if="compact" type="button" class="compact" :class="{ active: modelValue !== 'all' }" aria-haspopup="dialog"
+    :aria-label="t.parent.log.filterOpen(current) + (hasAlerts ? ` (${t.parent.log.filterHasAlerts})` : '')" @click="show"
+  >
+    <AppIcon name="sliders" :size="18" />
+    <span>{{ modelValue === 'all' ? t.parent.log.live.filter : current }}</span>
+  </button>
+  <button
+    v-else type="button" class="pick" :class="{ active: modelValue !== 'all' }" aria-haspopup="dialog"
     :aria-label="t.parent.log.filterOpen(current) + (hasAlerts ? ` (${t.parent.log.filterHasAlerts})` : '')" @click="show"
   >
     <AppIcon :name="ICONS[modelValue]" :size="18" />
@@ -54,17 +71,25 @@ function pick(key: JournalFilter) {
     <span v-if="hasAlerts" class="badge" aria-hidden="true">{{ alerts }}</span>
     <AppIcon name="chevron-down" :size="18" class="chevron" />
   </button>
-  <ChildSheet v-if="open" :title="t.parent.log.filterSheetTitle" :subtitle="`${childName} · ${dayLabel}`" :opener="opener" @close="open = false">
-    <ul class="options">
-      <li v-for="key in OPTIONS" :key="key">
-        <button type="button" class="option" :class="key" :aria-pressed="modelValue === key" @click="pick(key)">
-          <span class="option-icon icon-chip soft" aria-hidden="true"><AppIcon :name="ICONS[key]" :size="20" /></span>
-          <span class="name">{{ label(key) }}</span>
-          <span v-if="count(key) !== null" class="count" :class="{ alert: alarming(key), [key]: true }">{{ count(key) }}</span>
-          <AppIcon v-if="modelValue === key" name="check" :size="20" class="check" />
-        </button>
-      </li>
-    </ul>
+  <ChildSheet v-if="open" :title="t.parent.log.live.allFilters" :label="t.parent.log.filterSheetTitle" :subtitle="`${childName} · ${dayLabel}`" :opener="opener" @close="open = false">
+    <label class="search">
+      <AppIcon name="search" :size="18" />
+      <input v-model="query" type="search" :placeholder="t.parent.log.live.search" :aria-label="t.parent.log.live.search">
+    </label>
+    <section v-for="g in groups" :key="g.key" class="group" :aria-labelledby="`fg-${g.key}`">
+      <h3 :id="`fg-${g.key}`" class="group-title">{{ t.parent.log.live.groups[g.key] }}</h3>
+      <ul class="options">
+        <li v-for="key in g.items" :key="key">
+          <button type="button" class="option" :class="key" :aria-pressed="modelValue === key" @click="pick(key)">
+            <span class="option-icon" aria-hidden="true"><span class="dot" /></span>
+            <span class="name">{{ label(key) }}</span>
+            <span v-if="count(key) !== null" class="count" :class="{ alert: alarming(key) || (key === 'unlocks' && (count(key) ?? 0) > 0), [key]: true }">{{ count(key) }}</span>
+            <AppIcon v-if="modelValue === key" name="check" :size="20" class="check" />
+          </button>
+        </li>
+      </ul>
+    </section>
+    <p v-if="!groups.length" class="no-match">{{ t.parent.log.live.noMatch }}</p>
     <p class="note">{{ t.parent.log.filterNote }}</p>
   </ChildSheet>
 </template>
@@ -179,11 +204,83 @@ function pick(key: JournalFilter) {
   background: var(--surface-muted);
   color: var(--text);
 }
+.option-icon .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.all .option-icon { background: var(--surface); }
+.all .option-icon .dot { background: var(--border); }
+.sos .option-icon { background: color-mix(in srgb, var(--sos) 14%, transparent); }
+.sos .option-icon .dot { background: var(--sos); }
+.unlocks .option-icon { background: color-mix(in srgb, var(--accent-orange-deep) 16%, transparent); }
+.unlocks .option-icon .dot { background: var(--accent-orange-deep); }
 .calls .option-icon { background: var(--tint-sky); }
-.blocked .option-icon { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.calls .option-icon .dot { background: var(--accent-blue, #2f6fd6); }
 .messages .option-icon { background: var(--tint-mint); }
-.unlocks .option-icon { background: var(--tint-butter); }
-.sos .option-icon { background: color-mix(in srgb, var(--sos) 14%, transparent); color: var(--sos); }
+.messages .option-icon .dot { background: var(--accent); }
+.blocked .option-icon { background: var(--surface-muted); }
+.blocked .option-icon .dot { background: var(--text-mute); }
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 var(--space-2) var(--space-2);
+  padding: 0 14px;
+  min-height: var(--tap);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-mute);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+.search:focus-within {
+  outline: var(--focus-ring);
+}
+.group-title {
+  margin: var(--space-2) var(--space-3) 4px;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.no-match {
+  margin: var(--space-3);
+  color: var(--text-soft);
+  text-align: center;
+}
+.compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.compact.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+.compact:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
 .name {
   flex: 1;
   min-width: 0;
@@ -205,6 +302,12 @@ function pick(key: JournalFilter) {
   background: var(--sos);
   color: var(--on-color);
 }
+.count.alert.unlocks {
+  background: var(--accent-orange-deep);
+  color: var(--on-color);
+}
+.count.calls { background: var(--tint-sky); color: var(--text); }
+.count.messages { background: var(--tint-mint); color: var(--accent-deep); }
 .count.alert.blocked {
   background: var(--accent-orange-deep);
   color: var(--on-color);

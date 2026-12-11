@@ -6,7 +6,8 @@ import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
 import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
-import DayPicker from '../../components/log/DayPicker.vue'
+import WeekStrip from '../../components/log/WeekStrip.vue'
+import DayActivity from '../../components/log/DayActivity.vue'
 import AllowNumberSheet from '../../components/log/AllowNumberSheet.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { formatPhone, isE164 } from '../../lib/phone'
@@ -16,7 +17,7 @@ import { forgetPending } from '../../store/toHandle'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
 import { locale, useT } from '../../composables/useT'
 import { dayKey, formatDay, formatLongDate } from '../../lib/format'
-import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
+import { dayLabel, dayName, dayPart, shiftDay, type DayPart } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
@@ -220,6 +221,23 @@ async function allowed() {
   ;(todoTitle.value ?? chronologyTitle.value)?.focus()
 }
 
+// « Journal plus vivant » (NAR-290) : date en sur-titre, bandeau des SOS du jour, chronologie par moments.
+const headDay = computed(() => { const l = sheetDay.value; return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
+const sosItems = computed(() => items.value.filter((i): i is Extract<JournalItem, { kind: 'sos' }> => i.kind === 'sos'))
+const sosCount = computed(() => today.value?.sos ?? sosItems.value.filter((i) => i.offline || i.status !== 'cancelled').length)
+const sosResolved = computed(() => sosItems.value.every((i) => (i.offline ? true : i.status !== 'active')))
+const sosHandlers = computed(() => [...new Set(sosItems.value.flatMap((i) => (!i.offline && i.handledBy ? [i.handledBy] : [])))].join(', '))
+const total = computed(() => chipCount('all') ?? items.value.length)
+const parts = computed(() => {
+  const out: { part: DayPart, items: JournalItem[] }[] = []
+  for (const i of chronology.value) {
+    const part = dayPart(i.at)
+    const last = out[out.length - 1]
+    if (last?.part === part) last.items.push(i)
+    else out.push({ part, items: [i] })
+  }
+  return out
+})
 // Nom du jour pour la liste (lecteurs d'écran) : le même que celui du sélecteur.
 const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value.parent.log, (d) => formatLongDate(d, locale.value)))
 // Sous-titre de la feuille du filtre (maquette page 43) : « aujourd'hui, 10 décembre ».
@@ -232,26 +250,26 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
   <section v-else>
     <!-- Sélecteur d'enfant à droite du titre, sur la même ligne (maquette 05, NAR-231). -->
     <div class="log-head">
-      <h1>{{ t.parent.log.title }}</h1>
+      <span class="head-titles">
+        <span v-if="listed && current" class="head-day">{{ headDay }}</span>
+        <h1>{{ t.parent.log.title }}</h1>
+      </span>
       <span v-if="listed && current && children.items.length > 1" class="head-switch"><span v-if="desktop" class="switch-label">{{ t.parent.log.deskChild }}</span><ChildSwitcher context="log" /></span>
     </div>
     <template v-if="listed && current">
       <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
-      <div v-if="!desktop" class="filters">
-        <DayPicker v-model="shownDay" :today-key="todayKey" />
-        <LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" />
-      </div>
-      <!-- Ordinateur : une barre, le jour (calendrier, sans flèches : décision du 02/12) et « Aujourd'hui »,
-           puis le filtre du téléphone. -->
-      <div v-else class="bar">
-        <div class="bar-day">
-          <DayPicker v-model="shownDay" :today-key="todayKey" />
-          <button v-if="!isToday" type="button" class="today-link" @click="shownDay = todayKey">{{ t.parent.log.today }}</button>
-        </div>
-        <!-- Même filtre que sur téléphone (bouton et feuille de choix), demande utilisateur du 11/12/2026. -->
-        <div class="bar-filter"><LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" /></div>
-      </div>
+      <!-- Carte semaine et calendrier (« Journal plus vivant », NAR-290), téléphone et ordinateur. -->
+      <WeekStrip v-model="shownDay" :today-key="todayKey" :child-name="current.firstName" :child-id="current.id" class="week-strip" />
+      <!-- SOS du jour : bandeau rouge, « Voir les SOS » filtre la chronologie. -->
+      <section v-if="sosCount > 0 && status === 'ready'" class="sos-day" :aria-label="t.parent.log.live.sosDay(sosCount)">
+        <span class="sos-icon" aria-hidden="true"><AppIcon name="warning" :size="24" /></span>
+        <p class="sos-text">
+          <strong>{{ t.parent.log.live.sosDay(sosCount) }}</strong>
+          <span>{{ sosResolved ? t.parent.log.live.sosAllHandled(sosHandlers) : t.parent.log.live.sosSomeOpen }}</span>
+        </p>
+        <button v-if="filter !== 'sos'" type="button" class="sos-see" @click="filter = 'sos'">{{ t.parent.log.live.seeSos }}</button>
+      </section>
       <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
       <!-- Numéro autorisé depuis « À traiter » : annoncé, sa carte disparaît. -->
@@ -262,7 +280,24 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <div class="desk-main">
       <StatusBlock v-if="status === 'error'" state="error" :text="t.parent.log.loadError" @retry="load" />
       <!-- Jour vide (retour utilisateur du 11/12/2026) : pas de résumé, une grande carte qui occupe la place restante, le message au centre. -->
-      <StatusBlock v-else-if="!items.length" state="empty" card class="empty-big" :text="isToday && filter === 'all' ? t.parent.log.empty : t.parent.log.emptyDay" />
+      <!-- Journée calme (« Journal plus vivant », page 2) : illustration, titre, texte et état du téléphone. -->
+      <section v-else-if="!items.length && filter === 'all'" class="calm card" aria-labelledby="calm-title">
+        <svg class="calm-art" viewBox="0 0 160 110" aria-hidden="true">
+          <circle cx="78" cy="56" r="46" fill="var(--accent-soft)" />
+          <g stroke="#f2c14e" stroke-width="3" stroke-linecap="round"><line x1="122" y1="6" x2="122" y2="13" /><line x1="140" y1="22" x2="133" y2="25" /><line x1="104" y1="12" x2="108" y2="18" /><line x1="140" y1="40" x2="133" y2="38" /></g>
+          <circle cx="122" cy="32" r="12" fill="#f2c14e" />
+          <line x1="22" y1="100" x2="138" y2="100" stroke="color-mix(in srgb, var(--accent) 35%, transparent)" stroke-width="3" stroke-linecap="round" />
+          <path d="M44 99V62h68v37" fill="var(--surface)" />
+          <path d="M34 66 78 32l44 34" fill="none" stroke="var(--accent-deep)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M46 62v37M110 62v37" stroke="var(--accent-deep)" stroke-width="4" stroke-linecap="round" />
+          <rect x="70" y="76" width="16" height="23" rx="2" fill="var(--accent-orange, #e07b4a)" />
+          <path d="M78 58c-3-4-9-2-8 2 1 3 8 7 8 7s7-4 8-7c1-4-5-6-8-2z" fill="#d9473b" />
+        </svg>
+        <h2 id="calm-title" class="calm-title">{{ t.parent.log.live.calmTitle(current.firstName) }}</h2>
+        <p class="calm-text">{{ isToday ? t.parent.log.live.calmText : t.parent.log.live.calmPast }}</p>
+        <p v-if="isToday && current.phoneLastSeenAt" class="calm-pill"><span class="dot" aria-hidden="true" />{{ t.parent.log.live.protected(lastSeen(current.phoneLastSeenAt, t, locale)) }}</p>
+      </section>
+      <StatusBlock v-else-if="!items.length" state="empty" card class="empty-big" :text="t.parent.log.emptyDay" />
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
@@ -280,12 +315,20 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
             <AppButton class="todo-allow" :aria-label="`${t.parent.log.allowShort} ${formatPhone(b.phone ?? '')}`" @click="openAllow(b, $event)">{{ t.parent.log.allowShort }}</AppButton>
           </article>
         </section>
-        <template v-if="chronology.length">
-          <h2 ref="chronologyTitle" class="kicker" tabindex="-1">{{ t.parent.log.chronology }}</h2>
-          <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list" :aria-label="listLabel">
-            <LogItem v-for="i in chronology" :key="i.id" :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
+        <DayActivity v-if="filter === 'all'" :items="items" :total="total" class="activity-card" />
+        <div class="chrono-head">
+          <span class="chrono-titles">
+            <h2 ref="chronologyTitle" class="chrono-title" tabindex="-1">{{ t.parent.log.live.chronology }}</h2>
+            <span class="chrono-sub">{{ t.parent.log.events(chronology.length) }}<template v-if="filter !== 'all'"> · <button type="button" class="show-all" @click="filter = 'all'">{{ t.parent.log.live.showAll }}</button></template></span>
+          </span>
+          <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
+        </div>
+        <section v-for="(g, gi) in parts" :key="`${shownDay}-${filter}-${current.id}-${gi}`" class="part" :aria-label="`${t.parent.log.live.parts[g.part]} · ${listLabel}`">
+          <h3 class="part-head"><span>{{ t.parent.log.live.parts[g.part] }}</span><span class="part-line" aria-hidden="true" /><span class="part-count">{{ t.parent.log.events(g.items.length) }}</span></h3>
+          <ul class="card list rail-list">
+            <LogItem v-for="i in g.items" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
           </ul>
-        </template>
+        </section>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
       </div>
@@ -312,6 +355,165 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
 </template>
 
 <style scoped>
+.head-titles {
+  display: grid;
+}
+.head-day {
+  color: var(--text-soft);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.week-strip,
+.sos-day {
+  margin-bottom: var(--space-4);
+}
+.sos-day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--sos);
+  color: var(--on-color);
+}
+.sos-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 18%);
+}
+.sos-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.sos-text strong {
+  font-size: 1.05rem;
+}
+.sos-see {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--sos);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.activity-card {
+  margin-bottom: var(--space-4);
+}
+.chrono-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-2);
+}
+.chrono-titles {
+  display: grid;
+}
+.chrono-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+.chrono-title:focus-visible {
+  outline: var(--focus-ring);
+}
+.chrono-sub {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.show-all {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.part-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.part-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.part-count {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rail-list {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.calm {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  /* Toute la place restante (retour utilisateur du 11/12/2026) : sous l'en-tête et la carte semaine, au-dessus
+     des onglets ; mesurée par le test (bas de la carte au ras des onglets). */
+  min-height: calc(100dvh - var(--calm-offset, 356px) - var(--safe-top) - var(--safe-bottom));
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+.calm-art {
+  width: 160px;
+  height: 110px;
+}
+.calm-title {
+  margin: var(--space-2) 0 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+.calm-text {
+  max-width: 30ch;
+  margin: 0;
+  color: var(--text-soft);
+}
+.calm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: var(--space-2) 0 0;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+.calm-pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.sos-see:focus-visible,
+.show-all:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
 .log-head {
   display: flex;
   flex-wrap: wrap;
@@ -509,6 +711,9 @@ h1 {
   text-align: center;
 }
 @media (min-width: 1024px) {
+  .calm {
+    --calm-offset: 314px;
+  }
   .empty-big {
     min-height: calc(100dvh - 260px);
   }

@@ -93,3 +93,21 @@ export function relativeTime(iso: string | null, t: Messages, locale: Locale, no
   }
   return t.relative[unit](n)
 }
+
+// Mois et année d'une clé « AAAA-MM » (« Décembre 2026 », « Desambra 2026 ») : carte semaine du journal (NAR-290).
+export function formatMonthYear(month: string, locale: Locale): string {
+  const [y, m] = month.split('-').map(Number)
+  if (!y || !m) return ''
+  if (locale === 'mg') return `${MG_MONTHS[m - 1]} ${y}`
+  const s = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 15)))
+  return s.charAt(0).toLocaleUpperCase() + s.slice(1)
+}
+
+const MG_SHORT_DAYS = ['Alh', 'Alt', 'Tal', 'Alr', 'Alk', 'Zom', 'Asa']
+// Jour court d'une clé « AAAA-MM-JJ » (« LUN », « ALT ») : carte semaine du journal.
+export function formatWeekdayShort(key: string, locale: Locale): string {
+  const d = new Date(`${key}T12:00:00Z`)
+  if (Number.isNaN(d.getTime())) return ''
+  if (locale === 'mg') return MG_SHORT_DAYS[d.getUTCDay()]
+  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', weekday: 'short' }).format(d).replace('.', '')
+}
