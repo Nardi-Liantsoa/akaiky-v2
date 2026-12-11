@@ -9,7 +9,8 @@ import AppIcon from '../ui/AppIcon.vue'
 // depuis (certain), gris = jour antérieur sans information (jamais présenté comme « actif »).
 // activeDays (NAR-299, `GET /api/children/:id/usage`) : jours où le téléphone a envoyé une activité (appel,
 // message, SOS), donc certainement joignable ; comptés comme le jour du dernier signe.
-const props = defineProps<{ lastSeenAt: string, now: Date, activeDays?: string[] }>()
+// bare (canvas, board 12) : sans titre ni lettres des jours ; aujourd'hui, reçu, en vert foncé cerclé.
+const props = defineProps<{ lastSeenAt: string, now: Date, activeDays?: string[], bare?: boolean }>()
 const t = useT()
 const active = computed(() => new Set(props.activeDays ?? []))
 const days = computed(() => {
@@ -20,16 +21,16 @@ const days = computed(() => {
     const d = new Date(base - (11 - i) * 86_400_000)
     const key = d.toISOString().slice(0, 10)
     const state = key === seen || active.value.has(key) ? 'seen' : key > seen ? 'none' : 'unknown'
-    return { key, state, letter: t.value.children.card.weekLetters[(d.getUTCDay() + 6) % 7] }
+    return { key, state, today: key === today, letter: t.value.children.card.weekLetters[(d.getUTCDay() + 6) % 7] }
   })
 })
 </script>
 
 <template>
-  <div class="strip">
-    <p class="head"><span>{{ t.children.card.lastDays(12) }}</span><span v-if="days.some((d) => d.state === 'none')" class="alert"><AppIcon name="alert-circle" :size="16" />{{ t.children.card.noSignSince(formatShortDay(lastSeenAt, locale)) }}</span></p>
+  <div class="strip" :class="{ bare }">
+    <p v-if="!bare" class="head"><span>{{ t.children.card.lastDays(12) }}</span><span v-if="days.some((d) => d.state === 'none')" class="alert"><AppIcon name="alert-circle" :size="16" />{{ t.children.card.noSignSince(formatShortDay(lastSeenAt, locale)) }}</span></p>
     <ol aria-hidden="true">
-      <li v-for="d in days" :key="d.key" :class="d.state"><span class="box" /><span class="letter">{{ d.letter }}</span></li>
+      <li v-for="d in days" :key="d.key" :class="[d.state, { today: d.today }]"><span class="box" /><span v-if="!bare" class="letter">{{ d.letter }}</span></li>
     </ol>
   </div>
 </template>
@@ -64,6 +65,18 @@ li {
 }
 .seen .box {
   background: color-mix(in srgb, var(--call) 55%, var(--surface));
+}
+.bare .seen .box {
+  background: var(--k-green, #206b4a);
+}
+.bare .today.seen .box {
+  outline: 2px solid var(--k-green, #206b4a);
+  outline-offset: 2px;
+}
+.bare .unknown .box,
+.bare .none .box {
+  border: 0;
+  background: var(--k-bg, #efede6);
 }
 .unknown .box {
   background: var(--surface-muted);
