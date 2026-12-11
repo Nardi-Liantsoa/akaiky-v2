@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
-import type { IconName } from '../../components/ui/icons'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
@@ -96,9 +95,9 @@ const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.v
 onBeforeUnmount(() => clearInterval(statusTimer))
 
 // Icônes des trois étapes : réinitialiser, toucher l'écran de bienvenue, scanner le QR.
-const STEP_ICONS: readonly IconName[] = ['refresh', 'smartphone', 'qr']
 // Étape en cours (maquette) : la première tant que le QR n'est pas affiché, la troisième ensuite (scanner).
-const currentStep = computed(() => (qr.value ? 3 : 1))
+const setupStep = ref(1)
+watch(qr, (q) => { if (q) setupStep.value = 3 })
 async function show() {
   if (busy.value) return
   busy.value = true
@@ -182,8 +181,8 @@ watch(childId, () => {
 <template>
   <section>
     <!-- Retour en tête (NAR-195) : on arrive ici depuis la carte de l'accueil. -->
-    <PageHeader class="round-back" :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.title(child.firstName)) : undefined"
-      :subtitle="linkedView && devices[0] ? [devices[0].model, t.pairing.linkedOn(formatDay(devices[0].createdAt, locale))].filter(Boolean).join(' · ') : undefined" />
+    <PageHeader class="round-back" :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.linkTitle) : undefined"
+      :subtitle="linkedView && devices[0] ? [devices[0].model, t.pairing.linkedOn(formatDay(devices[0].createdAt, locale))].filter(Boolean).join(' · ') : linkedView ? undefined : t.pairing.about5" />
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <StatusBlock v-else-if="family.status !== 'ready' || children.status !== 'ready'" state="loading" fill />
@@ -204,21 +203,26 @@ watch(childId, () => {
            un nouveau jeton annule celui d'un QR déjà affiché ailleurs (autre onglet, téléphone). -->
       <!-- Maquette « Configurer le téléphone — mobile » (NAR-289) : « Étape N sur 3 · ≈ 5 min » et sa barre, les étapes
            (titre et précision, l'étape en cours surlignée), le QR, la note en jaune, puis l'attente du téléphone. -->
-      <div class="progress">
-        <p><strong>{{ t.pairing.progress(currentStep, 3) }}</strong><span>{{ t.pairing.duration }}</span></p>
-        <div class="bar" role="progressbar" :aria-valuenow="currentStep" aria-valuemin="0" aria-valuemax="3" :aria-label="t.pairing.progress(currentStep, 3)"><span :style="{ width: currentStep === 1 ? '8%' : '100%' }" /></div>
-      </div>
-      <div class="setup">
-      <ol class="steps card">
-        <li v-for="(s, i) in t.pairing.stepTitles" :key="i" :class="{ current: i + 1 === currentStep }" :aria-current="i + 1 === currentStep ? 'step' : undefined">
-          <span class="step-icon icon-chip" aria-hidden="true"><AppIcon :name="STEP_ICONS[i] ?? 'qr'" :size="22" /><span class="num">{{ i + 1 }}</span></span>
-          <span class="step-text">
-            <span class="visually-hidden">{{ t.pairing.step(i + 1, 3) }}</span><strong>{{ s }}</strong><span class="sub">{{ t.pairing.stepSubs[i] }}</span>
-          </span>
-        </li>
+      <!-- Canvas, board 28 (NAR-305) : un écran par étape, la barre en trois segments nommés, un dessin du téléphone,
+           une consigne ; le QR code n'apparaît qu'à l'étape 3. -->
+      <ol class="segs" :aria-label="t.pairing.progress(setupStep, 3)">
+        <li v-for="(l, i) in t.pairing.stepShort" :key="i" :class="{ done: i + 1 <= setupStep }" :aria-current="i + 1 === setupStep ? 'step' : undefined"><span class="seg-bar" aria-hidden="true" />{{ `${i + 1} · ${l}` }}</li>
       </ol>
-
-      <div class="card qr-card">
+      <section v-if="setupStep < 3" class="card step-card">
+        <div class="art" aria-hidden="true">
+          <span class="art-phone">
+            <AppIcon :name="setupStep === 1 ? 'refresh' : 'smartphone'" :size="30" />
+            <span class="art-bar" />
+          </span>
+          <span class="art-tag">{{ t.pairing.stepTags[setupStep - 1] }}</span>
+        </div>
+        <h2 class="step-title">{{ t.pairing.stepTitles[setupStep - 1] }}</h2>
+        <p class="step-sub">{{ t.pairing.stepSubs[setupStep - 1] }}</p>
+      </section>
+      <p v-if="setupStep === 1" class="lock-box same"><AppIcon name="lock" :size="18" class="lock-ic" /><span>{{ t.pairing.afterLocked }}</span></p>
+      <AppButton v-if="setupStep < 3" block class="next" @click="setupStep++">{{ t.pairing.doneNext }}</AppButton>
+      <div v-else class="card qr-card">
+        <h2 class="step-title">{{ t.pairing.stepTitles[2] }}</h2>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
         <template v-if="qr">
@@ -228,16 +232,13 @@ watch(childId, () => {
           <p class="help">{{ t.pairing.openApp }}</p>
         </template>
         <p v-else-if="expired" class="help" role="status">{{ t.pairing.expired }}</p>
-        <!-- « Annuler » retiré (retour utilisateur du 11/12/2026) : on quitte par la flèche de retour. -->
         <AppButton v-if="!qr" :disabled="busy" @click="show">
           <AppIcon :name="expiresAt || justPaired ? 'refresh' : 'qr'" :size="20" />{{ expiresAt || justPaired ? t.pairing.renew : t.pairing.show }}
         </AppButton>
       </div>
-      </div>
+      <button v-if="setupStep > 1 && !qr" type="button" class="prev" @click="setupStep--">{{ t.pairing.prevStep }}</button>
 
-      <!-- Même note que l'écran du téléphone relié (retour utilisateur du 11/12/2026). -->
-      <p class="lock-box same"><AppIcon name="lock" :size="18" class="lock-ic" /><span>{{ t.pairing.warnA }}<strong>{{ t.pairing.warnLocked }}</strong>{{ t.pairing.warnB }}<strong>{{ t.pairing.warnCode }}</strong>{{ t.pairing.warnC }}</span></p>
-
+      <template v-if="setupStep === 3">
       <h2 class="devices-title">{{ t.pairing.devices }}</h2>
       <StatusBlock v-if="devicesStatus === 'error'" state="error" :text="t.pairing.loadError" @retry="refreshDevices()" />
       <div v-else-if="devicesStatus === 'ready' && !devices.length" class="waiting">
@@ -259,11 +260,118 @@ watch(childId, () => {
         @close="confirming.close()" @confirm="revoke"
       />
       <p v-if="devices.length" class="help">{{ t.pairing.revokeHint }}</p>
+      </template>
     </template>
   </section>
 </template>
 
 <style scoped>
+/* Canvas, board 28 (NAR-305). */
+.segs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.segs li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #8a8478;
+  font-size: 12px;
+  font-weight: 800;
+}
+.segs li.done {
+  color: #2e6fd1;
+  font-weight: 900;
+}
+.seg-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #dde6f6;
+}
+.done .seg-bar {
+  background: #2e6fd1;
+}
+.step-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+}
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 170px;
+  border-radius: 20px;
+  background: #e7eefb;
+}
+.art-phone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 86px;
+  height: 140px;
+  border-radius: 16px;
+  background: #1f2330;
+  color: #fff;
+}
+.art-phone :deep(svg) {
+  color: #fff !important;
+}
+.art-bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: #3a3f4d;
+}
+.art-tag {
+  position: absolute;
+  top: 22px;
+  right: 18px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f4fa3;
+  font-size: 12px;
+  font-weight: 900;
+}
+.step-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+}
+.step-sub {
+  margin: 0;
+  color: #464a55;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.next {
+  min-height: 54px;
+  margin-top: 14px;
+}
+.prev {
+  display: block;
+  margin: 10px auto 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #206b4a;
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}
 h2 {
   font-size: 1.2rem;
   margin: 28px 0 12px;

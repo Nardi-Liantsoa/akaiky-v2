@@ -4,15 +4,13 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type Rout
 import { addChild, removeChild, updateChild } from '../../api/children'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
-import ColorPicker from '../../components/parent/ColorPicker.vue'
 import ConsentCheckbox from '../../components/account/ConsentCheckbox.vue'
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
-import { leastUsedColor, type AvatarColor } from '../../lib/avatar'
+import { AVATAR_COLORS, colorToken, leastUsedColor, tintToken, type AvatarColor } from '../../lib/avatar'
 import { errorText } from '../../lib/errors'
 import { focusFirstInvalid, length } from '../../lib/formErrors'
 import { formatPhone, samePhone } from '../../lib/phone'
-import { backTo } from '../../lib/navigation'
 import { children, dropChild, loadChildren, selectChild, upsertChild } from '../../store/children'
 import { contacts } from '../../store/contacts'
 import { canManage, family, loadFamily } from '../../store/family'
@@ -20,7 +18,6 @@ import AppButton from '../../components/ui/AppButton.vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import ConfirmSheet from '../../components/ui/ConfirmSheet.vue'
 import FormField from '../../components/ui/FormField.vue'
-import FormBar from '../../components/ui/FormBar.vue'
 import PhoneField from '../../components/ui/PhoneField.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import ChildSheet from '../../components/parent/ChildSheet.vue'
@@ -29,6 +26,9 @@ import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 const t = useT()
 const route = useRoute()
+// Numéro replié à l'ajout (board 25) : un lien l'ouvre ; venu de « Appeler » (?focus=phone), il est ouvert.
+const showPhone = ref(route.query.focus === 'phone')
+function openPhone() { showPhone.value = true; void nextTick(() => document.getElementById('child-phone')?.focus()) }
 const router = useRouter()
 const id = computed(() => (typeof route.params.id === 'string' ? route.params.id : null))
 const existing = computed(() => (id.value ? children.items.find((c) => c.id === id.value) ?? null : null))
@@ -225,17 +225,18 @@ async function remove() {
 
 <template>
   <section>
-    <PageHeader :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="!id ? t.children.addTitle : existing ? t.children.editTitle(existing.firstName) : t.children.edit" />
+    <PageHeader :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="!id ? t.children.newTitle : existing ? t.children.editTitle(existing.firstName) : t.children.edit" :subtitle="!id ? t.children.newSteps : undefined" />
     <LoadError v-if="family.status === 'error'" />
     <StatusBlock v-else-if="allowed && id && children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <!-- Un seul bloc pour la famille puis la liste des enfants : annoncé une fois. -->
     <StatusBlock v-else-if="!allowed || (id && children.status !== 'ready')" state="loading" fill />
     <p v-else-if="id && !existing" class="error" role="alert">{{ t.children.notFound }}</p>
     <template v-else>
-    <!-- Aperçu de l'avatar à l'ajout (PDF page 15). -->
-    <div v-if="!id" class="preview" aria-hidden="true">
-      <ChildAvatar :name="name.trim() || '?'" :color="color ?? 'blue'" :size="72" />
-      <span>{{ t.children.avatarPreview }}</span>
+    <!-- Canvas, boards 25 et 21 (NAR-305) : l'avatar et le fond prennent la couleur choisie, le prénom suit la saisie. -->
+    <div class="preview" :style="{ background: tintToken(color ?? 'blue') }" aria-hidden="true">
+      <span class="pv-av" :style="{ boxShadow: `0 0 0 5px #fff, 0 0 0 9px color-mix(in srgb, ${colorToken(color ?? 'blue')} 45%, #fff)` }"><ChildAvatar :name="name.trim() || '?'" :color="color ?? 'blue'" :size="84" /></span>
+      <strong class="pv-name">{{ name.trim() || '\u00a0' }}</strong>
+      <span class="pv-cap">{{ id ? t.children.cardPreview : t.children.homeCard }}</span>
     </div>
     <form id="child-form" ref="form" class="card" novalidate @submit.prevent="save()">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -243,23 +244,20 @@ async function remove() {
         <input v-bind="control" v-model="name" class="input" autocomplete="off" required data-selectable />
       </FormField>
       <!-- Même saisie que le numéro d'un contact ; formulaire réservé aux gestionnaires (allowed). -->
-      <FormField id="child-phone" :label="t.children.phoneNumber" :help="t.children.phoneNumberHelp" v-slot="{ control }">
+      <FormField v-if="id || showPhone || phone" id="child-phone" :label="t.children.phoneOptional" :help="t.children.phoneToCall" v-slot="{ control }">
         <PhoneField v-bind="control" v-model="phone" :country="contacts.country" />
       </FormField>
-      <ColorPicker v-model="color" name="child-color" :legend="t.children.color" :avatar="name" />
-      <ConsentCheckbox v-if="!id" id="child-consent" v-model="consent" :label="t.consent.child" v-model:error="consentError" />
+      <fieldset class="swatches">
+        <legend>{{ t.children.itsColor }}</legend>
+        <label v-for="c in AVATAR_COLORS" :key="c" class="swatch" :class="{ on: color === c }" :style="{ background: colorToken(c) }"><input v-model="color" type="radio" name="child-color" :value="c" :aria-label="t.children.colors[c]" /></label>
+      </fieldset>
+      <button v-if="!id && !showPhone && !phone" type="button" class="add-phone" @click="openPhone">{{ t.children.addPhoneLink }}</button>
     </form>
+    <div v-if="!id" class="card consent-card"><ConsentCheckbox id="child-consent" v-model="consent" :label="t.consent.childNamed(name.trim() || t.children.thisChild)" v-model:error="consentError" /></div>
 
-    <!-- Retrait (PDF page 16) : carte bordée de rouge, titre, conséquences, bouton. -->
-    <section v-if="existing && allowed" class="card danger-card">
-      <h2>{{ t.children.removeTitleCard(existing.firstName) }}</h2>
-      <p class="help">{{ t.children.removeText }}</p>
-      <AppButton variant="ghost" block class="danger" :disabled="busy" @click="confirming.ask(existing.id, $event)"><AppIcon name="trash" :size="20" />{{ t.children.removeButton(existing.firstName) }}</AppButton>
-    </section>
-    <FormBar>
-      <template v-if="id" #cancel><AppButton variant="ghost" :disabled="busy" @click="backTo(router, { name: 'espace' })">{{ t.children.cancel }}</AppButton></template>
-      <AppButton type="submit" form="child-form" :disabled="busy"><AppIcon v-if="!id" name="plus" :size="20" />{{ id ? t.children.save : t.children.addChildButton }}</AppButton>
-    </FormBar>
+    <!-- Une seule action pleine ; « Annuler » est le retour ; retirer en lien rouge, confirmation à part. -->
+    <AppButton type="submit" form="child-form" block class="submit" :disabled="busy">{{ id ? t.children.save : t.children.addNamed(name.trim() || t.children.thisChild) }}</AppButton>
+    <button v-if="existing && allowed" type="button" class="remove-link" :disabled="busy" @click="confirming.ask(existing.id, $event)">{{ t.children.removeFromFamily(existing.firstName) }}</button>
     </template>
     <ConfirmSheet
       v-if="existing && confirming.target.value === existing.id" id="child-remove" :title="t.children.removeTitle(existing.firstName)"
@@ -279,6 +277,99 @@ async function remove() {
 </template>
 
 <style scoped>
+/* Canvas, boards 25 et 21 (NAR-305). */
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 22px 16px;
+  border-radius: 24px;
+}
+.pv-av {
+  border-radius: 50%;
+}
+.pv-name {
+  min-height: 1.2em;
+  font-size: 24px;
+  font-weight: 900;
+}
+.pv-cap {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 800;
+}
+.swatches {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.swatches legend {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 900;
+}
+.swatch {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.swatch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatch.on {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1f2330;
+}
+.swatch:focus-within {
+  outline: 3px solid var(--focus, #2e6fd1);
+  outline-offset: 6px;
+}
+.add-phone {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #206b4a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.consent-card {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 18px;
+}
+.submit {
+  min-height: 54px;
+  margin-top: 12px;
+}
+.remove-link {
+  display: block;
+  margin: 8px auto 0;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: #a3261b;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;
