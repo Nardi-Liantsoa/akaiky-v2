@@ -328,6 +328,10 @@ export async function deviceSessionRoutes(app) {
       const { rows: tpl } = await conn.query(
         'SELECT slot, text_enc FROM quick_message_templates WHERE child_id = $1 AND family_id = $2', [req.device.childId, req.device.familyId])
       const messageTexts = Object.fromEntries(tpl.map((r) => [r.slot, openField(r.text_enc, config.dataKey, templateAad(req.device.childId, r.slot))]))
+      // Icône et couleur choisies (NAR-291) ; un emplacement absent = celles par défaut.
+      const { rows: styles } = await conn.query(
+        'SELECT slot, icon, color FROM quick_message_styles WHERE child_id = $1 AND family_id = $2', [req.device.childId, req.device.familyId])
+      const messageStyles = Object.fromEntries(styles.map((r) => [r.slot, { icon: r.icon, color: r.color }]))
       // Contacts, avec « parent » : lié à un membre owner ou manager (seuls montrés pendant
       // une plage « école », NAR-148). Ni le membre ni son rôle ne partent vers le téléphone.
       const { rows } = await conn.query(
@@ -376,6 +380,7 @@ export async function deviceSessionRoutes(app) {
         // Dernière version de l'app enfant (NAR-170) : { versionCode, url, sha256 } ou null.
         apk,
         messageTexts,
+        messageStyles,
         timezone: fam.timezone,
         allowedApps: apps.map((r) => ({ package: r.package, label: openField(r.label_enc, config.dataKey, allowedAppAad(req.device.childId, r.package)), position: r.position })),
         schedules: plan.map((r) => { const s = scheduleOf(config, r); return { label: s.label, days: s.days, startMin: s.startMin, endMin: s.endMin } }),

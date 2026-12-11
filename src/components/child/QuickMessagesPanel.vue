@@ -4,7 +4,7 @@ import { useT } from '../../composables/useT'
 import QuickIcon from '../messages/QuickIcon.vue'
 import { deviceSession, messageOutbox } from '../../lib/deviceSessionInstance'
 import { formatClock } from '../../lib/format'
-import { QUICK_SLOTS, QUICK_TINT, quickText, type QuickSlot } from '../../lib/quickMessages'
+import { COLOR_STYLE, QUICK_SLOTS, colorOf, iconOf, quickText, type QuickSlot } from '../../lib/quickMessages'
 import { deviceConfig } from '../../composables/useDeviceConfig'
 import { pushSheet } from '../../composables/useSheetStack'
 import AppIcon from '../ui/AppIcon.vue'
@@ -64,6 +64,9 @@ async function send(slot: QuickSlot) {
 
 // Texte du message : celui choisi par un parent (configuration du téléphone), sinon le défaut.
 const label = (slot: QuickSlot) => quickText(slot, t.value.child.quick.texts, deviceConfig.config?.messageTexts?.[slot])
+// Icône et couleur choisies par le parent (NAR-291) ; valeur inconnue ou absente : celles de l'emplacement.
+const styleIcon = (slot: QuickSlot) => iconOf(slot, deviceConfig.config?.messageStyles?.[slot]?.icon)
+const styleColor = (slot: QuickSlot) => colorOf(slot, deviceConfig.config?.messageStyles?.[slot]?.color)
 
 const toast = computed(() => {
   if (!last.value) return ''
@@ -89,10 +92,10 @@ const toastKind = computed(() => (last.value?.state === 'refused' ? 'bad' : last
       <div class="tiles">
         <button
           v-for="slot in QUICK_SLOTS" :key="slot" type="button" class="tile" :class="{ sent: sentSlot === slot }"
-          :style="{ background: QUICK_TINT[slot] }" :disabled="busy" @click="send(slot)"
+          :style="{ background: COLOR_STYLE[styleColor(slot)].bg, color: COLOR_STYLE[styleColor(slot)].ink }" :disabled="busy" @click="send(slot)"
         >
           <span v-if="sentSlot === slot" class="check" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
-          <QuickIcon :kind="slot" :size="48" />
+          <QuickIcon :kind="slot" :size="48" :icon="styleIcon(slot)" />
           <span>{{ label(slot) }}</span>
         </button>
       </div>

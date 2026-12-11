@@ -65,9 +65,13 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
       <div v-if="section" class="head back-row">
         <span class="back-title">
           <BackLink class="round" :to="{ name: 'reglages' }" label="" :aria-label="t.parent.settings.backLabel" />
-          <h1>{{ heading }}</h1>
+          <span class="titles">
+            <h1>{{ heading }}</h1>
+            <!-- Messages rapides (maquette « éditeur fusionné ») : sous-titre, pastille compacte. -->
+            <span v-if="section === 'templates' && current" class="sub">{{ t.templates.subtitle(current.firstName) }}</span>
+          </span>
         </span>
-        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
+        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher :compact="section === 'templates'" /></span>
       </div>
       <div v-if="!section" class="head">
         <h1>{{ heading }}</h1>
@@ -130,6 +134,17 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   margin: 0 0 0 calc(-1 * var(--space-2));
   padding: 0;
   color: var(--text);
+}
+.titles {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.titles .sub {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.3;
 }
 .back-title :deep(.back.round) {
   flex: none;

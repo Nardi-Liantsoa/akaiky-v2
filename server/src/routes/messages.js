@@ -31,6 +31,9 @@ const SEND = {
 }
 // Données associées des textes chiffrés : liés à leur enfant et emplacement, ou au message.
 export const templateAad = (childId, slot) => `quick_message_templates:text:${childId}:${slot}`
+// Icônes et couleurs des messages rapides (NAR-291, 038_message_styles.sql).
+export const MESSAGE_ICONS = ['home', 'car', 'clock', 'smile', 'heart', 'phone', 'food', 'warning']
+export const MESSAGE_COLORS = ['mint', 'peach', 'butter', 'sky', 'lilac', 'rose']
 export const messageTextAad = (id) => `quick_messages:text:${id}`
 // Texte d'un message tel qu'envoyé (NAR-173) ; null = texte par défaut traduit par l'app.
 export const sentText = (config, r) => r.text_enc ? openField(r.text_enc, config.dataKey, messageTextAad(r.id)) : null
@@ -166,7 +169,10 @@ export async function messagesRoutes(app) {
     const childId = await childOf(db, own.familyId, req.params.id)
     const { rows } = await db.query('SELECT slot, text_enc FROM quick_message_templates WHERE child_id = $1 AND family_id = $2', [childId, own.familyId])
     const bySlot = new Map(rows.map((r) => [r.slot, openField(r.text_enc, config.dataKey, templateAad(childId, r.slot))]))
-    return [1, 2, 3, 4].map((slot) => ({ slot, text: bySlot.get(slot) ?? null }))
+    // Icône et couleur (NAR-291) : null = celles par défaut de l'emplacement.
+    const { rows: styles } = await db.query('SELECT slot, icon, color FROM quick_message_styles WHERE child_id = $1 AND family_id = $2', [childId, own.familyId])
+    const styleOf = new Map(styles.map((r) => [r.slot, r]))
+    return [1, 2, 3, 4].map((slot) => ({ slot, text: bySlot.get(slot) ?? null, icon: styleOf.get(slot)?.icon ?? null, color: styleOf.get(slot)?.color ?? null }))
   })
 
   // Corps validé à la main, après les droits : un contact reçoit 403 quoi qu'il envoie.
@@ -177,17 +183,37 @@ export async function messagesRoutes(app) {
       const childId = await childOf(conn, own.familyId, req.params.id)
       const slot = Number(req.params.slot)
       if (![1, 2, 3, 4].includes(slot)) throw new HttpError(404, 'Message introuvable.', 'message_not_found')
-      // Texte libre du parent : 1 à 40 caractères ; null remet le texte par défaut.
+      // Texte libre du parent : 1 à 40 caractères ; null remet le texte par défaut. Icône et couleur (NAR-291) :
+      // listes fermées, null = celles par défaut. Au moins un des trois ; aucun autre champ.
       const body = req.body
-      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'text') throw new HttpError(400, 'Requête invalide.')
-      const value = body.text === null ? null : text(body.text, { min: 1, max: 40, field: 'Texte' })
+      const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null
+      if (!keys || !keys.length || !keys.every((k) => k === 'text' || k === 'icon' || k === 'color')) throw new HttpError(400, 'Requête invalide.')
+      if ('icon' in body && body.icon !== null && !MESSAGE_ICONS.includes(body.icon)) throw new HttpError(400, 'Icône invalide.', 'invalid_icon')
+      if ('color' in body && body.color !== null && !MESSAGE_COLORS.includes(body.color)) throw new HttpError(400, 'Couleur invalide.', 'invalid_color')
+      const hasText = 'text' in body
+      const value = !hasText || body.text === null ? null : text(body.text, { min: 1, max: 40, field: 'Texte' })
       // Enfant verrouillé : deux enregistrements simultanés du même texte n'écrivent qu'une fois.
       await conn.query('SELECT 1 FROM children WHERE id = $1 AND family_id = $2 FOR UPDATE', [childId, own.familyId])
       const { rows: [current] } = await conn.query(
         'SELECT text_enc FROM quick_message_templates WHERE child_id = $1 AND family_id = $2 AND slot = $3', [childId, own.familyId, slot])
       const before = current ? openField(current.text_enc, config.dataKey, templateAad(childId, slot)) : null
-      // Rien ne change : ni écriture, ni audit, ni nouvelle version de la configuration du téléphone.
-      if (before === value) return { slot, text: value }
+      const { rows: [style] } = await conn.query('SELECT icon, color FROM quick_message_styles WHERE child_id = $1 AND family_id = $2 AND slot = $3', [childId, own.familyId, slot])
+      const icon = 'icon' in body ? body.icon : style?.icon ?? null
+      const color = 'color' in body ? body.color : style?.color ?? null
+      const styleChanged = icon !== (style?.icon ?? null) || color !== (style?.color ?? null)
+      if (styleChanged) {
+        if (icon === null && color === null) await conn.query('DELETE FROM quick_message_styles WHERE child_id = $1 AND family_id = $2 AND slot = $3', [childId, own.familyId, slot])
+        else {
+          await conn.query(
+            `INSERT INTO quick_message_styles(family_id, child_id, slot, icon, color) VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (child_id, slot) DO UPDATE SET icon = EXCLUDED.icon, color = EXCLUDED.color, updated_at = now()`,
+            [own.familyId, childId, slot, icon, color])
+        }
+        await audit(conn, req, 'message_style_set', childId, { slot })
+      }
+      const text_ = hasText ? value : before
+      // Texte inchangé (ou absent du corps) : ni écriture, ni audit, ni nouvelle version de la configuration du téléphone.
+      if (!hasText || before === value) return { slot, text: text_, icon, color }
       if (value === null) {
         await conn.query('DELETE FROM quick_message_templates WHERE child_id = $1 AND family_id = $2 AND slot = $3', [childId, own.familyId, slot])
       } else {
@@ -197,7 +223,7 @@ export async function messagesRoutes(app) {
           [own.familyId, childId, slot, sealField(value, config.dataKey, templateAad(childId, slot))])
       }
       await audit(conn, req, 'message_template_set', childId, { slot })
-      return { slot, text: value }
+      return { slot, text: value, icon, color }
     })
   })
 }

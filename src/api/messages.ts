@@ -13,7 +13,8 @@ export async function markShownAsRead(items: { id: string, kind?: string, readBy
 }
 
 // Textes des 4 messages rapides d'un enfant (NAR-173) ; null = texte par défaut traduit.
-export interface MessageTemplate { slot: 1 | 2 | 3 | 4, text: string | null }
+// icon, color (NAR-291) : choix du parent, null = ceux de l'emplacement (un serveur antérieur ne les rend pas).
+export interface MessageTemplate { slot: 1 | 2 | 3 | 4, text: string | null, icon?: string | null, color?: string | null }
 export const getTemplates = (childId: string) => api.get<MessageTemplate[]>(`/children/${encodeURIComponent(childId)}/message-templates`)
-export const putTemplate = (childId: string, slot: number, text: string | null) =>
-  api.put<MessageTemplate>(`/children/${encodeURIComponent(childId)}/message-templates/${slot}`, { text })
+export const putTemplate = (childId: string, slot: number, body: { text?: string | null, icon?: string | null, color?: string | null }) =>
+  api.put<MessageTemplate>(`/children/${encodeURIComponent(childId)}/message-templates/${slot}`, body)

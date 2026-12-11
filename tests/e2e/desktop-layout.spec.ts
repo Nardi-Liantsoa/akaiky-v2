@@ -76,9 +76,10 @@ test('un enregistrement dans la section met à jour son résumé dans la liste, 
   })
   await page.goto('/espace/reglages/messages')
   await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher')
-  await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
+  await page.getByRole('button', { name: /^Modifier le message 2 :/ }).click()
+  await page.getByLabel('Texte du bouton').fill('Viens à l’école')
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-  await expect(row(page, 'Messages rapides')).toContainText('Viens me chercher à l’école')
+  await expect(row(page, 'Messages rapides')).toContainText('Viens à l’école')
 })
 
 test('passer les 1024 px (tablette tournée) garde la section ouverte et la saisie en cours', async ({ page }) => {

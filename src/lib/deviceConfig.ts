@@ -27,7 +27,7 @@ export interface DeviceContact { id: string, name: string, phone: string, positi
 export interface AllowedApp { package: string, label: string, position: number }
 export interface DeviceConfig {
   version: number, country?: string, parentCode?: string | null, remoteUnlockUntil?: string | null, relockRequestedAt?: string | null,
-  messageTexts?: Record<string, string>, schedules?: ScheduleRule[], timezone?: string, sosSiren?: boolean, allowedApps?: AllowedApp[], apk?: ApkInfo | null, contacts: DeviceContact[]
+  messageTexts?: Record<string, string>, messageStyles?: Record<string, { icon: string | null, color: string | null }>, schedules?: ScheduleRule[], timezone?: string, sosSiren?: boolean, allowedApps?: AllowedApp[], apk?: ApkInfo | null, contacts: DeviceContact[]
 }
 export const CONFIG_KEY = 'device-config'
 
@@ -59,6 +59,7 @@ const valid = (v: unknown): v is Cached => {
     && (c.remoteUnlockUntil === undefined || c.remoteUnlockUntil === null || typeof c.remoteUnlockUntil === 'string')
     && (c.relockRequestedAt === undefined || c.relockRequestedAt === null || typeof c.relockRequestedAt === 'string')
     && (c.messageTexts === undefined || (typeof c.messageTexts === 'object' && c.messageTexts !== null && Object.values(c.messageTexts).every((x) => typeof x === 'string')))
+    && (c.messageStyles === undefined || (typeof c.messageStyles === 'object' && c.messageStyles !== null))
     && (c.timezone === undefined || typeof c.timezone === 'string')
     && (c.schedules === undefined || Array.isArray(c.schedules))
     && c.contacts.every((x) => typeof x?.id === 'string' && typeof x.name === 'string' && typeof x.phone === 'string')

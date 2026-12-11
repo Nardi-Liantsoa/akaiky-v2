@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
+import type { Schedule } from '../../api/schedules'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { useSettingsSummary } from '../../composables/useSettingsSummary'
@@ -70,12 +71,33 @@ const current = computed(() => {
   const win = activeWindow(at, enabledSchedules.value, TZ)
   if (!win) return null
   const m = weekMinute(at, TZ) % 1440
-  // La règle dont l'intervalle contient maintenant (des noms peuvent se répéter).
-  const rule = enabledSchedules.value.find((r) => activeWindow(at, [r], TZ)) ?? enabledSchedules.value[0]
-  const span = (rule.endMin - rule.startMin + 1440) % 1440 || 1440
-  const done = (m - rule.startMin + 1440) % 1440
+  // Toutes les plages en cours en même temps (retour utilisateur du 11/12/2026) : la première (ordre du parent) en
+  // tête, les autres en lignes dessous ; chacune avec sa progression et sa fin.
+  const progress = (r: Schedule) => {
+    const span = (r.endMin - r.startMin + 1440) % 1440 || 1440
+    return Math.min(100, Math.max(0, (((m - r.startMin + 1440) % 1440) / span) * 100))
+  }
+  const running = enabledSchedules.value.filter((r) => activeWindow(at, [r], TZ))
+  const rule = running[0] ?? enabledSchedules.value[0]
   const left = win.until ? Math.max(0, Math.round((win.until.getTime() - at.getTime()) / 60_000)) : null
-  return { label: win.label, start: clock(rule.startMin), end: clock(rule.endMin), pct: Math.min(100, Math.max(0, (done / span) * 100)), left }
+  return { id: rule.id, label: rule.label, start: clock(rule.startMin), end: clock(rule.endMin), pct: progress(rule), left, running: running.length }
+})
+// Toutes les activités de la journée (retour utilisateur du 11/12/2026) : les plages actives prévues aujourd'hui
+// (jour de Madagascar), hors celle en tête ; en cours (progression et fin), à venir (début) ou terminées.
+const todayOthers = computed(() => {
+  const at = new Date(now.value)
+  const wm = weekMinute(at, TZ)
+  const day = Math.floor(wm / 1440) % 7
+  const m = wm % 1440
+  return enabledSchedules.value
+    .filter((r) => r.id !== current.value?.id && ((r.days >> day) & 1) === 1)
+    .sort((a, b) => a.startMin - b.startMin)
+    .map((r) => {
+      const on = !!activeWindow(at, [r], TZ)
+      const span = (r.endMin - r.startMin + 1440) % 1440 || 1440
+      const state: 'on' | 'next' | 'done' = on ? 'on' : r.startMin > m ? 'next' : 'done'
+      return { id: r.id, label: r.label, state, start: clock(r.startMin), end: clock(r.endMin), pct: on ? Math.min(100, (((m - r.startMin + 1440) % 1440) / span) * 100) : 0 }
+    })
 })
 const heroTitle = computed(() => {
   const c = current.value, name = props.child.firstName
@@ -103,6 +125,8 @@ const scheduleSegments = computed(() => enabledSchedules.value.flatMap((s, k) =>
 const isParent = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
 const sosFirst = computed(() => (contactList.value.find(isParent) ?? contactList.value[0])?.name ?? null)
 // Nombres de la carte d'état : « — » tant que la lecture n'est pas faite (jamais un 0 faux).
+const effContacts = computed(() => (current.value ? contactList.value.filter(isParent).length : contactList.value.length))
+const effApps = computed(() => (current.value ? 0 : appsData.value?.allowed.length ?? 0))
 const contactsReady = computed(() => contacts.childId === props.child.id && contacts.status === 'ready')
 
 const busy = computed(() => rows.value.some((r) => r.line.status === 'loading'))
@@ -120,7 +144,8 @@ function retryAll() {
     :text="t.parent.settings.summaryError(failed.map((r) => r.title).join(', '))" @retry="retryAll"
   />
   <!-- Carte d'état (page 1) : où en est l'enfant, et ce qui est réglé. -->
-  <section class="hero" :aria-label="live.statusLabel(child.firstName)">
+  <!-- Téléphone injoignable (pas relié, ou pas vu depuis 20 min) : la carte passe en gris. -->
+  <section class="hero" :class="{ unreachable: !online }" :aria-label="live.statusLabel(child.firstName)">
     <span class="hero-deco" aria-hidden="true" /><span class="hero-deco small" aria-hidden="true" />
     <div class="hero-top">
       <span class="hero-av" aria-hidden="true">
@@ -129,7 +154,7 @@ function retryAll() {
       </span>
       <span class="hero-text">
         <strong>{{ heroTitle }}</strong>
-        <span>{{ current ? live.windowOn(current.label) : live.noWindow }}</span>
+        <span>{{ !current ? (todayOthers.length ? live.todayCount(todayOthers.length) : live.noWindow) : todayOthers.length ? live.othersOn(todayOthers.length) : live.windowOn(current.label) }}</span>
       </span>
     </div>
     <template v-if="current">
@@ -140,11 +165,23 @@ function retryAll() {
         <span>{{ current.end }}</span>
       </div>
     </template>
+    <!-- Les autres activités du jour : en cours (progression, fin), à venir (début), terminées (estompées). -->
+    <ul v-if="todayOthers.length" class="hero-others">
+      <li v-for="o in todayOthers" :key="o.id" :class="o.state">
+        <AppIcon name="book" :size="18" />
+        <span class="o-label">{{ o.label }}</span>
+        <span v-if="o.state === 'on'" class="o-bar" aria-hidden="true"><span :style="{ width: `${o.pct}%` }" /></span>
+        <span class="o-end">{{ o.state === 'on' ? o.end : o.state === 'next' ? live.from(o.start) : live.ended(o.end) }}</span>
+      </li>
+    </ul>
     <ul class="hero-stats">
-      <li><strong>{{ contactsReady ? contactList.length : '—' }}</strong><span>{{ live.contacts(contactList.length) }}</span></li>
-      <li><strong>{{ appsData ? appsData.allowed.length : '—' }}</strong><span>{{ live.apps(appsData?.allowed.length ?? 0) }}</span></li>
+      <!-- Pendant une plage (une ou plusieurs, la plus stricte l'emporte) : ce qui marche vraiment sur le téléphone,
+           les contacts parents seuls et aucune application (NAR-148, NAR-143). -->
+      <li><strong>{{ contactsReady ? effContacts : '—' }}</strong><span>{{ live.contacts(effContacts) }}</span></li>
+      <li><strong>{{ appsData ? effApps : '—' }}</strong><span>{{ live.apps(effApps) }}</span></li>
       <li><strong>{{ t.parent.settings.live.sosWord }}</strong><span>{{ !contactsReady ? '—' : contactList.length ? live.sosReady : live.sosTodo }}</span></li>
     </ul>
+    <p v-if="current && current.running > 1" class="hero-note">{{ live.combined }}</p>
   </section>
   <nav :aria-label="t.parent.settings.sectionsLabel" :aria-busy="busy">
     <section v-for="g in groups" :key="g.key" class="group" :aria-labelledby="`group-${g.key}`">
@@ -233,6 +270,71 @@ function retryAll() {
   border-radius: 22px;
   background: var(--settings-hero);
   color: #fff;
+}
+.hero.unreachable {
+  background: #8d8a86;
+}
+.hero.unreachable .hero-dot {
+  border-color: #8d8a86;
+}
+.hero.unreachable .hero-initial {
+  color: #6f6b67;
+}
+.hero-others {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hero-others li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 16%);
+  font-weight: 800;
+}
+.hero-others :deep(svg) {
+  flex: none;
+  color: inherit;
+}
+.hero-others li.done {
+  opacity: 0.6;
+}
+.o-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.o-bar {
+  flex: none;
+  width: 56px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 30%);
+}
+.o-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #fff;
+}
+.o-end {
+  flex: none;
+  font-size: 0.85rem;
+}
+.hero-note {
+  position: relative;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  opacity: 0.92;
 }
 .hero-deco {
   position: absolute;

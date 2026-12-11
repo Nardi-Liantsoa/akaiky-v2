@@ -21,6 +21,10 @@ export const ICONS = {
   // Barre d'onglets parent.
   home: { shapes: [path('M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z')] },
   list: { shapes: [path('M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01')] },
+  // Messages rapides (NAR-291) : cœur, couverts, avion en papier (message test).
+  heart: { shapes: [path('M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z')] },
+  food: { shapes: [path('M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7')] },
+  send: { shapes: [path('M22 2 11 13M22 2l-7 20-4-9-9-4z')] },
   // Plages (NAR-291) : livre ouvert (une plage), lune (idée « Nuit »).
   book: { shapes: [path('M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z'), path('M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z')] },
   moon: { shapes: [path('M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z')] },
