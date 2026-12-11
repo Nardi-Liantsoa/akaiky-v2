@@ -43,3 +43,39 @@ export function clampDay(raw: string, now: Date | string = new Date()): string |
 }
 
 
+
+// Semaine de la carte du journal (« Journal plus vivant », NAR-290) : lundi à dimanche du jour choisi ;
+// si elle déborde sur l'avenir, les 7 jours qui finissent aujourd'hui (on ne montre jamais demain).
+export function weekDays(selected: string, todayKey: string): string[] {
+  const weekday = (noon(selected).getUTCDay() + 6) % 7
+  let start = shiftDay(selected, -weekday)
+  if (shiftDay(start, 6) > todayKey) start = shiftDay(todayKey, -6)
+  return Array.from({ length: 7 }, (_, i) => shiftDay(start, i))
+}
+
+// Grille d'un mois (« AAAA-MM ») de la feuille « Choisir une date », semaine commençant le lundi :
+// null pour les cases vides avant le 1er.
+export function monthGrid(month: string): (string | null)[] {
+  const first = `${month}-01`
+  const lead = (noon(first).getUTCDay() + 6) % 7
+  const out: (string | null)[] = Array.from({ length: lead }, () => null)
+  for (let d = first; d.startsWith(month); d = shiftDay(d, 1)) out.push(d)
+  return out
+}
+
+export const shiftMonth = (month: string, by: number): string => {
+  const d = new Date(`${month}-15T12:00:00Z`)
+  d.setUTCMonth(d.getUTCMonth() + by)
+  return d.toISOString().slice(0, 7)
+}
+
+// Heure à Madagascar (UTC+3, sans heure d'été) d'un instant ISO.
+export const mgHour = (iso: string): number => (new Date(iso).getUTCHours() + 3) % 24
+
+// Moment de la journée d'un événement : nuit (0–5 h), matin (5–12 h), après-midi (12–17 h), soir (17–24 h ; maquette :
+// 17:45 est le soir).
+export type DayPart = 'night' | 'morning' | 'afternoon' | 'evening'
+export function dayPart(iso: string): DayPart {
+  const h = mgHour(iso)
+  return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'
+}

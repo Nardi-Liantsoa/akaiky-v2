@@ -183,7 +183,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
               </RouterLink>
               <!-- Réglages : ouvert à tout membre (l'onglet l'est ; un contact y lit sans modifier). -->
               <RouterLink class="duo-btn" :to="{ name: 'reglages' }" @click="selectChild(c.id)">
-                <AppIcon name="sliders" :size="20" />{{ t.children.card.settings }}
+                <AppIcon name="cog" :size="20" />{{ t.children.card.settings }}
               </RouterLink>
             </nav>
             <RecentActivity :child-id="c.id" :offline="staleOf(c)" :last-seen-at="c.phoneLastSeenAt" :now="now" />

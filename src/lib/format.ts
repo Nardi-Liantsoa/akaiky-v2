@@ -79,7 +79,8 @@ export function dayKey(date: Date): string {
 type Unit = 'minutes' | 'hours' | 'days'
 const INTL_UNIT = { minutes: 'minute', hours: 'hour', days: 'day' } as const
 
-export function relativeTime(iso: string | null, t: Messages, locale: Locale, now: Date = new Date(), intl = globalThis.Intl): string {
+// short : « il y a 5 min » (journal, maquette « Journal plus vivant »).
+export function relativeTime(iso: string | null, t: Messages, locale: Locale, now: Date = new Date(), intl = globalThis.Intl, short = false): string {
   const at = iso ? Date.parse(iso) : Number.NaN
   if (Number.isNaN(at)) return ''
   const minutes = Math.floor((now.getTime() - at) / 60_000)
@@ -88,8 +89,26 @@ export function relativeTime(iso: string | null, t: Messages, locale: Locale, no
     : minutes < 24 * 60 ? ['hours', Math.floor(minutes / 60)] : ['days', Math.floor(minutes / (24 * 60))]
   if (locale !== 'mg' && typeof intl?.RelativeTimeFormat === 'function') {
     try {
-      return new intl.RelativeTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { numeric: 'always' }).format(-n, INTL_UNIT[unit])
+      return new intl.RelativeTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { numeric: 'always', style: short ? 'short' : 'long' }).format(-n, INTL_UNIT[unit])
     } catch { /* langue refusée : textes ci-dessous */ }
   }
   return t.relative[unit](n)
+}
+
+// Mois et année d'une clé « AAAA-MM » (« Décembre 2026 », « Desambra 2026 ») : carte semaine du journal (NAR-290).
+export function formatMonthYear(month: string, locale: Locale): string {
+  const [y, m] = month.split('-').map(Number)
+  if (!y || !m) return ''
+  if (locale === 'mg') return `${MG_MONTHS[m - 1]} ${y}`
+  const s = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 15)))
+  return s.charAt(0).toLocaleUpperCase() + s.slice(1)
+}
+
+const MG_SHORT_DAYS = ['Alh', 'Alt', 'Tal', 'Alr', 'Alk', 'Zom', 'Asa']
+// Jour court d'une clé « AAAA-MM-JJ » (« LUN », « ALT ») : carte semaine du journal.
+export function formatWeekdayShort(key: string, locale: Locale): string {
+  const d = new Date(`${key}T12:00:00Z`)
+  if (Number.isNaN(d.getTime())) return ''
+  if (locale === 'mg') return MG_SHORT_DAYS[d.getUTCDay()]
+  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', weekday: 'short' }).format(d).replace('.', '')
 }

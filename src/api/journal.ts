@@ -40,7 +40,9 @@ export function nextOngoingEnd(items: JournalItem[], now = Date.now()): number |
 }
 export interface JournalToday { calls: number, blocked: number, messages: number, unlocks: number, sos: number }
 // day : la date retenue par le serveur quand un jour est demandé (« today » compris, NAR-244).
-export interface JournalPage { items: JournalItem[], next: string | null, today?: JournalToday, day?: string }
+// hours (NAR-290) : activité par heure de Madagascar du jour, toutes pages confondues (sos : SOS non annulés).
+export interface JournalHour { h: number, n: number, sos: number }
+export interface JournalPage { items: JournalItem[], next: string | null, today?: JournalToday, day?: string, hours?: JournalHour[] }
 
 // counts : nombres du jour demandés (écran Journal, au premier chargement d'un enfant).
 // day : un seul jour « AAAA-MM-JJ » (heure de Madagascar, NAR-233), ou « today » (le jour du serveur,
@@ -49,3 +51,8 @@ export const getJournal = (childId: string, { kind = 'all', before, limit = 30, 
   // include=sos (NAR-252) : cette app sait afficher les SOS dans « Tout » ; offline=1 (NAR-256) : et les SOS
   // restés hors ligne (jamais rendus aux bundles antérieurs ; paramètre à part, qu'un serveur antérieur ignore).
   api.get<JournalPage>(`/children/${encodeURIComponent(childId)}/journal?kind=${kind}&include=sos&offline=1&limit=${limit}${counts ? '&counts=1' : ''}${before ? `&before=${encodeURIComponent(before)}` : ''}${day ? `&day=${day}` : ''}`)
+
+// Jours avec activité (NAR-290) : point sous les jours de la carte semaine et du calendrier ; sos : un SOS ce jour-là.
+export interface JournalDay { day: string, sos: boolean }
+export const getJournalDays = (childId: string, from: string, to: string) =>
+  api.get<{ days: JournalDay[] }>(`/children/${encodeURIComponent(childId)}/journal/days?from=${from}&to=${to}`)

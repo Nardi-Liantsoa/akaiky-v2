@@ -2,7 +2,6 @@
 import { computed, onMounted, provide, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import LoadError from '../../components/family/LoadError.vue'
-import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
 import BackLink from '../../components/ui/BackLink.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
@@ -54,7 +53,7 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
     <BackLink v-if="desktop || !section" class="home-link" :to="{ name: 'espace' }" :label="t.parent.home.title" :aria-label="t.parent.home.backLabel" />
     <header v-if="desktop" class="head">
       <h1>{{ t.parent.settings.title }}</h1>
-      <span v-if="showsCard && current" class="head-switch"><ChildSwitcher v-if="children.items.length > 1" /><span v-else class="only-child"><ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />{{ current.firstName }}</span></span>
+      <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
     </header>
     <!-- Téléphone : sélecteur d'enfant à droite du titre (ou du retour dans une section), sur la
          même ligne, comme sur ordinateur et dans le journal (NAR-231). -->
@@ -64,11 +63,11 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           <BackLink :to="{ name: 'reglages' }" label="" :aria-label="t.parent.settings.backLabel" />
           <h1>{{ heading }}</h1>
         </span>
-        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher v-if="children.items.length > 1" /><span v-else class="only-child"><ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />{{ current.firstName }}</span></span>
+        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
       </div>
       <div v-if="!section" class="head">
         <h1>{{ heading }}</h1>
-        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher v-if="children.items.length > 1" /><span v-else class="only-child"><ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />{{ current.firstName }}</span></span>
+        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
       </div>
     </template>
     <StatusBlock v-if="family.status === 'ready' && children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
@@ -127,12 +126,6 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   overflow-wrap: anywhere;
 }
 /* Un seul enfant : son nom à la place du sélecteur (Réglages dit toujours de qui il s'agit). */
-.only-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 800;
-}
 .head-switch {
   margin-left: auto;
 }

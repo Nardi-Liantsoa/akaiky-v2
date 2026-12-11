@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { appendPage, getJournal, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { journalView, resetJournalView } from '../../store/journalView'
+import { appendPage, getJournal, type JournalHour, JOURNAL_FILTERS, mergeFresh, nextOngoingEnd, type JournalFilter, type JournalItem, type JournalToday } from '../../api/journal'
 import { markShownAsRead } from '../../api/messages'
 import LoadError from '../../components/family/LoadError.vue'
 import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
-import DayPicker from '../../components/log/DayPicker.vue'
+import WeekStrip from '../../components/log/WeekStrip.vue'
+import DayActivity from '../../components/log/DayActivity.vue'
 import AllowNumberSheet from '../../components/log/AllowNumberSheet.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { formatPhone, isE164 } from '../../lib/phone'
@@ -16,12 +18,14 @@ import { forgetPending } from '../../store/toHandle'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
 import { locale, useT } from '../../composables/useT'
 import { dayKey, formatDay, formatLongDate } from '../../lib/format'
-import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
+import { dayLabel, dayName, dayPart, shiftDay, type DayPart } from '../../lib/journalDay'
 import { children, loadChildren, selectedChild } from '../../store/children'
 import { canManage, family, loadFamily } from '../../store/family'
 import AppButton from '../../components/ui/AppButton.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { lastSeen } from '../../lib/childStatus'
+import { relativeTime } from '../../lib/format'
+import { getJournalDays } from '../../api/journal'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 
 // Journal de l'enfant (NAR-152, maquette écran 9) : appels, appels bloqués, déverrouillages
@@ -43,7 +47,10 @@ const alertCount = computed(() => (today.value ? (today.value.sos ?? 0) + (today
 // rendu : la zone role=status existe déjà, le filtre est annoncé.
 const route = useRoute()
 const router = useRouter()
-const filter = ref<JournalFilter>('all')
+// Filtre et jour gardés entre deux visites (journalView) : retour d'un SOS ouvert depuis le journal.
+const filter = toRef(journalView, 'filter')
+// Valeur inconnue (état gardé d'une version précédente pendant le développement) : « Tout ».
+if (!(JOURNAL_FILTERS as readonly string[]).includes(journalView.filter)) journalView.filter = 'all'
 async function takeQueryFilter() {
   const raw = Array.isArray(route.query.kind) ? route.query.kind[0] : route.query.kind
   if (raw === undefined) return
@@ -67,7 +74,7 @@ const refreshToday = () => { todayKey.value = shiftDay(dayKey(new Date()), skewD
 const tick = setInterval(refreshToday, 60_000)
 document.addEventListener('visibilitychange', refreshToday)
 onBeforeUnmount(() => { clearInterval(tick); document.removeEventListener('visibilitychange', refreshToday) })
-const day = ref<string | null>(null)
+const day = toRef(journalView, 'day')
 const isToday = computed(() => day.value === null)
 // Date réellement affichée, rendue par le serveur : « Voir plus » et la relecture du « vu » la
 // redemandent telle quelle (jamais « today » de nouveau : passé minuit, ce serait un autre jour).
@@ -85,6 +92,7 @@ const items = ref<JournalItem[]>([])
 const next = ref<string | null>(null)
 // Nombres du jour affiché (feuille du filtre) ; null pendant le chargement d'un autre enfant ou jour.
 const today = ref<JournalToday | null>(null)
+const hours = ref<JournalHour[] | null>(null)
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 const loadingMore = ref(false)
 const refreshing = ref(false)
@@ -121,6 +129,7 @@ async function load() {
     items.value = page.items
     next.value = page.next
     if (page.today) today.value = page.today
+    hours.value = page.hours ?? null
     status.value = 'ready'
     // Données affichées : la liste redevient nette tout de suite (le « vu » suit en fond).
     refreshing.value = false
@@ -220,6 +229,76 @@ async function allowed() {
   ;(todoTitle.value ?? chronologyTitle.value)?.focus()
 }
 
+// Position gardée en quittant le journal ; rendue au retour quand la liste est relue (le défilement de l'historique
+// arrive avant elle). Gardée seulement vers un SOS : un autre écran repart du haut.
+const restoreScroll = journalView.scroll
+journalView.scroll = 0
+// Vers un autre écran que le SOS : le journal repart de zéro (aujourd'hui, « Tout ») à la prochaine visite.
+onBeforeRouteLeave((to) => {
+  if (to.name === 'sos' || to.name === 'sos-run') { journalView.scroll = window.scrollY; return }
+  resetJournalView()
+})
+if (restoreScroll) {
+  const stopRestore = watch(status, async (st) => {
+    if (st !== 'ready') return
+    stopRestore()
+    await nextTick()
+    window.scrollTo(0, restoreScroll)
+  })
+}
+// Hauteur du haut fixe : « Chronologie » se cale juste dessous.
+const stickyTop = ref<HTMLElement | null>(null)
+const stickyH = ref(0)
+let sizer: ResizeObserver | null = null
+watch(stickyTop, (el) => {
+  sizer?.disconnect()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  sizer = new ResizeObserver(() => { stickyH.value = el.offsetHeight })
+  sizer.observe(el)
+})
+onBeforeUnmount(() => sizer?.disconnect())
+// « Journal plus vivant » (NAR-290) : date en sur-titre, bandeau des SOS du jour, chronologie par moments.
+const headDay = computed(() => { const l = sheetDay.value; return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
+const sosItems = computed(() => items.value.filter((i): i is Extract<JournalItem, { kind: 'sos' }> => i.kind === 'sos'))
+const sosCount = computed(() => today.value?.sos ?? sosItems.value.filter((i) => i.offline || i.status !== 'cancelled').length)
+// Texte « tous résolus » seulement quand tous les SOS du jour sont chargés (filtre et page peuvent en cacher).
+const sosShown = computed(() => sosItems.value.filter((i) => i.offline || i.status !== 'cancelled'))
+const sosAllLoaded = computed(() => sosShown.value.length >= sosCount.value)
+const sosResolved = computed(() => sosShown.value.every((i) => (i.offline ? true : i.status !== 'active')))
+const sosHandlers = computed(() => [...new Set(sosItems.value.flatMap((i) => (!i.offline && i.handledBy ? [i.handledBy] : [])))].join(', '))
+const total = computed(() => chipCount('all') ?? items.value.length)
+const parts = computed(() => {
+  const out: { part: DayPart, items: JournalItem[] }[] = []
+  for (const i of chronology.value) {
+    const part = dayPart(i.at)
+    const last = out[out.length - 1]
+    if (last?.part === part) last.items.push(i)
+    else out.push({ part, items: [i] })
+  }
+  return out
+})
+const seenShort = computed(() => relativeTime(current.value?.phoneLastSeenAt ?? null, t.value, locale.value, new Date(), globalThis.Intl, true))
+// Dernière journée active (journée vide) : jours avec activité des 60 jours précédents, puis ses nombres.
+const lastActive = ref<{ day: string, sos: boolean, counts: { total: number, sos: number } | null } | null>(null)
+let lastGen = 0
+watch(() => [current.value?.id, shownDay.value, status.value, items.value.length] as const, async ([id, d, st, n]) => {
+  const mine = ++lastGen
+  // Pendant la relecture (changement de jour), la carte affichée reste en place : elle ne disparaît pas pour
+  // revenir, et sa ligne de nombres ne s'ajoute pas après coup (retour utilisateur du 11/12/2026).
+  if (!id || n) { lastActive.value = null; return }
+  if (st !== 'ready') return
+  const before = shiftDay(d, -1)
+  const res = await getJournalDays(id, shiftDay(before, -59), before).catch(() => null)
+  const last = res?.days.at(-1)
+  if (mine !== lastGen) return
+  if (!last) { lastActive.value = null; return }
+  if (lastActive.value?.day === last.day && lastActive.value.counts) { lastActive.value = { ...lastActive.value, sos: last.sos }; return }
+  const page = await getJournal(id, { counts: true, limit: 1, day: last.day }).catch(() => null)
+  if (mine !== lastGen) return
+  const c = page?.today
+  lastActive.value = { day: last.day, sos: last.sos, counts: c ? { total: c.calls + c.blocked + c.messages + c.unlocks + c.sos, sos: c.sos } : null }
+}, { immediate: true })
+const lastActiveLabel = computed(() => { if (!lastActive.value) return ''; const l = formatLongDate(new Date(`${lastActive.value.day}T09:00:00Z`), locale.value); return l.charAt(0).toLocaleUpperCase() + l.slice(1) })
 // Nom du jour pour la liste (lecteurs d'écran) : le même que celui du sélecteur.
 const listLabel = computed(() => dayName(shownDay.value, todayKey.value, t.value.parent.log, (d) => formatLongDate(d, locale.value)))
 // Sous-titre de la feuille du filtre (maquette page 43) : « aujourd'hui, 10 décembre ».
@@ -229,29 +308,35 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
 <template>
   <LoadError v-if="family.status === 'error'" />
   <!-- Un seul bloc de chargement (famille, enfants puis journal) : annoncé une fois. -->
-  <section v-else>
+  <section v-else class="journal" :style="{ '--sticky-h': `${stickyH}px` }">
+    <!-- Haut fixe au défilement (retour utilisateur du 11/12/2026) : date, titre, enfant et carte semaine restent
+         à l'écran ; « Chronologie » et son filtre se calent dessous ; SOS du jour et activité défilent. -->
+    <div ref="stickyTop" class="sticky-top">
     <!-- Sélecteur d'enfant à droite du titre, sur la même ligne (maquette 05, NAR-231). -->
     <div class="log-head">
-      <h1>{{ t.parent.log.title }}</h1>
-      <span v-if="listed && current && children.items.length > 1" class="head-switch"><span v-if="desktop" class="switch-label">{{ t.parent.log.deskChild }}</span><ChildSwitcher context="log" /></span>
+      <span class="head-titles">
+        <span v-if="listed && current" class="head-day">{{ headDay }}</span>
+        <h1>{{ t.parent.log.title }}</h1>
+      </span>
+      <span v-if="listed && current" class="head-switch"><span v-if="desktop" class="switch-label">{{ t.parent.log.deskChild }}</span><ChildSwitcher context="log" /></span>
     </div>
     <template v-if="listed && current">
       <!-- Jour puis filtre, l'un sous l'autre (NAR-266) : le jour ouvre le calendrier ; le filtre ouvre une
            feuille de choix avec les nombres de ce jour (les anciennes tuiles, NAR-175, sont retirées). -->
-      <div v-if="!desktop" class="filters">
-        <DayPicker v-model="shownDay" :today-key="todayKey" />
-        <LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" />
-      </div>
-      <!-- Ordinateur : une barre, le jour (calendrier, sans flèches : décision du 02/12) et « Aujourd'hui »,
-           puis le filtre du téléphone. -->
-      <div v-else class="bar">
-        <div class="bar-day">
-          <DayPicker v-model="shownDay" :today-key="todayKey" />
-          <button v-if="!isToday" type="button" class="today-link" @click="shownDay = todayKey">{{ t.parent.log.today }}</button>
-        </div>
-        <!-- Même filtre que sur téléphone (bouton et feuille de choix), demande utilisateur du 11/12/2026. -->
-        <div class="bar-filter"><LogFilter v-model="filter" :today="today" :day-label="sheetDay" :child-name="current.firstName" /></div>
-      </div>
+      <!-- Carte semaine et calendrier (« Journal plus vivant », NAR-290), téléphone et ordinateur. -->
+      <WeekStrip v-model="shownDay" :today-key="todayKey" :child-name="current.firstName" :child-id="current.id" :version="total" class="week-strip" />
+    </template>
+    </div>
+    <template v-if="listed && current">
+      <!-- SOS du jour : bandeau rouge, « Voir les SOS » filtre la chronologie. -->
+      <section v-if="sosCount > 0 && status === 'ready'" class="sos-day" :aria-label="t.parent.log.live.sosDay(sosCount)">
+        <span class="sos-icon" aria-hidden="true"><AppIcon name="warning" :size="24" /></span>
+        <p class="sos-text">
+          <strong>{{ t.parent.log.live.sosDay(sosCount) }}</strong>
+          <span v-if="sosAllLoaded">{{ sosResolved ? t.parent.log.live.sosAllHandled(sosHandlers) : t.parent.log.live.sosSomeOpen }}</span>
+        </p>
+        <button v-if="filter !== 'sos'" type="button" class="sos-see" @click="filter = 'sos'">{{ t.parent.log.live.seeSos }}</button>
+      </section>
       <!-- Filtre choisi : annoncé aux lecteurs d'écran (NAR-243). -->
       <p role="status" class="visually-hidden">{{ filter !== 'all' ? t.parent.log.activeFilter(t.parent.log.summary[filter]) : '' }}</p>
       <!-- Numéro autorisé depuis « À traiter » : annoncé, sa carte disparaît. -->
@@ -262,7 +347,47 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
       <div class="desk-main">
       <StatusBlock v-if="status === 'error'" state="error" :text="t.parent.log.loadError" @retry="load" />
       <!-- Jour vide (retour utilisateur du 11/12/2026) : pas de résumé, une grande carte qui occupe la place restante, le message au centre. -->
-      <StatusBlock v-else-if="!items.length" state="empty" card class="empty-big" :text="isToday && filter === 'all' ? t.parent.log.empty : t.parent.log.emptyDay" />
+      <!-- Journée calme (« Journal plus vivant », page 2) : illustration, titre, texte et état du téléphone. -->
+      <!-- Journée sans aucun événement (quel que soit le filtre) : la journée calme, sans chronologie. -->
+      <template v-else-if="!items.length && (filter === 'all' || total === 0)">
+      <section class="calm card" :class="{ 'with-last': !!lastActive }" aria-labelledby="calm-title">
+        <svg class="calm-art" viewBox="0 0 160 110" aria-hidden="true">
+          <circle cx="78" cy="56" r="46" fill="var(--accent-soft)" />
+          <g stroke="var(--journal-sun)" stroke-width="3" stroke-linecap="round"><line x1="122" y1="6" x2="122" y2="13" /><line x1="140" y1="22" x2="133" y2="25" /><line x1="104" y1="12" x2="108" y2="18" /><line x1="140" y1="40" x2="133" y2="38" /></g>
+          <circle cx="122" cy="32" r="12" fill="var(--journal-sun)" />
+          <line x1="22" y1="100" x2="138" y2="100" stroke="color-mix(in srgb, var(--accent) 35%, transparent)" stroke-width="3" stroke-linecap="round" />
+          <path d="M44 99V62h68v37" fill="var(--surface)" />
+          <path d="M34 66 78 32l44 34" fill="none" stroke="var(--accent-deep)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M46 62v37M110 62v37" stroke="var(--accent-deep)" stroke-width="4" stroke-linecap="round" />
+          <rect x="70" y="76" width="16" height="23" rx="2" fill="var(--journal-door)" />
+          <path d="M78 58c-3-4-9-2-8 2 1 3 8 7 8 7s7-4 8-7c1-4-5-6-8-2z" fill="var(--journal-red)" />
+        </svg>
+        <h2 id="calm-title" class="calm-title">{{ t.parent.log.live.calmTitle(current.firstName) }}</h2>
+        <p class="calm-text">{{ isToday ? t.parent.log.live.calmText : t.parent.log.live.calmPast }}</p>
+        <p v-if="isToday && current.phoneLastSeenAt" class="calm-pill"><span class="dot" aria-hidden="true" />{{ t.parent.log.live.protected(seenShort) }}</p>
+      </section>
+      <!-- Dernière journée active (maquette page 2) : le dernier jour avec de l'activité avant celui-ci (60 jours). -->
+      <button v-if="lastActive" type="button" class="last-active card" :aria-label="t.parent.log.live.lastActiveOpen(lastActiveLabel)" @click="shownDay = lastActive.day">
+        <span class="last-icon" :class="{ sos: lastActive.sos }" aria-hidden="true"><AppIcon :name="lastActive.sos ? 'warning' : 'list'" :size="22" /></span>
+        <span class="last-text">
+          <span class="last-kicker">{{ t.parent.log.live.lastActive }}</span>
+          <strong>{{ lastActiveLabel }}</strong>
+          <span class="last-sum">{{ lastActive.counts ? t.parent.log.live.lastActiveSummary(lastActive.counts.total, lastActive.counts.sos) : '\u00a0' }}</span>
+        </span>
+        <AppIcon name="chevron-right" :size="20" class="last-chev" />
+      </button>
+      </template>
+      <!-- Filtre sans résultat : pas de chronologie (retour utilisateur du 11/12/2026), « Tout afficher » pour en sortir. -->
+      <!-- Filtre sans résultat : rien d'affiché (retour utilisateur du 11/12/2026), seulement l'en-tête de la
+           chronologie pour changer de filtre ou tout afficher. -->
+      <div v-else-if="!items.length" class="chrono-head">
+        <!-- Seulement si la journée a des événements que le filtre écarte. -->
+        <span class="chrono-titles">
+          <h2 class="chrono-title">{{ t.parent.log.live.chronology }}</h2>
+          <span class="chrono-sub">{{ t.parent.log.events(0) }} · <button type="button" class="show-all" @click="filter = 'all'">{{ t.parent.log.live.showAll }}</button></span>
+        </span>
+        <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
+      </div>
       <!-- Un seul jour (NAR-233) : une carte qui défile (NAR-231), nommée pour les lecteurs
            d'écran ; atteignable au clavier. Clé avec jour, filtre et enfant : un autre contenu
            repart en haut. -->
@@ -280,12 +405,20 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
             <AppButton class="todo-allow" :aria-label="`${t.parent.log.allowShort} ${formatPhone(b.phone ?? '')}`" @click="openAllow(b, $event)">{{ t.parent.log.allowShort }}</AppButton>
           </article>
         </section>
-        <template v-if="chronology.length">
-          <h2 ref="chronologyTitle" class="kicker" tabindex="-1">{{ t.parent.log.chronology }}</h2>
-          <ul :key="`${shownDay}-${filter}-${current.id}`" class="card list" :aria-label="listLabel">
-            <LogItem v-for="i in chronology" :key="i.id" :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
+        <DayActivity v-if="filter === 'all'" :items="items" :hours="hours" :total="total" class="activity-card" />
+        <div v-if="chronology.length" class="chrono-head">
+          <span class="chrono-titles">
+            <h2 ref="chronologyTitle" class="chrono-title" tabindex="-1">{{ t.parent.log.live.chronology }}</h2>
+            <span class="chrono-sub">{{ t.parent.log.events(filter === 'all' ? total : chronology.length) }} · <button type="button" class="show-all" :aria-pressed="filter === 'all'" @click="filter = 'all'">{{ t.parent.log.live.showAll }}</button></span>
+          </span>
+          <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
+        </div>
+        <section v-for="(g, gi) in parts" :key="`${shownDay}-${filter}-${current.id}-${gi}`" class="part" :aria-label="`${t.parent.log.live.parts[g.part]} · ${listLabel}`">
+          <h3 class="part-head"><span>{{ t.parent.log.live.parts[g.part] }}</span><span class="part-line" aria-hidden="true" /><span class="part-count">{{ t.parent.log.events(g.items.length) }}</span></h3>
+          <ul class="card list rail-list">
+            <LogItem v-for="i in g.items" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="fallbackAllow" />
           </ul>
-        </template>
+        </section>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
       </div>
       </div>
@@ -312,6 +445,247 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
 </template>
 
 <style scoped>
+.sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: calc(-1 * var(--safe-top, 0px) - 8px) calc(-1 * var(--gutter)) 0;
+  /* Marge sous la carte semaine dans le haut fixe : même espace avant « Chronologie » une fois calé. */
+  padding: calc(var(--safe-top, 0px) + 8px) var(--gutter) var(--space-4);
+  background: var(--bg);
+}
+.sticky-top .week-strip {
+  margin-bottom: 0;
+}
+.chrono-head {
+  position: sticky;
+  top: var(--sticky-h, 0px);
+  z-index: 4;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) var(--space-3);
+  background: var(--bg);
+}
+.head-titles {
+  display: grid;
+}
+.head-day {
+  color: var(--text-soft);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+.week-strip,
+.sos-day {
+  margin-bottom: var(--space-4);
+}
+.sos-day {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--journal-red);
+  color: var(--on-color);
+}
+.sos-icon :deep(svg) {
+  color: var(--on-color, #fff);
+}
+.sos-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 20%);
+}
+.sos-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.sos-text strong {
+  font-size: 1.05rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.sos-see {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--journal-red);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.activity-card {
+  margin-bottom: var(--space-4);
+}
+.chrono-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.chrono-titles {
+  display: grid;
+}
+.chrono-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+.chrono-title:focus-visible {
+  outline: var(--focus-ring);
+}
+.chrono-sub {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.show-all {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.last-active {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.last-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--journal-green);
+}
+.last-icon :deep(svg) {
+  color: inherit;
+}
+.last-icon.sos {
+  background: color-mix(in srgb, var(--journal-red) 14%, transparent);
+  color: var(--journal-red);
+}
+.last-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.last-kicker,
+.last-sum {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.last-text strong {
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+.last-chev {
+  flex: none;
+  color: var(--text-mute);
+}
+.last-active:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.part-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.part-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.part-count {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rail-list {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.calm {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  /* Toute la place restante (retour utilisateur du 11/12/2026) : sous l'en-tête et la carte semaine, au-dessus
+     des onglets ; mesurée par le test (bas de la carte au ras des onglets). */
+  min-height: calc(100dvh - var(--calm-offset, 356px) - var(--safe-top) - var(--safe-bottom));
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+.calm-art {
+  width: 200px;
+  height: 138px;
+}
+.calm.with-last {
+  min-height: calc(100dvh - var(--calm-offset, 356px) - 124px - var(--safe-top) - var(--safe-bottom));
+}
+.calm-title {
+  margin: var(--space-2) 0 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+.calm-text {
+  max-width: 30ch;
+  margin: 0;
+  color: var(--text-soft);
+}
+.calm-pill {
+  color: var(--journal-green) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: var(--space-2) 0 0;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+.calm-pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.sos-see:focus-visible,
+.show-all:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
 .log-head {
   display: flex;
   flex-wrap: wrap;
@@ -509,6 +883,9 @@ h1 {
   text-align: center;
 }
 @media (min-width: 1024px) {
+  .calm {
+    --calm-offset: 314px;
+  }
   .empty-big {
     min-height: calc(100dvh - 260px);
   }

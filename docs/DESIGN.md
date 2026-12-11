@@ -590,3 +590,18 @@ la place restante, « Les appels, messages et alertes apparaîtront ici » au ce
   Connexion · 12 derniers jours (pas encore relié, en ligne, aucun signe, sans historique ; aujourd'hui encadré qui pulse).
   Nouveau téléphone ?, note du verrou (texte d'origine), « Retirer ce téléphone » en dernier, confirmé sur place.
   Écarts : tuile « Écran » → carte SIM ; pas de lieu ; jours sans historique neutres (NAR-288).
+
+## Journal plus vivant (maquette du 11/12/2026, NAR-290)
+
+- **Couleurs relevées** : vert `--journal-green` #206B4A (jour choisi, « Revenir à aujourd'hui »), rouge `--journal-red` #C2412C
+  (bandeau SOS, barres et points SOS), vert clair `--journal-bar` #7EB99B (barres, points d'activité), gris `--journal-empty`.
+- **Haut fixe** : date (« Aujourd'hui, 11 décembre » / « Mercredi 2 décembre »), « Journal », pastille de l'enfant (point vert en
+  ligne, orange hors ligne, gris pas relié), carte semaine. « Chronologie » + « Filtrer » se calent 16 px dessous.
+- **Défilent** : bandeau « N SOS ce jour-là » (« Voir les SOS » filtre), « Activité de la journée » (une barre par heure, hauteur
+  relative à l'heure la plus chargée, part des SOS en rouge en bas de la barre).
+- **Chronologie** : moments (Soir dès 17 h) avec trait et nombre ; ligne = heure, pastille 40 px reliée par un trait, titre
+  (« Appel entrant », « Message reçu »…), détail, « Pris en charge en N min » sous un SOS résolu, chevron sur les SOS seulement
+  (les autres lignes n'ouvrent rien).
+- **Feuilles** (« Choisir une date », « Tous les filtres ») : titre appuyé, fermeture dans un rond gris (`ChildSheet bold`).
+- **Journée vide** : maison au soleil, « Journée calme pour X », « Téléphone protégé · vu il y a 5 min », carte « Dernière journée
+  active » ; la carte calme occupe la place restante.

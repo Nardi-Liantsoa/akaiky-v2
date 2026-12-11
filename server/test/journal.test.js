@@ -301,3 +301,33 @@ test('SOS au journal : issue (pris en charge par qui, annulé, sans prise en cha
   await family(other)
   assert.equal((await journal(other, fy.kid.id, '?kind=sos')).statusCode, 404)
 })
+
+test('jours avec activité (NAR-290) : jours seulement, SOS signalé, autre famille 404, plage bornée', async () => {
+  const owner = await newUser(ctx)
+  await family(owner)
+  const member = await join(owner, 'member')
+  const fy = await pairedChild(owner, 'Fy')
+  assert.equal((await events(fy.device, [{ id: randomUUID(), kind: 'unlock', source: 'code', startedAt: secondsAgo(5), durationS: 60 }])).statusCode, 200)
+  const { rows: [{ today, yesterday }] } = await ctx.db.query("SELECT to_char(now() AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS today, to_char((now() AT TIME ZONE 'Indian/Antananarivo') - interval '1 day', 'YYYY-MM-DD') AS yesterday")
+  const days = (q) => call(ctx.app, 'GET', `/api/children/${fy.kid.id}/journal/days${q}`, { cookie: member.cookie })
+  const res = await days(`?from=${yesterday}&to=${today}`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { days: [{ day: today, sos: false }] })
+  // Un SOS en ligne : le jour est marqué SOS.
+  assert.equal((await native(ctx.app, 'POST', '/api/device/sos', { token: fy.device.accessToken, body: { clientId: randomUUID() } })).statusCode, 201)
+  assert.deepEqual((await days(`?from=${today}&to=${today}`)).json(), { days: [{ day: today, sos: true }] })
+  // Activité par heure du jour (toutes pages) : la sortie du verrou et le SOS, dont un SOS.
+  const hours = (await journal(member, fy.kid.id, `?counts=1&limit=1&day=${today}`)).json().hours
+  assert.deepEqual([hours.reduce((n, x) => n + x.n, 0), hours.reduce((n, x) => n + x.sos, 0)], [2, 1])
+  assert.ok(hours.every((x) => Number.isInteger(x.h) && x.h >= 0 && x.h < 24))
+  // Plage invalide ou trop longue, paramètre inconnu : 400.
+  for (const q of ['', `?from=${today}`, `?from=${today}&to=${yesterday}`, '?from=2026-01-01&to=2026-03-15', `?from=${today}&to=${today}&x=1`]) {
+    const bad = await days(q)
+    assert.equal(bad.statusCode, 400, q)
+    assert.equal(bad.json().code, 'invalid_range', q)
+  }
+  // Autre famille : 404.
+  const stranger = await newUser(ctx)
+  await family(stranger)
+  assert.equal((await call(ctx.app, 'GET', `/api/children/${fy.kid.id}/journal/days?from=${today}&to=${today}`, { cookie: stranger.cookie })).statusCode, 404)
+})

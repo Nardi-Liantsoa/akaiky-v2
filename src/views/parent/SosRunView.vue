@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onBeforeRouteLeave } from 'vue-router'
+import { resetJournalView } from '../../store/journalView'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '../../api/http'
@@ -53,6 +55,8 @@ async function load() {
 }
 watch(id, () => { run.value = null; status.value = 'loading'; void load() })
 onMounted(() => { void loadChildren(); void load() })
+// Quitté pour un autre écran que le journal : l'état gardé du journal est oublié.
+onBeforeRouteLeave((to) => { if (to.name !== 'journal') resetJournalView() })
 </script>
 
 <template>

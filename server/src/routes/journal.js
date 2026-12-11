@@ -1,5 +1,6 @@
 // Journal de l'enfant (NAR-152) : appels sortants, reçus et bloqués, déverrouillages
 // (device_events) et messages rapides (quick_messages), du plus récent au plus ancien.
+//   GET /children/:id/journal/days?from=&to= : jours avec activité (NAR-290, voir plus bas).
 //   GET /children/:id/journal?kind=all|calls|blocked|messages|unlocks|sos&before=<curseur>&limit=&counts=1&day=AAAA-MM-JJ|today
 // day (NAR-233) : un seul jour, à l'heure de Madagascar, comme les nombres du jour ; « today » : le
 // jour du serveur (NAR-244). La réponse rend alors `day`, la date retenue, que l'app renvoie pour les
@@ -60,6 +61,33 @@ export function parseDay(raw) {
 
 export async function journalRoutes(app) {
   const { db, config } = app
+
+  // Jours avec activité (« Journal plus vivant », NAR-290) : point sous les jours de la carte semaine et du
+  // calendrier. GET /children/:id/journal/days?from=AAAA-MM-JJ&to=AAAA-MM-JJ (62 jours au plus, jour de
+  // Madagascar). Tous les membres. Rend seulement les jours où il s'est passé quelque chose (appel, appel
+  // bloqué, sortie du verrou, message, SOS, annulé compris) et, pour chacun, s'il y a eu un SOS non annulé. Aucun détail.
+  app.get('/children/:id/journal/days', async (req) => {
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!child) throw childNotFound()
+    const unknown = Object.keys(req.query).filter((k) => k !== 'from' && k !== 'to')
+    const from = parseDay(req.query.from), to = parseDay(req.query.to)
+    if (unknown.length || !from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 61) throw new HttpError(400, 'Requête invalide.', 'invalid_range')
+    const { rows } = await db.query(
+      `WITH span AS (SELECT $3::date::timestamp AT TIME ZONE 'Indian/Antananarivo' AS start,
+                            ($4::date + 1)::timestamp AT TIME ZONE 'Indian/Antananarivo' AS stop),
+       ev AS (
+         SELECT e.started_at AS at, false AS sos FROM device_events e, span WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= span.start AND e.started_at < span.stop
+         UNION ALL SELECT q.created_at, false FROM quick_messages q, span WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= span.start AND q.created_at < span.stop
+         UNION ALL SELECT a.started_at, a.cancelled_at IS NULL FROM sos_alerts a, span WHERE a.child_id = $1 AND a.family_id = $2 AND a.started_at >= span.start AND a.started_at < span.stop
+         UNION ALL SELECT r.started_at, r.outcome <> 'cancelled' FROM sos_runs r, span WHERE r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL
+                     AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= span.start AND r.started_at < span.stop)
+       SELECT to_char(at AT TIME ZONE 'Indian/Antananarivo', 'YYYY-MM-DD') AS day, bool_or(sos) AS sos
+         FROM ev GROUP BY 1 ORDER BY 1`,
+      [child.id, own.familyId, from, to])
+    return { days: rows.map((r) => ({ day: r.day, sos: r.sos })) }
+  })
 
   app.get('/children/:id/journal', async (req) => {
     if (!isUuid(req.params.id)) throw childNotFound()
@@ -185,6 +213,21 @@ export async function journalRoutes(app) {
        FROM day LEFT JOIN device_events e
          ON e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop`,
       [child.id, own.familyId, day, offline])
-    return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks + c.ongoing, sos: c.sos } }
+    // Activité par heure du même jour (« Journal plus vivant », NAR-290) : nombre d'événements et de SOS
+    // (non annulés) par heure de Madagascar, toutes pages confondues ; heures sans rien omises.
+    const { rows: hours } = await db.query(
+      `WITH d AS (SELECT COALESCE($3::date, (now() AT TIME ZONE 'Indian/Antananarivo')::date) AS v),
+       day AS (SELECT d.v::timestamp AT TIME ZONE 'Indian/Antananarivo' AS start, (d.v + 1)::timestamp AT TIME ZONE 'Indian/Antananarivo' AS stop FROM d),
+       ev AS (
+         SELECT e.started_at AS at, 0 AS sos FROM device_events e, day WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= day.start AND e.started_at < day.stop
+         UNION ALL SELECT q.created_at, 0 FROM quick_messages q, day WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= day.start AND q.created_at < day.stop
+         UNION ALL SELECT d.unlock_started_at, 0 FROM child_devices d, day WHERE d.child_id = $1 AND d.family_id = $2 AND ${ONGOING}
+                     AND d.unlock_started_at >= day.start AND d.unlock_started_at < day.stop
+         UNION ALL SELECT a.started_at, 1 FROM sos_alerts a, day WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL AND a.started_at >= day.start AND a.started_at < day.stop
+         UNION ALL SELECT r.started_at, 1 FROM sos_runs r, day WHERE $4 AND r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND r.outcome <> 'cancelled'
+                     AND r.started_at > now() - interval '90 days' + interval '1 hour' AND r.started_at >= day.start AND r.started_at < day.stop)
+       SELECT extract(hour FROM at AT TIME ZONE 'Indian/Antananarivo')::int AS h, count(*)::int AS n, sum(sos)::int AS sos FROM ev GROUP BY 1 ORDER BY 1`,
+      [child.id, own.familyId, day, offline])
+    return { items, next, ...dayOut, today: { calls: c.calls, blocked: c.blocked, messages: c.messages, unlocks: c.unlocks + c.ongoing, sos: c.sos }, hours }
   })
 }

@@ -124,6 +124,14 @@
    devenu la couleur des bordures). L'app enfant garde le sien. */
 :root:not([data-child-app]) {
   --surface-muted: #f3f2ed;
+  /* Journal (« Journal plus vivant », NAR-290) : couleurs relevées dans la maquette. */
+  --journal-green: #206b4a;
+  --journal-red: #c2412c;
+  --journal-bar: #7eb99b;
+  --journal-empty: #efede6;
+  --journal-sun: #f2c14e;
+  --journal-door: #dc8250;
+  --journal-online: #2f9e64;
 }
 
 *,

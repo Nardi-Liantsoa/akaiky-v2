@@ -161,7 +161,8 @@ test('Réglages : plus de carte du téléphone en tête, « ‹ Accueil » en t�
 test('un seul enfant : son prénom à la place du sélecteur, sur le résumé et dans une section', async ({ page }) => {
   await mockApi(page, base)
   await page.goto('/espace/reglages')
-  await expect(page.locator('.only-child')).toHaveText(/Fy$/)
+  // Même pastille que le Journal (11/12/2026) : prénom et état du téléphone, liste des enfants au toucher.
+  await expect(page.getByRole('button', { name: /^.*Fy.*\(téléphone pas encore relié\)$/ })).toBeVisible()
   await page.goto('/espace/reglages/sos')
-  await expect(page.locator('.only-child')).toHaveText(/Fy$/)
+  await expect(page.getByRole('button', { name: /Fy.*\(téléphone pas encore relié\)$/ })).toBeVisible()
 })

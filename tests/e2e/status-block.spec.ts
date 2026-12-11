@@ -67,7 +67,7 @@ test('animations réduites : l’indicateur de chargement est immobile', async (
 })
 
 for (const [name, path, ready] of [
-  ['Journal', '/espace/journal', 'Les appels, messages et alertes apparaîtront ici.'],
+  ['Journal', '/espace/journal', 'Aucun appel, message ni alerte pour l’instant. Tout ce qui se passe apparaîtra ici en direct.'],
   ['Réglages', '/espace/reglages', 'Contacts autorisés'],
   ['Appairage', `/espace/enfant/${FY.id}/telephone`, 'Téléphones appairés'],
   ['fiche enfant', `/espace/enfant/${FY.id}`, 'Prénom'],
@@ -149,5 +149,5 @@ test('journal : erreur de chargement, puis « Réessayer » relit le journal', a
   fail = false
   await alert.getByRole('button', { name: 'Réessayer' }).click()
   await expect(alert).toHaveCount(0)
-  await expect(page.getByText('Les appels, messages et alertes apparaîtront ici.')).toBeVisible()
+  await expect(page.getByText('Aucun appel, message ni alerte pour l’instant. Tout ce qui se passe apparaîtra ici en direct.')).toBeVisible()
 })

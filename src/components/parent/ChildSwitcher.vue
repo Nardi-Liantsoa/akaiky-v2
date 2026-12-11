@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useT } from '../../composables/useT'
 import AppIcon from '../ui/AppIcon.vue'
@@ -22,6 +22,11 @@ function show(e: MouseEvent) {
   open.value = true
 }
 const current = computed(selectedChild)
+// Horloge relue chaque minute : l'état passe à « hors ligne » sans attendre une relecture.
+const now = ref(Date.now())
+const clock = setInterval(() => { now.value = Date.now() }, 60_000)
+onBeforeUnmount(() => clearInterval(clock))
+const phoneState = computed(() => { const s = current.value?.phoneLastSeenAt; return !s ? 'none' : now.value - Date.parse(s) < 20 * 60_000 ? 'on' : 'off' })
 function pick(id: string) {
   selectChild(id)
   open.value = false
@@ -29,8 +34,13 @@ function pick(id: string) {
 </script>
 
 <template>
-  <button v-if="current" type="button" class="switch" :aria-label="t.children.switchLabel(current.firstName)" aria-haspopup="dialog" @click="show">
-    <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
+  <button v-if="current" type="button" class="switch" :class="{ log: true }" :aria-label="t.children.switchLabel(current.firstName) + ` (${t.children.switcher.phoneState[phoneState]})`" aria-haspopup="dialog" @click="show">
+    <span class="av">
+      <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
+      <!-- Journal et Réglages (« Journal plus vivant », 11/12/2026) : état du téléphone sur l'avatar : vert s'il a été vu depuis moins de 20 min,
+           orange au-delà, gris s'il n'est pas relié (dit aussi dans le nom du bouton). -->
+      <span class="online" :class="phoneState" aria-hidden="true" />
+    </span>
     <span class="name">{{ current.firstName }}</span>
     <AppIcon name="chevron-down" :size="18" />
   </button>
@@ -70,6 +80,30 @@ function pick(id: string) {
 }
 .name {
   font-weight: 900;
+}
+.switch.log {
+  margin-bottom: 0;
+  border: 2px solid var(--border);
+}
+.av {
+  position: relative;
+  display: inline-flex;
+}
+.online {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+  border: 2.5px solid var(--surface);
+  border-radius: 50%;
+  background: var(--journal-online);
+}
+.online.off {
+  background: var(--accent-orange-deep);
+}
+.online.none {
+  background: var(--text-mute);
 }
 .list {
   display: grid;
