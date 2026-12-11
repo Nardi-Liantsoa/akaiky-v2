@@ -121,7 +121,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       </div>
       <!-- Bandeau d'alerte, puis Appeler et Message, puis pastilles du téléphone (maquette 01,
            NAR-227) ; « Aujourd'hui · N appels, N bloqués › » ouvre le journal de l'enfant. -->
-      <PhoneStatus v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" @alerts="alertsFor[c.id] = $event">
+      <PhoneStatus v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" boxed @alerts="alertsFor[c.id] = $event">
         <template #actions>
           <!-- Sans numéro, « Appeler » mène à sa saisie (gestionnaires) : jamais un bouton sans effet. -->
           <div class="actions">

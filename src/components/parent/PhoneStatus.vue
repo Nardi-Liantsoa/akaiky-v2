@@ -197,7 +197,11 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
         </li>
       </ul>
     </div>
-    <div v-if="status === 'loading'" class="device" aria-hidden="true">
+    <!-- Encadré : même boîte pendant le chargement (hauteur fixe), la carte ne bouge pas à l'arrivée. -->
+    <div v-if="status === 'loading' && boxed" class="tiles-region" aria-hidden="true">
+      <div class="device"><div class="line"><span class="box-label">{{ t.children.desktop.lastState }}</span><span class="placeholder">&nbsp;</span></div></div>
+    </div>
+    <div v-else-if="status === 'loading'" class="device" aria-hidden="true">
       <p class="line placeholder">&nbsp;</p>
     </div>
     <section v-else class="tiles-region" :aria-busy="reloading" :aria-label="t.phoneState.label(name)">
@@ -494,23 +498,35 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
   font-size: 0.85rem;
   font-weight: 700;
 }
-.boxed .line {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-height: 0;
-}
-.boxed .meta {
-  margin-left: auto;
-}
 .boxed .tiles-region {
-  padding: var(--space-3) var(--space-4);
+  box-sizing: border-box;
+  padding: 6px var(--space-3);
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius-sm);
 }
 .box-label {
+  display: none;
   margin-right: var(--space-2);
   font-weight: 800;
+}
+/* Téléphone : encadré seul (place comptée à 360 × 640) ; ordinateur : libellé « Dernier état connu »
+   et hauteur fixe pendant le chargement. */
+@media (min-width: 1024px) {
+  .box-label {
+    display: inline;
+  }
+  .boxed .tiles-region {
+    min-height: 84px;
+  }
+  .boxed .line {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-height: 0;
+  }
+  .boxed .meta {
+    margin-left: auto;
+  }
 }
 </style>

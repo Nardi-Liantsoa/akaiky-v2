@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { listDevices } from '../../api/devices'
 import type { Child } from '../../api/children'
 import { useT } from '../../composables/useT'
@@ -16,7 +16,6 @@ import AppIcon from '../ui/AppIcon.vue'
 const props = defineProps<{ child: Child, opener?: HTMLElement | null, subtitle?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
-const router = useRouter()
 // Modèle du téléphone vu en dernier (maquette page 32 : « Samsung Galaxy A10 · relié ») ; illisible : l'aide générale.
 const model = ref<string | null>(null)
 if (props.child.phoneLastSeenAt) {
@@ -30,23 +29,16 @@ function openJournal() {
   selectChild(props.child.id)
   emit('close')
 }
-// Le code parent est dans Réglages, pour l'enfant sélectionné : on le sélectionne d'abord.
-async function openParentCode() {
-  selectChild(props.child.id)
-  emit('close')
-  await router.push({ name: 'reglages-code-parent' })
-}
 </script>
 
 <template>
-  <!-- Refonte (NAR-265, maquette page 32) : le prénom en titre, l'état en sous-titre ; Où est,
-       Journal, Code parent, Téléphone, Modifier le profil. -->
+  <!-- Refonte (NAR-265, maquette page 32) : le prénom en titre, l'état en sous-titre ; Journal, Téléphone,
+       Modifier le profil. « Où est … ? » et « Code parent » retirés (11/12/2026, demande utilisateur) : la carte
+       les offre déjà. -->
   <ChildSheet :title="child.firstName" :subtitle="subtitle" :label="t.children.actions(child.firstName)" :opener="opener" @close="emit('close')">
     <nav class="menu">
-      <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'position', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="pin" :size="20" /></span><span class="text"><span class="label">{{ t.locate.menu(child.firstName) }}</span><span class="hint">{{ t.children.menu.locateHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></RouterLink>
       <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'journal' }" @click="openJournal"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="list" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.journal(child.firstName) }}</span><span class="hint">{{ t.children.menu.journalHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></RouterLink>
       <template v-if="canManage()">
-        <button class="item" type="button" @click="openParentCode"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="lock" :size="20" /></span><span class="text"><span class="label">{{ t.children.parentCode }}</span><span class="hint">{{ t.children.menu.parentCodeHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></button>
         <!-- Sans téléphone relié (même test que la carte, phoneLastSeenAt), la carte offre déjà
              « Relier le téléphone » : pas de doublon ici (NAR-195). -->
         <RouterLink v-if="child.phoneLastSeenAt" class="item" :to="{ name: 'telephone', params: { id: child.id } }" @click="emit('close')"><span class="icon icon-chip" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span><span class="text"><span class="label">{{ t.children.menu.phone(child.firstName) }}</span><span class="hint">{{ model ? t.children.menu.phoneLinked(model) : t.children.menu.phoneHint }}</span></span><AppIcon class="go" name="chevron-right" :size="20" /></RouterLink>

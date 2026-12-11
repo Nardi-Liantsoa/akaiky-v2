@@ -40,7 +40,7 @@ const plage = computed(() => {
   const on = schedules.value.filter((s) => s.enabled)
   const w = activeWindow(now.value, on, TZ)
   // Maquette web page 1 : « 1 activée » puis la plage en cours (« École jusqu'à 16:30 ») ou « Aucune en cours ».
-  return { value: on.length ? d.value.schedulesOn(on.length) : d.value.none, sub: w ? `${w.label}${w.until ? ` · ${d.value.until(formatClock(w.until))}` : ''}` : d.value.noneNow }
+  return { value: on.length ? d.value.schedulesOn(on.length) : d.value.none, sub: w ? `${w.label}${w.until ? ` · ${d.value.until(formatClock(w.until))}` : ''}` : on.length ? d.value.noneNow : '' }
 })
 const contactTile = computed(() => {
   const c = contacts.value

@@ -533,3 +533,6 @@ seul membre, « Vous êtes seul·e à recevoir les SOS » avec « Inviter un pro
 
 **Téléphone (11/12/2026, demande utilisateur)** : la carte d'un enfant dont le téléphone ne répond plus n'a plus de
 bordure rouge (pastille et anneau rouges gardés) ; la bordure rouge reste pour un SOS en cours.
+Toujours sur téléphone (11/12/2026) : l'état du téléphone de la carte est dans un encadré pointillé (sans libellé, place
+comptée à 360 × 640 ; « Dernier état connu » sur ordinateur) ; le menu « ⋯ » de l'enfant n'a plus « Où est … ? » ni
+« Code parent » (la carte les offre) : Journal, Téléphone, Modifier le profil.

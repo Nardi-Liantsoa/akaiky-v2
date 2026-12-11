@@ -28,14 +28,13 @@ const d = computed(() => t.value.children.desktop)
 // l'enfant affiché ; null tant que l'état n'est pas lu (rang inconnu, jamais deviné).
 const alertsFor = reactive<Record<string, AlertKind[] | null>>({})
 async function loadAlerts() {
-  await Promise.all(children.items.filter((c) => c.phoneLastSeenAt).map(async (c) => {
+  await Promise.all(children.items.filter((c) => c.phoneLastSeenAt && c.id !== current.value?.id).map(async (c) => {
     try {
       const res = await getChildStatus(c.id)
       alertsFor[c.id] = res.devices.some((x) => x.statusAt) ? res.devices.flatMap((x) => x.alerts.map((a) => a.kind)) : null
-    } catch { /* état inconnu : la puce garde sa place */ }
+    } catch { if (alertsFor[c.id] === undefined) alertsFor[c.id] = null }
   }))
 }
-watch(() => children.items.map((c) => c.id).join(','), () => { void loadAlerts() }, { immediate: true })
 const now = ref(new Date())
 const timer = setInterval(() => {
   now.value = new Date()
@@ -45,10 +44,12 @@ const onVisible = () => { if (document.visibilityState === 'visible') { now.valu
 document.addEventListener('visibilitychange', onVisible)
 onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) })
 
-const sosOf = (c: Child) => activeSosFor(c.id)
+const sosOf = (c: Child) => !!activeSosFor(c.id)
+// Rangée figée tant que le pointeur ou le focus y est : un bouton ne se déplace jamais sous le clic.
+const holding = ref(false)
 const sorted = computed(() => sortBySeverity(
   children.items,
-  (c) => (sosOf(c) ? -1 : severityRank(c.phoneLastSeenAt, alertsFor[c.id] ?? null)),
+  (c) => (holding.value ? null : sosOf(c) ? -1 : severityRank(c.phoneLastSeenAt, alertsFor[c.id] ?? null)),
   children.order
 ))
 watch(() => sorted.value.map((c) => c.id).join(','), () => { children.order = sorted.value.map((c) => c.id) }, { immediate: true })
@@ -56,6 +57,14 @@ watch(() => sorted.value.map((c) => c.id).join(','), () => { children.order = so
 // d'abord »), pas le dernier choisi ailleurs.
 const picked = ref<string | null>(null)
 const current = computed(() => sorted.value.find((c) => c.id === picked.value) ?? sorted.value[0] ?? null)
+// Une fois les états lus, la fiche par défaut est retenue : une relecture qui change l'ordre ne la remplace pas.
+let settled = false
+watch(() => children.items.filter((c) => c.phoneLastSeenAt).every((c) => alertsFor[c.id] !== undefined), (ready) => {
+  if (ready && !settled && current.value) { settled = true; picked.value = current.value.id }
+}, { immediate: true })
+const sosFor = (c: Child) => activeSosFor(c.id)
+// Après `current` : la lecture des alertes saute l'enfant affiché (lu par PhoneStatus).
+watch(() => children.items.map((c) => c.id).join(','), () => { void loadAlerts() }, { immediate: true })
 function pick(id: string) { picked.value = id; selectChild(id) }
 const unlinked = computed(() => sorted.value.filter((c) => !c.phoneLastSeenAt))
 const silent = (c: Child) => !!alertsFor[c.id]?.includes('silent')
@@ -90,7 +99,7 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
       <h2 class="label">{{ d.kids(children.items.length) }}</h2>
       <p class="hint">{{ d.clickHint }}</p>
     </div>
-    <ul class="kids">
+    <ul class="kids" @pointerenter="holding = true" @pointerleave="holding = false" @focusin="holding = true" @focusout="holding = false">
       <li v-for="c in sorted" :key="c.id">
         <button
           type="button" class="kid" :class="[`tone-${chip(c).tone}`, { on: current?.id === c.id }]"
@@ -118,22 +127,36 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
           </header>
 
           <template v-if="current.phoneLastSeenAt">
+            <!-- SOS en cours (comme la carte du téléphone, maquette page 13) : l'alerte d'abord. -->
+            <div v-if="sosFor(current)" class="offline" role="alert">
+              <p class="offline-title"><AppIcon name="warning" :size="22" />{{ t.children.card.sos }}</p>
+              <div class="row">
+                <RouterLink class="btn btn-small" :to="{ name: 'sos', params: { id: sosFor(current)?.id } }">{{ t.sosRun.openAlert }}</RouterLink>
+                <a v-if="current.phone" class="btn btn-ghost btn-small" :href="`tel:${current.phone}`">{{ d.callName(current.firstName) }}</a>
+                <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }">{{ t.locate.menu(current.firstName) }}</RouterLink>
+              </div>
+            </div>
             <!-- Ne répond plus (maquette web page 1) : bandeau rouge avec ses actions. -->
-            <div v-if="silent(current) && !sosOf(current)" class="offline" role="alert">
+            <div v-else-if="silent(current)" class="offline" role="alert">
               <p class="offline-title"><AppIcon name="signal-off" :size="22" />{{ d.offlineTitle(current.firstName, since(current)) }}</p>
               <p class="offline-hint">{{ d.offlineHint(current.firstName) }}</p>
               <div class="row">
                 <a v-if="current.phone" class="btn btn-small" :href="`tel:${current.phone}`">{{ d.callName(current.firstName) }}</a>
+                <RouterLink v-else-if="canManage()" class="btn btn-small" :to="{ name: 'enfant', params: { id: current.id }, query: { focus: 'phone' } }" :aria-label="t.children.addPhoneToCall(current.firstName)">{{ d.callName(current.firstName) }}</RouterLink>
                 <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'journal', query: { kind: 'messages' } }" @click="selectChild(current.id)">{{ d.sendMessage }}</RouterLink>
                 <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }">{{ d.lastPosition }}</RouterLink>
               </div>
             </div>
             <div v-else class="row">
               <a v-if="current.phone" class="btn btn-small" :href="`tel:${current.phone}`"><AppIcon name="call" :size="20" />{{ d.callName(current.firstName) }}</a>
+              <RouterLink
+                v-else-if="canManage()" class="btn btn-small" :to="{ name: 'enfant', params: { id: current.id }, query: { focus: 'phone' } }"
+                :aria-label="t.children.addPhoneToCall(current.firstName)"
+              ><AppIcon name="call" :size="20" />{{ d.callName(current.firstName) }}</RouterLink>
               <RouterLink class="btn btn-tinted btn-small" :to="{ name: 'journal', query: { kind: 'messages' } }" @click="selectChild(current.id)"><AppIcon name="mail" :size="20" />{{ t.children.message }}</RouterLink>
               <RouterLink class="btn btn-ghost btn-small" :to="{ name: 'position', params: { id: current.id } }"><AppIcon name="pin" :size="20" />{{ t.locate.menu(current.firstName) }}</RouterLink>
             </div>
-            <PhoneStatus :child-id="current.id" :name="current.firstName" boxed skip-silent @alerts="alertsFor[current.id] = $event" />
+            <PhoneStatus :child-id="current.id" :name="current.firstName" boxed skip-silent @alerts="(k) => { if (k && current) alertsFor[current.id] = k }" />
             <ChildDesktopTiles v-if="!sosOf(current)" :child="current" />
           </template>
           <div v-else class="no-phone">
@@ -245,7 +268,7 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
   color: var(--sos-deep);
 }
 .tone-warn .kid-state {
-  color: var(--warn-ink, #8a5a00);
+  color: var(--warning-ink);
 }
 .tone-ok .kid-state {
   color: var(--call);
@@ -268,7 +291,7 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: var(--shadow-card, 0 1px 3px rgb(0 0 0 / 6%));
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
 }
 .fiche {
   display: grid;
