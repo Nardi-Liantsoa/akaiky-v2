@@ -9,12 +9,14 @@ import LogFilter from '../../components/log/LogFilter.vue'
 import LogItem from '../../components/log/LogItem.vue'
 import WeekStrip from '../../components/log/WeekStrip.vue'
 import DaySummary from '../../components/log/DaySummary.vue'
+import RollingNumber from '../../components/ui/RollingNumber.vue'
 import AllowNumberSheet from '../../components/log/AllowNumberSheet.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { formatPhone, isE164 } from '../../lib/phone'
 import { contacts, loadContacts } from '../../store/contacts'
 import { forgetPending } from '../../store/toHandle'
 import ChildSwitcher from '../../components/parent/ChildSwitcher.vue'
+import { useChildSlide } from '../../composables/useChildSlide'
 import { locale, useT } from '../../composables/useT'
 import { dayKey, formatDay, formatLongDate } from '../../lib/format'
 import { dayLabel, dayName, shiftDay } from '../../lib/journalDay'
@@ -207,6 +209,14 @@ const toHandle = computed<Blocked[]>(() => {
 })
 // Canvas, board 02 : plus de bloc « À traiter » ; « Autoriser » est dans la ligne de l'appel bloqué.
 const chronology = computed(() => items.value)
+// Chronologie (canvas, NAR-310) : autre enfant → glisse dans le sens du choix (animation 11) ; autre
+// jour → revient en fondu (animation 16) ; autre filtre → remplacée. Sous prefers-reduced-motion : fondu
+// de 200 ms (data-fade) pour l'enfant, sur place sinon.
+const childSlide = useChildSlide(computed(() => current.value?.id))
+const listTransition = ref('')
+watch(() => current.value?.id, () => { listTransition.value = childSlide.name.value }, { flush: 'sync' })
+watch(shownDay, () => { listTransition.value = 'day-fade' }, { flush: 'sync' })
+watch(filter, () => { listTransition.value = '' }, { flush: 'sync' })
 const canAllowItem = (i: JournalItem) => i.kind === 'call_blocked' && (fallbackAllow.value || toHandle.value.some((x) => x.id === i.id))
 const week = ref<InstanceType<typeof WeekStrip> | null>(null)
 const summaryPart = computed<'morning' | 'day'>(() => (isToday.value && minuteOfDay(new Date()) < 12 * 60 ? 'morning' : 'day'))
@@ -378,7 +388,7 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
           </span>
           <LogFilter v-model="filter" compact :today="today" :day-label="sheetDay" :child-name="current.firstName" />
         </div>
-        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :aria-label="listLabel">
+        <ul :key="`${shownDay}-${filter}-${current.id}`" class="story-list" :class="listTransition" :aria-label="listLabel" :data-fade="listTransition.startsWith('kid') ? '' : undefined" @animationend.self="listTransition = ''">
           <LogItem v-for="i in chronology" :key="i.id" rail :item="i" :child-id="current.id" :can-allow="canAllowItem(i)" @allow="(it, e) => openAllow(it as Blocked, e as MouseEvent)" />
         </ul>
         <AppButton v-if="next" variant="ghost" class="more" :disabled="loadingMore || refreshing" @click="more">{{ t.parent.log.more }}</AppButton>
@@ -390,8 +400,8 @@ const sheetDay = computed(() => { const l = dayLabel(shownDay.value, todayKey.va
         <section class="card summary" aria-labelledby="sum-title">
           <h2 id="sum-title" class="sum-title">{{ t.parent.log.deskSummary(formatDay(`${shownDay}T12:00:00Z`, locale)) }}</h2>
           <div class="sum-grid">
-            <p class="sum"><strong>{{ chipCount('all') ?? '—' }}</strong><span>{{ t.parent.log.deskEvents }}</span></p>
-            <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong>{{ alertCount ?? '—' }}</strong><span>{{ t.parent.log.deskAlerts }}</span></p>
+            <p class="sum"><strong><RollingNumber :value="chipCount('all') ?? '—'" /></strong><span>{{ t.parent.log.deskEvents }}</span></p>
+            <p class="sum alerts" :class="{ on: (alertCount ?? 0) > 0 }"><strong><RollingNumber :value="alertCount ?? '—'" /></strong><span>{{ t.parent.log.deskAlerts }}</span></p>
           </div>
           <p v-if="isToday && current.phoneLastSeenAt" class="sum-note">{{ t.parent.log.deskLastSignal(lastSeen(current.phoneLastSeenAt, t, locale)) }}</p>
         </section>

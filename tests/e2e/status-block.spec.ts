@@ -35,8 +35,8 @@ test('accueil lent : un seul indicateur, visible et annoncé, gardé de la famil
   await expect(loading(page)).toBeVisible()
   await expect(loading(page)).toHaveCount(1)
   await expect(loading(page).getByText('Chargement…')).toBeVisible()
-  // Indicateur visuel (décoratif pour les lecteurs d'écran), animé hors réduction des animations.
-  const spinner = loading(page).locator('[aria-hidden="true"]')
+  // Formes d'attente (décoratives pour les lecteurs d'écran), animées hors réduction des animations.
+  const spinner = loading(page).locator('[aria-hidden="true"] > *').first()
   await expect(spinner).toBeVisible()
   expect(await spinner.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
   // Le même nœud reste en place quand la famille arrive et que les enfants chargent :
@@ -59,7 +59,7 @@ test('animations réduites : l’indicateur de chargement est immobile', async (
   const childrenGate = gate()
   await mockApi(page, { ...base, 'GET /api/children': async () => { await childrenGate.opened; return { body: [FY] } } })
   await page.goto('/espace')
-  const spinner = loading(page).locator('[aria-hidden="true"]')
+  const spinner = loading(page).locator('[aria-hidden="true"] > *').first()
   await expect(spinner).toBeVisible()
   expect(await spinner.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   childrenGate.open()

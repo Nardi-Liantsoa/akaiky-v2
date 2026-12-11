@@ -146,14 +146,19 @@ function save() {
     close()
   })
 }
+// Interrupteur anticipé (canvas, animation 6, NAR-310) : la valeur voulue s'affiche tout de suite
+// (aria-checked compris), la réponse du serveur la confirme ; refus : elle revient, erreur affichée.
+const optimistic = ref<Record<string, boolean>>({})
 function toggle(s: Schedule) {
   const childId = props.childId
+  if (saving.value.has(childId)) return
+  optimistic.value = { ...optimistic.value, [s.id]: !s.enabled }
   void run(childId, async () => {
     const saved = await updateSchedule(childId, s.id, { label: s.label, days: s.days, startMin: s.startMin, endMin: s.endMin, enabled: !s.enabled, icon: (s.icon as ScheduleIcon | null | undefined) ?? null })
     summaryChanged()
     afterSave(childId)
     if (childId === props.childId) items.value = items.value.map((x) => (x.id === saved.id ? saved : x))
-  })
+  }).finally(() => { const rest = { ...optimistic.value }; delete rest[s.id]; optimistic.value = rest })
 }
 // « Supprimer cette plage » (board 17) : la feuille se ferme, la confirmation prend le relais.
 function askRemove(e: Event) {
@@ -341,7 +346,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
               <span class="r-line">{{ listLine(s) }}</span>
             </span>
           </component>
-          <ToggleSwitch v-if="canManage()" class="toggle" :model-value="s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy" @update:model-value="toggle(s)" />
+          <ToggleSwitch v-if="canManage()" class="toggle" :model-value="optimistic[s.id] ?? s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy" @update:model-value="toggle(s)" />
           <span v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</span>
         </li>
       </ul>

@@ -89,7 +89,7 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
     <span class="v-text">
       <strong class="v-title">{{ verdict }}</strong>
       <span class="v-sub">{{ online ? p.lastSignalAgo(agoMin < 1 ? p.justNow : p.minutesAgo(agoMin)) : p.lastSeen(whenSpace(lastSign)) }}</span>
-      <svg class="pulse" height="22" aria-hidden="true"><g v-if="online" class="scroll"><path :d="beats" /></g><path v-else d="M0 12 H200" /></svg>
+      <svg class="pulse" height="22" aria-hidden="true"><g v-if="online" class="scroll"><path :key="lastSign" class="draw" :d="beats" pathLength="100" /></g><path v-else d="M0 12 H200" /></svg>
     </span>
   </section>
   <template v-if="!online">
@@ -481,6 +481,16 @@ const tone = computed(() => (verdict.value === p.value.allGood ? 'good' : 'warn'
 }
 .scroll {
   animation: scroll 2.4s linear infinite;
+}
+/* Battement du signal (canvas, animation 24, NAR-310) : à l'ouverture et à chaque nouveau signal, la ligne
+   se dessine de gauche à droite (1,8 s) ; plate si le téléphone se tait ; montrée d'emblée sous
+   prefers-reduced-motion. */
+.draw {
+  stroke-dasharray: 100;
+  animation: pulse-draw 1.8s var(--courbe-entree) backwards;
+}
+@keyframes pulse-draw {
+  from { stroke-dashoffset: 100; }
 }
 .sweep {
   position: absolute;

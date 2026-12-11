@@ -577,8 +577,25 @@ a[href]:active {
 @keyframes akaiky-fade-in {
   from { opacity: 0; }
 }
+/* Animations du canvas (NAR-310), partagées : onde qui s'élargit (SOS, position demandée),
+   coche qui rebondit, forme d'attente qui respire. Toutes coupées par « animations réduites ». */
+@keyframes akaiky-wave {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+@keyframes akaiky-check-pop {
+  0% { transform: scale(0); }
+  60% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+@keyframes akaiky-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
-  *:not([data-fade]) {
+  *:not([data-fade]),
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
   }
@@ -603,4 +620,24 @@ a[href]:active {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Changer d'enfant (canvas, animation 11, NAR-310) : le nouveau contenu (remonté par sa clé) glisse
+   dans le sens du geste (280 ms), l'ancien part aussitôt (jamais deux contenus à la fois) ; jour choisi
+   (animation 16) : la chronologie revient en fondu. Sous prefers-reduced-motion, coupées ; l'élément
+   porte data-fade (fondu de 200 ms). */
+.kid-next {
+  animation: akaiky-kid-next var(--duree-feuille) var(--courbe-entree);
+}
+.kid-prev {
+  animation: akaiky-kid-prev var(--duree-feuille) var(--courbe-entree);
+}
+.day-fade {
+  animation: akaiky-fade-in var(--duree-petit) var(--courbe-entree);
+}
+@keyframes akaiky-kid-next {
+  from { transform: translateX(32px); opacity: 0; }
+}
+@keyframes akaiky-kid-prev {
+  from { transform: translateX(-32px); opacity: 0; }
 }

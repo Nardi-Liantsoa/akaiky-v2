@@ -138,12 +138,31 @@ const line = computed(() => (sync.step === 3 ? t.value.sync.stepDone : sync.late
   gap: 6px;
 }
 .bar {
+  position: relative;
+  overflow: hidden;
   height: 6px;
   border-radius: 3px;
   background: #3a3f4d;
 }
-.bar.on {
+/* Canvas « Animations », 5 : chaque segment se remplit en 200 ms (scaleX), la coche rebondit. */
+.bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: #8fd3ad;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duree-petit, 200ms) var(--courbe-entree, ease-out);
+}
+.bar.on::after {
+  transform: scaleX(1);
+}
+.done .badge :deep(svg) {
+  animation: sync-check 400ms var(--courbe-entree, ease-out);
+}
+@keyframes sync-check {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.2); }
 }
 .labels {
   display: flex;

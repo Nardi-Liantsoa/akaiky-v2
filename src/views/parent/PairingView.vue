@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
+import DrawnCheck from '../../components/ui/DrawnCheck.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
@@ -189,7 +190,7 @@ watch(childId, () => {
     <p v-else-if="!child" class="error" role="alert">{{ t.children.notFound }}</p>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
+      <p v-if="justPaired" class="ok" role="status"><DrawnCheck />{{ t.pairing.paired }}</p>
       <!-- Maquette « Téléphone de Rasoa – refonte vivante » et sa spécification (11/12/2026). -->
       <LinkedPhone
         v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"
@@ -224,7 +225,7 @@ watch(childId, () => {
       <div v-else class="card qr-card">
         <h2 class="step-title">{{ t.pairing.stepTitles[2] }}</h2>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="justPaired" class="ok" role="status">{{ t.pairing.paired }}</p>
+        <p v-if="justPaired" class="ok" role="status"><DrawnCheck />{{ t.pairing.paired }}</p>
         <template v-if="qr">
           <img :src="qr" width="280" height="280" :alt="t.pairing.qrLabel" />
           <p class="validity">{{ t.pairing.validity }}</p>
@@ -494,6 +495,9 @@ h2 {
   color: var(--text-soft);
 }
 .ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-weight: 800;
   color: var(--call);

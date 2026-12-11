@@ -73,8 +73,10 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
     <!-- Canvas, board 35 (NAR-307) : l'enfant à sa couleur, le temps qui court, qui s'en occupe, puis deux actions :
          Appeler (le réflexe) et Voir l'alerte ; × en haut à droite (masque cette alerte sur ce téléphone). -->
     <div v-for="a in shown" :key="a.id" class="sos-banner" :class="a.status" role="alert">
+      <!-- Canvas (NAR-310, animation 21) : prise en charge = couche verte en fondu (400 ms). -->
+      <span class="ok-layer" aria-hidden="true" />
       <div class="b-head">
-        <span class="b-av" aria-hidden="true"><ChildAvatar :name="nameOf(a.childId)" :color="childOf(a.childId)?.avatarColor ?? 'yellow'" :size="44" /></span>
+        <span class="b-av" aria-hidden="true"><span v-if="a.status === 'active'" class="ring" /><span v-if="a.status === 'active'" class="ring late" /><ChildAvatar :name="nameOf(a.childId)" :color="childOf(a.childId)?.avatarColor ?? 'yellow'" :size="44" /></span>
         <span class="b-text">
           <strong class="title">{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
           <span class="sub">{{ t.sosAlert.agoShort(shortDuration(now - Date.parse(a.startedAt), t)) }} · {{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.nobodyYet }}</span>
@@ -205,6 +207,49 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .sos-banner.handled {
   background: var(--sos-deep);
+}
+/* Couche verte sous le contenu (isolation) : seule son opacité change. */
+.sos-banner {
+  isolation: isolate;
+}
+.ok-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--call);
+  opacity: 0;
+  transition: opacity 400ms var(--courbe-entree);
+}
+.handled .ok-layer {
+  opacity: 1;
+}
+/* Ondes du SOS (canvas, animation 7) : deux anneaux décalés autour de l'enfant, boucle de 2 s,
+   tant que l'alerte est active ; un anneau fixe sous prefers-reduced-motion. */
+.b-av {
+  position: relative;
+  display: inline-grid;
+}
+.ring {
+  position: absolute;
+  z-index: -1;
+  inset: -3px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.4;
+  animation: sos-ring 2s var(--courbe-sortie) infinite;
+}
+.ring.late {
+  animation-delay: -1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring.late {
+    display: none;
+  }
+}
+@keyframes sos-ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.7); }
 }
 .open {
   display: inline-flex;
