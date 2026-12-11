@@ -485,9 +485,10 @@ const rowLine = (s: Schedule) => t.value.schedules.rowLine(daysSummary(s.days, t
 .ic {
   display: grid;
   place-items: center;
-  height: 56px;
+  /* Même taille que les icônes des messages rapides. */
+  height: 48px;
   border: 2px solid #ddd6cb;
-  border-radius: 16px;
+  border-radius: 14px;
   background: #faf8f3;
   color: var(--text);
   cursor: pointer;
