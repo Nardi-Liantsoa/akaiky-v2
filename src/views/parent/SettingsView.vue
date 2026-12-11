@@ -102,7 +102,10 @@ const todayOthers = computed(() => {
 const heroTitle = computed(() => {
   const c = current.value, name = props.child.firstName
   if (!c) return live.value.free(name)
-  return live.value.schoolNames.includes(c.label.trim().toLocaleLowerCase()) ? live.value.atSchool(name) : live.value.inWindow(name, c.label)
+  const school = live.value.schoolNames.includes(c.label.trim().toLocaleLowerCase())
+  // Téléphone injoignable (retour utilisateur du 11/12/2026) : on dit ce qui est prévu, pas ce qui se passe.
+  if (!online.value) return school ? live.value.shouldBeAtSchool(name) : live.value.plannedWindow(c.label)
+  return school ? live.value.atSchool(name) : live.value.inWindow(name, c.label)
 })
 const online = computed(() => { const s = props.child.phoneLastSeenAt; return !!s && now.value - Date.parse(s) < 20 * 60_000 })
 const contactList = computed(() => (contacts.childId === props.child.id && contacts.status === 'ready' ? [...contacts.items].sort((a, b) => a.position - b.position) : []))
@@ -154,14 +157,14 @@ function retryAll() {
       </span>
       <span class="hero-text">
         <strong>{{ heroTitle }}</strong>
-        <span>{{ !current ? (todayOthers.length ? live.todayCount(todayOthers.length) : live.noWindow) : todayOthers.length ? live.othersOn(todayOthers.length) : live.windowOn(current.label) }}</span>
+        <span>{{ !online ? live.unconfirmed : !current ? (todayOthers.length ? live.todayCount(todayOthers.length) : live.noWindow) : todayOthers.length ? live.othersOn(todayOthers.length) : live.windowOn(current.label) }}</span>
       </span>
     </div>
     <template v-if="current">
       <div class="hero-bar" aria-hidden="true"><span :style="{ width: `${current.pct}%` }" /></div>
       <div class="hero-times">
         <span>{{ current.start }}</span>
-        <span v-if="current.left !== null">{{ live.left(Math.floor(current.left / 60), current.left % 60) }}</span>
+        <span v-if="current.left !== null">{{ online ? live.left(Math.floor(current.left / 60), current.left % 60) : live.plannedUntil(current.end) }}</span>
         <span>{{ current.end }}</span>
       </div>
     </template>

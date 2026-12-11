@@ -17,7 +17,9 @@ export const scheduleAad = (id) => `schedules:label:${id}`
 const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
 const scheduleNotFound = () => new HttpError(404, 'Plage introuvable.', 'schedule_not_found')
 const invalid = () => new HttpError(400, 'Plage invalide.', 'invalid_schedule')
-const FIELDS = ['label', 'days', 'startMin', 'endMin', 'enabled']
+const FIELDS = ['label', 'days', 'startMin', 'endMin', 'enabled', 'icon']
+// Icônes des plages (NAR-291, 037_schedule_position.sql) ; facultative, null = livre.
+export const SCHEDULE_ICONS = ['school', 'pencil', 'moon', 'food', 'ball', 'book', 'game', 'heart']
 const minute = (v) => Number.isInteger(v) && v >= 0 && v <= 1439
 const ORDER = {
   type: 'object',
@@ -33,7 +35,8 @@ export const scheduleOf = (config, r) => ({
   days: r.days_mask,
   startMin: r.start_min,
   endMin: r.end_min,
-  enabled: r.enabled
+  enabled: r.enabled,
+  icon: r.icon ?? null
 })
 
 // Création : enabled facultatif (vrai). Remplacement (PUT) : tous les champs, enabled
@@ -41,12 +44,15 @@ export const scheduleOf = (config, r) => ({
 function parse(body, { replace = false } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid()
   const keys = Object.keys(body)
-  const required = replace ? FIELDS : FIELDS.slice(0, 4)
+  // Icône toujours facultative (une app antérieure ne l'envoie pas).
+  const required = replace ? FIELDS.slice(0, 5) : FIELDS.slice(0, 4)
   if (keys.some((k) => !FIELDS.includes(k)) || required.some((k) => !(k in body))) throw invalid()
   const { days, startMin, endMin } = body
   const enabled = body.enabled ?? true
   if (!Number.isInteger(days) || days < 1 || days > 127 || !minute(startMin) || !minute(endMin) || startMin === endMin || typeof enabled !== 'boolean') throw invalid()
-  return { label: text(body.label, { min: 1, max: 30, field: 'Nom' }), days, startMin, endMin, enabled }
+  const icon = body.icon ?? null
+  if (icon !== null && !SCHEDULE_ICONS.includes(icon)) throw invalid()
+  return { label: text(body.label, { min: 1, max: 30, field: 'Nom' }), days, startMin, endMin, enabled, icon }
 }
 
 async function lockedChild(conn, familyId, childId) {
@@ -79,9 +85,9 @@ export async function schedulesRoutes(app) {
       if (n >= MAX_SCHEDULES) throw new HttpError(409, `${MAX_SCHEDULES} plages au plus.`, 'too_many_schedules')
       const id = randomUUID()
       const { rows: [row] } = await conn.query(
-        `INSERT INTO schedules(id, family_id, child_id, label_enc, days_mask, start_min, end_min, enabled, position)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT COALESCE(max(position), 0) + 1 FROM schedules WHERE child_id = $3)) RETURNING *`,
-        [id, own.familyId, childId, sealField(s.label, config.dataKey, scheduleAad(id)), s.days, s.startMin, s.endMin, s.enabled])
+        `INSERT INTO schedules(id, family_id, child_id, label_enc, days_mask, start_min, end_min, enabled, icon, position)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT COALESCE(max(position), 0) + 1 FROM schedules WHERE child_id = $3)) RETURNING *`,
+        [id, own.familyId, childId, sealField(s.label, config.dataKey, scheduleAad(id)), s.days, s.startMin, s.endMin, s.enabled, s.icon])
       await audit(conn, req, 'schedule_create', childId, { schedule: id })
       reply.code(201)
       return scheduleOf(config, row)
@@ -95,9 +101,9 @@ export async function schedulesRoutes(app) {
       if (!isUuid(req.params.sid)) throw scheduleNotFound()
       const s = parse(req.body, { replace: true })
       const { rows: [row] } = await conn.query(
-        `UPDATE schedules SET label_enc = $4, days_mask = $5, start_min = $6, end_min = $7, enabled = $8
+        `UPDATE schedules SET label_enc = $4, days_mask = $5, start_min = $6, end_min = $7, enabled = $8, icon = $9
           WHERE id = $1 AND child_id = $2 AND family_id = $3 RETURNING *`,
-        [req.params.sid, childId, own.familyId, sealField(s.label, config.dataKey, scheduleAad(req.params.sid)), s.days, s.startMin, s.endMin, s.enabled])
+        [req.params.sid, childId, own.familyId, sealField(s.label, config.dataKey, scheduleAad(req.params.sid)), s.days, s.startMin, s.endMin, s.enabled, s.icon])
       if (!row) throw scheduleNotFound()
       await audit(conn, req, 'schedule_update', childId, { schedule: row.id })
       return scheduleOf(config, row)
