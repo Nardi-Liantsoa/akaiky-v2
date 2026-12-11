@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { markSaved } from '../../store/appliedSteps'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { reorderContacts } from '../../api/contacts'
@@ -137,6 +138,7 @@ async function save(ids: string[]): Promise<boolean> {
   error.value = ''
   try {
     await reorderContacts(props.childId, ids)
+    markSaved(props.childId)
   } catch (e) {
     error.value = contactErrorText(e, t.value)
     if (!(e instanceof ApiError && e.code === 'order_mismatch')) { busy.value = false; return false }

@@ -36,6 +36,11 @@ const fr = {
   },
   // Bloc d'état commun (NAR-183).
   status: { loading: 'Chargement…' },
+  // Animations du canvas (NAR-310) : étapes d'un réglage, réseau, actualisation.
+  motion: {
+    steps: 'Réglage', saved: 'Enregistré', sent: 'Envoyé au téléphone', applied: 'Appliqué sur le téléphone',
+    offline: (time: string) => `Pas d’Internet · infos de ${time}`, backOnline: 'De nouveau en ligne · à jour', refreshing: 'Actualisation…'
+  },
   auth: {
     // Refonte (NAR-269, PDF pages 7 à 9).
     promise: 'Toujours joignable par ses parents.', rememberShort: 'Rester connecté 30 jours', forgotShort: 'Oublié ?', newHere: 'Nouveau ici ?', haveAccount: 'Déjà un compte ?', registerSub: '1 minute · puis votre famille', firstName: 'Votre prénom', firstNameHelp: 'Vos proches le verront', stillChars: (n: number) => `Encore ${n} caractère${n > 1 ? 's' : ''}. Astuce : une petite phrase.`, longEnough: 'Mot de passe assez long.',
@@ -1293,6 +1298,10 @@ const mg: Messages = {
     retry: 'Andramo indray'
   },
   status: { loading: 'Eo am-pakana…' },
+  motion: {
+    steps: 'Fanitsiana', saved: 'Voatahiry', sent: 'Nalefa any amin’ny finday', applied: 'Mihatra amin’ny finday',
+    offline: (time: string) => `Tsy misy Internet · vaovao tamin’ny ${time}`, backOnline: 'Tafiverina amin’ny Internet · vaovao', refreshing: 'Fanavaozana…'
+  },
   auth: {
     promise: 'Azon’ny ray aman-dreniny antsoina foana.', rememberShort: 'Mijanona tafiditra 30 andro', forgotShort: 'Adino ?', newHere: 'Vaovao eto ?', haveAccount: 'Efa manana kaonty ?', registerSub: '1 minitra · avy eo ny fianakavianao', firstName: 'Ny fanampin’anaranao', firstNameHelp: 'Ho hitan’ny olon-tianao', stillChars: (n: number) => `Mbola litera ${n}. Torohevitra : fehezanteny fohy.`, longEnough: 'Ampy halava ny tenimiafina.',
     welcomeBack: 'Faly mahita anao indray', welcomeLead: 'Arahinao ny zanakao ary raiso ny fampitandremany, na aiza na aiza misy anao.',
@@ -2459,6 +2468,10 @@ const en: Messages = {
     retry: 'Try again'
   },
   status: { loading: 'Loading…' },
+  motion: {
+    steps: 'Setting', saved: 'Saved', sent: 'Sent to the phone', applied: 'Applied on the phone',
+    offline: (time: string) => `No Internet · info from ${time}`, backOnline: 'Back online · up to date', refreshing: 'Refreshing…'
+  },
   auth: {
     promise: 'Always reachable by their parents.', rememberShort: 'Stay signed in for 30 days', forgotShort: 'Forgot?', newHere: 'New here?', haveAccount: 'Already have an account?', registerSub: '1 minute · then your family', firstName: 'Your first name', firstNameHelp: 'Your family will see it', stillChars: (n: number) => `${n} more character${n > 1 ? 's' : ''}. Tip: a short sentence.`, longEnough: 'Password long enough.',
     welcomeBack: 'Welcome back', welcomeLead: 'Follow your children and get their alerts, wherever you are.',

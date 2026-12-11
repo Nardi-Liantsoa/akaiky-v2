@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getSchedules, type Schedule } from '../../api/schedules'
+import { markSaved } from '../../store/appliedSteps'
 import { toTimeInput } from '../../lib/schedule'
 import AppIcon from '../ui/AppIcon.vue'
 import { summaryChanged } from '../../store/settingsSummary'
@@ -93,6 +94,7 @@ async function save(packages: string[]) {
   try {
     await setAllowedApps(childId, packages)
     summaryChanged()
+    markSaved(childId)
     if (childId !== props.childId) return
     picking.value = false
     // Relu : drapeaux « autorisée » de l'inventaire et liste à jour, en une seule source.

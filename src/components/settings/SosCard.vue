@@ -6,17 +6,21 @@ import { setSosSiren, type Child } from '../../api/children'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { children, upsertChild } from '../../store/children'
+import { markSaved } from '../../store/appliedSteps'
 import { canManage } from '../../store/family'
 import SectionCard from '../ui/SectionCard.vue'
 import { accentToken, initial } from '../../lib/avatar'
 
 // Réglages du SOS (NAR-151) : sirène sur le téléphone de l'enfant pendant un SOS.
-// Pas d'affichage anticipé : l'interrupteur suit la valeur confirmée par le serveur.
+// Interrupteur anticipé (canvas, animation 6, NAR-310) : la pastille bouge tout de suite (aria-checked
+// compris), puis revient si le serveur refuse ; le message d'erreur s'affiche comme avant.
 // Un contact (member) ne voit que l'état.
 const props = defineProps<{ child: Child }>()
 const t = useT()
 const busy = ref(false)
 const error = ref('')
+const optimistic = ref<boolean | null>(null)
+const sirenOn = computed(() => optimistic.value ?? props.child.sosSiren)
 
 // Refonte (NAR-267, maquette page 27) : ce que fait un SOS, d'après la liste des contacts (ordre
 // d'appel ; SMS aux contacts reliés à un parent, sinon à tous, comme le téléphone, NAR-151).
@@ -39,21 +43,23 @@ const smsText = computed(() => {
   return parents ? t.value.sosSettings.smsParents(parents) : t.value.sosSettings.smsAll(list.value.length)
 })
 // Autre enfant choisi : erreur effacée, interrupteur libre.
-watch(() => props.child.id, () => { busy.value = false; error.value = '' })
+watch(() => props.child.id, () => { busy.value = false; error.value = ''; optimistic.value = null })
 
 async function toggle() {
   if (busy.value || !canManage()) return
   const child = props.child
   busy.value = true
   error.value = ''
+  optimistic.value = !child.sosSiren
   try {
     const res = await setSosSiren(child.id, !child.sosSiren)
     const current = children.items.find((c) => c.id === child.id)
     if (current) upsertChild({ ...current, sosSiren: res.sosSiren })
+    markSaved(child.id)
   } catch (e) {
     if (child.id === props.child.id) error.value = errorText(e, t.value)
   } finally {
-    if (child.id === props.child.id) busy.value = false
+    if (child.id === props.child.id) { busy.value = false; optimistic.value = null }
   }
 }
 </script>
@@ -76,9 +82,9 @@ async function toggle() {
         <span class="step-body">
           <span class="step-head">
             <strong id="siren-label" class="step-title"><span class="visually-hidden">{{ t.sosSettings.siren }} · </span>{{ t.sosSettings.step1 }}</strong>
-            <span class="state visually-hidden" :class="{ off: !child.sosSiren }">{{ child.sosSiren ? t.sosSettings.on : t.sosSettings.off }}</span>
+            <span class="state visually-hidden" :class="{ off: !sirenOn }">{{ sirenOn ? t.sosSettings.on : t.sosSettings.off }}</span>
             <button
-              type="button" role="switch" class="siren-switch" :aria-checked="child.sosSiren" :aria-label="t.sosSettings.siren" aria-describedby="siren-text"
+              type="button" role="switch" class="siren-switch" :aria-checked="sirenOn" :aria-label="t.sosSettings.siren" aria-describedby="siren-text"
               :disabled="busy || !canManage()" @click="toggle"
             ><span class="track"><span class="knob" /></span></button>
           </span>

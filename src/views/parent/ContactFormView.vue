@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { markSaved } from '../../store/appliedSteps'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
@@ -150,7 +151,7 @@ async function save() {
   }
   try {
     if (id.value) {
-      if (Object.keys(input).length) await updateContact(id.value, input)
+      if (Object.keys(input).length) { await updateContact(id.value, input); markSaved(childId.value) }
       void loadToHandle()
       // Fiche : on y reste, la feuille se referme sur la valeur enregistrée.
       await loadContacts(childId.value, true)
@@ -159,6 +160,7 @@ async function save() {
     }
     const created = await addContact(childId.value, input as ContactInput)
     markAdded(created.id)
+    markSaved(childId.value)
     // Numéro peut-être « à traiter » sur l'accueil et l'onglet Journal : relu.
     void loadToHandle()
     // Réglages relit la liste à son arrivée : pas de relecture ici.
@@ -181,6 +183,7 @@ async function remove() {
   error.value = ''
   try {
     await removeContact(target)
+    markSaved(childId.value)
     await back()
   } catch (e) {
     error.value = contactErrorText(e, t.value)

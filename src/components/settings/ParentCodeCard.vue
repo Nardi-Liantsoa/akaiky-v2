@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getJournal } from '../../api/journal'
+import { markSaved } from '../../store/appliedSteps'
 import { dayKey } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -115,6 +116,7 @@ async function save() {
     // Appliqué à la liste des enfants (s'il y est encore) : « défini le … » suit sans relecture.
     const current = children.items.find((c) => c.id === child.id)
     if (current) upsertChild({ ...current, parentCodeSetAt: res.parentCodeSetAt, remoteUnlockUntil: null, parentCodeResetRequestedAt: null })
+    markSaved(child.id)
     if (child.id === props.child.id) { close(); saved.value = true }
   } catch (e) {
     if (child.id === props.child.id) {
