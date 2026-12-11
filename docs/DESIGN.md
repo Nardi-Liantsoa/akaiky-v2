@@ -566,8 +566,7 @@ la place restante, « Les appels, messages et alertes apparaîtront ici » au ce
   les deux derniers événements) et « Tout voir ».
 - Relié, hors ligne (alerte « silence ») : anneau orange qui pulse (sauf mouvement réduit), réseau barré ; « Hors ligne
   depuis N jours », « Vue pour la dernière fois le … » ; « 12 derniers jours » (vert : jour du dernier signe ; hachuré :
-  aucun signe depuis ; gris : sans information, l'historique attend NAR-288) ; encadré « Dernier état connu · date » et
-  « Réessayer de joindre » ; « L'appel peut ne pas aboutir… » ; épingle orange ; « Dernière activité » (« Dernière
+  aucun signe depuis ; gris : sans information, l'historique attend NAR-288) ; (encadré « Dernier état connu » retiré, retour utilisateur du 11/12) ; « L'appel peut ne pas aboutir… » ; épingle orange ; « Dernière activité » (« Dernière
   connexion » puis les événements datés). Plus de bandeau rouge ni de bordure rouge.
 - Pas relié : anneau ambre en pointillés, pastille « Téléphone pas encore relié », crayon (Modifier le profil) ; encadré
   vert (téléphone dessiné, « l'appeler » et « recevoir ses alertes » en gras, étapes Scanner – Confirmer – Prêt !, 5 min) ;
