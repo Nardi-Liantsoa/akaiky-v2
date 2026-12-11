@@ -23,8 +23,11 @@ test('gestionnaire : inviter, voir l’invitation en attente, l’annuler', asyn
   await page.getByRole('link', { name: 'Inviter un proche' }).click()
   await expect(page).toHaveURL(/\/espace\/famille\/inviter$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Inviter un proche' })).toBeVisible()
-  await page.getByLabel('Adresse e-mail').fill('rivo@exemple.fr')
-  await page.getByRole('radio', { name: /^Gestionnaire/ }).check()
+  await page.getByLabel('Son adresse e-mail').fill('rivo@exemple.fr')
+  // Canvas (NAR-303) : rôles en cartes, la case radio est masquée ; on touche la carte.
+  const manager = page.getByRole('radio', { name: /^Gestionnaire/ })
+  await page.locator('label', { has: manager }).click()
+  await expect(manager).toBeChecked()
   await page.getByRole('button', { name: 'Envoyer l’invitation' }).click()
   await expect(page).toHaveURL(/\/espace\/famille$/)
   await expect(page.getByRole('status').filter({ hasText: 'Invitation envoyée à rivo@exemple.fr.' })).toBeVisible()

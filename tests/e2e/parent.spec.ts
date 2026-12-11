@@ -121,11 +121,10 @@ test('parent connecté : pas d’en-tête global ; Famille mène à « Mon compt
   // Administration réservée aux administrateurs.
   await expect(page.getByRole('link', { name: 'Administration' })).toHaveCount(0)
 
-  // Langue (liste dépliable, refonte NAR-270) : toute l'interface suit, la barre d'onglets comprise.
-  await page.getByRole('button', { name: /^Langue/ }).click()
-  await page.getByLabel('Langue', { exact: true }).selectOption('en')
+  // Langue (carte « Langue de l'app », canvas board 23, NAR-303) : toute l'interface suit, la barre d'onglets comprise.
+  await page.getByRole('radiogroup', { name: 'Langue de l’app' }).getByRole('radio', { name: 'English' }).click()
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
-  await page.getByLabel('Language', { exact: true }).selectOption('fr')
+  await page.getByRole('radiogroup', { name: 'App language' }).getByRole('radio', { name: 'Français' }).click()
 
   // Lien retour vers Famille.
   await page.getByRole('link', { name: 'Retour à la famille' }).click()
