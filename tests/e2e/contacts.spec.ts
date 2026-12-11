@@ -109,7 +109,7 @@ test('sans enfant : Réglages invite à en ajouter un', async ({ page }) => {
   await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/children': () => ({ body: [] }) })
   await page.goto('/espace/reglages')
   await expect(page.getByText('Ajoutez d’abord un enfant pour régler son téléphone.')).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Réglages' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('modifier le nom d’un contact lié : ni le membre lié ni le numéro affiché lisible ne sont renvoyés', async ({ page }) => {

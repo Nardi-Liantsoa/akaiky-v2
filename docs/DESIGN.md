@@ -556,3 +556,37 @@ dans la famille), « SÉCURITÉ » (double authentification sans « Activer » p
 de retour habituelle.
 Journal vide (téléphone et ordinateur, retour utilisateur du 11/12/2026) : pas de résumé, une grande carte blanche qui occupe
 la place restante, « Les appels, messages et alertes apparaîtront ici » au centre.
+
+**Carte d'un enfant sur téléphone (NAR-289, maquettes « Carte Rasoa – version mobile », « Carte Relier le téléphone »,
+« Configurer le téléphone — mobile », 11/12/2026).**
+- Relié, en ligne (tout va bien, passage < 20 min) : anneau vert et point, « En ligne », « Active il y a … » ; tuiles
+  Batterie (jauge), Réseau (barres), Carte SIM (la maquette montre « Écran 1 h 10 sur 2 h » : aucune donnée d'usage
+  collectée) ; « relevé il y a … · Actualiser » gardé sous les tuiles ; Appeler / Message ; « Où est … ? » avec aperçu de
+  carte (vraie carte, sinon fond fictif, point vert) ; Code parent / Réglages ; frise « Aujourd'hui » (« En ligne » puis
+  les deux derniers événements) et « Tout voir ».
+- Relié, hors ligne (alerte « silence ») : anneau orange qui pulse (sauf mouvement réduit), réseau barré ; « Hors ligne
+  depuis N jours », « Vue pour la dernière fois le … » ; « 12 derniers jours » (vert : jour du dernier signe ; hachuré :
+  aucun signe depuis ; gris : sans information, l'historique attend NAR-288) ; (encadré « Dernier état connu » retiré, retour utilisateur du 11/12) ; « L'appel peut ne pas aboutir… » ; épingle orange ; « Dernière activité » (« Dernière
+  connexion » puis les événements datés). Plus de bandeau rouge ni de bordure rouge.
+- Pas relié : anneau ambre en pointillés, pastille « Téléphone pas encore relié », crayon (Modifier le profil) ; encadré
+  vert (téléphone dessiné, « l'appeler » et « recevoir ses alertes » en gras, étapes Scanner – Confirmer – Prêt !, 5 min) ;
+  « Relier le téléphone de … › » ; « Appeler » gardé si le numéro est connu.
+- Configurer le téléphone : « Étape N sur 3 · ≈ 5 min » et sa barre, étapes (titre et précision, l'étape en cours
+  surlignée, icônes de la même couleur), « Afficher le QR code », note jaune (verrouillé, code parent en gras), « En
+  attente du téléphone… » (bleu nuit, écho animé).
+- Fonds gris de l'app parent : #f3f2ed (mesuré sur les maquettes) ; les bordures gardent #e9e5dc.
+Écarts : noms de lieux et « Arrivée à … » (NAR-276) ; « Écran » ; historique des 12 jours (NAR-288).
+- Téléphone relié (maquette « Téléphone de Rasoa — mobile », HTML du 11/12/2026) : icône du téléphone qui « respire » avec
+  une coche, « Relié le … » ; tuiles « Vu pour la dernière fois » (horloge blanche), Batterie (jauge qui se remplit), Réseau
+  (ondes Wi-Fi animées) ; « Retirer ce téléphone » confirmé sur place (Annuler / Oui, retirer) ; « Nouveau téléphone ? »
+  (échange animé) ; note du verrou orange (cadenas qui oscille). « Annuler » retiré du mode « relier un autre téléphone ».
+  Carte de l'enfant relié : crayon « Modifier le profil » à la place du menu « ⋯ » (ordinateur : le menu reste).
+- Téléphone de … (maquette « refonte vivante » et sa spécification, 11/12/2026) : n'affiche que ce que le téléphone a
+  signalé. En ligne (vert, signe < 20 min) : anneau qui respire (2 s), « En ligne » au point clignotant, « Dernier signal ·
+  il y a N min », pouls qui défile, « État en direct » (batterie avec jauge, réseau, carte SIM). Hors ligne (orange
+  argile) : téléphone barré, anneau lent (3,2 s), compteur « Aucun signe depuis N j N h N min » (toutes les 20 s), pouls
+  plat en pointillé après le dernier signe, « Réessayer de joindre » (icône qui tourne, « Recherche du téléphone… », un
+  point balaie la ligne, puis « Toujours pas de réponse · essayé à HH:MM » après 5 s), « Dernier état connu · date ».
+  Connexion · 12 derniers jours (pas encore relié, en ligne, aucun signe, sans historique ; aujourd'hui encadré qui pulse).
+  Nouveau téléphone ?, note du verrou (texte d'origine), « Retirer ce téléphone » en dernier, confirmé sur place.
+  Écarts : tuile « Écran » → carte SIM ; pas de lieu ; jours sans historique neutres (NAR-288).

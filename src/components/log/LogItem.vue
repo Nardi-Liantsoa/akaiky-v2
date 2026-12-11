@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { JournalItem } from '../../api/journal'
-import { useT } from '../../composables/useT'
-import { formatClock } from '../../lib/format'
+import { locale, useT } from '../../composables/useT'
+import { formatClock, formatDay } from '../../lib/format'
 import { formatPhone, isE164 } from '../../lib/phone'
 import { QUICK_TINT, quickText } from '../../lib/quickMessages'
 import { children } from '../../store/children'
@@ -14,7 +14,9 @@ import AppIcon from '../ui/AppIcon.vue'
 // l'ajout d'un contact pré-rempli avec le numéro (gestionnaires seulement, numéro connu).
 // SOS (NAR-252) : « SOS » et son issue ; toute la ligne ouvre l'écran de l'alerte. Jamais de position.
 // SOS resté hors ligne (NAR-256) : « SOS sans Internet » et son issue ; la ligne ouvre son déroulé.
-const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean }>()
+// timeline : ligne de frise de la carte de l'enfant (maquette « Carte Rasoa », NAR-289) : point, titre, heure ;
+// withDate : le jour avant l'heure (dernière activité d'un autre jour).
+const props = defineProps<{ item: JournalItem, childId: string, canAllow: boolean, timeline?: boolean, withDate?: boolean }>()
 const t = useT()
 
 const time = computed(() => formatClock(new Date(props.item.at)))
@@ -69,7 +71,15 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
 </script>
 
 <template>
-  <li class="item" :class="view.tone">
+  <li v-if="timeline" class="tl" :class="view.tone">
+    <span class="tl-dot" aria-hidden="true" />
+    <span class="tl-body">
+      <RouterLink v-if="item.kind === 'sos'" class="tl-title" :to="{ name: item.offline ? 'sos-run' : 'sos', params: { id: item.id } }">{{ view.title }}</RouterLink>
+      <span v-else class="tl-title">{{ view.title }}</span>
+      <time class="tl-at" :datetime="item.at">{{ withDate ? `${formatDay(item.at, locale)} · ${time}` : time }}</time>
+    </span>
+  </li>
+  <li v-else class="item" :class="view.tone">
     <!-- Heure à gauche (refonte NAR-266, maquette page 3). -->
     <time class="at" :datetime="item.at">{{ time }}</time>
     <span class="icon" :class="{ 'icon-chip soft': item.kind !== 'message' }" aria-hidden="true" :style="item.kind === 'message' ? { background: QUICK_TINT[item.slot] } : undefined">
@@ -200,5 +210,41 @@ const allowPhone = computed(() => (props.canAllow && props.item.kind === 'call_b
   font-size: var(--fs-small);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+.tl {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.tl:not(:last-child)::before {
+  position: absolute;
+  top: 14px;
+  left: 5px;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+  content: '';
+}
+.tl-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 2px solid var(--text-mute);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.tl-body {
+  display: grid;
+}
+.tl-title {
+  color: var(--text);
+  font-weight: 800;
+  text-decoration: none;
+}
+.tl-at {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 </style>

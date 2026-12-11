@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayKey, formatClock, formatDateTime, formatDay, formatLongDate } from './format'
+import { dayKey, formatClock, formatDateTime, formatDay, formatLongDate, formatShortDay } from './format'
 
 describe('formatDay', () => {
   it('jour et mois à l’heure de Madagascar, dans les trois langues', () => {
@@ -66,5 +66,13 @@ describe('dayKey', () => {
   it('jour à l’heure de Madagascar (UTC+3)', () => {
     expect(dayKey(new Date('2026-11-24T20:59:00Z'))).toBe('2026-11-24')
     expect(dayKey(new Date('2026-11-24T21:00:00Z'))).toBe('2026-11-25')
+  })
+})
+
+describe('formatShortDay', () => {
+  it('jour et mois abrégé, à l’heure de Madagascar', () => {
+    expect(formatShortDay('2026-12-02T15:24:00Z', 'fr')).toBe('2 déc.')
+    expect(formatShortDay('2026-12-02T15:24:00Z', 'en')).toBe('2 Dec')
+    expect(formatShortDay('2026-12-02T22:00:00Z', 'fr')).toBe('3 déc.')
   })
 })

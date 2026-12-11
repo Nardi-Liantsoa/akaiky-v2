@@ -5,6 +5,8 @@ import { ApiError } from '../../api/http'
 import { getPosition, requestLocate, type PositionState } from '../../api/location'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
+import FakeMap from '../../components/FakeMap.vue'
+import { inMadagascar } from '../../lib/mapArea'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
 import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -108,17 +110,17 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
     <template v-else>
       <div class="map panel">
         <MapView
-          v-if="position && !mapOff" :lat="position.lat" :lng="position.lng" :accuracy-m="position.accuracyM"
+          v-if="position && !mapOff && inMadagascar(position.lat, position.lng)" :lat="position.lat" :lng="position.lng" :accuracy-m="position.accuracyM"
           :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" @unavailable="mapOff = true"
         />
-        <div v-else class="placeholder" aria-hidden="true"><AppIcon name="pin" :size="40" /></div>
+        <FakeMap v-else :marker="position ? (fresh ? 'dot' : 'pin') : 'none'" :tone="position && !fresh ? 'offline' : 'ok'" />
       </div>
       <div class="place panel" role="status">
         <span class="dot" :class="{ off: !fresh }" aria-hidden="true" />
         <div>
           <strong v-if="position">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }}</strong>
           <span v-if="statusText">{{ statusText }}</span>
-          <span v-if="mapOff && position" class="note">{{ t.locate.mapUnavailable }}</span>
+          <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="note">{{ t.locate.mapUnavailable }}</span>
         </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

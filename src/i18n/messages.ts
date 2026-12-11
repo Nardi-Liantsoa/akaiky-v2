@@ -231,12 +231,15 @@ const fr = {
     goHome: 'Aller à mon espace'
   },
   pairing: {
+    live: { offline: 'Hors ligne', lastSignal: 'Dernier signal', justNow: 'à l’instant', minutesAgo: (n: number): string => `il y a ${n} min`, noSignSince: 'Aucun signe depuis', d: 'j', h: 'h', min: 'min', liveSince: (time: string): string => `Signal reçu à ${time}`, lastSeen: (when: string): string => `Vu pour la dernière fois · ${when}`, nowLabel: 'maintenant', retry: 'Réessayer de joindre', searching: 'Recherche du téléphone…', stillNothing: (time: string): string => `Toujours pas de réponse · essayé à ${time}`, lastAnswer: (when: string): string => `Dernière réponse : ${when}`, liveState: 'État en direct', lastKnown: 'Dernier état connu', sim: 'SIM', days: 'Connexion · 12 derniers jours', legendBefore: 'pas encore relié', legendOn: 'en ligne', legendNone: 'aucun signe', legendUnknown: 'sans historique', simValue: { ready: 'OK', absent: 'Absente', locked: 'Verrouillée', unknown: '?' }, simSub: { ready: 'détectée', absent: 'non détectée', locked: 'code PIN', unknown: 'inconnue' }, newText: 'Reliez-le avec un QR code : l’ancien sera retiré.', locked: 'Verrouillé', lockedRest: ' : on n’en sort qu’avec le ' },
+    // Maquette « Configurer le téléphone — mobile » (NAR-289).
+    progress: (n: number, total: number): string => `Étape ${n} sur ${total}`, duration: '≈ 5 min', stepTitles: ['Réinitialisez le téléphone', 'Touchez 6 fois l’écran', 'Scannez le QR code'], stepSubs: ['Remettez-le aux paramètres d’usine.', 'Sur l’écran de bienvenue, au même endroit.', 'Puis connectez le téléphone au Wi-Fi.'], warnA: 'Une fois configuré, le téléphone est ', warnLocked: 'verrouillé', warnB: ' : on n’en sort qu’avec le ', warnCode: 'code parent à 6 chiffres', warnC: '.', waiting: 'En attente du téléphone…',
     title: (name: string) => `Configurer le téléphone de ${name}`,
     // Téléphone relié (refonte NAR-267, maquette page 44).
     linkedTitle: (name: string) => `Téléphone de ${name}`, linkedOn: (date: string) => `Relié le ${date}`, online: 'En ligne', seenShort: 'Vu',
-    revokePhone: 'Retirer ce téléphone', newTitle: 'Nouveau téléphone ?',
+    revokePhone: 'Retirer ce téléphone', revokeThis: 'Retirer ce téléphone', revokeAsk: 'Retirer ce téléphone ? Vous ne recevrez plus ses alertes.', revokeYes: 'Oui, retirer', cancel: 'Annuler', lastSeenLong: 'Vu pour la dernière fois', newTitle: 'Nouveau téléphone ?',
     newText: 'Reliez le nouveau téléphone avec un QR code, puis retirez l’ancien ici.',
-    linkOther: 'Relier un autre téléphone', backToPhone: 'Annuler',
+    linkOther: 'Relier un autre téléphone',
     steps: [
       'Réinitialisez le téléphone de l’enfant (paramètres d’usine).',
       'Sur l’écran de bienvenue, touchez 6 fois le même endroit de l’écran.',
@@ -278,7 +281,7 @@ const fr = {
     // Accueil (refonte NAR-265) : carte d'enfant, raccourcis, puces du jour, enfant sans téléphone.
     // Carte d'un enfant sur ordinateur (NAR-271, PDF page 5).
     desktop: { protection: 'Protection active', plages: 'Plages horaires', noneNow: 'Aucune en cours', kids: (n: number): string => `Vos enfants · ${n} · les plus urgents d’abord`, clickHint: 'Cliquez sur un enfant pour afficher sa fiche', toLink: 'Téléphone à relier', offlineFor: (d: string): string => `Hors ligne depuis ${d}`, days: (n: number): string => `${n} jour${n > 1 ? 's' : ''}`, offlineTitle: (name: string, d: string): string => `Le téléphone de ${name} ne répond plus depuis ${d}`, offlineHint: (name: string): string => `Il est peut-être éteint, déchargé ou sans réseau. Essayez de joindre ${name} directement.`, callName: (name: string): string => `Appeler ${name}`, sendMessage: 'Envoyer un message', lastPosition: 'Dernière position connue', toLinkTitle: (n: number): string => `${n} téléphone${n > 1 ? 's' : ''} à relier`, toLinkLead: 'Reliez-les pour pouvoir les appeler et recevoir leurs alertes (3 étapes, 5 min).', link: 'Relier', linkOf: (name: string): string => `Relier le téléphone de ${name}`, lastActivity: (name: string): string => `Dernière activité · ${name}`, journal: 'Journal', soloTitle: 'Vous êtes seul·e à recevoir les SOS', soloLead: 'Invitez un proche pour qu’un SOS ne reste jamais sans réponse.', invite: 'Inviter un proche', lastState: 'Dernier état connu', contacts: 'Contacts', apps: 'Applications', siren: 'Sirène SOS', sirenMax: '2 min max.', none: 'Aucune', until: (time: string) => `jusqu’à ${time}`, schedulesOn: (n: number) => `${n} activée${n > 1 ? 's' : ''}`, first: (name: string) => `${name} en 1er`, allSettings: (name: string) => `Tous les réglages de ${name}` },
-    card: { sos: 'SOS en cours', liveSos: 'Position en direct', callChild: (name: string) => `Appeler ${name}`, notLinked: 'Téléphone pas encore relié', pairOf: (name: string) => `Relier le téléphone de ${name}`, shortcuts: (name: string) => `Raccourcis pour ${name}`, settings: 'Réglages', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} appel${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} bloqué${n > 1 ? 's' : ''}`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} sortie${n > 1 ? 's' : ''} du verrou`, nothing: 'rien pour l’instant' },
+    card: { online: 'En ligne', activeAgo: (ago: string): string => `Active ${ago}`, offlineFor: (d: string): string => `Hors ligne depuis ${d}`, seenLong: (day: string, time: string): string => `Vue pour la dernière fois le ${day} à ${time}`, callMayFail: 'L’appel peut ne pas aboutir si le téléphone est éteint.', pairLeadA: 'Reliez son téléphone pour ', pairCall: 'l’appeler', pairLeadB: ' et ', pairAlerts: 'recevoir ses alertes', pairLeadC: '.', pairSteps: ['Scanner', 'Confirmer', 'Prêt !'], pairTime: '5 min', editOf: (name: string): string => `Modifier le profil de ${name}`, lastDays: (n: number): string => `${n} derniers jours`, noSignSince: (day: string): string => `aucun signe depuis le ${day}`, weekLetters: ['L', 'M', 'M', 'J', 'V', 'S', 'D'], sos: 'SOS en cours', liveSos: 'Position en direct', callChild: (name: string) => `Appeler ${name}`, notLinked: 'Téléphone pas encore relié', pairOf: (name: string) => `Relier le téléphone de ${name}`, shortcuts: (name: string) => `Raccourcis pour ${name}`, settings: 'Réglages', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} appel${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} bloqué${n > 1 ? 's' : ''}`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} sortie${n > 1 ? 's' : ''} du verrou`, nothing: 'rien pour l’instant' },
     // Carte sans téléphone (NAR-193) : texte pour tous, bouton pour les gestionnaires.
     // Maquette 01 (NAR-227) : la phrase invite à relier le téléphone, le prénom est déjà sur la carte.
     noPhoneYet: (_name: string) => 'Reliez son téléphone pour l’appeler et recevoir ses alertes (3 étapes, 5 min).',
@@ -326,6 +329,7 @@ const fr = {
   },
   // État du téléphone de l'enfant sur l'accueil parent (NAR-147, maquette écran 6).
   phoneState: {
+    lastKnown: (day: string): string => `Dernier état connu · ${day}`, retryReach: 'Réessayer de joindre',
     label: (name: string) => `État du téléphone de ${name}`,
     battery: 'Batterie',
     network: 'Réseau',
@@ -473,6 +477,7 @@ const fr = {
   },
   // Position à la demande, côté parent (NAR-205).
   locate: {
+    lastPosition: (when: string): string => `Dernière position · ${when}`, askHint: 'Demander sa position',
     menu: (name: string) => `Où est ${name} ?`,
     title: (name: string) => `Où est ${name} ?`,
     seen: (name: string) => `${name} verra que vous consultez sa position.`,
@@ -881,7 +886,7 @@ const fr = {
       todayTitle: 'Aujourd’hui',
       // Carte enfant (maquette 01, NAR-227) et panneau de l'ordinateur (maquette 02).
       todayLine: (calls: number, blocked: number, sos = 0) => `Aujourd’hui · ${sos ? `${sos} SOS, ` : ''}${calls} appel${calls > 1 ? 's' : ''}, ${blocked} bloqué${blocked > 1 ? 's' : ''}`,
-      allLog: 'Tout le journal',
+      allLog: 'Tout le journal', lastActivity: 'Dernière activité', lastConnection: 'Dernière connexion', seeAllShort: 'Tout voir',
       nothingToday: 'Rien aujourd’hui pour l’instant.',
       // « À traiter » de l'accueil et pastille de l'onglet (maquette page 1).
       homeTodo: { kicker: (n: number) => `${n} à traiter`, title: (child: string, time: string) => `Appel bloqué vers ${child} · ${time}`, sub: (phone: string) => `${phone} · à autoriser dans le journal`, badge: (n: number) => `${n} à traiter` }
@@ -1286,11 +1291,13 @@ const mg: Messages = {
     goHome: 'Mankany amin’ny toerako'
   },
   pairing: {
+    live: { offline: 'Tsy an-tserasera', lastSignal: 'Famantarana farany', justNow: 'izao vao izao', minutesAgo: (n: number): string => `${n} min lasa izay`, noSignSince: 'Tsy nisy famantarana hatramin’ny', d: 'a', h: 'o', min: 'min', liveSince: (time: string): string => `Famantarana voaray tamin’ny ${time}`, lastSeen: (when: string): string => `Hita farany · ${when}`, nowLabel: 'izao', retry: 'Andramo indray ny hifandray', searching: 'Mitady ny finday…', stillNothing: (time: string): string => `Mbola tsy misy valiny · nandrana tamin’ny ${time}`, lastAnswer: (when: string): string => `Valiny farany : ${when}`, liveState: 'Toetra mivantana', lastKnown: 'Toetra farany fantatra', sim: 'Karatra SIM', days: 'Fifandraisana · andro 12 farany', legendBefore: 'mbola tsy mifandray', legendOn: 'an-tserasera', legendNone: 'tsy nisy famantarana', legendUnknown: 'tsy misy tantara', simValue: { ready: 'OK', absent: 'Tsy misy', locked: 'Mihidy', unknown: '?' }, simSub: { ready: 'hita', absent: 'tsy hita', locked: 'kaody PIN', unknown: 'tsy fantatra' }, newText: 'Ampifandraiso amin’ny QR code : hesorina ilay taloha.', locked: 'Mihidy', lockedRest: ' : tsy azo ivoahana raha tsy amin’ny ' },
+    progress: (n: number, total: number): string => `Dingana ${n} amin’ny ${total}`, duration: '≈ 5 min', stepTitles: ['Avereno ho toy ny vaovao ny finday', 'Kitiho in-6 ny efijery', 'Scanneo ny QR code'], stepSubs: ['Avereno amin’ny paramètres d’usine.', 'Eo amin’ny efijery fandraisana, amin’ny toerana iray ihany.', 'Avy eo ampifandraiso amin’ny Wi-Fi ny finday.'], warnA: 'Rehefa voarindra, ', warnLocked: 'mihidy', warnB: ' ny finday : tsy azo ivoahana raha tsy amin’ny ', warnCode: 'kaody ray aman-dreny 6 isa', warnC: '.', waiting: 'Miandry ny finday…',
     title: (name: string) => `Handrindra ny findain’i ${name}`,
     linkedTitle: (name: string) => `Findain’i ${name}`, linkedOn: (date: string) => `Nampifandraisina ny ${date}`, online: 'Mifandray', seenShort: 'Hita',
-    revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
+    revokeThis: 'Esory ity finday ity', revokeAsk: 'Esorina ity finday ity ? Tsy handray ny fampitandremany intsony ianao.', revokeYes: 'Eny, esory', cancel: 'Aoka ihany', lastSeenLong: 'Hita farany', revokePhone: 'Esory ity finday ity', newTitle: 'Finday vaovao ?',
     newText: 'Ampifandraiso amin’ny QR code ny finday vaovao, avy eo esory eto ny taloha.',
-    linkOther: 'Ampifandraiso finday hafa', backToPhone: 'Hanafoana',
+    linkOther: 'Ampifandraiso finday hafa',
     steps: [
       'Avereno amin’ny toerana niaviany ny findain’ilay zaza (paramètres d’usine).',
       'Eo amin’ny efijery fandraisana, kitiho in-6 eo amin’ny toerana iray ihany.',
@@ -1326,7 +1333,7 @@ const mg: Messages = {
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
     desktop: { protection: 'Fiarovana mandeha', plages: 'Fotoana voafetra', noneNow: 'Tsy misy mandeha izao', kids: (n: number): string => `Ny zanakao · ${n} · ny maika indrindra aloha`, clickHint: 'Tsindrio ny zaza iray hahitana ny momba azy', toLink: 'Finday tsy mbola mifandray', offlineFor: (d: string): string => `Tsy an-tserasera nanomboka ${d}`, days: (n: number): string => `${n} andro`, offlineTitle: (name: string, d: string): string => `Tsy mamaly intsony ny findain’i ${name} nanomboka ${d}`, offlineHint: (name: string): string => `Mety maty, lany herinaratra na tsy misy tambajotra izy. Andramo antsoina mivantana i ${name}.`, callName: (name: string): string => `Antsoy i ${name}`, sendMessage: 'Handefa hafatra', lastPosition: 'Toerana farany fantatra', toLinkTitle: (n: number): string => `Finday ${n} tokony ampifandraisina`, toLinkLead: 'Ampifandraiso izy ireo mba hiantsoana azy sy handraisana ny fampitandremana (dingana 3, 5 min).', link: 'Ampifandraiso', linkOf: (name: string): string => `Ampifandraiso ny findain’i ${name}`, lastActivity: (name: string): string => `Zava-nitranga farany · ${name}`, journal: 'Tantara', soloTitle: 'Ianao irery no mandray ny SOS', soloLead: 'Asao olon-tiana iray mba tsy hisy SOS tsy valiana mihitsy.', invite: 'Hanasa olon-tiana', lastState: 'Toetra farany fantatra', contacts: 'Olona', apps: 'Fampiharana', siren: 'Sirenin’ny SOS', sirenMax: '2 min farafahabetsany', none: 'Tsy misy', until: (time: string) => `hatramin’ny ${time}`, schedulesOn: (n: number) => `${n} mandeha`, first: (name: string) => `${name} voalohany`, allSettings: (name: string) => `Ny fandrindran’i ${name} rehetra` },
-    card: { sos: 'SOS mandeha', liveSos: 'Toerana mivantana', callChild: (name: string) => `Antsoy i ${name}`, notLinked: 'Mbola tsy mifandray ny finday', pairOf: (name: string) => `Ampifandraiso ny findain’i ${name}`, shortcuts: (name: string) => `Hitsin-dalana ho an’i ${name}`, settings: 'Fikirana', sosChip: (n: number) => `SOS ${n}`, callsChip: (n: number) => `antso ${n}`, blockedChip: (n: number) => `voasakana ${n}`, messagesChip: (n: number) => `hafatra ${n}`, unlocksChip: (n: number) => `fivoahana ${n}`, nothing: 'tsy misy aloha' },
+    card: { online: 'An-tserasera', activeAgo: (ago: string): string => `Niasa ${ago}`, offlineFor: (d: string): string => `Tsy an-tserasera nanomboka ${d}`, seenLong: (day: string, time: string): string => `Hita farany ny ${day} tamin’ny ${time}`, callMayFail: 'Mety tsy ho tafita ny antso raha maty ny finday.', pairLeadA: 'Ampifandraiso ny findainy mba ', pairCall: 'hiantsoana azy', pairLeadB: ' sy ', pairAlerts: 'handraisana ny fampitandremany', pairLeadC: '.', pairSteps: ['Skanéo', 'Hamafiso', 'Vonona !'], pairTime: '5 min', editOf: (name: string): string => `Hanova ny mombamomba an’i ${name}`, lastDays: (n: number): string => `Andro ${n} farany`, noSignSince: (day: string): string => `tsy nisy famantarana hatramin’ny ${day}`, weekLetters: ['A', 'T', 'A', 'A', 'Z', 'A', 'A'], sos: 'SOS mandeha', liveSos: 'Toerana mivantana', callChild: (name: string) => `Antsoy i ${name}`, notLinked: 'Mbola tsy mifandray ny finday', pairOf: (name: string) => `Ampifandraiso ny findain’i ${name}`, shortcuts: (name: string) => `Hitsin-dalana ho an’i ${name}`, settings: 'Fikirana', sosChip: (n: number) => `SOS ${n}`, callsChip: (n: number) => `antso ${n}`, blockedChip: (n: number) => `voasakana ${n}`, messagesChip: (n: number) => `hafatra ${n}`, unlocksChip: (n: number) => `fivoahana ${n}`, nothing: 'tsy misy aloha' },
     noPhoneYet: (_name: string) => 'Ampifandraiso ny findainy mba hiantsoana azy sy handraisana ny fampitandremany (dingana 3, 5 min).',
     call: 'Antsoy',
     callChild: (name: string) => `Antsoy i ${name}`,
@@ -1366,6 +1373,7 @@ const mg: Messages = {
     loadError: 'Tsy azo nalaina ny lisitry ny ankizy.'
   },
   phoneState: {
+    lastKnown: (day: string): string => `Toetra farany fantatra · ${day}`, retryReach: 'Andramo indray ny hifandray',
     label: (name: string) => `Toetry ny findain’i ${name}`,
     battery: 'Bateria',
     network: 'Tambajotra',
@@ -1499,6 +1507,7 @@ const mg: Messages = {
     loadError: 'Tsy azo nalaina ny hafatra haingana.'
   },
   locate: {
+    lastPosition: (when: string): string => `Toerana farany · ${when}`, askHint: 'Angataho ny toerany',
     refresh: 'Havaozy ny toerana',
     menu: (name: string) => `Aiza i ${name} ?`,
     title: (name: string) => `Aiza i ${name} ?`,
@@ -1876,7 +1885,7 @@ const mg: Messages = {
       loadError: 'Tsy azo nalaina ny tantara.',
       todayTitle: 'Androany',
       todayLine: (calls: number, blocked: number, sos = 0) => `Androany · ${sos ? `SOS ${sos}, ` : ''}antso ${calls}, voasakana ${blocked}`,
-      allLog: 'Ny tantara rehetra',
+      allLog: 'Ny tantara rehetra', lastActivity: 'Zava-nitranga farany', lastConnection: 'Fifandraisana farany', seeAllShort: 'Jereo daholo',
       nothingToday: 'Mbola tsy misy androany.',
       homeTodo: { kicker: (n: number) => `${n} hokarakaraina`, title: (child: string, time: string) => `Antso voasakana ho an’i ${child} · ${time}`, sub: (phone: string) => `${phone} · omeo alalana ao amin’ny tantara`, badge: (n: number) => `${n} hokarakaraina` }
     },
@@ -2267,11 +2276,13 @@ const en: Messages = {
     goHome: 'Go to my space'
   },
   pairing: {
+    live: { offline: 'Offline', lastSignal: 'Last signal', justNow: 'just now', minutesAgo: (n: number): string => `${n} min ago`, noSignSince: 'No sign for', d: 'd', h: 'h', min: 'min', liveSince: (time: string): string => `Signal received at ${time}`, lastSeen: (when: string): string => `Last seen · ${when}`, nowLabel: 'now', retry: 'Try reaching again', searching: 'Looking for the phone…', stillNothing: (time: string): string => `Still no answer · tried at ${time}`, lastAnswer: (when: string): string => `Last answer: ${when}`, liveState: 'Live state', lastKnown: 'Last known state', sim: 'SIM card', days: 'Connection · last 12 days', legendBefore: 'not linked yet', legendOn: 'online', legendNone: 'no sign', legendUnknown: 'no history', simValue: { ready: 'OK', absent: 'Missing', locked: 'Locked', unknown: '?' }, simSub: { ready: 'detected', absent: 'not detected', locked: 'PIN code', unknown: 'unknown' }, newText: 'Link it with a QR code: the old one will be removed.', locked: 'Locked', lockedRest: ': it can only be left with the ' },
+    progress: (n: number, total: number): string => `Step ${n} of ${total}`, duration: '≈ 5 min', stepTitles: ['Reset the phone', 'Tap the screen 6 times', 'Scan the QR code'], stepSubs: ['Restore its factory settings.', 'On the welcome screen, on the same spot.', 'Then connect the phone to Wi-Fi.'], warnA: 'Once set up, the phone is ', warnLocked: 'locked', warnB: ': it can only be left with the ', warnCode: '6-digit parent code', warnC: '.', waiting: 'Waiting for the phone…',
     title: (name: string) => `Set up ${name}’s phone`,
     linkedTitle: (name: string) => `${name}’s phone`, linkedOn: (date: string) => `Linked on ${date}`, online: 'Online', seenShort: 'Seen',
-    revokePhone: 'Remove this phone', newTitle: 'New phone?',
+    revokeThis: 'Remove this phone', revokeAsk: 'Remove this phone? You will no longer get its alerts.', revokeYes: 'Yes, remove', cancel: 'Cancel', lastSeenLong: 'Last seen', revokePhone: 'Remove this phone', newTitle: 'New phone?',
     newText: 'Link the new phone with a QR code, then remove the old one here.',
-    linkOther: 'Link another phone', backToPhone: 'Cancel',
+    linkOther: 'Link another phone',
     steps: [
       'Reset the child’s phone (factory settings).',
       'On the welcome screen, tap the same spot 6 times.',
@@ -2307,7 +2318,7 @@ const en: Messages = {
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
     levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
     desktop: { protection: 'Active protection', plages: 'Time slots', noneNow: 'None right now', kids: (n: number): string => `Your children · ${n} · most urgent first`, clickHint: 'Click a child to show their details', toLink: 'Phone to link', offlineFor: (d: string): string => `Offline for ${d}`, days: (n: number): string => `${n} day${n === 1 ? '' : 's'}`, offlineTitle: (name: string, d: string): string => `${name}’s phone has not responded for ${d}`, offlineHint: (name: string): string => `It may be off, out of battery or without signal. Try reaching ${name} directly.`, callName: (name: string): string => `Call ${name}`, sendMessage: 'Send a message', lastPosition: 'Last known location', toLinkTitle: (n: number): string => `${n} phone${n === 1 ? '' : 's'} to link`, toLinkLead: 'Link them so you can call them and get their alerts (3 steps, 5 min).', link: 'Link', linkOf: (name: string): string => `Link ${name}’s phone`, lastActivity: (name: string): string => `Latest activity · ${name}`, journal: 'Log', soloTitle: 'You are the only one receiving SOS alerts', soloLead: 'Invite someone close so an SOS never goes unanswered.', invite: 'Invite someone', lastState: 'Last known state', contacts: 'Contacts', apps: 'Apps', siren: 'SOS siren', sirenMax: '2 min max.', none: 'None', until: (time: string) => `until ${time}`, schedulesOn: (n: number) => `${n} on`, first: (name: string) => `${name} first`, allSettings: (name: string) => `All of ${name}’s settings` },
-    card: { sos: 'SOS in progress', liveSos: 'Live location', callChild: (name: string) => `Call ${name}`, notLinked: 'Phone not linked yet', pairOf: (name: string) => `Link ${name}’s phone`, shortcuts: (name: string) => `Shortcuts for ${name}`, settings: 'Settings', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} call${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} blocked`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} unlock${n > 1 ? 's' : ''}`, nothing: 'nothing yet' },
+    card: { online: 'Online', activeAgo: (ago: string): string => `Active ${ago}`, offlineFor: (d: string): string => `Offline for ${d}`, seenLong: (day: string, time: string): string => `Last seen on ${day} at ${time}`, callMayFail: 'The call may not go through if the phone is off.', pairLeadA: 'Link their phone to ', pairCall: 'call them', pairLeadB: ' and ', pairAlerts: 'get their alerts', pairLeadC: '.', pairSteps: ['Scan', 'Confirm', 'Ready!'], pairTime: '5 min', editOf: (name: string): string => `Edit ${name}’s profile`, lastDays: (n: number): string => `Last ${n} days`, noSignSince: (day: string): string => `no sign since ${day}`, weekLetters: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], sos: 'SOS in progress', liveSos: 'Live location', callChild: (name: string) => `Call ${name}`, notLinked: 'Phone not linked yet', pairOf: (name: string) => `Link ${name}’s phone`, shortcuts: (name: string) => `Shortcuts for ${name}`, settings: 'Settings', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} call${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} blocked`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} unlock${n > 1 ? 's' : ''}`, nothing: 'nothing yet' },
     noPhoneYet: (_name: string) => 'Link their phone to call them and get their alerts (3 steps, 5 min).',
     call: 'Call',
     callChild: (name: string) => `Call ${name}`,
@@ -2347,6 +2358,7 @@ const en: Messages = {
     loadError: 'Could not load the children.'
   },
   phoneState: {
+    lastKnown: (day: string): string => `Last known state · ${day}`, retryReach: 'Try reaching again',
     label: (name: string) => `${name}’s phone status`,
     battery: 'Battery',
     network: 'Network',
@@ -2479,6 +2491,7 @@ const en: Messages = {
     loadError: 'Could not load the quick messages.'
   },
   locate: {
+    lastPosition: (when: string): string => `Last location · ${when}`, askHint: 'Ask for their location',
     refresh: 'Refresh the location',
     menu: (name: string) => `Where is ${name}?`,
     title: (name: string) => `Where is ${name}?`,
@@ -2856,7 +2869,7 @@ const en: Messages = {
       loadError: 'Could not load the log.',
       todayTitle: 'Today',
       todayLine: (calls: number, blocked: number, sos = 0) => `Today · ${sos ? `${sos} SOS, ` : ''}${calls} call${calls === 1 ? '' : 's'}, ${blocked} blocked`,
-      allLog: 'Full log',
+      allLog: 'Full log', lastActivity: 'Latest activity', lastConnection: 'Last connection', seeAllShort: 'See all',
       nothingToday: 'Nothing today yet.',
       homeTodo: { kicker: (n: number) => `${n} to handle`, title: (child: string, time: string) => `Blocked call to ${child} · ${time}`, sub: (phone: string) => `${phone} · allow it from the log`, badge: (n: number) => `${n} to handle` }
     },

@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { cancelEveryWay, confirmSheet } from './confirm'
 import { FAMILY, mockApi, USER } from './mock'
 
 const me = { 'GET /api/auth/me': () => ({ body: { user: USER } }), 'GET /api/auth/mfa/status': () => ({ body: { challenge: null } }) }
@@ -10,7 +9,7 @@ const provisioning = {
   'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': { 'akaiky.pairing': 'x'.repeat(43), 'akaiky.api': 'https://akaiky.test' }
 }
 
-test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, retrait confirmé par la feuille', async ({ page }) => {
+test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, retrait confirmé sur place', async ({ page }) => {
   let phones: typeof PHONE[] = []
   const calls = await mockApi(page, {
     ...me,
@@ -38,16 +37,17 @@ test('gestionnaire : QR 15 minutes, le téléphone apparaît, le QR disparaît, 
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toHaveCount(0)
   await expect(page.getByText('Pixel 3a')).toBeVisible()
 
-  const isRevoke = (r: import('@playwright/test').Request) => r.method() === 'POST' && r.url().endsWith('/revoke')
-  const remove = page.getByRole('button', { name: 'Retirer' })
-  await cancelEveryWay(page, remove, calls, isRevoke)
-  await expect(page.getByText('Pixel 3a')).toBeVisible()
+  // Retrait confirmé sur place (maquette « Téléphone de Rasoa — mobile », 11/12/2026) : « Annuler » ne retire rien.
+  const remove = page.getByRole('button', { name: 'Retirer ce téléphone' })
   await remove.click()
-  const sheet = confirmSheet(page, 'Retirer Pixel 3a ?')
-  await expect(sheet.getByRole('listitem').first()).toHaveText('le téléphone perd son accès tout de suite ;')
-  await sheet.getByRole('button', { name: 'Confirmer le retrait' }).click()
+  const ask = page.getByRole('group', { name: 'Retirer ce téléphone ? Vous ne recevrez plus ses alertes.' })
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Annuler' }).click()
+  await expect(ask).toHaveCount(0)
+  expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/revoke'))).toHaveLength(0)
+  await remove.click()
+  await ask.getByRole('button', { name: 'Oui, retirer' }).click()
   await expect(page.getByText('Aucun téléphone appairé pour l’instant.')).toBeVisible()
-  await expect(confirmSheet(page)).toHaveCount(0)
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/revoke'))).toHaveLength(1)
 })
 

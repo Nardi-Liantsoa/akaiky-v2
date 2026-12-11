@@ -117,7 +117,7 @@ onMounted(() => { load(); void loadFamily() })
             <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="shield" :size="20" /></span>
             <div class="item-text">
               <p class="title">{{ t.security.mfaRow }} <span v-if="state.mfaEnabled || isAdmin()" class="badge" :class="state.mfaEnabled ? 'on' : 'off'">{{ state.mfaEnabled ? t.security.on : t.security.off }}</span></p>
-              <p class="sub">{{ state.mfaEnabled ? t.security.mfaOn : t.security.mfaOff }}</p>
+              <p class="sub">{{ state.mfaEnabled ? t.security.mfaOn : t.security.mfaOff }}<template v-if="isAdmin()">{{ ` ${t.security.mfaHint}` }}</template></p>
               <template v-if="state.mfaEnabled && isAdmin()">
                 <p class="sub">{{ t.security.remaining(state.recoveryCodesRemaining) }}</p>
                 <form @submit.prevent="regenerate">
@@ -163,10 +163,10 @@ onMounted(() => { load(); void loadFamily() })
             <span class="icon icon-chip soft" aria-hidden="true"><AppIcon name="smartphone" :size="20" /></span>
             <div class="item-text">
               <p class="title">{{ t.security.apps }}</p>
-              <p v-if="!apps.length" class="sub">{{ t.security.appsNone }}</p>
+              <p v-if="state && !apps.length" class="sub">{{ t.security.appsNone }}</p>
               <ul v-else class="trusted">
                 <li v-for="d in apps" :key="d.id">
-                  <span><strong>{{ d.label || '—' }}</strong><br /><small>{{ t.security.lastUsed(date(d.last_seen_at)) }}</small></span>
+                  <span><strong>{{ d.label || '—' }}</strong> <span v-if="d.current" class="badge on">{{ t.security.current }}</span><br /><small>{{ t.security.lastUsed(date(d.last_seen_at)) }}</small></span>
                   <AppButton variant="ghost" small :disabled="busy" @click="revokeApp(d.id)">{{ t.security.revoke }}</AppButton>
                 </li>
               </ul>

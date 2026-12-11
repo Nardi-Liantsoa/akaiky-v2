@@ -15,12 +15,13 @@ const APP_NAME = 'Akaiky'
 const route = useRoute()
 const router = useRouter()
 
+// Réglages n'est plus un onglet (décision utilisateur du 11/12/2026) : on l'ouvre depuis la carte de l'enfant,
+// et ses pages restent sous l'onglet Accueil (préfixe /espace).
 // Ordre et icônes de la maquette (docs/DESIGN.md, app parent), tirées du jeu commun
 // (AppIcon) ; décoratives, le libellé de l'onglet porte le nom.
 const TABS = [
   { name: 'espace', key: 'home', icon: 'home' },
   { name: 'journal', key: 'log', icon: 'list' },
-  { name: 'reglages', key: 'settings', icon: 'sliders' },
   { name: 'famille', key: 'family', icon: 'users' }
 ] as const satisfies readonly { name: string, key: string, icon: IconName }[]
 
@@ -76,7 +77,7 @@ const active = computed(() =>
   inset: auto 0 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   height: calc(var(--tab-height) + var(--safe-bottom));
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   background: var(--surface);
@@ -92,7 +93,7 @@ const active = computed(() =>
   gap: 2px;
   min-height: var(--tap);
   color: var(--text-soft);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.1;
   text-align: center;
@@ -112,7 +113,7 @@ const active = computed(() =>
 @media (max-width: 1023px) {
   .tab :deep(svg) {
     box-sizing: content-box;
-    padding: 2px 18px;
+    padding: 4px 22px;
     border-radius: var(--radius-pill);
   }
   .tab[aria-current='page'] :deep(svg) {
@@ -134,7 +135,7 @@ const active = computed(() =>
    contenu (720 px), au lieu d'être étalés sur toute la largeur. */
 @media (min-width: 768px) {
   .tabbar {
-    grid-template-columns: repeat(4, minmax(0, 160px));
+    grid-template-columns: repeat(3, minmax(0, 180px));
     justify-content: center;
   }
 }

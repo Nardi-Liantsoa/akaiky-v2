@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { colorToken } from '../../lib/avatar'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import type { Child } from '../../api/children'
@@ -10,9 +11,12 @@ import { children, loadChildren, selectChild } from '../../store/children'
 import { activeSosFor } from '../../store/sosAlerts'
 import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
-import ChildMenu from './ChildMenu.vue'
 import PhoneStatus from './PhoneStatus.vue'
-import TodaySummary from './TodaySummary.vue'
+import LastPositionCard from './LastPositionCard.vue'
+import PhoneLinkCard from './PhoneLinkCard.vue'
+import RecentActivity from './RecentActivity.vue'
+import { formatClock, formatDay, relativeTime } from '../../lib/format'
+import { shortDuration } from '../../lib/sosTime'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
 
@@ -34,7 +38,17 @@ const level = (c: Child) => statusLevel(c.phoneLastSeenAt, alertsFor[c.id] ?? nu
 // « Appeler Fy » et « Où est Fy ? » à la place des actions habituelles.
 const sosOf = (c: Child) => activeSosFor(c.id)
 // Anneau autour de l'avatar (maquette) : vert en sécurité, jaune à vérifier, rouge (ne répond plus, SOS).
-const ring = (c: Child) => (sosOf(c) ? 'alert' : level(c) ?? 'none')
+const ring = (c: Child) => (sosOf(c) ? 'alert' : !c.phoneLastSeenAt ? 'unlinked' : silentOf(c) ? 'offline' : level(c) ?? 'none')
+// Maquette « Carte Rasoa » (NAR-289) : hors ligne = le téléphone ne répond plus (alerte « silence ») ;
+// en ligne = tout va bien et un passage il y a moins de 20 minutes.
+function silentOf(c: Child) { return !!alertsFor[c.id]?.includes('silent') }
+function onlineOf(c: Child) { return level(c) === 'ok' && !!c.phoneLastSeenAt && now.value.getTime() - Date.parse(c.phoneLastSeenAt) < 20 * 60_000 }
+// Pas « en ligne » et état connu : la frise et la carte parlent de dernière connexion (jamais pendant le chargement).
+function staleOf(c: Child) { return level(c) !== null && !onlineOf(c) }
+function sinceText(c: Child) {
+  const ms = now.value.getTime() - Date.parse(c.phoneLastSeenAt ?? '')
+  return ms >= 86_400_000 ? t.value.children.desktop.days(Math.floor(ms / 86_400_000)) : shortDuration(ms, t.value)
+}
 // Ordre affiché : repart de celui déjà montré (gardé dans le store), un état inconnu garde
 // sa place ; aux mêmes états, une relecture ne déplace rien.
 // Focus clavier dans la liste : l'ordre affiché est gardé (une carte déplacée perdrait le
@@ -54,22 +68,6 @@ const cards = computed(() => sortBySeverity(
   children.order
 ))
 watch(() => cards.value.map((c) => c.id).join(','), () => { children.order = cards.value.map((c) => c.id) }, { immediate: true })
-const menuFor = ref<Child | null>(null)
-const menuOpener = ref<HTMLElement | null>(null)
-function openMenu(c: Child, e: MouseEvent) {
-  menuOpener.value = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
-  menuFor.value = c
-}
-// Sous-titre du menu (maquette page 32) : l'état de l'enfant, puis son dernier passage.
-const menuSubtitle = computed(() => {
-  const c = menuFor.value
-  if (!c) return ''
-  if (!c.phoneLastSeenAt) return t.value.children.card.notLinked
-  const state = sosOf(c) ? t.value.children.card.sos : level(c) ? t.value.children.levels[level(c) ?? 'none'] : ''
-  return [state, lastSeen(c.phoneLastSeenAt, t.value, locale.value, now.value)].filter(Boolean).join(' · ')
-})
-// Enfant retiré entre-temps (relecture) : son menu se ferme, jamais d'action sur un autre.
-watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) => c.id === menuFor.value?.id)) menuFor.value = null })
 // Heure courante, relue chaque minute : « vu à … aujourd'hui » change de jour à minuit.
 const now = ref(new Date())
 // « Téléphone vu à … » relu chaque minute tant que l'accueil est ouvert (le téléphone
@@ -94,13 +92,20 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             type="button" class="select" :aria-current="c.id === children.selectedId ? 'true' : undefined"
             @click="selectChild(c.id)"
           >
-            <span class="avatar" :class="`ring-${ring(c)}`"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="52" /></span>
+            <!-- Anneaux animés (hors ligne, pas relié) de la couleur de l'avatar (retour utilisateur du 11/12/2026). -->
+            <span class="avatar" :class="`ring-${ring(c)}`" :style="{ '--ring': colorToken(c.avatarColor) }">
+              <ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="52" />
+              <!-- Maquette « Carte Rasoa » (NAR-289) : point vert en ligne, réseau barré hors ligne. -->
+              <span v-if="!sosOf(c) && onlineOf(c)" class="badge online" aria-hidden="true" />
+              <span v-else-if="!sosOf(c) && silentOf(c)" class="badge offline" aria-hidden="true"><AppIcon name="signal-off" :size="12" /></span>
+              <span v-else-if="!c.phoneLastSeenAt" class="badge unlinked" aria-hidden="true"><AppIcon name="smartphone" :size="12" /></span>
+            </span>
             <span class="who">
               <!-- Prénom et pastille sur une ligne, puis « vu à … » (maquette page 1, NAR-262).
                    Sans téléphone : « Téléphone pas encore relié » en texte simple. -->
               <span class="name-line">
                 <span class="name">{{ c.firstName }}</span>
-                <template v-if="c.phoneLastSeenAt">
+                <template v-if="c.phoneLastSeenAt && !(!sosOf(c) && (onlineOf(c) || silentOf(c) || level(c) === null))">
                   <span v-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ t.children.card.sos }}</span>
                   <span v-else-if="level(c)" class="pill" :class="level(c)">
                     <AppIcon v-if="level(c) !== 'ok'" :name="LEVEL_ICON[level(c) ?? 'none']" :size="16" /><span v-else class="dot" aria-hidden="true" />{{ t.children.levels[level(c) ?? 'none'] }}
@@ -109,19 +114,39 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
                   <span v-else class="pill ok pending" aria-hidden="true"><span class="dot" />{{ t.children.levels.ok }}</span>
                 </template>
               </span>
-              <span v-if="!c.phoneLastSeenAt" class="status">{{ t.children.card.notLinked }}</span>
+              <!-- Maquette « Carte Relier le téléphone » (NAR-289) : pastille ambre. -->
+              <span v-if="!c.phoneLastSeenAt" class="pill unlinked"><span class="dot" aria-hidden="true" />{{ t.children.card.notLinked }}</span>
+              <!-- En ligne / hors ligne (NAR-289) : l'état sous le prénom, puis le dernier passage. -->
+              <template v-else-if="!sosOf(c) && silentOf(c)">
+                <span class="state offline" role="alert">{{ t.children.card.offlineFor(sinceText(c)) }}<span class="visually-hidden">{{ ` ${t.children.desktop.offlineHint(c.firstName)}` }}</span></span>
+                <span class="status">{{ t.children.card.seenLong(formatDay(c.phoneLastSeenAt, locale), formatClock(new Date(c.phoneLastSeenAt))) }}</span>
+              </template>
+              <!-- État pas encore lu : la ligne de l'état est réservée (la carte ne bouge pas à son arrivée). -->
+              <template v-else-if="!sosOf(c) && level(c) === null">
+                <span class="state pending" aria-hidden="true">&nbsp;</span>
+                <span class="status">{{ lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
+              </template>
+              <template v-else-if="!sosOf(c) && onlineOf(c)">
+                <span class="state online"><span class="dot" aria-hidden="true" />{{ t.children.card.online }}</span>
+                <span class="status">{{ t.children.card.activeAgo(relativeTime(c.phoneLastSeenAt, t, locale, now)) }}</span>
+              </template>
               <span v-else class="status"><span class="seen">{{ sosOf(c) ? t.children.card.liveSos : lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span></span>
             </span>
           </button>
         </h2>
         <!-- Menu : gestionnaires, et tout membre dès qu'un téléphone est relié (« Où est … ? », NAR-205). -->
-        <button v-if="canManage() || c.phoneLastSeenAt" type="button" class="more" :aria-label="t.children.actions(c.firstName)" @click="openMenu(c, $event)">
-          <AppIcon name="more" :size="22" />
-        </button>
+        <!-- Crayon « Modifier le profil » (gestionnaires) sur toutes les cartes : le menu « ⋯ » est retiré du téléphone
+             (retour utilisateur du 11/12/2026) ; le journal est dans « Tout voir », le téléphone dans Réglages. -->
+        <RouterLink v-if="canManage()" class="edit" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)">
+          <AppIcon name="edit" :size="20" />
+        </RouterLink>
       </div>
       <!-- Bandeau d'alerte, puis Appeler et Message, puis pastilles du téléphone (maquette 01,
            NAR-227) ; « Aujourd'hui · N appels, N bloqués › » ouvre le journal de l'enfant. -->
-      <PhoneStatus v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" boxed @alerts="alertsFor[c.id] = $event">
+      <PhoneStatus
+        v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : silentOf(c) ? 'none' : 'tiles'"
+        :skip-silent="!sosOf(c) && silentOf(c)" @alerts="alertsFor[c.id] = $event"
+      >
         <template #actions>
           <!-- Sans numéro, « Appeler » mène à sa saisie (gestionnaires) : jamais un bouton sans effet. -->
           <div class="actions">
@@ -145,27 +170,48 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
               <AppIcon name="mail" :size="20" />{{ t.children.message }}
             </RouterLink>
           </div>
-          <!-- Raccourcis (maquette page 1) : Où est Fy ?, Code parent, Réglages ; pas pendant un SOS. -->
-          <nav v-if="!sosOf(c)" class="shortcuts" :aria-label="t.children.card.shortcuts(c.firstName)">
-            <RouterLink class="shortcut" :to="{ name: 'position', params: { id: c.id } }">
-              <AppIcon name="pin" :size="22" /><span>{{ t.locate.menu(c.firstName) }}</span>
-            </RouterLink>
-            <RouterLink v-if="canManage()" class="shortcut" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
-              <AppIcon name="lock" :size="22" /><span>{{ t.children.parentCode }}</span>
-            </RouterLink>
-            <!-- Réglages : ouvert à tout membre (l'onglet l'est ; un contact y lit sans modifier). -->
-            <RouterLink class="shortcut" :to="{ name: 'reglages' }" @click="selectChild(c.id)">
-              <AppIcon name="sliders" :size="22" /><span>{{ t.children.card.settings }}</span>
-            </RouterLink>
-          </nav>
+          <p v-if="!sosOf(c) && silentOf(c)" class="call-note">{{ t.children.card.callMayFail }}</p>
+          <!-- Maquette « Carte Rasoa » (NAR-289) : la dernière position, puis Code parent et Réglages, puis la frise ;
+               pas pendant un SOS. -->
+          <template v-if="!sosOf(c)">
+            <LastPositionCard :child="c" :offline="staleOf(c)" />
+            <!-- Téléphone et 12 derniers jours dans une même carte, sous la carte (retours utilisateur du 11/12/2026). -->
+            <PhoneLinkCard :child="c" :now="now" :can-open="canManage()" />
+            <nav class="duo" :aria-label="t.children.card.shortcuts(c.firstName)">
+              <RouterLink v-if="canManage()" class="duo-btn" :to="{ name: 'reglages-code-parent' }" @click="selectChild(c.id)">
+                <AppIcon name="lock" :size="20" class="lock" />{{ t.children.parentCode }}
+              </RouterLink>
+              <!-- Réglages : ouvert à tout membre (l'onglet l'est ; un contact y lit sans modifier). -->
+              <RouterLink class="duo-btn" :to="{ name: 'reglages' }" @click="selectChild(c.id)">
+                <AppIcon name="sliders" :size="20" />{{ t.children.card.settings }}
+              </RouterLink>
+            </nav>
+            <RecentActivity :child-id="c.id" :offline="staleOf(c)" :last-seen-at="c.phoneLastSeenAt" :now="now" />
+          </template>
         </template>
       </PhoneStatus>
-      <TodaySummary v-if="c.phoneLastSeenAt && !sosOf(c)" :child-id="c.id" />
       <!-- Aucun téléphone (NAR-193, maquette 01) : texte pour tous, « Relier le téléphone » pour les gestionnaires. -->
       <div v-if="!c.phoneLastSeenAt" class="no-phone">
-        <p>{{ t.children.noPhoneYet(c.firstName) }}</p>
-        <AppButton v-if="canManage()" block @click="router.push({ name: 'telephone', params: { id: c.id } })">
-          <AppIcon name="qr" :size="22" />{{ t.children.card.pairOf(c.firstName) }}
+        <!-- Encadré : téléphone dessiné, pourquoi relier (en gras ce qu'on y gagne), les trois étapes, 5 min. -->
+        <div class="pair-box">
+          <div class="pair-lead">
+            <svg class="pair-phone" viewBox="0 0 56 64" aria-hidden="true">
+              <rect x="6" y="2" width="34" height="58" rx="6" />
+              <rect x="13" y="12" width="7" height="7" rx="1.5" class="q" /><rect x="24" y="12" width="7" height="7" rx="1.5" class="q" />
+              <rect x="13" y="23" width="7" height="7" rx="1.5" class="q" /><rect x="25" y="25" width="3" height="3" class="o" /><rect x="29" y="25" width="3" height="3" class="b" />
+              <path d="M44 20 q5 6 0 12 M48 16 q9 10 0 20" class="w" />
+            </svg>
+            <p>{{ t.children.card.pairLeadA }}<strong>{{ t.children.card.pairCall }}</strong>{{ t.children.card.pairLeadB }}<strong>{{ t.children.card.pairAlerts }}</strong>{{ t.children.card.pairLeadC }}</p>
+          </div>
+          <div class="pair-steps">
+            <ol>
+              <li v-for="(s, i) in t.children.card.pairSteps" :key="s"><span class="n" aria-hidden="true">{{ i + 1 }}</span>{{ s }}</li>
+            </ol>
+            <span class="pair-time"><AppIcon name="clock" :size="16" />{{ t.children.card.pairTime }}</span>
+          </div>
+        </div>
+        <AppButton v-if="canManage()" block class="pair-btn" @click="router.push({ name: 'telephone', params: { id: c.id } })">
+          <AppIcon name="qr" :size="22" />{{ t.children.card.pairOf(c.firstName) }}<AppIcon name="chevron-right" :size="20" />
         </AppButton>
         <!-- Numéro connu sans téléphone relié (cas absent de la maquette) : l'appel reste possible, en secondaire. -->
         <a v-if="c.phone" class="btn btn-block btn-ghost call" :href="`tel:${c.phone}`" :aria-label="t.children.callChild(c.firstName)">
@@ -177,7 +223,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       <RouterLink class="add" :to="{ name: 'enfant-nouveau' }"><AppIcon name="plus" :size="20" />{{ t.children.add }}</RouterLink>
     </li>
   </ul>
-  <ChildMenu v-if="menuFor" :child="menuFor" :opener="menuOpener" :subtitle="menuSubtitle" @close="menuFor = null" />
 </template>
 
 <style scoped>
@@ -234,6 +279,91 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .avatar.ring-alert {
   border-color: var(--sos);
 }
+.avatar {
+  position: relative;
+}
+.avatar.ring-offline {
+  /* Injoignable (retours utilisateur du 11/12/2026) : l'anneau tourne comme un chargement, un arc orange sur
+     un anneau pâle (maquette « Carte Rasoa ») ; seul l'anneau tourne, jamais l'initiale. */
+  border-color: color-mix(in srgb, var(--ring, var(--accent-orange-deep)) 25%, transparent);
+}
+.avatar.ring-offline::before {
+  position: absolute;
+  inset: -3px;
+  border: 3px solid transparent;
+  border-top-color: var(--ring, var(--accent-orange-deep));
+  border-left-color: var(--ring, var(--accent-orange-deep));
+  border-radius: 50%;
+  /* Chargement en continu tant que le téléphone est injoignable (décision utilisateur du 11/12/2026). */
+  animation: reaching 1.6s linear infinite;
+  content: '';
+}
+@keyframes reaching {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar.ring-offline::before {
+    animation: none;
+  }
+}
+.badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.badge.online {
+  background: var(--call);
+}
+.badge.offline {
+  background: var(--surface);
+  color: var(--accent-orange-deep);
+}
+.state {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  font-weight: 800;
+}
+.state.online {
+  color: var(--call);
+}
+.state.offline {
+  color: var(--accent-orange-deep);
+}
+.call-note {
+  margin: calc(-1 * var(--space-1)) 0 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.duo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2);
+}
+.duo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-weight: 800;
+  text-decoration: none;
+}
+.duo-btn .lock {
+  color: var(--accent-orange-deep);
+}
+.duo-btn:focus-visible {
+  outline: var(--focus-ring);
+}
 .dot {
   width: 8px;
   height: 8px;
@@ -268,9 +398,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
-.more:hover {
-  background: var(--surface-muted);
-}
 .head {
   display: flex;
   align-items: center;
@@ -292,6 +419,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .title {
   flex: 1;
+  /* Peut rétrécir (360 px, polices Linux plus larges) : le crayon reste dans la carte. */
+  min-width: 0;
   margin: 0;
   font: inherit;
 }
@@ -299,6 +428,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   width: 100%;
 }
 .who {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -355,22 +485,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .seen {
   white-space: nowrap;
 }
-.more {
-  flex: none;
-  width: var(--tap);
-  height: var(--tap);
-  /* « ⋯ » discret (maquette 01) : sans contour, fond au survol seulement. */
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-soft);
-  font: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  cursor: pointer;
-}
 .no-phone {
   display: flex;
   flex-direction: column;
@@ -386,7 +500,6 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   text-decoration: none;
 }
 .select:focus-visible,
-.more:focus-visible,
 .add:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -402,5 +515,149 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   color: var(--accent-deep);
   font-weight: 800;
   text-decoration: none;
+}
+.badge.unlinked {
+  background: var(--surface);
+  color: var(--text-soft);
+}
+.avatar.ring-unlinked {
+  border-color: transparent;
+}
+/* Pas encore relié (retour utilisateur du 11/12/2026) : l'anneau en tirets tourne comme un chargement. */
+.avatar.ring-unlinked::before {
+  position: absolute;
+  inset: -3px;
+  border: 3px dashed var(--ring, var(--accent-yellow, #e0a526));
+  border-radius: 50%;
+  animation: reaching 8s linear infinite;
+  content: '';
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar.ring-unlinked::before {
+    animation: none;
+  }
+}
+.pill.unlinked {
+  align-self: flex-start;
+  font-size: 0.8rem;
+  background: color-mix(in srgb, var(--accent-yellow, #e0a526) 18%, var(--surface));
+  color: var(--warning-ink);
+}
+.pill.unlinked .dot {
+  background: var(--accent-yellow, #e0a526);
+}
+.edit {
+  /* Même place sur toutes les cartes (retour utilisateur du 11/12/2026) : en haut à droite, au niveau du prénom. */
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent-deep);
+}
+.edit:focus-visible {
+  outline: var(--focus-ring);
+}
+.pair-box {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.pair-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.pair-lead p {
+  margin: 0;
+}
+.pair-phone {
+  flex: none;
+  width: 48px;
+  height: 56px;
+}
+.pair-phone rect:first-child {
+  fill: var(--surface);
+  stroke: var(--accent-deep);
+  stroke-width: 3;
+}
+.pair-phone .q {
+  fill: var(--accent);
+}
+.pair-phone .o {
+  fill: var(--accent-orange-deep);
+}
+.pair-phone .b {
+  fill: var(--icon-call, #4a78c2);
+}
+.pair-phone .w {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.pair-steps {
+  display: flex;
+  /* Écran étroit (polices Linux plus larges, 360 px) : « 5 min » passe à la ligne plutôt que de déborder. */
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.pair-steps ol {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pair-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 2px;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+/* Trait entre deux étapes (maquette). */
+.pair-steps li + li::before {
+  width: 6px;
+  height: 2px;
+  margin: 0 2px 0 -6px;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  content: '';
+}
+.pair-steps .n {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-deep);
+  color: var(--surface);
+  font-size: 0.75rem;
+}
+.pair-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.pair-btn {
+  justify-content: center;
 }
 </style>

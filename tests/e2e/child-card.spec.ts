@@ -29,7 +29,8 @@ test('Appeler : tel: avec un numéro ; sans numéro, la saisie du numéro ; Mess
   await expect(page.getByLabel('Numéro de l’enfant (facultatif)')).toBeFocused()
   await page.goto('/espace')
   // Téléphone pas encore relié : « Relier le téléphone » seul, ni Appeler ni Message (maquette 01).
-  await expect(page.getByRole('link', { name: /Noé/ })).toHaveCount(0)
+  // Seul lien vers Noé : le crayon « Modifier le profil » (NAR-289).
+  await expect(page.getByRole('link', { name: /^(Appeler|Messages de) Noé/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Relier le téléphone' })).toBeVisible()
   await page.getByRole('link', { name: 'Messages de Fy' }).click()
   // Filtre appliqué et annoncé, puis retiré de l'adresse : « Tout » choisi puis un rechargement ne le remettent pas.

@@ -60,7 +60,8 @@
    * (connexion, sécurité, administration) les utilisent. */
   --bg: var(--bg-parent);
   --surface: var(--surface-card);
-  --border: var(--surface-muted);
+  /* Bordures : l'ancien gris, gardé ; les fonds gris de l'app parent sont plus clairs (ci-dessous). */
+  --border: #e9e5dc;
   --border-strong: #8c8576; /* bord de champ ≥ 3:1 (WCAG 1.4.11) */
   --text: var(--ink);
   --text-soft: var(--ink-soft);
@@ -118,6 +119,11 @@
    * WebView ou un navigateur en thème sombre ne doit pas recolorer les
    * contrôles natifs sur fond clair). */
   color-scheme: light;
+}
+/* Fonds gris de l'app parent (maquettes du 10 et du 11/12/2026, mesurés #f3f2ed) : plus clairs qu'avant (#e9e5dc,
+   devenu la couleur des bordures). L'app enfant garde le sien. */
+:root:not([data-child-app]) {
+  --surface-muted: #f3f2ed;
 }
 
 *,

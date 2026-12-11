@@ -3,7 +3,7 @@ import { FAMILY, mockApi, USER } from './mock'
 
 const connected = { 'GET /api/auth/me': () => ({ body: { user: USER } }), 'GET /api/families/me': () => ({ body: FAMILY }) }
 
-test('parent connecté : quatre onglets, sans rechargement, onglet actif signalé', async ({ page }) => {
+test('parent connecté : trois onglets (plus de Réglages, 11/12/2026), sans rechargement, onglet actif signalé', async ({ page }) => {
   await mockApi(page, connected)
   await page.goto('/espace')
   const tabs = page.getByRole('navigation', { name: 'Navigation principale' })
@@ -13,14 +13,20 @@ test('parent connecté : quatre onglets, sans rechargement, onglet actif signal�
   // Un marqueur posé sur window survit seulement si la page n'est pas rechargée.
   await page.evaluate(() => { (window as unknown as { marker: number }).marker = 1 })
   // Titre de page : celui de l'onglet, sauf l'accueil, « Bonjour Alice » (refonte NAR-265).
-  for (const [name, path, heading] of [['Journal', '/espace/journal', 'Journal'], ['Réglages', '/espace/reglages', 'Réglages'], ['Famille', '/espace/famille', 'Famille'], ['Accueil', '/espace', 'Bonjour Alice']]) {
+  for (const [name, path, heading] of [['Journal', '/espace/journal', 'Journal'], ['Famille', '/espace/famille', 'Famille'], ['Accueil', '/espace', 'Bonjour Alice']]) {
     await tabs.getByRole('link', { name }).click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
     await expect(tabs.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1)
   }
+  await expect(tabs.getByRole('link', { name: 'Réglages' })).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1)
+  // Réglages : sous l'onglet Accueil, « ‹ Accueil » ramène à l'accueil.
+  await page.goto('/espace/reglages')
+  await expect(tabs.getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
+  await expect(page).toHaveURL(/\/espace$/)
 })
 
 test('police servie par l’application, aucun appel à un tiers', async ({ page, baseURL }) => {
@@ -80,7 +86,7 @@ test('écran étroit en malgache : libellés des onglets contenus dans leur colo
   await mockApi(page, connected)
   await page.goto('/espace')
   const tabs = page.getByRole('navigation', { name: 'Fitetezana lehibe' }).getByRole('link')
-  await expect(tabs).toHaveCount(4)
+  await expect(tabs).toHaveCount(3)
   const overflow = await tabs.evaluateAll((links) => links.some((a) => a.scrollWidth > a.clientWidth))
   expect(overflow).toBe(false)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -196,12 +202,13 @@ test('accueil : ligne « Aujourd’hui », « ⋯ » et l’en-tête de la carte
     [`GET /api/children/${FY}/journal`]: () => ({ body: { items: [], next: null } })
   })
   await page.goto('/espace')
-  const more = page.getByRole('button', { name: 'Actions pour Fy' })
+  // Crayon « Modifier le profil » (le menu « ⋯ » est retiré du téléphone, 11/12/2026).
+  const more = page.getByRole('link', { name: 'Modifier le profil de Fy' })
   await expect(more).toBeVisible()
-  // Icône du jeu commun, sans texte « ⋯ » ; le nom vient d'aria-label.
+  // Icône du jeu commun, sans texte ; le nom vient d'aria-label.
   await expect(more.locator('svg')).toHaveCount(1)
   await expect(more).toHaveText('')
-  for (const target of [page.getByRole('link', { name: /^Aujourd’hui/ }), more, page.getByRole('button', { name: /^Fy / })]) {
+  for (const target of [page.getByRole('link', { name: 'Tout voir' }), more, page.getByRole('button', { name: /^Fy / })]) {
     const box = await target.boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(48)
     expect(box?.width).toBeGreaterThanOrEqual(48)

@@ -27,7 +27,9 @@ import { allowedAppAad } from './apps.js'
 
 export const PAIRING_MINUTES = 15
 // Téléphones actifs par enfant : le sien, plus un de rechange pendant un changement.
-export const MAX_DEVICES = 3
+// Un seul téléphone actif par enfant (décision utilisateur du 11/12/2026) : l'appairage d'un nouveau téléphone
+// retire les précédents.
+export const MAX_DEVICES = 1
 // Receveur Device Admin de l'app enfant (NAR-164) : Android le désigne Device Owner.
 export const DEVICE_ADMIN_COMPONENT = 'mg.nosytech.akaiky.enfant/mg.nosytech.akaiky.AkaikyDeviceAdminReceiver'
 // Session d'appareil : renouvelable 180 jours après le dernier usage, sans plafond
@@ -47,16 +49,6 @@ function matches(header, etag) {
   return header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag)
 }
 
-// Place libre pour un téléphone de plus (enfant verrouillé par l'appelant). Même
-// règle au QR et à l'échange. Un téléphone dont la session ne peut plus être
-// renouvelée (perdu, réinitialisé, éteint plus de 180 jours) ne garde pas sa place.
-async function assertDeviceSlot(conn, childId) {
-  const { rows: [{ n }] } = await conn.query(
-    `SELECT count(*)::int AS n FROM child_devices d
-      WHERE d.child_id = $1 AND d.revoked_at IS NULL
-        AND EXISTS (SELECT 1 FROM device_sessions s WHERE s.device_id = d.id AND s.refresh_expires_at > now())`, [childId])
-  if (n >= MAX_DEVICES) throw new HttpError(409, 'Nombre maximal de téléphones atteint pour cet enfant.', 'too_many_devices')
-}
 const childNotFound = () => new HttpError(404, 'Enfant introuvable.', 'child_not_found')
 const deviceNotFound = () => new HttpError(404, 'Téléphone introuvable.', 'device_not_found')
 // Même réponse pour un jeton inconnu, expiré ou déjà utilisé : rien à apprendre en sondant.
@@ -127,9 +119,6 @@ export async function devicesRoutes(app) {
       const own = await lockOwnFamily(conn, req, MANAGERS)
       const { rows: [child] } = await conn.query('SELECT id FROM children WHERE id = $1 AND family_id = $2 FOR UPDATE', [id, own.familyId])
       if (!child) throw childNotFound()
-      // Plafond vérifié dès le QR : sinon le refus n'arriverait qu'après la
-      // réinitialisation du téléphone, laissé configuré mais sans session.
-      await assertDeviceSlot(conn, id)
       // Un seul QR valable par enfant : le nouveau remplace les précédents encore inutilisés.
       await conn.query('DELETE FROM pairing_tokens WHERE child_id = $1 AND family_id = $2 AND (used_at IS NULL OR created_at < now() - interval \'1 day\')', [id, own.familyId])
       const { rows: [row] } = await conn.query(
@@ -254,10 +243,13 @@ export async function deviceSessionRoutes(app) {
           WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
           RETURNING family_id, child_id`, [tokenHash(b.token)])
       if (!used) throw pairingInvalid()
-      // Enfant verrouillé : le plafond d'appareils tient sous deux appairages simultanés.
+      // Enfant verrouillé : deux appairages simultanés ne laissent jamais deux téléphones actifs.
       const { rows: [child] } = await conn.query('SELECT id FROM children WHERE id = $1 AND family_id = $2 FOR UPDATE', [used.child_id, used.family_id])
       if (!child) throw pairingInvalid()
-      await assertDeviceSlot(conn, child.id)
+      // Un seul téléphone par enfant : les précédents sont retirés (sessions, jetons push, alertes, inventaire),
+      // audités « device_revoked » { by: 'replace' }, dans la même transaction que le nouvel appareil.
+      const { rows: olds } = await conn.query('SELECT id FROM child_devices WHERE child_id = $1 AND family_id = $2 AND revoked_at IS NULL', [child.id, used.family_id])
+      for (const old of olds) await revokeDevice(conn, req, old.id, { familyId: used.family_id, details: { by: 'replace' } })
       const { rows: [device] } = await conn.query(
         `INSERT INTO child_devices(family_id, child_id, model, os_version, app_version) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
         [used.family_id, child.id, clean(b.model, 80), clean(b.osVersion, 40), clean(b.appVersion, 40)])

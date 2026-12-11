@@ -19,6 +19,14 @@ export function formatDay(iso: string, locale: Locale): string {
   return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: TZ, day: 'numeric', month: 'long' }).format(date)
 }
 
+// Jour court (« 2 déc. »), à l'heure de Madagascar ; en malgache, le mois entier (pas d'abréviation d'usage).
+export function formatShortDay(iso: string, locale: Locale): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  if (locale === 'mg') return formatDay(iso, locale)
+  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: TZ, day: 'numeric', month: 'short' }).format(date)
+}
+
 const MG_DAYS = ['Alahady', 'Alatsinainy', 'Talata', 'Alarobia', 'Alakamisy', 'Zoma', 'Asabotsy']
 
 // Heure de l'écran de l'enfant (« 14:05 »), à l'heure de Madagascar ou du fuseau donné

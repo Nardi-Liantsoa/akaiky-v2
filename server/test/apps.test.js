@@ -2,7 +2,7 @@
 // owner/manager, reçue par le téléphone dans sa configuration, export.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { startDb, startApp, call, native, newUser, tokenIn } from './helpers.js'
+import { startDb, startApp, call, native, newUser, tokenIn, extraDevice } from './helpers.js'
 
 const APK = { DEVICE_APK_URL: 'https://akaiky.test/downloads/akaiky-enfant.apk', DEVICE_APK_SIGNATURE_SHA256: 'A'.repeat(43) }
 let dbh, ctx
@@ -130,7 +130,7 @@ test('inventaire : paquets protégés jamais montrés ; téléphone révoqué : 
 
 test('deux téléphones du même enfant : inventaire sans doublon', async () => {
   const { owner, kid, device } = await setup()
-  const second = await pair(owner, kid)
+  const second = await extraDevice(ctx, kid.id)
   await putInventory(device, { apps: [CALC, CLOCK] })
   await putInventory(second, { apps: [{ ...CALC, label: 'Calcul' }, CAMERA] })
   const { inventory } = (await getApps(owner, kid.id)).json()
@@ -210,7 +210,7 @@ test('paquet absent de l’inventaire de CET enfant, protégé ou corps invalide
 
 test('navigateur marqué par un téléphone de l’enfant : jamais montré, jamais autorisé', async () => {
   const { owner, kid, device } = await setup()
-  const other = await pair(owner, kid)
+  const other = await extraDevice(ctx, kid.id)
   const BROWSER = { package: 'com.exemple.web', label: 'Web' }
   await putInventory(device, { apps: [CALC, { ...BROWSER, browser: true }] })
   // L'autre téléphone ne le marque pas : il reste refusé (marqué par l'un des téléphones).

@@ -1,7 +1,7 @@
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { startDb, startApp, call, native, newUser, tokenIn } from './helpers.js'
+import { startDb, startApp, call, native, newUser, tokenIn, extraDevice } from './helpers.js'
 import { createPool } from '../src/db.js'
 import { runRetention } from '../src/jobs.js'
 import { createFakeProvider, runPushWorker } from '../src/push.js'
@@ -285,7 +285,7 @@ test('état : autre famille → 404 ; identifiant invalide → 404 ; téléphone
   assert.equal((await status(owner, randomUUID())).statusCode, 404)
   assert.equal((await call(ctx.app, 'GET', `/api/children/${kid.id}/status`)).statusCode, 401)
   await beat(device, { ...BG, batteryPct: 3 })
-  const second = await pair(owner, kid)
+  const second = await extraDevice(ctx, kid.id)
   await beat(second, OK)
   assert.equal((await status(owner, kid.id)).json().devices.length, 2)
   assert.equal((await call(ctx.app, 'POST', `/api/devices/${device.device.id}/revoke`, { cookie: owner.cookie })).statusCode, 200)

@@ -49,10 +49,8 @@ test('« Où est Fy ? » : un contact la demande depuis la carte, la carte la mo
   // Relevé pris 1 s avant la lecture : toujours après la demande (2 s avant), même sur une CI lente.
   const t = await locate(page, () => ({ ...POS, recordedAt: new Date(Date.now() - 1000).toISOString() }))
   await page.goto('/espace')
-  await page.getByRole('button', { name: /Actions pour Fy/ }).click()
-  // Un contact : ni Modifier ni le code parent dans le menu ; « Où est Fy ? » est sur la carte (11/12/2026).
-  await expect(page.getByRole('link', { name: 'Modifier' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  // Un contact : pas de crayon « Modifier » ; « Où est Fy ? » est sur la carte (11/12/2026).
+  await expect(page.getByRole('link', { name: /^Modifier/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Où est Fy ?' }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Où est Fy ?' })).toBeVisible()
   await expect(page.getByText('Fy verra que vous consultez sa position.')).toBeVisible()

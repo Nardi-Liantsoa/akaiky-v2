@@ -3,7 +3,7 @@
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { startDb, startApp, call, native, newUser, tokenIn } from './helpers.js'
+import { startDb, startApp, call, native, newUser, tokenIn, extraDevice } from './helpers.js'
 import { createPool } from '../src/db.js'
 import { createFakeProvider, runPushWorker } from '../src/push.js'
 import { runConfigWake } from '../src/config-wake.js'
@@ -91,7 +91,8 @@ test('rafale : un seul réveil ; déjà notifié : rien au tour suivant ; un ré
 test('isolation : l’enfant A ne réveille ni le téléphone de B, ni un téléphone révoqué', async () => {
   const a = await family('Fy')
   const b = await family('Tiana')
-  const second = await pair(a.owner, a.kid)
+  const second = await extraDevice(ctx, a.kid.id)
+  assert.equal((await native(ctx.app, 'PUT', '/api/device/push/token', { token: second.accessToken, body: { token: `fcm-${randomUUID()}`, platform: 'android', lang: 'fr' } })).statusCode, 200)
   assert.equal((await call(ctx.app, 'POST', `/api/devices/${second.device.id}/revoke`, { cookie: a.owner.cookie })).statusCode, 200)
   await ctx.db.query('DELETE FROM push_outbox')
   await call(ctx.app, 'PUT', `/api/children/${a.kid.id}/sos-siren`, { cookie: a.owner.cookie, body: { enabled: true } })

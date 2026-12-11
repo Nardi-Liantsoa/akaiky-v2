@@ -1,7 +1,7 @@
 // Position à la demande (NAR-203) : demande, réveil, relevé, lecture, isolation, chiffrement.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { startDb, startApp, call, native, newUser, tokenIn } from './helpers.js'
+import { startDb, startApp, call, native, newUser, tokenIn, extraDevice } from './helpers.js'
 import { openField } from '../src/crypto-fields.js'
 import { LOCATE_MAX, positionAad } from '../src/routes/location.js'
 import { createFakeProvider, runPushWorker } from '../src/push.js'
@@ -158,7 +158,7 @@ test('réveil : seulement les téléphones actifs de l’enfant ; téléphone r�
   const owner = await newUser(ctx)
   await family(owner)
   const kid = await child(owner, 'Fy')
-  const first = await pair(owner, kid), second = await pair(owner, kid)
+  const first = await pair(owner, kid), second = await extraDevice(ctx, kid.id)
   const sibling = await pairedChild(owner, 'Tiana')
   for (const [d, t] of [[first, 'fcm-1'], [second, 'fcm-2'], [sibling.device, 'fcm-3']]) assert.equal((await pushToken(d, t)).statusCode, 200)
   assert.equal((await call(ctx.app, 'POST', `/api/devices/${first.device.id}/revoke`, { cookie: owner.cookie })).statusCode, 200)
@@ -257,7 +257,7 @@ test('lecture : la position la plus récemment relevée gagne ; un relevé pas p
   const owner = await newUser(ctx)
   await family(owner)
   const kid = await child(owner, 'Fy')
-  const one = await pair(owner, kid), two = await pair(owner, kid)
+  const one = await pair(owner, kid), two = await extraDevice(ctx, kid.id)
   assert.equal((await locate(owner, kid.id)).statusCode, 200)
   await ctx.db.query("UPDATE location_requests SET created_at = created_at - interval '100 seconds' WHERE child_id = $1", [kid.id])
   assert.equal((await report(one, { ...HERE, lat: -19.1, ageS: 90 })).statusCode, 200)
@@ -320,7 +320,7 @@ test('deux téléphones : quand l’un répond, l’autre n’a plus de relevé 
   const owner = await newUser(ctx)
   await family(owner)
   const kid = await child(owner, 'Fy')
-  const one = await pair(owner, kid), two = await pair(owner, kid)
+  const one = await pair(owner, kid), two = await extraDevice(ctx, kid.id)
   assert.equal((await locate(owner, kid.id)).statusCode, 200)
   assert.equal((await pending(two)).json().pending, true)
   assert.equal((await report(one, HERE)).statusCode, 200)
