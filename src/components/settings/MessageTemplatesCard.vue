@@ -2,6 +2,7 @@
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/http'
+import { getJournal } from '../../api/journal'
 import { getTemplates, putTemplate, type MessageTemplate } from '../../api/messages'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -24,6 +25,21 @@ import StatusBlock from '../ui/StatusBlock.vue'
 // Un gestionnaire modifie ; un contact voit. Texte vide = texte par défaut traduit ; icône et couleur par défaut
 // = celles de l'emplacement (null envoyé).
 const props = defineProps<{ childId: string }>()
+// « Cette semaine » (canvas, board 18) : combien de fois chaque bouton a été envoyé, d'après les messages reçus.
+const week = ref<Record<number, number>>({})
+let weekGen = 0
+watch(() => props.childId, async (id) => {
+  const mine = ++weekGen
+  week.value = {}
+  const page = await getJournal(id, { kind: 'messages', limit: 100 }).catch(() => null)
+  if (mine !== weekGen || !page) return
+  const since = Date.now() - 7 * 86_400_000
+  const counts: Record<number, number> = {}
+  for (const i of page.items) if (i.kind === 'message' && Date.parse(i.at) >= since) counts[i.slot] = (counts[i.slot] ?? 0) + 1
+  week.value = counts
+}, { immediate: true })
+const weekTotal = computed(() => Object.values(week.value).reduce((n, c) => n + c, 0))
+const weekMax = computed(() => Math.max(1, ...Object.values(week.value)))
 const t = useT()
 const EDIT_MAX = 24
 
@@ -160,11 +176,9 @@ async function sendTest() {
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.templates.loadError} ${loadError}`" @retry="load(childId)" />
     <template v-else>
       <!-- Canvas, board 06 (NAR-298) : les 4 boutons dans un téléphone noir, le SOS dessous. -->
-      <section class="card preview" :aria-labelledby="`preview-${childId}`" :aria-busy="status === 'loading'">
-        <div class="preview-head">
-          <h2 :id="`preview-${childId}`" class="kicker">{{ t.templates.previewShort }}</h2>
-          <span v-if="canManage()" class="touch">{{ t.templates.touchToEdit }}</span>
-        </div>
+      <!-- Canvas, board 18 (NAR-298) : les 4 boutons dans un téléphone noir, le SOS dessous ; toucher un bouton pour le changer. -->
+      <p v-if="canManage()" class="intro">{{ t.templates.touchToChange }}</p>
+      <section class="preview" :aria-label="t.templates.preview(childName)" :aria-busy="status === 'loading'">
         <div class="phone">
           <span class="speaker" aria-hidden="true" />
           <div class="tiles" role="group" :aria-label="t.templates.preview(childName)">
@@ -174,22 +188,30 @@ async function sendTest() {
               :aria-pressed="canManage() ? undefined : selected === slot" :aria-haspopup="canManage() ? 'dialog' : undefined"
               :aria-label="t.templates.editSlot(slot, shown(slot))" @click="pick(slot, $event)"
             >
-              <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="30" /></span>
+              <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="22" /></span>
               <span class="tile-text" aria-hidden="true">{{ shown(slot) }}</span>
             </button>
           </div>
           <span class="sos-bar" aria-hidden="true">{{ t.templates.sosOnPhone }}</span>
         </div>
       </section>
+      <section class="week" :aria-labelledby="`week-${childId}`">
+        <div class="week-head"><h2 :id="`week-${childId}`" class="week-title">{{ t.templates.thisWeek }}</h2><span class="week-count">{{ t.templates.sends(weekTotal) }}</span></div>
+        <div v-for="slot in QUICK_SLOTS" :key="slot" class="w-row">
+          <span class="w-name">{{ shown(slot) }}</span>
+          <span class="w-track" aria-hidden="true"><span class="w-fill" :style="{ width: `${((week[slot] ?? 0) / weekMax) * 100}%`, background: COLOR_STYLE[draft[slot].color].ink }" /></span>
+          <span class="w-n">{{ week[slot] ?? 0 }}</span>
+        </div>
+      </section>
       <p v-if="!canManage()" :id="`template-${selected}`" class="readonly">{{ shown(selected) }}</p>
       <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
       <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
       <template v-if="canManage()">
-        <button type="button" class="test" :disabled="testState === 'sending'" @click="sendTest"><AppIcon name="send" :size="18" />{{ t.templates.sendTest }}</button>
+        <button type="button" class="test" :disabled="testState === 'sending'" @click="sendTest">{{ t.templates.sendTest }}</button>
         <p v-if="testState && testState !== 'sending'" class="test-state" role="status">{{ t.templates.testResult[testState] }}</p>
       </template>
       <!-- Canvas, board 16 : feuille du bas avec le bouton en grand, qui change à chaque lettre. -->
-      <ChildSheet v-if="editing" :title="t.templates.label(selected)" :subtitle="t.templates.ofFour(selected)" :opener="opener" :close-disabled="busy" @close="closeSheet">
+      <ChildSheet v-if="editing" :title="t.templates.buttonN(selected)" :subtitle="week[selected] ? t.templates.sentWeek(week[selected]) : t.templates.notSentWeek" :opener="opener" :close-disabled="busy" @close="closeSheet">
         <form ref="form" class="editor" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
           <div class="big-wrap" aria-hidden="true">
             <span class="big" :style="{ background: COLOR_STYLE[cur.color].bg, color: COLOR_STYLE[cur.color].ink }">
@@ -198,7 +220,7 @@ async function sendTest() {
             </span>
           </div>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <label :for="`template-${selected}`" class="field-label">{{ t.templates.buttonText }}</label>
+          <label :for="`template-${selected}`" class="field-label">{{ t.templates.textLabel }}</label>
           <span class="input-wrap">
             <input
               :id="`template-${selected}`" v-model="draft[selected].text" class="input" type="text" :placeholder="defaultText(selected)" autocomplete="off"
@@ -206,7 +228,7 @@ async function sendTest() {
             />
             <span class="counter" :class="{ bad: tooLong(selected) }" aria-hidden="true">{{ `${count}/${EDIT_MAX}` }}</span>
           </span>
-          <p :id="`template-${selected}-help`" class="help-line" :class="{ bad: tooLong(selected) }">{{ tooLong(selected) ? t.templates.tooLong(EDIT_MAX) : t.templates.shortHint }}</p>
+          <p :id="`template-${selected}-help`" class="help-line" :class="{ bad: tooLong(selected), 'visually-hidden': !tooLong(selected) }">{{ tooLong(selected) ? t.templates.tooLong(EDIT_MAX) : t.templates.shortHint }}</p>
           <p class="field-label">{{ t.templates.icon }}</p>
           <div class="icons" role="radiogroup" :aria-label="t.templates.icon">
             <button
@@ -232,6 +254,75 @@ async function sendTest() {
 </template>
 
 <style scoped>
+/* Canvas, boards 18 et 16 (NAR-298). */
+.intro {
+  margin: 0 0 12px;
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.preview {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0;
+  border-radius: 24px;
+  background: #e8e2d8;
+}
+.preview .phone {
+  width: 230px;
+  max-width: 100%;
+}
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+.week-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.week-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+.week-count {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 800;
+}
+.w-row {
+  display: grid;
+  grid-template-columns: minmax(0, 128px) minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.w-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #efede6;
+}
+.w-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
+}
+.w-n {
+  text-align: right;
+}
 /* Canvas, boards 06 et 16 (NAR-298). */
 .phone {
   display: grid;
@@ -314,7 +405,20 @@ async function sendTest() {
   text-align: center;
 }
 .test {
-  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: #ece6df;
+  color: #1f2330;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
 }
 /* Maquette « Messages rapides — éditeur fusionné » (NAR-291). */
 .preview,
@@ -350,17 +454,14 @@ async function sendTest() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding: 8px;
-  border-radius: 22px;
-  background: #24232b;
 }
 .tile {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 150px;
-  padding: 14px;
+  gap: 4px;
+  min-height: 86px;
+  padding: 10px;
   border: 0;
   border-radius: 16px;
   font: inherit;
@@ -377,12 +478,7 @@ async function sendTest() {
   outline-offset: 2px;
 }
 .tile-icon {
-  display: grid;
-  place-items: center;
-  width: 70px;
-  height: 70px;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 70%);
+  display: block;
 }
 .tile-icon :deep(svg),
 .ic :deep(svg),
@@ -393,7 +489,7 @@ async function sendTest() {
 .tile-text {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 1.08rem;
+  font-size: 13px;
   font-weight: 900;
   line-height: 1.2;
   -webkit-line-clamp: 2;
@@ -450,13 +546,16 @@ async function sendTest() {
   font-weight: 800;
 }
 .icons {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .ic {
   display: grid;
+  flex: none;
   place-items: center;
+  width: 48px;
   height: 48px;
   border: 2px solid #ddd6cb;
   border-radius: 14px;
@@ -491,21 +590,6 @@ async function sendTest() {
 .test:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-}
-.test {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 8px;
-  min-height: var(--tap);
-  margin-top: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--journal-green);
-  font: inherit;
-  font-weight: 900;
-  cursor: pointer;
 }
 .test-state {
   margin: 0;

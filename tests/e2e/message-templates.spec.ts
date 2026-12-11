@@ -29,7 +29,7 @@ function templatesApi(initial: Record<number, string | null> = {}) {
 }
 // Éditeur fusionné (NAR-291) : on touche un bouton de l'aperçu, puis on modifie son texte.
 const pick = (page: import('@playwright/test').Page, n: number) => page.getByRole('button', { name: new RegExp(`^Modifier le message ${n} :`) }).click()
-const field = (page: import('@playwright/test').Page) => page.getByLabel('Texte du bouton')
+const field = (page: import('@playwright/test').Page) => page.getByLabel('Texte', { exact: true })
 // Feuille du bas (NAR-298) : « Mettre sur le téléphone de Fy » enregistre, × ferme.
 const saveBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^Mettre sur le téléphone de / })
 const closeSheet = (page: import('@playwright/test').Page) => page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click()
@@ -130,7 +130,7 @@ for (const { name, text, fail } of failures) {
     await openSection(page, 'Messages rapides')
     const sheet = page.getByRole('dialog')
     await pick(page, 2)
-    const field = page.getByLabel('Texte du bouton')
+    const field = page.getByLabel('Texte', { exact: true })
     await expect(field).toBeEnabled()
     const before = reads()
 
