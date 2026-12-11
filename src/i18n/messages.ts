@@ -931,16 +931,17 @@ const fr = {
       filterSheetTitle: 'Filtrer le journal',
       filterNote: 'Les pastilles en couleur signalent ce qui demande votre attention.',
       allow: {
+        whoIs: 'C’est qui ?', example: 'Ex. Mamie', names: ['Mamie', 'Papy', 'Nounou', 'École'], leaveBlocked: 'Ne rien faire, il reste bloqué', place: (n: number, max: number, last: boolean) => `${n === 1 ? '1er' : `${n}e`} contact sur ${max}${last ? ', appelé en dernier en cas de SOS' : ''}`,
         title: 'Autoriser ce numéro ?',
-        tried: (child: string, time: string) => `a essayé d’appeler ${child} à ${time}.`,
-        triedOn: (child: string, day: string, time: string) => `a essayé d’appeler ${child} le ${day} à ${time}.`,
+        tried: (child: string, time: string) => `A essayé d’appeler ${child} à ${time}`,
+        triedOn: (child: string, day: string, time: string) => `A essayé d’appeler ${child} le ${day} à ${time}`,
         loadError: 'Impossible de lire la liste des contacts.',
         name: (child: string) => `Nom affiché sur le téléphone de ${child}`,
         nameHelp: (child: string) => `Obligatoire pour que ${child} sache qui appelle.`,
         rank: (n: number, max: number) => `Il deviendra le ${n}${n === 1 ? 'er' : 'e'} contact autorisé sur ${max}, appelé en dernier en cas de SOS.`,
         full: (max: number) => `La liste est pleine (${max} contacts). Retirez un contact dans Réglages pour autoriser ce numéro.`,
         cancel: 'Annuler',
-        confirm: 'Autoriser',
+        confirm: 'Autoriser ce numéro',
         manage: 'Gérer les contacts'
       },
       allowNumber: 'Autoriser ce numéro',
@@ -2109,6 +2110,7 @@ const mg: Messages = {
       filterSheetTitle: 'Sivano ny tantara',
       filterNote: 'Ny marika miloko dia mampiseho izay mila fiheveranao.',
       allow: {
+        whoIs: 'Iza io ?', example: 'Oh. Dadibe', names: ['Dadibe', 'Dadabe', 'Mpitaiza', 'Sekoly'], leaveBlocked: 'Aza manao na inona na inona, mijanona voasakana izy', place: (n: number, max: number, last: boolean) => `Olona faha-${n} amin’ny ${max}${last ? ', antsoina farany raha misy SOS' : ''}`,
         title: 'Hanome alalana ity laharana ity?',
         tried: (child: string, time: string) => `dia nanandrana niantso an’i ${child} tamin’ny ${time}.`,
         triedOn: (child: string, day: string, time: string) => `dia nanandrana niantso an’i ${child} ny ${day} tamin’ny ${time}.`,
@@ -3267,6 +3269,7 @@ const en: Messages = {
       filterSheetTitle: 'Filter the log',
       filterNote: 'Coloured badges point out what needs your attention.',
       allow: {
+        whoIs: 'Who is it?', example: 'E.g. Grandma', names: ['Grandma', 'Grandpa', 'Nanny', 'School'], leaveBlocked: 'Do nothing, it stays blocked', place: (n: number, max: number, last: boolean) => `Contact ${n} of ${max}${last ? ', called last in an SOS' : ''}`,
         title: 'Allow this number?',
         tried: (child: string, time: string) => `tried to call ${child} at ${time}.`,
         triedOn: (child: string, day: string, time: string) => `tried to call ${child} on ${day} at ${time}.`,
@@ -3276,7 +3279,7 @@ const en: Messages = {
         rank: (n: number, max: number) => `It will be allowed contact ${n} of ${max}, called last in an SOS.`,
         full: (max: number) => `The list is full (${max} contacts). Remove a contact in Settings to allow this number.`,
         cancel: 'Cancel',
-        confirm: 'Allow',
+        confirm: 'Allow this number',
         manage: 'Manage contacts'
       },
       allowNumber: 'Allow this number',
