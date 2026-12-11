@@ -32,7 +32,26 @@ export const BATTERY_WATCH_FRESH_MINUTES = 20
 export const SILENT_EVERY_MS = 5 * 60_000
 export const NETWORKS = ['wifi', 'mobile', 'none', 'unknown']
 export const SIM_STATES = ['ready', 'absent', 'locked', 'unknown']
-const FIELDS = ['batteryPct', 'charging', 'network', 'simState', 'background']
+// Relevés détaillés (NAR-313), tous facultatifs : absent = coque antérieure (la valeur gardée ne
+// change pas) ; null = relevé indisponible sur ce téléphone (effacé). Jamais le nom du Wi-Fi, jamais
+// d'usage par application ; seul texte libre : le nom de l'opérateur, nettoyé et coupé à 40 caractères.
+export const CHARGING_SOURCES = ['ac', 'usb', 'wireless']
+export const WIFI_QUALITIES = ['good', 'fair', 'weak']
+export const MOBILE_GENS = ['2G', '3G', '4G', '5G']
+export const RINGER_MODES = ['normal', 'vibrate', 'silent']
+// Stockage : 1 Po au plus (bien au-delà de tout téléphone), entier d'octets.
+export const STORAGE_MAX_BYTES = 2 ** 50
+// Deux signaux séparés de plus de 20 minutes (période de 15 min et sa marge) : un trou (`gap`).
+export const GAP_MINUTES = 20
+const EXTRA = {
+  chargingSource: 'charging_source', batteryFull: 'battery_full', wifiQuality: 'wifi_quality', carrier: 'carrier',
+  mobileGen: 'mobile_gen', signalBars: 'signal_bars', ringerMode: 'ringer_mode', airplaneMode: 'airplane_mode',
+  storageFreeBytes: 'storage_free_bytes', storageTotalBytes: 'storage_total_bytes', powerSaver: 'power_saver',
+  locationEnabled: 'location_enabled'
+}
+const FIELDS = ['batteryPct', 'charging', 'network', 'simState', 'background', ...Object.keys(EXTRA), 'appVersion', 'osVersion']
+// Même nettoyage que les versions de l'appairage (routes/devices.js) ; l'opérateur garde aussi « & ».
+const cleanText = (v, max) => v.replace(/[^\p{L}\p{N} ._()+&'/-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max) || null
 
 // Corps du signal, vérifié champ par champ : les quatre champs exigés, `background`
 // facultatif (faux par défaut), rien d'autre (aucun identifiant de téléphone ni d'enfant :
@@ -49,7 +68,32 @@ export function parseHeartbeat(b) {
   if (!NETWORKS.includes(network)) throw invalid('network')
   if (!SIM_STATES.includes(simState)) throw invalid('simState')
   if (typeof background !== 'boolean') throw invalid('background')
-  return { batteryPct, charging, network, simState, background }
+  const extra = {}
+  const oneOf = (k, list) => { if (b[k] !== null && !list.includes(b[k])) throw invalid(k) }
+  const bool = (k) => { if (b[k] !== null && typeof b[k] !== 'boolean') throw invalid(k) }
+  const int = (k, min, max) => { if (b[k] !== null && !(Number.isSafeInteger(b[k]) && b[k] >= min && b[k] <= max)) throw invalid(k) }
+  const text = (k, max) => {
+    if (b[k] === null) return null
+    if (typeof b[k] !== 'string' || b[k].length > 64) throw invalid(k)
+    return cleanText(b[k], max)
+  }
+  for (const k of [...Object.keys(EXTRA), 'appVersion', 'osVersion']) {
+    if (!(k in b)) continue
+    if (k === 'chargingSource') oneOf(k, CHARGING_SOURCES)
+    else if (k === 'wifiQuality') oneOf(k, WIFI_QUALITIES)
+    else if (k === 'mobileGen') oneOf(k, MOBILE_GENS)
+    else if (k === 'ringerMode') oneOf(k, RINGER_MODES)
+    else if (k === 'signalBars') int(k, 0, 4)
+    else if (k === 'storageFreeBytes') int(k, 0, STORAGE_MAX_BYTES)
+    else if (k === 'storageTotalBytes') int(k, 1, STORAGE_MAX_BYTES)
+    else if (['batteryFull', 'airplaneMode', 'powerSaver', 'locationEnabled'].includes(k)) bool(k)
+    extra[k] = k === 'carrier' ? text(k, 40) : k === 'appVersion' || k === 'osVersion' ? text(k, 40) : b[k]
+  }
+  if (Number.isSafeInteger(extra.storageFreeBytes) && Number.isSafeInteger(extra.storageTotalBytes) &&
+      extra.storageFreeBytes > extra.storageTotalBytes) throw invalid('storageFreeBytes')
+  // Versions : jamais effacées (posées à l'appairage), seulement remplacées.
+  for (const k of ['appVersion', 'osVersion']) if (extra[k] === null) delete extra[k]
+  return { batteryPct, charging, network, simState, background, extra }
 }
 
 // Ouvre l'alerte si aucune n'est ouverte pour ce téléphone et ce type ; renvoie vrai si
@@ -82,11 +126,31 @@ export function applyHeartbeat(db, device, s) {
     // `background`) ne lève jamais la surveillance posée par le signal natif (NAR-180),
     // sinon l'app ouverte une fois suffirait à couper l'alerte « silence ». Il ne repart à
     // faux qu'au réappairage : chaque appairage crée une nouvelle ligne child_devices, à faux.
-    const { rowCount } = await conn.query(
-      `UPDATE child_devices SET battery_pct = $2, charging = $3, network = $4, sim_state = $5, background_status = background_status OR $8, status_at = now()
-        WHERE id = $1 AND family_id = $6 AND child_id = $7 AND revoked_at IS NULL`,
-      [device.id, s.batteryPct, s.charging, s.network, s.simState, device.familyId, device.childId, s.background])
-    if (!rowCount) throw new HttpError(401, 'Session de l’appareil expirée.')
+    const { rows: [prev] } = await conn.query(
+      `SELECT battery_pct, charging, network, sim_state, status_at, background_status, charging_source, carrier,
+              airplane_mode, airplane_since, ringer_mode,
+              round(extract(epoch FROM now() - status_at) / 60)::int AS gap_min
+         FROM child_devices WHERE id = $1 AND family_id = $2 AND child_id = $3 AND revoked_at IS NULL FOR UPDATE`,
+      [device.id, device.familyId, device.childId])
+    if (!prev) throw new HttpError(401, 'Session de l’appareil expirée.')
+    // Relevés détaillés (NAR-313) : seuls les champs envoyés sont écrits (coque antérieure : rien ne change).
+    const extra = s.extra ?? {}
+    const sets = []
+    const params = [device.id, s.batteryPct, s.charging, s.network, s.simState, s.background]
+    for (const [k, col] of [...Object.entries(EXTRA), ['appVersion', 'app_version'], ['osVersion', 'os_version']]) {
+      if (!(k in extra)) continue
+      params.push(extra[k])
+      sets.push(`${col} = $${params.length}`)
+    }
+    // Mode avion : depuis la première fois qu'il est vu actif (heure du serveur), effacé dès qu'il est vu coupé.
+    if ('airplaneMode' in extra) {
+      sets.push(extra.airplaneMode === true ? 'airplane_since = COALESCE(CASE WHEN airplane_mode THEN airplane_since END, now())'
+        : extra.airplaneMode === false ? 'airplane_since = NULL' : 'airplane_since = airplane_since')
+    }
+    await conn.query(
+      `UPDATE child_devices SET battery_pct = $2, charging = $3, network = $4, sim_state = $5, background_status = background_status OR $6, status_at = now()${sets.map((x) => `, ${x}`).join('')}
+        WHERE id = $1`, params)
+    await recordEvents(conn, device, prev, s)
     const opened = []
     const close = ['silent']
     if (s.batteryPct !== null && s.batteryPct < BATTERY_LOW && s.charging !== true) {
@@ -99,6 +163,50 @@ export function applyHeartbeat(db, device, s) {
     await consumeBackOnline(conn, device)
     return opened
   })
+}
+
+// Événements de l'état du téléphone (NAR-313), déduits en comparant le signal au précédent (ligne
+// verrouillée : deux signaux simultanés passent l'un après l'autre). Une valeur inconnue (null, ou
+// absente d'une coque antérieure) ne compte jamais comme un changement. Un repère `seen` par jour de
+// Madagascar (« Toujours joignable ? »). `gap` : plus de 20 min depuis le signal précédent, pour un
+// téléphone surveillé en arrière-plan seulement (l'app au premier plan seule s'arrête dès que
+// l'enfant la quitte : ce ne serait pas un trou).
+async function recordEvents(conn, device, prev, s) {
+  const extra = s.extra ?? {}
+  const events = []
+  const add = (kind, detail = {}) => events.push({ kind, ...detail })
+  if (prev.status_at && prev.gap_min > GAP_MINUTES && (prev.background_status || s.background)) add('gap', { minutes: prev.gap_min })
+  if (prev.charging === false && s.charging === true) add('plugged', { source: extra.chargingSource ?? null })
+  if (prev.charging === true && s.charging === false) add('unplugged', { source: prev.charging_source })
+  if (prev.battery_pct !== null && prev.battery_pct >= BATTERY_LOW && s.batteryPct !== null && s.batteryPct < BATTERY_LOW && s.charging !== true) {
+    add('battery_low', { pct: s.batteryPct })
+  }
+  const offWifi = ['mobile', 'none']
+  if (prev.network === 'wifi' && offWifi.includes(s.network)) add('wifi_lost')
+  if (offWifi.includes(prev.network) && s.network === 'wifi') {
+    const { rows: [last] } = await conn.query(
+      `SELECT kind, round(extract(epoch FROM now() - at) / 60)::int AS min FROM device_status_events
+        WHERE device_id = $1 AND kind IN ('wifi_lost', 'wifi_back') AND at > now() - interval '1 day'
+        ORDER BY at DESC LIMIT 1`, [device.id])
+    add('wifi_back', { minutes: last?.kind === 'wifi_lost' ? last.min : null })
+  }
+  if (prev.sim_state === 'ready' && s.simState === 'absent') add('sim_removed')
+  if (prev.sim_state === 'absent' && s.simState === 'ready') add('sim_back', { carrier: 'carrier' in extra ? extra.carrier : prev.carrier })
+  if ('airplaneMode' in extra && typeof prev.airplane_mode === 'boolean' && typeof extra.airplaneMode === 'boolean' && prev.airplane_mode !== extra.airplaneMode) {
+    add(extra.airplaneMode ? 'airplane_on' : 'airplane_off')
+  }
+  if ('ringerMode' in extra && prev.ringer_mode && extra.ringerMode && (prev.ringer_mode === 'silent') !== (extra.ringerMode === 'silent')) {
+    add(extra.ringerMode === 'silent' ? 'silent_on' : 'silent_off')
+  }
+  await conn.query(
+    `INSERT INTO device_status_events(family_id, child_id, device_id, kind) VALUES ($1, $2, $3, 'seen')
+     ON CONFLICT (device_id, day) WHERE kind = 'seen' DO NOTHING`, [device.familyId, device.childId, device.id])
+  for (const e of events) {
+    await conn.query(
+      `INSERT INTO device_status_events(family_id, child_id, device_id, kind, pct, minutes, carrier, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [device.familyId, device.childId, device.id, e.kind, e.pct ?? null, e.minutes ?? null, e.carrier ?? null, e.source ?? null])
+  }
 }
 
 // « Me prévenir quand il revient » (NAR-311) : le signal d'un téléphone actif de l'enfant consomme

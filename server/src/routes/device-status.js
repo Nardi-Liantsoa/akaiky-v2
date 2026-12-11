@@ -40,8 +40,10 @@ import { notifyDevice } from '../push.js'
 
 // Un signal toutes les 15 minutes, plus un tout de suite à chaque changement (batterie qui
 // passe sous 15 %, carte SIM) et à chaque demande d'un parent (02/12/2026 : écran et natif
-// peuvent répondre tous les deux) : 10 par tranche de 5 minutes.
-export const HEARTBEAT_MAX = 10
+// peuvent répondre tous les deux), et depuis NAR-313 à chaque changement d'état (sonnerie, mode
+// avion, Wi-Fi, chargeur, économie de batterie, localisation ; même changement répété en moins de
+// 2 min : pas de nouvel envoi immédiat) : 20 par tranche de 5 minutes.
+export const HEARTBEAT_MAX = 20
 // Demande d'état par un parent : 6 par 10 minutes, par membre et par enfant.
 export const STATUS_REFRESH_MAX = 6
 export const STATUS_REFRESH_WINDOW_MS = 10 * 60_000
@@ -238,7 +240,9 @@ export async function childStatusRoutes(app) {
     const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
     if (!child) throw childNotFound()
     const { rows: devices } = await db.query(
-      `SELECT id, model, battery_pct, charging, network, sim_state, status_at FROM child_devices
+      `SELECT id, model, battery_pct, charging, network, sim_state, status_at, charging_source, battery_full, wifi_quality,
+              carrier, mobile_gen, signal_bars, ringer_mode, airplane_mode, airplane_since, storage_free_bytes,
+              storage_total_bytes, power_saver, location_enabled, app_version, os_version FROM child_devices
         WHERE child_id = $1 AND family_id = $2 AND revoked_at IS NULL ORDER BY created_at, id`, [child.id, own.familyId])
     const { rows: alerts } = devices.length ? await db.query(
       `SELECT device_id, kind, opened_at FROM device_alerts
@@ -258,8 +262,88 @@ export async function childStatusRoutes(app) {
         network: d.network,
         simState: d.sim_state,
         statusAt: d.status_at,
+        // Relevés détaillés (NAR-313) : null tant que la coque du téléphone ne les envoie pas.
+        chargingSource: d.charging_source,
+        batteryFull: d.battery_full,
+        wifiQuality: d.wifi_quality,
+        carrier: d.carrier,
+        mobileGen: d.mobile_gen,
+        signalBars: d.signal_bars,
+        ringerMode: d.ringer_mode,
+        airplaneMode: d.airplane_mode,
+        airplaneSince: d.airplane_since,
+        // bigint rendu en nombre : 2^50 au plus (contrôlé à l'entrée), sans perte.
+        storageFreeBytes: d.storage_free_bytes === null ? null : Number(d.storage_free_bytes),
+        storageTotalBytes: d.storage_total_bytes === null ? null : Number(d.storage_total_bytes),
+        powerSaver: d.power_saver,
+        locationEnabled: d.location_enabled,
+        appVersion: d.app_version,
+        osVersion: d.os_version,
         alerts: alerts.filter((a) => a.device_id === d.id).map((a) => ({ kind: a.kind, openedAt: a.opened_at }))
       }))
     }
   })
+  // Événements de l'état du téléphone (NAR-313), tout membre, autre famille → 404. Seul paramètre :
+  // `day`, « today » (défaut) ou une date AAAA-MM-JJ des 30 derniers jours (rétention), jour de
+  // Madagascar. Tous les téléphones de l'enfant (un téléphone remplacé dans la journée compris), les
+  // plus récents d'abord, 50 au plus ; jamais le repère `seen`. Champ par champ : ni famille ni téléphone.
+  app.get('/children/:id/phone-events', async (req) => {
+    const q = req.query ?? {}
+    const keys = Object.keys(q)
+    if (keys.some((k) => k !== 'day')) throw new HttpError(400, 'Requête invalide.')
+    const day = q.day ?? 'today'
+    if (typeof day !== 'string' || (day !== 'today' && !/^\d{4}-\d{2}-\d{2}$/.test(day))) throw new HttpError(400, 'Requête invalide.')
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!child) throw childNotFound()
+    // Date réelle (pas de 31 février : le cast échoue → 400), dans les 30 derniers jours.
+    const { rows: [span] } = await db.query(
+      `SELECT to_char(x.d, 'YYYY-MM-DD') AS day, x.d BETWEEN x.today - 30 AND x.today AS ok
+         FROM (SELECT (now() AT TIME ZONE 'Indian/Antananarivo')::date AS today,
+                      CASE WHEN $1 = 'today' THEN (now() AT TIME ZONE 'Indian/Antananarivo')::date ELSE $1::date END AS d) x`,
+      [day]).catch(() => ({ rows: [] }))
+    if (!span?.ok || (day !== 'today' && span.day !== day)) throw new HttpError(400, 'Requête invalide.')
+    const { rows } = await db.query(
+      `SELECT kind, at, pct, minutes, carrier, source FROM device_status_events
+        WHERE child_id = $1 AND family_id = $2 AND kind <> 'seen' AND day = $3::date
+        ORDER BY at DESC, id LIMIT 50`, [child.id, own.familyId, span.day])
+    return { day: span.day, events: rows.map((r) => ({ kind: r.kind, at: r.at, pct: r.pct, minutes: r.minutes, carrier: r.carrier, source: r.source })) }
+  })
+
+  // « Toujours joignable ? » (NAR-313) : les 12 derniers jours de Madagascar, du plus ancien à
+  // aujourd'hui, tout membre, aucun paramètre. Par jour : 'none' (aucun téléphone relié ce jour-là),
+  // 'silent' (alerte « silence » ouverte ce jour-là, ou relié sans aucun signal), 'gaps' (au moins un
+  // trou de plus de 20 min), sinon 'reachable'. Aujourd'hui compte même commencé.
+  app.get('/children/:id/phone-days', async (req) => {
+    if (Object.keys(req.query ?? {}).length) throw new HttpError(400, 'Requête invalide.')
+    if (!isUuid(req.params.id)) throw childNotFound()
+    const own = await requireOwnFamily(db, req, ROLES)
+    const { rows: [child] } = await db.query('SELECT id FROM children WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
+    if (!child) throw childNotFound()
+    const { rows } = await db.query(
+      `WITH days AS (
+         SELECT d::date AS day,
+                d::date::timestamp AT TIME ZONE 'Indian/Antananarivo' AS start,
+                (d::date + 1)::timestamp AT TIME ZONE 'Indian/Antananarivo' AS stop
+           FROM generate_series((now() AT TIME ZONE 'Indian/Antananarivo')::date - 11,
+                                (now() AT TIME ZONE 'Indian/Antananarivo')::date, interval '1 day') d)
+       SELECT to_char(days.day, 'YYYY-MM-DD') AS day,
+              EXISTS (SELECT 1 FROM child_devices c WHERE c.child_id = $1 AND c.family_id = $2
+                        AND c.created_at < days.stop AND (c.revoked_at IS NULL OR c.revoked_at > days.start)) AS paired,
+              EXISTS (SELECT 1 FROM device_status_events e WHERE e.child_id = $1 AND e.family_id = $2
+                        AND e.kind = 'seen' AND e.day = days.day) AS seen,
+              EXISTS (SELECT 1 FROM device_status_events e WHERE e.child_id = $1 AND e.family_id = $2
+                        AND e.kind = 'gap' AND e.day = days.day) AS gap,
+              EXISTS (SELECT 1 FROM device_alerts a WHERE a.child_id = $1 AND a.family_id = $2 AND a.kind = 'silent'
+                        AND a.opened_at < days.stop AND (a.closed_at IS NULL OR a.closed_at > days.start)) AS silent
+         FROM days ORDER BY days.day`, [child.id, own.familyId])
+    return {
+      days: rows.map((r) => ({
+        day: r.day,
+        state: !r.paired ? 'none' : r.silent || !r.seen ? 'silent' : r.gap ? 'gaps' : 'reachable'
+      }))
+    }
+  })
+
 }

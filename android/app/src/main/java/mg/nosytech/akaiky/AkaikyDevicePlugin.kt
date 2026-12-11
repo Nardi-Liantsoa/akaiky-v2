@@ -32,7 +32,7 @@ class AkaikyDevicePlugin : Plugin() {
         call.resolve()
     }
 
-    /** Batterie, réseau et carte SIM : barre d'état de l'écran (NAR-142) et signal de vie (NAR-147, NAR-180). */
+    /** Batterie, réseau, carte SIM et relevés détaillés (NAR-313) : barre d'état de l'écran (NAR-142) et signal de vie (NAR-147, NAR-180). */
     @PluginMethod
     fun getStatus(call: PluginCall) {
         val result = JSObject()
@@ -41,6 +41,8 @@ class AkaikyDevicePlugin : Plugin() {
         battery.charging?.let { result.put("charging", it) }
         result.put("network", DeviceSignals.network(context))
         result.put("simState", DeviceSignals.simState(context))
+        // Relevés détaillés (NAR-313) : clé absente = coque antérieure ; null = indisponible.
+        PhoneDetailsPolicy.putInto(result, DeviceSignals.details(context))
         call.resolve(result)
     }
 
