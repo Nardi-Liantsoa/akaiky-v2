@@ -275,6 +275,8 @@ const fr = {
     seenAtOn: (day: string, time: string) => `vu le ${day} à ${time}`,
     levels: { ok: 'En sécurité', warn: 'À vérifier', alert: 'Ne répond plus', none: 'Téléphone non relié' },
     // Accueil (refonte NAR-265) : carte d'enfant, raccourcis, puces du jour, enfant sans téléphone.
+    // Carte d'un enfant sur ordinateur (NAR-271, PDF page 5).
+    desktop: { plage: 'Plage active', contacts: 'Contacts', apps: 'Applications', siren: 'Sirène SOS', sirenMax: '2 min max.', none: 'Aucune', until: (time: string) => `jusqu’à ${time}`, schedulesOn: (n: number) => `${n} activée${n > 1 ? 's' : ''}`, first: (name: string) => `${name} en 1er`, allSettings: (name: string) => `Tous les réglages de ${name}` },
     card: { sos: 'SOS en cours', liveSos: 'Position en direct', callChild: (name: string) => `Appeler ${name}`, notLinked: 'Téléphone pas encore relié', pairOf: (name: string) => `Relier le téléphone de ${name}`, shortcuts: (name: string) => `Raccourcis pour ${name}`, settings: 'Réglages', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} appel${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} bloqué${n > 1 ? 's' : ''}`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} sortie${n > 1 ? 's' : ''} du verrou`, nothing: 'rien pour l’instant' },
     // Carte sans téléphone (NAR-193) : texte pour tous, bouton pour les gestionnaires.
     // Maquette 01 (NAR-227) : la phrase invite à relier le téléphone, le prénom est déjà sur la carte.
@@ -877,9 +879,7 @@ const fr = {
       todayTitle: 'Aujourd’hui',
       // Carte enfant (maquette 01, NAR-227) et panneau de l'ordinateur (maquette 02).
       todayLine: (calls: number, blocked: number, sos = 0) => `Aujourd’hui · ${sos ? `${sos} SOS, ` : ''}${calls} appel${calls > 1 ? 's' : ''}, ${blocked} bloqué${blocked > 1 ? 's' : ''}`,
-      recentTitle: 'Derniers événements',
       allLog: 'Tout le journal',
-      seeAll: 'Voir tout le journal',
       nothingToday: 'Rien aujourd’hui pour l’instant.',
       // « À traiter » de l'accueil et pastille de l'onglet (maquette page 1).
       homeTodo: { kicker: (n: number) => `${n} à traiter`, title: (child: string, time: string) => `Appel bloqué vers ${child} · ${time}`, sub: (phone: string) => `${phone} · à autoriser dans le journal`, badge: (n: number) => `${n} à traiter` }
@@ -1322,6 +1322,7 @@ const mg: Messages = {
     seenAt: (time: string) => `hita tamin’ny ${time}`,
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
+    desktop: { plage: 'Fotoana mandeha', contacts: 'Olona', apps: 'Fampiharana', siren: 'Sirenin’ny SOS', sirenMax: '2 min farafahabetsany', none: 'Tsy misy', until: (time: string) => `hatramin’ny ${time}`, schedulesOn: (n: number) => `${n} mandeha`, first: (name: string) => `${name} voalohany`, allSettings: (name: string) => `Ny fandrindran’i ${name} rehetra` },
     card: { sos: 'SOS mandeha', liveSos: 'Toerana mivantana', callChild: (name: string) => `Antsoy i ${name}`, notLinked: 'Mbola tsy mifandray ny finday', pairOf: (name: string) => `Ampifandraiso ny findain’i ${name}`, shortcuts: (name: string) => `Hitsin-dalana ho an’i ${name}`, settings: 'Fikirana', sosChip: (n: number) => `SOS ${n}`, callsChip: (n: number) => `antso ${n}`, blockedChip: (n: number) => `voasakana ${n}`, messagesChip: (n: number) => `hafatra ${n}`, unlocksChip: (n: number) => `fivoahana ${n}`, nothing: 'tsy misy aloha' },
     noPhoneYet: (_name: string) => 'Ampifandraiso ny findainy mba hiantsoana azy sy handraisana ny fampitandremany (dingana 3, 5 min).',
     call: 'Antsoy',
@@ -1871,9 +1872,7 @@ const mg: Messages = {
       loadError: 'Tsy azo nalaina ny tantara.',
       todayTitle: 'Androany',
       todayLine: (calls: number, blocked: number, sos = 0) => `Androany · ${sos ? `SOS ${sos}, ` : ''}antso ${calls}, voasakana ${blocked}`,
-      recentTitle: 'Ireo zava-nitranga farany',
       allLog: 'Ny tantara rehetra',
-      seeAll: 'Hijery ny tantara rehetra',
       nothingToday: 'Mbola tsy misy androany.',
       homeTodo: { kicker: (n: number) => `${n} hokarakaraina`, title: (child: string, time: string) => `Antso voasakana ho an’i ${child} · ${time}`, sub: (phone: string) => `${phone} · omeo alalana ao amin’ny tantara`, badge: (n: number) => `${n} hokarakaraina` }
     },
@@ -2302,6 +2301,7 @@ const en: Messages = {
     seenAt: (time: string) => `seen at ${time}`,
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
     levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
+    desktop: { plage: 'Active slot', contacts: 'Contacts', apps: 'Apps', siren: 'SOS siren', sirenMax: '2 min max.', none: 'None', until: (time: string) => `until ${time}`, schedulesOn: (n: number) => `${n} on`, first: (name: string) => `${name} first`, allSettings: (name: string) => `All of ${name}’s settings` },
     card: { sos: 'SOS in progress', liveSos: 'Live location', callChild: (name: string) => `Call ${name}`, notLinked: 'Phone not linked yet', pairOf: (name: string) => `Link ${name}’s phone`, shortcuts: (name: string) => `Shortcuts for ${name}`, settings: 'Settings', sosChip: (n: number) => `${n} SOS`, callsChip: (n: number) => `${n} call${n > 1 ? 's' : ''}`, blockedChip: (n: number) => `${n} blocked`, messagesChip: (n: number) => `${n} message${n > 1 ? 's' : ''}`, unlocksChip: (n: number) => `${n} unlock${n > 1 ? 's' : ''}`, nothing: 'nothing yet' },
     noPhoneYet: (_name: string) => 'Link their phone to call them and get their alerts (3 steps, 5 min).',
     call: 'Call',
@@ -2850,9 +2850,7 @@ const en: Messages = {
       loadError: 'Could not load the log.',
       todayTitle: 'Today',
       todayLine: (calls: number, blocked: number, sos = 0) => `Today · ${sos ? `${sos} SOS, ` : ''}${calls} call${calls === 1 ? '' : 's'}, ${blocked} blocked`,
-      recentTitle: 'Latest events',
       allLog: 'Full log',
-      seeAll: 'See the full log',
       nothingToday: 'Nothing today yet.',
       homeTodo: { kicker: (n: number) => `${n} to handle`, title: (child: string, time: string) => `Blocked call to ${child} · ${time}`, sub: (phone: string) => `${phone} · allow it from the log`, badge: (n: number) => `${n} to handle` }
     },

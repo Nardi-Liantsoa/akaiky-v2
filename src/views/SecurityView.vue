@@ -188,7 +188,7 @@ onMounted(() => { load(); void loadFamily() })
     <!-- App native seulement (NAR-179) : le web n'a pas de notifications. -->
     <NotificationsCard v-if="pushState !== 'off'" />
     <AppButton variant="ghost" block class="logout" @click="onLogout"><AppIcon name="logout" :size="20" />{{ t.security.logout }}</AppButton>
-    <DeleteConfirm v-if="state" id="delete-account" :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
+    <DeleteConfirm v-if="state" id="delete-account" class="delete" :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
       :items="t.deletion.accountItems" :action="t.deletion.accountAction" :confirm="t.deletion.accountConfirm" :busy="deleting" :error="deleteError"
       @cancel="resetDelete" @confirm="removeAccount">
       <div v-if="mustTransfer" class="error" role="alert">
@@ -327,5 +327,9 @@ small {
 }
 .logout {
   margin-top: var(--space-4);
+}
+/* Espace entre « Se déconnecter » et la suppression du compte (comme Famille). */
+.delete {
+  margin-top: var(--space-5);
 }
 </style>

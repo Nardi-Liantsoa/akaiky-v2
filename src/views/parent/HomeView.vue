@@ -104,9 +104,10 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
       <div v-if="children.items.length" class="grid" :class="{ split: aside?.phoneLastSeenAt }">
-        <ChildCards :add-in-header="desktop" />
+        <ChildCards :add-in-header="desktop" :aside-id="aside?.phoneLastSeenAt ? aside.id : null" />
         <aside v-if="aside?.phoneLastSeenAt" class="aside">
-          <TodayLog :key="aside.id" :child-id="aside.id" :title="t.parent.log.recentTitle" />
+          <!-- « Aujourd'hui · Fy » et « Tout le journal » en tête (NAR-271, PDF page 5). -->
+          <TodayLog :key="aside.id" :child-id="aside.id" :heading="`${t.parent.log.todayTitle} · ${aside.firstName}`" />
         </aside>
       </div>
       <StatusBlock v-else state="empty" card :text="canManage() ? t.children.emptyManager : t.children.emptyMember">
@@ -160,7 +161,9 @@ h1 {
   /* Tablette native : sous la barre d'état. */
   top: calc(var(--space-5) + var(--safe-top));
 }
-.aside > :deep(*) {
+.aside > :deep(*),
+/* « .today:not(.bare) » du journal pose 16 px plus spécifiques : haut aligné sur la première carte. */
+.aside > :deep(.today.today) {
   margin-top: 0;
 }
 .todo {

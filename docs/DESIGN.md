@@ -506,3 +506,13 @@ tranches (NAR-263 à NAR-271). Écarts et nouvelles fonctions à décider : NAR-
   Maps, Copier (NAR-264).
 - **Déroulé d'un SOS** : « ‹ SOS de Fy » daté, carte rose de l'issue, « CE QUI S'EST PASSÉ » en frise à points, note.
   Écart : « Résolu en 1 min » (durée) non calculé.
+
+**Tranche 9 (NAR-271) : ordinateur (pages 5 et 6).**
+- **Accueil** : la carte de l'enfant affiche quatre tuiles (plage active et son heure de fin, contacts « 3 sur 6 » et le
+  premier appelé, applications « 1 sur 4 » et leurs noms, sirène du SOS), puis « Où est Fy ? », « Déverrouiller 15 min »
+  (gestionnaires, code posé) et « Tous les réglages de Fy » ; la colonne de droite devient « Aujourd'hui · Fy » avec
+  « Tout le journal » en tête, et la ligne « Aujourd'hui » de la carte de cet enfant disparaît. Enfant sans téléphone :
+  texte et « Relier le téléphone » sur une ligne. Écarts : Appeler / Message restent sous l'en-tête (pleine largeur) ;
+  « Déverrouiller 15 min » ouvre la page du code parent (pas d'action directe depuis l'accueil).
+- **Réglages** : barre latérale et deux colonnes (sections, puis la section ouverte) déjà en place. Écart : le panneau
+  d'édition en troisième colonne (« Modifier Maman ») reste une feuille.
