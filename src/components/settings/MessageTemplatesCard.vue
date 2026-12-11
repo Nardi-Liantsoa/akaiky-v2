@@ -2,6 +2,7 @@
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/http'
+import { getJournal } from '../../api/journal'
 import { getTemplates, putTemplate, type MessageTemplate } from '../../api/messages'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
@@ -15,7 +16,7 @@ import { children } from '../../store/children'
 import QuickIcon from '../messages/QuickIcon.vue'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
-import FormBar from '../ui/FormBar.vue'
+import ChildSheet from '../parent/ChildSheet.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 
@@ -24,6 +25,21 @@ import StatusBlock from '../ui/StatusBlock.vue'
 // Un gestionnaire modifie ; un contact voit. Texte vide = texte par défaut traduit ; icône et couleur par défaut
 // = celles de l'emplacement (null envoyé).
 const props = defineProps<{ childId: string }>()
+// « Cette semaine » (canvas, board 18) : combien de fois chaque bouton a été envoyé, d'après les messages reçus.
+const week = ref<Record<number, number>>({})
+let weekGen = 0
+watch(() => props.childId, async (id) => {
+  const mine = ++weekGen
+  week.value = {}
+  const page = await getJournal(id, { kind: 'messages', limit: 100 }).catch(() => null)
+  if (mine !== weekGen || !page) return
+  const since = Date.now() - 7 * 86_400_000
+  const counts: Record<number, number> = {}
+  for (const i of page.items) if (i.kind === 'message' && Date.parse(i.at) >= since) counts[i.slot] = (counts[i.slot] ?? 0) + 1
+  week.value = counts
+}, { immediate: true })
+const weekTotal = computed(() => Object.values(week.value).reduce((n, c) => n + c, 0))
+const weekMax = computed(() => Math.max(1, ...Object.values(week.value)))
 const t = useT()
 const EDIT_MAX = 24
 
@@ -34,6 +50,23 @@ const draft = ref<Record<QuickSlot, { text: string, icon: MessageIcon, color: Me
   1: { text: '', icon: 'home', color: 'mint' }, 2: { text: '', icon: 'car', color: 'peach' }, 3: { text: '', icon: 'clock', color: 'butter' }, 4: { text: '', icon: 'smile', color: 'sky' }
 })
 const selected = ref<QuickSlot>(1)
+// Canvas, boards 06 et 16 (NAR-298) : l'éditeur s'ouvre dans une feuille du bas au toucher d'un bouton de
+// l'aperçu (gestionnaires) ; un contact voit le texte du bouton touché sous l'aperçu.
+const editing = ref(false)
+const opener = ref<HTMLElement | null>(null)
+function pick(slot: QuickSlot, e: MouseEvent) {
+  selected.value = slot
+  if (!canManage()) return
+  opener.value = e.currentTarget as HTMLElement
+  done.value = false
+  nothing.value = false
+  error.value = ''
+  editing.value = true
+}
+function closeSheet() {
+  cancel()
+  editing.value = false
+}
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 const savingFor = ref<string | null>(null)
 const busy = computed(() => savingFor.value !== null)
@@ -82,9 +115,10 @@ async function load(childId: string) {
     if (id !== loadId) return
     loadError.value = errorText(e, t.value)
     status.value = 'error'
+    editing.value = false
   }
 }
-watch(() => props.childId, (id) => { error.value = ''; selected.value = 1; void load(id) }, { immediate: true })
+watch(() => props.childId, (id) => { error.value = ''; selected.value = 1; editing.value = false; void load(id) }, { immediate: true })
 
 const nothing = ref(false)
 const form = ref<HTMLFormElement | null>(null)
@@ -107,7 +141,7 @@ async function save() {
   try {
     for (const { slot, body } of todo) await putTemplate(childId, slot, body)
     summaryChanged()
-    if (childId === props.childId) { await load(childId); if (childId === props.childId) done.value = true }
+    if (childId === props.childId) { await load(childId); if (childId === props.childId) { done.value = true; editing.value = false } }
   } catch (e) {
     if (childId === props.childId) { error.value = errorText(e, t.value); void load(childId) }
   } finally {
@@ -141,39 +175,60 @@ async function sendTest() {
   <SectionCard id="messages-rapides" class="templates" flat tabindex="-1" :title="t.templates.title">
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.templates.loadError} ${loadError}`" @retry="load(childId)" />
     <template v-else>
-      <!-- Aperçu : les 4 boutons du téléphone ; un bouton touché s'ouvre dans l'éditeur. -->
-      <section class="card preview" :aria-labelledby="`preview-${childId}`">
-        <div class="preview-head">
-          <h2 :id="`preview-${childId}`" class="kicker">{{ t.templates.previewShort }}</h2>
-          <span v-if="canManage()" class="touch">{{ t.templates.touchToEdit }}</span>
-        </div>
-        <div class="tiles" role="group" :aria-label="t.templates.preview(childName)">
-          <button
-            v-for="slot in QUICK_SLOTS" :key="slot" type="button" class="tile" :class="{ on: selected === slot }"
-            :style="{ background: COLOR_STYLE[draft[slot].color].bg, color: COLOR_STYLE[draft[slot].color].ink }"
-            :aria-pressed="selected === slot" :aria-label="t.templates.editSlot(slot, shown(slot))" @click="selected = slot"
-          >
-            <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="38" /></span>
-            <span class="tile-text" aria-hidden="true">{{ shown(slot) }}</span>
-          </button>
+      <!-- Canvas, board 06 (NAR-298) : les 4 boutons dans un téléphone noir, le SOS dessous. -->
+      <!-- Canvas, board 18 (NAR-298) : les 4 boutons dans un téléphone noir, le SOS dessous ; toucher un bouton pour le changer. -->
+      <p v-if="canManage()" class="intro">{{ t.templates.touchToChange }}</p>
+      <section class="preview" :aria-label="t.templates.preview(childName)" :aria-busy="status === 'loading'">
+        <div class="phone">
+          <span class="speaker" aria-hidden="true" />
+          <div class="tiles" role="group" :aria-label="t.templates.preview(childName)">
+            <button
+              v-for="slot in QUICK_SLOTS" :key="slot" type="button" class="tile" :class="{ on: !canManage() && selected === slot }"
+              :style="{ background: COLOR_STYLE[draft[slot].color].bg, color: COLOR_STYLE[draft[slot].color].ink }"
+              :aria-pressed="canManage() ? undefined : selected === slot" :aria-haspopup="canManage() ? 'dialog' : undefined"
+              :aria-label="t.templates.editSlot(slot, shown(slot))" @click="pick(slot, $event)"
+            >
+              <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="22" /></span>
+              <span class="tile-text" aria-hidden="true">{{ shown(slot) }}</span>
+            </button>
+          </div>
+          <span class="sos-bar" aria-hidden="true">{{ t.templates.sosOnPhone }}</span>
         </div>
       </section>
-      <form ref="form" class="card editor" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
-        <div class="ed-head">
-          <h2 class="ed-title">{{ t.templates.label(selected) }}</h2>
-          <span class="ed-count">{{ t.templates.ofFour(selected) }}</span>
+      <section class="week" :aria-labelledby="`week-${childId}`">
+        <div class="week-head"><h2 :id="`week-${childId}`" class="week-title">{{ t.templates.thisWeek }}</h2><span class="week-count">{{ t.templates.sends(weekTotal) }}</span></div>
+        <div v-for="slot in QUICK_SLOTS" :key="slot" class="w-row">
+          <span class="w-name">{{ shown(slot) }}</span>
+          <span class="w-track" aria-hidden="true"><span class="w-fill" :style="{ width: `${((week[slot] ?? 0) / weekMax) * 100}%`, background: COLOR_STYLE[draft[slot].color].ink }" /></span>
+          <span class="w-n">{{ week[slot] ?? 0 }}</span>
         </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <template v-if="canManage()">
-          <label :for="`template-${selected}`" class="field-label">{{ t.templates.buttonText }}</label>
-          <input
-            :id="`template-${selected}`" v-model="draft[selected].text" class="input" type="text" :placeholder="defaultText(selected)" autocomplete="off"
-            :disabled="busy || status === 'loading'" :aria-invalid="tooLong(selected) ? 'true' : undefined" :aria-describedby="`template-${selected}-help`"
-          />
-          <p :id="`template-${selected}-help`" class="help-line" :class="{ bad: tooLong(selected) }">
-            <span>{{ tooLong(selected) ? t.templates.tooLong(EDIT_MAX) : t.templates.shortHint }}</span>
-            <span class="counter">{{ `${count}/${EDIT_MAX}` }}</span>
-          </p>
+      </section>
+      <p v-if="!canManage()" :id="`template-${selected}`" class="readonly">{{ shown(selected) }}</p>
+      <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
+      <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
+      <template v-if="canManage()">
+        <button type="button" class="test" :disabled="testState === 'sending'" @click="sendTest">{{ t.templates.sendTest }}</button>
+        <p v-if="testState && testState !== 'sending'" class="test-state" role="status">{{ t.templates.testResult[testState] }}</p>
+      </template>
+      <!-- Canvas, board 16 : feuille du bas avec le bouton en grand, qui change à chaque lettre. -->
+      <ChildSheet v-if="editing" :title="t.templates.buttonN(selected)" :subtitle="week[selected] ? t.templates.sentWeek(week[selected]) : t.templates.notSentWeek" :opener="opener" :close-disabled="busy" @close="closeSheet">
+        <form ref="form" class="editor" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
+          <div class="big-wrap" aria-hidden="true">
+            <span class="big" :style="{ background: COLOR_STYLE[cur.color].bg, color: COLOR_STYLE[cur.color].ink }">
+              <QuickIcon :kind="selected" :icon="cur.icon" :size="30" />
+              <span class="big-text">{{ shown(selected) }}</span>
+            </span>
+          </div>
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <label :for="`template-${selected}`" class="field-label">{{ t.templates.textLabel }}</label>
+          <span class="input-wrap">
+            <input
+              :id="`template-${selected}`" v-model="draft[selected].text" class="input" type="text" :placeholder="defaultText(selected)" autocomplete="off"
+              :disabled="busy || status === 'loading'" :aria-invalid="tooLong(selected) ? 'true' : undefined" :aria-describedby="`template-${selected}-help`"
+            />
+            <span class="counter" :class="{ bad: tooLong(selected) }" aria-hidden="true">{{ `${count}/${EDIT_MAX}` }}</span>
+          </span>
+          <p :id="`template-${selected}-help`" class="help-line" :class="{ bad: tooLong(selected), 'visually-hidden': !tooLong(selected) }">{{ tooLong(selected) ? t.templates.tooLong(EDIT_MAX) : t.templates.shortHint }}</p>
           <p class="field-label">{{ t.templates.icon }}</p>
           <div class="icons" role="radiogroup" :aria-label="t.templates.icon">
             <button
@@ -189,22 +244,182 @@ async function sendTest() {
               :aria-checked="cur.color === c" :aria-label="t.templates.colors[c]" :disabled="busy" @click="draft[selected].color = c"
             ><AppIcon v-if="cur.color === c" name="check" :size="20" /></button>
           </div>
-          <button type="button" class="test" :disabled="testState === 'sending'" @click="sendTest"><AppIcon name="send" :size="18" />{{ t.templates.sendTest }}</button>
-          <p v-if="testState && testState !== 'sending'" class="test-state" role="status">{{ t.templates.testResult[testState] }}</p>
-        </template>
-        <p v-else :id="`template-${selected}`" class="readonly">{{ shown(selected) }}</p>
-        <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
-        <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
-        <FormBar v-if="canManage()">
-          <template #cancel><AppButton class="cancel-btn" variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton></template>
-          <AppButton class="save-btn" :class="{ idle: !changed.length }" type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
-        </FormBar>
-      </form>
+          <p v-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
+          <AppButton class="save-btn" type="submit" block :disabled="busy">{{ t.templates.putOnPhone(childName) }}</AppButton>
+          <p class="soon">{{ t.templates.soon }}</p>
+        </form>
+      </ChildSheet>
     </template>
   </SectionCard>
 </template>
 
 <style scoped>
+/* Canvas, boards 18 et 16 (NAR-298). */
+.intro {
+  margin: 0 0 12px;
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.preview {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0;
+  border-radius: 24px;
+  background: #e8e2d8;
+}
+.preview .phone {
+  width: 230px;
+  max-width: 100%;
+}
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+.week-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.week-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+.week-count {
+  color: #5b5f6b;
+  font-size: 13px;
+  font-weight: 800;
+}
+.w-row {
+  display: grid;
+  grid-template-columns: minmax(0, 128px) minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.w-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #efede6;
+}
+.w-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
+}
+.w-n {
+  text-align: right;
+}
+/* Canvas, boards 06 et 16 (NAR-298). */
+.phone {
+  display: grid;
+  gap: 10px;
+  max-width: 280px;
+  margin: 0 auto;
+  padding: 14px 12px 18px;
+  border-radius: 30px;
+  background: #1f2330;
+}
+.speaker {
+  justify-self: center;
+  width: 54px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: #3a3f4d;
+}
+.phone .tiles {
+  padding: 0;
+  background: none;
+}
+.phone .tile {
+  min-height: 104px;
+}
+.sos-bar {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--settings-sos, #c7342b);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+.big-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+  border-radius: 22px;
+  background: #1f2330;
+}
+.big {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 150px;
+  min-height: 140px;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 20px;
+  font-size: 1.1rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.big-text {
+  overflow-wrap: anywhere;
+}
+.input-wrap {
+  position: relative;
+  display: block;
+}
+.input-wrap .input {
+  width: 100%;
+  padding-right: 64px;
+}
+.input-wrap .counter {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+}
+.counter.bad {
+  color: var(--danger);
+}
+.soon {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  text-align: center;
+}
+.test {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: #ece6df;
+  color: #1f2330;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
 /* Maquette « Messages rapides — éditeur fusionné » (NAR-291). */
 .preview,
 .editor {
@@ -239,17 +454,14 @@ async function sendTest() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding: 8px;
-  border-radius: 22px;
-  background: #24232b;
 }
 .tile {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 150px;
-  padding: 14px;
+  gap: 4px;
+  min-height: 86px;
+  padding: 10px;
   border: 0;
   border-radius: 16px;
   font: inherit;
@@ -266,12 +478,7 @@ async function sendTest() {
   outline-offset: 2px;
 }
 .tile-icon {
-  display: grid;
-  place-items: center;
-  width: 70px;
-  height: 70px;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 70%);
+  display: block;
 }
 .tile-icon :deep(svg),
 .ic :deep(svg),
@@ -282,7 +489,7 @@ async function sendTest() {
 .tile-text {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 1.08rem;
+  font-size: 13px;
   font-weight: 900;
   line-height: 1.2;
   -webkit-line-clamp: 2;
@@ -339,13 +546,16 @@ async function sendTest() {
   font-weight: 800;
 }
 .icons {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .ic {
   display: grid;
+  flex: none;
   place-items: center;
+  width: 48px;
   height: 48px;
   border: 2px solid #ddd6cb;
   border-radius: 14px;
@@ -380,21 +590,6 @@ async function sendTest() {
 .test:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-}
-.test {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 8px;
-  min-height: var(--tap);
-  margin-top: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--journal-green);
-  font: inherit;
-  font-weight: 900;
-  cursor: pointer;
 }
 .test-state {
   margin: 0;

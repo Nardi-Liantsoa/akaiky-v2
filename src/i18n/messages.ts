@@ -501,6 +501,8 @@ const fr = {
     loadError: 'Impossible de charger les plages horaires.'
   },
   templates: {
+    // Canvas, boards 06 et 16 (NAR-298).
+    sosOnPhone: 'SOS', putOnPhone: (child: string) => `Mettre sur le téléphone de ${child}`, soon: 'Il change en moins d’une minute s’il est allumé.',
     title: 'Messages rapides',
     // Refonte (NAR-267, maquette page 28).
     preview: (child: string) => `Aperçu sur le téléphone de ${child}`, custom: 'Personnalisé', restore: 'Rétablir', restoreLabel: 'Rétablir le texte par défaut',
@@ -513,6 +515,8 @@ const fr = {
     // Éditeur fusionné (NAR-291).
     subtitle: (child: string) => `Les 4 boutons sur le téléphone de ${child}`,
     previewShort: 'Aperçu', touchToEdit: 'Touchez pour modifier',
+    touchToChange: 'Touchez un bouton pour le changer', thisWeek: 'Cette semaine', sends: (n: number) => `${n} envoi${n > 1 ? 's' : ''}`,
+    buttonN: (n: number) => `Bouton ${n}`, sentWeek: (n: number) => `Envoyé ${n} fois cette semaine`, notSentWeek: 'Pas encore envoyé cette semaine', textLabel: 'Texte',
     editSlot: (n: number, text: string) => `Modifier le message ${n} : ${text}`,
     ofFour: (n: number) => `${n} sur 4`,
     buttonText: 'Texte du bouton', shortHint: 'Court et clair : il doit tenir sur 2 lignes',
@@ -1671,6 +1675,7 @@ const mg: Messages = {
     loadError: 'Tsy azo nalaina ny fotoana voafetra.'
   },
   templates: {
+    sosOnPhone: 'SOS', putOnPhone: (child: string) => `Apetraho ao amin’ny findain’i ${child}`, soon: 'Miova ao anatin’ny iray minitra raha mirehitra izy.',
     title: 'Hafatra haingana',
     preview: (child: string) => `Topimaso eo amin’ny findain’i ${child}`, custom: 'Novaina', restore: 'Averina', restoreLabel: 'Averina ny lahatsoratra voalohany',
     saveShort: 'Tehirizo', cancel: 'Hanafoana',
@@ -1681,6 +1686,8 @@ const mg: Messages = {
     loadError: 'Tsy azo nalaina ny hafatra haingana.',
     subtitle: (child: string) => `Ireo bokotra 4 ao amin’ny findain’i ${child}`,
     previewShort: 'Topimaso', touchToEdit: 'Tsindrio raha hanova',
+    touchToChange: 'Tsindrio ny bokotra iray raha hanova azy', thisWeek: 'Tamin’ity herinandro ity', sends: (n: number) => `${n} nalefa`,
+    buttonN: (n: number) => `Bokotra ${n}`, sentWeek: (n: number) => `Nalefa in-${n} tamin’ity herinandro ity`, notSentWeek: 'Mbola tsy nalefa tamin’ity herinandro ity', textLabel: 'Soratra',
     editSlot: (n: number, text: string) => `Hanova ny hafatra ${n} : ${text}`,
     ofFour: (n: number) => `${n} amin’ny 4`,
     buttonText: 'Soratra ao amin’ny bokotra', shortHint: 'Fohy sy mazava : andalana 2 farafahabetsany',
@@ -2789,6 +2796,7 @@ const en: Messages = {
     loadError: 'Could not load the time slots.'
   },
   templates: {
+    sosOnPhone: 'SOS', putOnPhone: (child: string) => `Put it on ${child}’s phone`, soon: 'It changes within a minute if the phone is on.',
     title: 'Quick messages',
     preview: (child: string) => `Preview on ${child}’s phone`, custom: 'Custom', restore: 'Restore', restoreLabel: 'Restore the default text',
     saveShort: 'Save', cancel: 'Cancel',
@@ -2799,6 +2807,8 @@ const en: Messages = {
     loadError: 'Could not load the quick messages.',
     subtitle: (child: string) => `The 4 buttons on ${child}’s phone`,
     previewShort: 'Preview', touchToEdit: 'Tap to edit',
+    touchToChange: 'Tap a button to change it', thisWeek: 'This week', sends: (n: number) => `${n} sent`,
+    buttonN: (n: number) => `Button ${n}`, sentWeek: (n: number) => `Sent ${n} time${n > 1 ? 's' : ''} this week`, notSentWeek: 'Not sent yet this week', textLabel: 'Text',
     editSlot: (n: number, text: string) => `Edit message ${n}: ${text}`,
     ofFour: (n: number) => `${n} of 4`,
     buttonText: 'Button text', shortHint: 'Short and clear: it must fit on 2 lines',
