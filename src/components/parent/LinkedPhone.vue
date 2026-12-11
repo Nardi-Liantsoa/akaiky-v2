@@ -380,9 +380,10 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 }
 .state-head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   margin: 0;
-  font-size: var(--fs-small);
+  font-size: 0.95rem;
 }
 .state-head span {
   color: var(--tone-ink);
@@ -410,21 +411,23 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 }
 .t dt {
   color: var(--text-soft);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 700;
 }
 .t dd {
   margin: 0;
   color: var(--tone-ink);
-  font-size: 1.05rem;
+  /* Maquette : valeurs à ~19 px, libellés et précisions à 13 px. */
+  font-size: 1.2rem;
+  line-height: 1.2;
   font-weight: 900;
 }
 .off .t dd {
-  color: var(--text);
+  color: color-mix(in srgb, var(--text) 80%, var(--accent-deep));
 }
 .gauge {
-  height: 5px;
-  margin-top: 6px !important;
+  height: 6px;
+  margin-top: 8px !important;
   border-radius: 999px;
   background: var(--border);
   overflow: hidden;
@@ -436,11 +439,12 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
   background: var(--tone);
 }
 .off .gauge span {
-  background: var(--text-mute);
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface-muted));
 }
 .days-head {
   margin: 0;
-  font-weight: 800;
+  font-size: 1.05rem;
+  font-weight: 900;
 }
 .days ol {
   display: grid;
@@ -457,9 +461,10 @@ const sim = computed(() => props.status?.simState ?? 'unknown')
 }
 .box {
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  aspect-ratio: 0.8;
-  border-radius: 6px;
+  aspect-ratio: 0.82;
+  border-radius: 8px;
 }
 .before .box {
   border: 1.5px dashed var(--border-strong);
@@ -469,21 +474,28 @@ li.on .box {
   background: var(--call);
 }
 .none .box {
-  background: var(--surface-muted);
+  /* Maquette : gris un peu plus soutenu que les fonds. */
+  background: var(--border);
 }
 .unknown .box {
   border: 1.5px solid var(--border);
   background: var(--surface);
 }
 .days li.today .box {
-  outline: 2px solid var(--tone);
-  outline-offset: 1px;
+  border: 2.5px solid var(--tone);
+  background: var(--surface);
   animation: today 2s ease-in-out infinite;
+}
+.days li.today.on .box {
+  background: var(--call);
 }
 .letter {
   color: var(--text-soft);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 800;
+}
+.before .letter {
+  color: var(--text-mute);
 }
 .legend {
   display: flex;
@@ -501,18 +513,24 @@ li.on .box {
   gap: 4px;
 }
 .legend .box {
-  width: 12px;
+  width: 15px;
   aspect-ratio: 1;
-  border-radius: 3px;
+  border-radius: 4px;
+}
+.legend {
+  font-size: 0.8rem !important;
 }
 .new-head {
   display: flex;
   align-items: flex-start;
   gap: 12px;
 }
+.new-head {
+  align-items: center !important;
+}
 .new-head h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.15rem;
 }
 .new-head .sub {
   color: var(--text-soft);
@@ -522,9 +540,9 @@ li.on .box {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
   background: color-mix(in srgb, var(--call) 14%, var(--surface));
   color: var(--accent-deep);
 }
@@ -533,7 +551,7 @@ li.on .box {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  height: 52px;
+  height: 56px;
   border: 0;
   border-radius: 999px;
   background: color-mix(in srgb, var(--call) 14%, var(--surface));
@@ -628,7 +646,7 @@ li.on .box {
 @keyframes scroll { to { transform: translateX(-75px); } }
 @keyframes sweep { from { left: 58px; } to { left: calc(100% - 8px); } }
 @keyframes turn { to { transform: rotate(360deg); } }
-@keyframes today { 50% { outline-color: transparent; } }
+@keyframes today { 50% { border-color: color-mix(in srgb, var(--tone) 35%, transparent); } }
 @media (prefers-reduced-motion: reduce) {
   .ring, .on .badge .dot, .scroll, .sweep, .retry .spin, .days li.today .box {
     animation: none;
@@ -636,11 +654,16 @@ li.on .box {
 }
 .t dd.sub {
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1.4;
+}
+.t {
+  padding: 10px 12px;
+  border-radius: 14px;
 }
 .days li.half .box {
-  background: linear-gradient(90deg, var(--surface-muted) 50%, var(--call) 50%);
+  background: linear-gradient(90deg, var(--border) 55%, var(--call) 55%);
 }
 .days li.today .letter {
   color: var(--tone);
@@ -658,5 +681,8 @@ li.on .box {
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
+}
+.new-btn :deep(svg) {
+  color: var(--accent-deep) !important;
 }
 </style>
