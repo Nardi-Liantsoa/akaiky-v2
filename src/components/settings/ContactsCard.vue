@@ -8,7 +8,6 @@ import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 import { useT } from '../../composables/useT'
-import { useMediaQuery } from '../../composables/useMediaQuery'
 import { contactErrorText } from '../../lib/contactErrors'
 import { formatPhone } from '../../lib/phone'
 import { children } from '../../store/children'
@@ -17,9 +16,6 @@ import { canManage } from '../../store/family'
 
 const props = defineProps<{ childId: string }>()
 const t = useT()
-// Écran large (maquette 05, NAR-232) : bouton « Modifier » par ligne. Téléphone : la ligne entière
-// ouvre la fiche (NAR-207), la place va au nom et au numéro.
-const wide = useMediaQuery('(min-width: 560px)')
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
 // Page de section sur téléphone : liste en carte, ajout sur toute la largeur (maquette page 20).
 const inHeader = inject<Ref<boolean> | null>('sectionTitleInHeader', null)
@@ -135,9 +131,10 @@ async function save(ids: string[]): Promise<boolean> {
     <!-- Remplissage (maquette page 20) : « 3 contacts » et « 6 maximum » au-dessus d'une barre. -->
     <div class="fill">
       <span class="fill-count">{{ t.contacts.fillCount(shown.length) }}</span>
-      <span class="fill-max">{{ t.contacts.fillMax(contacts.max) }}</span>
+      <span class="fill-max">{{ t.contacts.fillMaxFree(contacts.max, Math.max(0, contacts.max - shown.length)) }}</span>
+      <!-- Une case par place (maquette « Réglages – version vivante », page 3). -->
       <span class="bar" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)">
-        <span class="bar-fill" :style="{ width: `${Math.min(100, (shown.length / Math.max(1, contacts.max)) * 100)}%` }" />
+        <span v-for="n in contacts.max" :key="n" class="seg" :class="{ on: n <= shown.length }" />
       </span>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -148,14 +145,12 @@ async function save(ids: string[]): Promise<boolean> {
           v-if="canManage() && shown.length > 1" class="grip" aria-hidden="true"
           @pointerdown="dragStart($event, c.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
         ><AppIcon name="grip" :size="20" /></span>
-        <span class="rank" aria-hidden="true">{{ i + 1 }}</span>
-        <!-- Téléphone, gestionnaire : la ligne du contact ouvre sa fiche (« Modifier Maman ») ; nom,
-             rôle et numéro restent lus, en description (NAR-207). Écran large : bouton « Modifier ». -->
-        <component
-          :is="canManage() && !wide ? RouterLink : 'span'" class="contact"
-          v-bind="canManage() && !wide ? { to: { name: 'contact', params: { childId, id: c.id } }, 'aria-label': t.contacts.edit(c.name), 'aria-describedby': `${c.memberRole ? `contact-role-${c.id} ` : ''}contact-phone-${c.id}` } : {}"
-        >
-          <ChildAvatar :name="c.name" :color="c.avatarColor" :size="wide ? 48 : 40" />
+        <!-- Avatar avec son rang d'appel en pastille, nom, « Parent principal », numéro ; crayon à droite. -->
+        <span class="contact">
+          <span class="av-wrap">
+            <ChildAvatar :name="c.name" :color="c.avatarColor" :size="46" />
+            <span class="rank" aria-hidden="true">{{ i + 1 }}</span>
+          </span>
           <span class="who">
             <span class="name-line">
               <span class="name">{{ c.name }}</span>
@@ -163,9 +158,7 @@ async function save(ids: string[]): Promise<boolean> {
             </span>
             <span :id="`contact-phone-${c.id}`" class="phone" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>
-          <!-- Téléphone : la ligne s'ouvre pour modifier ; l'icône crayon le montre (cachée sous 400 px, place au numéro). -->
-          <AppIcon v-if="canManage() && !wide" class="go" name="edit" :size="20" />
-        </component>
+        </span>
         <span v-if="canManage()" class="actions sr-move">
           <!-- Déplacement impossible (premier, dernier) : flèche absente plutôt que grisée (NAR-222) ;
                une place vide garde les flèches alignées d'une ligne à l'autre. -->
@@ -175,65 +168,105 @@ async function save(ids: string[]): Promise<boolean> {
           <span v-else class="icon-gap" aria-hidden="true" />
         </span>
         <RouterLink
-          v-if="canManage() && wide" class="btn btn-ghost edit" :to="{ name: 'contact', params: { childId, id: c.id } }"
+          v-if="canManage()" class="edit" :to="{ name: 'contact', params: { childId, id: c.id } }"
           :aria-label="t.contacts.edit(c.name)"
         >
-          <AppIcon name="edit" :size="18" />{{ t.contacts.editShort }}
+          <AppIcon name="edit" :size="20" />
         </RouterLink>
       </li>
     </ol>
     <StatusBlock v-else state="empty" :text="t.contacts.empty" />
-    <p v-if="canManage() && shown.length > 1" class="drag-hint">{{ t.contacts.dragHint }}</p>
-    <RouterLink v-if="canManage() && shown.length < contacts.max" class="btn btn-tinted add" :class="{ 'btn-block': flatList }" :to="{ name: 'contact-nouveau', params: { childId } }">
+    <p v-if="canManage() && shown.length > 1" class="drag-hint">{{ t.contacts.dragHintBefore }}<AppIcon name="grip" :size="16" />{{ t.contacts.dragHintAfter }}</p>
+    <RouterLink v-if="canManage() && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
       <AppIcon name="plus" :size="20" />{{ t.contacts.add }}
     </RouterLink>
   </SectionCard>
 </template>
 
 <style scoped>
-/* Maquette 05 (NAR-232) : compteur en badge teinté ; lignes rang · avatar · nom + rôle en badge ·
- * numéro ; flèches d'ordre sans cadre ; « Modifier » bordé (écran large) ; ajout en bouton teinté. */
+/* Maquette « Réglages – version vivante », page 3 (NAR-291). */
 .stale {
   opacity: 0.45;
   pointer-events: none;
   transition: opacity 0.15s;
 }
+.fill {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: var(--space-3);
+}
+.fill-count {
+  font-size: 1rem;
+  font-weight: 900;
+}
+.fill-max {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+.bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  grid-column: 1 / -1;
+  gap: 5px;
+}
+.seg {
+  height: 9px;
+  border-radius: 5px;
+  background: #e6e2da;
+}
+.seg.on {
+  background: var(--journal-green);
+}
 .list {
-  list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 4px 14px;
+  border-radius: 20px;
+  background: var(--surface);
+  list-style: none;
 }
 .list li {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 14px 0;
+  gap: 10px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border);
 }
-.rank {
-  width: 1.2em;
-  color: var(--text-soft);
-  font-weight: 800;
-  text-align: center;
+.list li:last-child {
+  border-bottom: 0;
 }
 .contact {
   display: flex;
-  /* Base 0 : la ligne ne passe à la suivante que si le contact ne tient pas à sa largeur
-     minimale (numéro entier), pas dès que le nom est long. */
   flex: 1 1 0;
   align-items: center;
   gap: 12px;
-  min-height: var(--tap);
-  border-radius: var(--radius-sm);
-  color: inherit;
-  text-decoration: none;
+  min-width: 0;
+}
+.av-wrap {
+  position: relative;
+  flex: none;
+}
+.rank {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--ink, #1f2330);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 900;
 }
 .who {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  min-width: 0;
 }
 .name-line {
   display: flex;
@@ -242,46 +275,42 @@ async function save(ids: string[]): Promise<boolean> {
   gap: 4px 8px;
 }
 .name {
-  font-weight: 800;
+  font-size: 1.05rem;
+  font-weight: 900;
   overflow-wrap: anywhere;
 }
 .role {
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--text-soft);
-  font-size: var(--fs-small);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--tint-peach);
+  color: #9a4a17;
+  font-size: 0.72rem;
   font-weight: 800;
 }
 /* Un numéro ne se coupe jamais au milieu. */
 .phone {
   color: var(--text-soft);
-  font-weight: 600;
+  font-size: 0.92rem;
+  font-weight: 700;
   white-space: nowrap;
+}
+.edit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 12px;
+  background: #eef2ff;
+  color: var(--navy);
+}
+.edit :deep(svg) {
+  color: inherit;
 }
 .actions {
   display: flex;
   flex: none;
   gap: 2px;
-  /* Place trop juste (police agrandie, 320 px) : les boutons passent sous le contact, à
-     droite, plutôt que le numéro, jamais coupé, ne passe dessous. */
-  margin-left: auto;
-}
-/* Téléphone étroit : Monter au-dessus de Descendre, la ligne garde sa largeur pour le
-   nom et le numéro (cibles de 48 px gardées). */
-@media (max-width: 400px) {
-  .actions {
-    flex-direction: column;
-  }
-  /* Place pour le numéro entier à côté des flèches : écarts resserrés (avatar de 40 px), sans
-     chevron (la ligne reste un lien « Modifier Maman »). */
-  .list li,
-  .contact {
-    gap: 8px;
-  }
-  .go {
-    display: none;
-  }
 }
 .icon {
   display: inline-flex;
@@ -295,9 +324,6 @@ async function save(ids: string[]): Promise<boolean> {
   color: var(--text-soft);
   cursor: pointer;
 }
-.icon:hover:not(:disabled) {
-  background: var(--surface-muted);
-}
 .icon-gap {
   width: var(--tap);
   height: var(--tap);
@@ -306,63 +332,21 @@ async function save(ids: string[]): Promise<boolean> {
   opacity: 0.35;
   cursor: default;
 }
-.edit {
-  flex: none;
-}
-.go {
-  flex: none;
-}
 .icon:focus-visible,
-.contact:focus-visible,
+.edit:focus-visible,
 .add:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
-.add {
-  gap: 8px;
-  margin-top: var(--space-4);
-}
-/* Liste en carte sur téléphone (maquette page 20). */
-.list.card {
-  padding: 4px 16px;
-}
-.list.card li:last-child {
-  border-bottom: 0;
-}
-/* Remplissage (maquette page 20). */
-.fill {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
-  margin-bottom: var(--space-3);
-  font-size: var(--fs-small);
-  font-weight: 800;
-}
-.fill-max {
-  color: var(--text-soft);
-}
-.bar {
-  grid-column: 1 / -1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-}
-.bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-/* Poignée ⠿ : 40 × 48 px, le doigt tient la ligne sans faire défiler la page. */
+/* Poignée ⠿ : 32 × 48 px, le doigt tient la ligne sans faire défiler la page. */
 .grip {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 40px;
+  width: 28px;
   height: var(--tap);
-  margin: 0 -8px 0 -8px;
-  color: var(--text-soft);
+  margin: 0 -6px 0 -4px;
+  color: var(--text-mute);
   cursor: grab;
   touch-action: none;
 }
@@ -389,9 +373,34 @@ async function save(ids: string[]): Promise<boolean> {
   white-space: nowrap;
 }
 .drag-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   margin: var(--space-3) 0 0;
   color: var(--text-soft);
-  font-size: var(--fs-small);
-  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.drag-hint :deep(svg) {
+  color: var(--text);
+}
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  margin-top: var(--space-4);
+  border: 2px dashed color-mix(in srgb, var(--journal-green) 45%, transparent);
+  border-radius: 18px;
+  background: #e3f5ea;
+  color: var(--journal-green);
+  font-size: 1.05rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+.add :deep(svg) {
+  color: inherit;
 }
 </style>

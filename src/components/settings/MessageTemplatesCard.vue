@@ -1,48 +1,71 @@
 <script setup lang="ts">
 import { summaryChanged } from '../../store/settingsSummary'
 import { computed, ref, watch } from 'vue'
+import { api } from '../../api/http'
 import { getTemplates, putTemplate, type MessageTemplate } from '../../api/messages'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { focusFirstInvalid } from '../../lib/formErrors'
-import { QUICK_SLOTS, QUICK_TEXT_MAX, QUICK_TINT, textLength, type QuickSlot } from '../../lib/quickMessages'
+import {
+  COLOR_STYLE, MESSAGE_COLORS, MESSAGE_ICONS, QUICK_SLOTS, colorOf, iconOf, textLength,
+  type MessageColor, type MessageIcon, type QuickSlot
+} from '../../lib/quickMessages'
 import { canManage } from '../../store/family'
 import { children } from '../../store/children'
 import QuickIcon from '../messages/QuickIcon.vue'
 import AppButton from '../ui/AppButton.vue'
+import AppIcon from '../ui/AppIcon.vue'
 import FormBar from '../ui/FormBar.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
 
-// Textes des 4 messages rapides d'un enfant (NAR-173). Un gestionnaire les modifie ; un
-// contact les voit. Un champ vide ou « Texte par défaut » remet le texte traduit.
+// Messages rapides (NAR-173, refonte NAR-291 d'après « Messages rapides — éditeur fusionné ») : l'aperçu des
+// 4 boutons du téléphone de l'enfant ; un bouton touché s'ouvre dans l'éditeur dessous (texte, icône, couleur).
+// Un gestionnaire modifie ; un contact voit. Texte vide = texte par défaut traduit ; icône et couleur par défaut
+// = celles de l'emplacement (null envoyé).
 const props = defineProps<{ childId: string }>()
 const t = useT()
+const EDIT_MAX = 24
 
-const saved = ref<Record<QuickSlot, string | null>>({ 1: null, 2: null, 3: null, 4: null })
-const draft = ref<Record<QuickSlot, string>>({ 1: '', 2: '', 3: '', 4: '' })
+type Style = { text: string | null, icon: MessageIcon | null, color: MessageColor | null }
+const empty = (): Record<QuickSlot, Style> => ({ 1: { text: null, icon: null, color: null }, 2: { text: null, icon: null, color: null }, 3: { text: null, icon: null, color: null }, 4: { text: null, icon: null, color: null } })
+const saved = ref(empty())
+const draft = ref<Record<QuickSlot, { text: string, icon: MessageIcon, color: MessageColor }>>({
+  1: { text: '', icon: 'home', color: 'mint' }, 2: { text: '', icon: 'car', color: 'peach' }, 3: { text: '', icon: 'clock', color: 'butter' }, 4: { text: '', icon: 'smile', color: 'sky' }
+})
+const selected = ref<QuickSlot>(1)
 const status = ref<'loading' | 'ready' | 'error'>('loading')
-// Enfant dont les textes sont en cours d'enregistrement : un seul enregistrement à la fois,
-// même si l'on change d'enfant puis revient.
 const savingFor = ref<string | null>(null)
 const busy = computed(() => savingFor.value !== null)
-// Deux erreurs distinctes, jamais affichées ensemble (comme AllowedAppsCard) : celle du
-// chargement (avec « Réessayer ») l'emporte sur celle du dernier enregistrement, qui
-// survit à la relecture qui le suit (NAR-188).
 const loadError = ref('')
 const error = ref('')
 const done = ref(false)
 
 const defaultText = (slot: QuickSlot) => t.value.child.quick.texts[slot - 1]
 const clean = (v: string) => v.trim()
-// Ce qui serait enregistré : null (texte par défaut, traduit sur le téléphone) quand le champ est vide.
-const target = (slot: QuickSlot): string | null => clean(draft.value[slot]) || null
-const changed = computed(() => QUICK_SLOTS.filter((s) => target(s) !== saved.value[s]))
-const tooLong = (slot: QuickSlot) => textLength(draft.value[slot]) > QUICK_TEXT_MAX
+// Ce qui serait enregistré pour un emplacement ; null = valeur par défaut.
+const target = (slot: QuickSlot): Style => {
+  const d = draft.value[slot]
+  return { text: clean(d.text) || null, icon: d.icon === iconOf(slot) ? null : d.icon, color: d.color === colorOf(slot) ? null : d.color }
+}
+const diff = (slot: QuickSlot) => {
+  const a = target(slot), b = saved.value[slot]
+  const out: Partial<Style> = {}
+  if (a.text !== b.text) out.text = a.text
+  if (a.icon !== b.icon) out.icon = a.icon
+  if (a.color !== b.color) out.color = a.color
+  return out
+}
+const changed = computed(() => QUICK_SLOTS.filter((s) => Object.keys(diff(s)).length))
+const tooLong = (slot: QuickSlot) => textLength(draft.value[slot].text) > EDIT_MAX
 const invalid = computed(() => QUICK_SLOTS.some(tooLong))
 
 function apply(list: MessageTemplate[]) {
-  for (const { slot, text } of list) { saved.value[slot] = text; draft.value[slot] = text ?? '' }
+  for (const m of list) {
+    const icon = iconOf(m.slot, m.icon), color = colorOf(m.slot, m.color)
+    saved.value[m.slot] = { text: m.text, icon: m.icon && icon === m.icon ? icon : null, color: m.color && color === m.color ? color : null }
+    draft.value[m.slot] = { text: m.text ?? '', icon, color }
+  }
 }
 
 let loadId = 0
@@ -61,29 +84,29 @@ async function load(childId: string) {
     status.value = 'error'
   }
 }
-// Autre enfant : erreur d'enregistrement effacée, textes relus.
-watch(() => props.childId, (id) => { error.value = ''; void load(id) }, { immediate: true })
+watch(() => props.childId, (id) => { error.value = ''; selected.value = 1; void load(id) }, { immediate: true })
 
-// Envoi sans changement (NAR-222) : le bouton reste actif et dit qu'il n'y a rien à faire.
 const nothing = ref(false)
 const form = ref<HTMLFormElement | null>(null)
 watch(changed, () => { nothing.value = false })
 async function save() {
   if (busy.value) return
-  if (invalid.value) { done.value = false; nothing.value = false; await focusFirstInvalid(form.value); return }
+  if (invalid.value) {
+    done.value = false
+    nothing.value = false
+    selected.value = QUICK_SLOTS.find(tooLong) ?? selected.value
+    await focusFirstInvalid(form.value)
+    return
+  }
   if (!changed.value.length) { nothing.value = true; done.value = false; return }
   const childId = props.childId
-  const todo = changed.value.map((slot) => ({ slot, text: target(slot) }))
+  const todo = changed.value.map((slot) => ({ slot, body: diff(slot) }))
   savingFor.value = childId
   error.value = ''
   done.value = false
   try {
-    // Un emplacement à la fois, jusqu'au bout même si l'on change d'enfant : ce qui est
-    // enregistré reste acquis si un envoi échoue.
-    for (const { slot, text } of todo) await putTemplate(childId, slot, text)
+    for (const { slot, body } of todo) await putTemplate(childId, slot, body)
     summaryChanged()
-    // Relu après coup : un chargement lancé pendant l'enregistrement (aller-retour entre
-    // enfants) a pu lire l'état d'avant ; celui-ci le remplace.
     if (childId === props.childId) { await load(childId); if (childId === props.childId) done.value = true }
   } catch (e) {
     if (childId === props.childId) { error.value = errorText(e, t.value); void load(childId) }
@@ -91,18 +114,26 @@ async function save() {
     savingFor.value = null
   }
 }
-// Refonte (NAR-267, maquette page 28) : aperçu des 4 tuiles telles que l'enfant les voit, « Personnalisé » /
-// « Rétablir » par message, barre « Annuler / Enregistrer » collée en bas.
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
-const shown = (slot: QuickSlot) => clean(draft.value[slot]) || defaultText(slot)
+const shown = (slot: QuickSlot) => clean(draft.value[slot].text) || defaultText(slot)
 function cancel() {
-  for (const slot of QUICK_SLOTS) draft.value[slot] = saved.value[slot] ?? ''
+  for (const slot of QUICK_SLOTS) draft.value[slot] = { text: saved.value[slot].text ?? '', icon: iconOf(slot, saved.value[slot].icon), color: colorOf(slot, saved.value[slot].color) }
   done.value = false
   nothing.value = false
 }
-function reset(slot: QuickSlot) {
-  draft.value[slot] = ''
-  done.value = false
+const cur = computed(() => draft.value[selected.value])
+const count = computed(() => textLength(cur.value.text || defaultText(selected.value)))
+
+// « M'envoyer un message test » : une notification de test sur ce téléphone (même route que Mon compte).
+const testState = ref<'' | 'sending' | 'sent' | 'none' | 'error'>('')
+async function sendTest() {
+  testState.value = 'sending'
+  try {
+    const { queued } = await api.post<{ queued: number }>('/push/test', {})
+    testState.value = queued ? 'sent' : 'none'
+  } catch {
+    testState.value = 'error'
+  }
 }
 </script>
 
@@ -110,44 +141,63 @@ function reset(slot: QuickSlot) {
   <SectionCard id="messages-rapides" class="templates" flat tabindex="-1" :title="t.templates.title">
     <StatusBlock v-if="status === 'error'" state="error" :text="`${t.templates.loadError} ${loadError}`" @retry="load(childId)" />
     <template v-else>
-      <!-- Aperçu (maquette page 28) : les 4 tuiles du téléphone, texte en cours de saisie compris. -->
+      <!-- Aperçu : les 4 boutons du téléphone ; un bouton touché s'ouvre dans l'éditeur. -->
       <section class="card preview" :aria-labelledby="`preview-${childId}`">
-        <h2 :id="`preview-${childId}`" class="kicker">{{ t.templates.preview(childName) }}</h2>
-        <ul class="tiles" aria-hidden="true">
-          <li v-for="slot in QUICK_SLOTS" :key="slot" class="tile" :style="{ background: QUICK_TINT[slot] }">
-            <QuickIcon :kind="slot" :size="18" />
-            <span>{{ shown(slot) }}</span>
-          </li>
-        </ul>
+        <div class="preview-head">
+          <h2 :id="`preview-${childId}`" class="kicker">{{ t.templates.previewShort }}</h2>
+          <span v-if="canManage()" class="touch">{{ t.templates.touchToEdit }}</span>
+        </div>
+        <div class="tiles" role="group" :aria-label="t.templates.preview(childName)">
+          <button
+            v-for="slot in QUICK_SLOTS" :key="slot" type="button" class="tile" :class="{ on: selected === slot }"
+            :style="{ background: COLOR_STYLE[draft[slot].color].bg, color: COLOR_STYLE[draft[slot].color].ink }"
+            :aria-pressed="selected === slot" :aria-label="t.templates.editSlot(slot, shown(slot))" @click="selected = slot"
+          >
+            <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="38" /></span>
+            <span class="tile-text" aria-hidden="true">{{ shown(slot) }}</span>
+          </button>
+        </div>
       </section>
-      <form ref="form" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
+      <form ref="form" class="card editor" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
+        <div class="ed-head">
+          <h2 class="ed-title">{{ t.templates.label(selected) }}</h2>
+          <span class="ed-count">{{ t.templates.ofFour(selected) }}</span>
+        </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <ul class="card slots">
-          <li v-for="slot in QUICK_SLOTS" :key="slot" class="slot">
-            <span class="icon" :style="{ background: QUICK_TINT[slot] }"><QuickIcon :kind="slot" :size="24" /></span>
-            <div class="field">
-              <div class="field-head">
-                <label :id="`template-${slot}-label`" :for="`template-${slot}`" class="label">{{ t.templates.label(slot) }}</label>
-                <template v-if="canManage() && clean(draft[slot])">
-                  <span class="custom">{{ t.templates.custom }}</span>
-                  <button type="button" class="restore" :aria-label="t.templates.restoreLabel" :aria-describedby="`template-${slot}-label`" :disabled="busy" @click="reset(slot)">{{ t.templates.restore }}</button>
-                </template>
-              </div>
-              <input
-                v-if="canManage()" :id="`template-${slot}`" v-model="draft[slot]" class="input" type="text"
-                :placeholder="defaultText(slot)" autocomplete="off" :disabled="busy || status === 'loading'"
-                :aria-invalid="tooLong(slot) ? 'true' : undefined" :aria-describedby="tooLong(slot) ? `template-${slot}-error` : undefined"
-              />
-              <p v-else :id="`template-${slot}`" class="readonly">{{ saved[slot] ?? defaultText(slot) }}</p>
-              <p v-if="canManage() && tooLong(slot)" :id="`template-${slot}-error`" class="field-error">{{ t.templates.invalid }}</p>
-            </div>
-          </li>
-        </ul>
+        <template v-if="canManage()">
+          <label :for="`template-${selected}`" class="field-label">{{ t.templates.buttonText }}</label>
+          <input
+            :id="`template-${selected}`" v-model="draft[selected].text" class="input" type="text" :placeholder="defaultText(selected)" autocomplete="off"
+            :disabled="busy || status === 'loading'" :aria-invalid="tooLong(selected) ? 'true' : undefined" :aria-describedby="`template-${selected}-help`"
+          />
+          <p :id="`template-${selected}-help`" class="help-line" :class="{ bad: tooLong(selected) }">
+            <span>{{ tooLong(selected) ? t.templates.tooLong(EDIT_MAX) : t.templates.shortHint }}</span>
+            <span class="counter">{{ `${count}/${EDIT_MAX}` }}</span>
+          </p>
+          <p class="field-label">{{ t.templates.icon }}</p>
+          <div class="icons" role="radiogroup" :aria-label="t.templates.icon">
+            <button
+              v-for="ic in MESSAGE_ICONS" :key="ic" type="button" role="radio" class="ic" :class="{ on: cur.icon === ic }"
+              :aria-checked="cur.icon === ic" :aria-label="t.templates.icons[ic]" :disabled="busy" @click="draft[selected].icon = ic"
+            ><QuickIcon :kind="selected" :icon="ic" :size="22" /></button>
+          </div>
+          <p class="field-label">{{ t.templates.color }}</p>
+          <div class="colors" role="radiogroup" :aria-label="t.templates.color">
+            <button
+              v-for="c in MESSAGE_COLORS" :key="c" type="button" role="radio" class="co" :class="{ on: cur.color === c }"
+              :style="{ background: COLOR_STYLE[c].bg, borderColor: COLOR_STYLE[c].ring, color: COLOR_STYLE[c].ink }"
+              :aria-checked="cur.color === c" :aria-label="t.templates.colors[c]" :disabled="busy" @click="draft[selected].color = c"
+            ><AppIcon v-if="cur.color === c" name="check" :size="20" /></button>
+          </div>
+          <button type="button" class="test" :disabled="testState === 'sending'" @click="sendTest"><AppIcon name="send" :size="18" />{{ t.templates.sendTest }}</button>
+          <p v-if="testState && testState !== 'sending'" class="test-state" role="status">{{ t.templates.testResult[testState] }}</p>
+        </template>
+        <p v-else :id="`template-${selected}`" class="readonly">{{ shown(selected) }}</p>
         <p v-if="done" class="saved" role="status">{{ t.templates.saved }}</p>
         <p v-else-if="nothing" class="help" role="status">{{ t.forms.nothingToSave }}</p>
         <FormBar v-if="canManage()">
-          <template #cancel><AppButton variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton></template>
-          <AppButton type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
+          <template #cancel><AppButton class="cancel-btn" variant="ghost" :disabled="busy || !changed.length" @click="cancel">{{ t.templates.cancel }}</AppButton></template>
+          <AppButton class="save-btn" :class="{ idle: !changed.length }" type="submit" :disabled="busy">{{ t.templates.saveShort }}</AppButton>
         </FormBar>
       </form>
     </template>
@@ -155,135 +205,232 @@ function reset(slot: QuickSlot) {
 </template>
 
 <style scoped>
-/* Maquette page 28 (NAR-267). */
-.preview {
-  padding: var(--space-4);
+/* Maquette « Messages rapides — éditeur fusionné » (NAR-291). */
+.preview,
+.editor {
+  padding: 16px;
+  border-radius: 22px;
+}
+.editor {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
 }
 .kicker {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   color: var(--text-soft);
-  font-size: var(--fs-small);
+  font-size: 0.8rem;
   font-weight: 900;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+.touch {
+  color: var(--journal-green);
+  font-size: 0.8rem;
+  font-weight: 800;
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border-radius: 22px;
+  background: #24232b;
 }
 .tile {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 72px;
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  font-size: 0.78rem;
-  font-weight: 800;
-  line-height: 1.2;
-  overflow: hidden;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 150px;
+  padding: 14px;
+  border: 0;
+  border-radius: 16px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.tile span {
+.tile.on {
+  outline: 3px solid #24232b;
+  outline-offset: -5px;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.tile:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.tile-icon {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 70%);
+}
+.tile-icon :deep(svg),
+.ic :deep(svg),
+.co :deep(svg),
+.test :deep(svg) {
+  color: inherit;
+}
+.tile-text {
   display: -webkit-box;
   overflow: hidden;
+  font-size: 1.08rem;
+  font-weight: 900;
+  line-height: 1.2;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.slots {
-  margin: var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-4);
-  list-style: none;
-}
-.slot {
+.ed-head {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
+  align-items: baseline;
+  justify-content: space-between;
 }
-.slot + .slot {
-  border-top: 1px solid var(--border);
+.ed-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
 }
-.icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 4px;
-  border-radius: 12px;
-}
-.field {
-  display: grid;
-  flex: 1;
-  gap: 6px;
-  min-width: 0;
-}
-.field-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.label {
-  flex: 1;
-  font-size: var(--fs-small);
+.ed-count {
+  color: var(--text-soft);
+  font-size: 0.85rem;
   font-weight: 800;
 }
-.custom {
-  padding: 1px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--tint-sky);
-  color: var(--navy);
-  font-size: 0.75rem;
-  font-weight: 800;
-}
-.restore {
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--accent-deep);
-  font: inherit;
-  font-size: var(--fs-small);
-  font-weight: 800;
-  cursor: pointer;
-}
-.restore:focus-visible {
-  outline: var(--focus-ring);
+.field-label {
+  margin: 8px 0 0;
+  font-size: 0.92rem;
+  font-weight: 900;
 }
 .input {
   width: 100%;
+  min-height: 54px;
+  border: 2px solid #ddd6cb;
+  border-radius: 14px;
+  background: #faf8f3;
+  font-size: 1.05rem;
+  font-weight: 800;
 }
-/* Texte par défaut en encre normale (maquette page 28) : « Personnalisé » distingue un texte changé. */
 .input::placeholder {
   color: var(--text);
   font-style: normal;
   opacity: 1;
 }
+.help-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.help-line.bad {
+  color: var(--danger);
+}
+.counter {
+  flex: none;
+  font-weight: 800;
+}
+.icons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ic {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border: 2px solid #ddd6cb;
+  border-radius: 14px;
+  background: #faf8f3;
+  color: var(--text);
+  cursor: pointer;
+}
+.ic.on {
+  border: 3px solid var(--journal-green);
+  background: #fff;
+  color: var(--journal-green);
+}
+.colors {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.co {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 2px solid;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.co.on {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor;
+}
+.ic:focus-visible,
+.co:focus-visible,
+.test:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.test {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: var(--tap);
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--journal-green);
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}
+.test-state {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.85rem;
+}
 .readonly {
   margin: 0;
-  font-weight: 700;
+  font-weight: 800;
 }
-.field-error {
+.saved {
   margin: 0;
-  color: var(--danger);
-  font-size: var(--fs-small);
+  color: var(--journal-green);
   font-weight: 700;
 }
 .error {
+  margin: 0;
   color: var(--danger);
   font-weight: 700;
 }
-.saved,
-.help {
-  margin: var(--space-3) 0 0;
-  font-weight: 700;
+.cancel-btn {
+  border: none;
+  background: #ece6df;
+  color: var(--text-soft);
+  font-weight: 900;
+}
+.save-btn {
+  border-radius: 16px;
+  background: var(--journal-green);
+  font-weight: 900;
+}
+.save-btn.idle {
+  background: #c6dccd;
+  color: #5b7a66;
 }
 .refreshing {
-  opacity: 0.45;
-  pointer-events: none;
+  opacity: 0.6;
 }
 </style>

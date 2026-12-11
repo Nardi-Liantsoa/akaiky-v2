@@ -13,6 +13,7 @@ import { canManage } from '../../store/family'
 import ChildAvatar from './ChildAvatar.vue'
 import PhoneStatus from './PhoneStatus.vue'
 import LastPositionCard from './LastPositionCard.vue'
+import ActivityStrip from './ActivityStrip.vue'
 import PhoneLinkCard from './PhoneLinkCard.vue'
 import RecentActivity from './RecentActivity.vue'
 import { formatClock, formatDay, relativeTime } from '../../lib/format'
@@ -171,6 +172,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             </RouterLink>
           </div>
           <p v-if="!sosOf(c) && silentOf(c)" class="call-note">{{ t.children.card.callMayFail }}</p>
+          <!-- Activités en cours (plages horaires), lien vers les plages ; grisées hors ligne. -->
+          <ActivityStrip v-if="!sosOf(c) && c.phoneLastSeenAt" :child="c" :online="onlineOf(c)" />
           <!-- Maquette « Carte Rasoa » (NAR-289) : la dernière position, puis Code parent et Réglages, puis la frise ;
                pas pendant un SOS. -->
           <template v-if="!sosOf(c)">

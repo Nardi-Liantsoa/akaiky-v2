@@ -244,29 +244,40 @@ async function relockNow() {
       </FormBar>
     </form>
     <template v-else>
+    <!-- Maquette « Réglages – version vivante », page 7 : icône, titre et date ; texte ; six points ; bouton. -->
     <section class="card block">
-      <p class="intro">{{ t.parentCode.codeIntro(child.firstName) }}</p>
-      <div class="code-line" :class="{ missing: !child.parentCodeSetAt }">
-        <span class="dots" aria-hidden="true">{{ child.parentCodeSetAt ? '••••••' : '' }}</span>
-        <span class="state">{{ child.parentCodeSetAt ? t.parentCode.setShort(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
+      <div class="b-head">
+        <span class="b-icon lock" aria-hidden="true"><AppIcon name="lock" :size="24" /></span>
+        <span class="b-titles">
+          <strong class="b-title">{{ t.parentCode.sixDigits }}</strong>
+          <span class="b-sub" :class="{ missing: !child.parentCodeSetAt }">{{ child.parentCodeSetAt ? t.parentCode.setLong(formatDay(child.parentCodeSetAt, locale)) : t.parentCode.notSetShort }}</span>
+        </span>
       </div>
+      <p class="intro">{{ t.parentCode.codeUse(child.firstName) }}</p>
+      <div v-if="child.parentCodeSetAt" class="code-dots" aria-hidden="true"><span v-for="n in 6" :key="n" /></div>
       <p v-if="!child.parentCodeSetAt" class="intro missing-note">{{ t.parentCode.notSet }}</p>
       <p v-if="saved" class="saved" role="status">{{ t.parentCode.saved }}</p>
       <template v-if="canManage()">
-        <AppButton variant="ghost" block @click="open">
+        <AppButton variant="ghost" block class="change-btn" @click="open">
           <AppIcon name="edit" :size="20" />{{ child.parentCodeSetAt ? t.parentCode.change : t.parentCode.set }}
         </AppButton>
       </template>
     </section>
     <section v-if="child.parentCodeSetAt && !phoneOpen" class="card block" :aria-labelledby="`remote-${child.id}`">
-      <h2 :id="`remote-${child.id}`" class="block-title">{{ t.parentCode.remoteTitle }}</h2>
+      <div class="b-head">
+        <span class="b-icon unlock" aria-hidden="true"><AppIcon name="unlock" :size="24" /></span>
+        <span class="b-titles">
+          <h2 :id="`remote-${child.id}`" class="b-title">{{ t.parentCode.remoteTitle }}</h2>
+          <span v-if="!unlockedUntil && child.phoneLastSeenAt" class="b-sub">{{ t.parentCode.phoneLocked }}</span>
+        </span>
+      </div>
       <p class="intro">{{ t.parentCode.remoteText(child.firstName) }}</p>
       <p v-if="unlockedUntil" class="state pending" role="status">{{ t.parentCode.unlockedUntil(formatClock(unlockedUntil)) }}</p>
       <p v-if="unlockError" class="error" role="alert">{{ unlockError }}</p>
       <template v-if="canManage() && !editing">
         <AppButton v-if="unlockedUntil" block :disabled="unlockBusy" @click="askRelock"><AppIcon name="lock" :size="20" />{{ t.parentCode.relock }}</AppButton>
-        <AppButton v-else block :disabled="unlockBusy" @click="askUnlock"><AppIcon name="unlock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
-        <p class="help unlock-help">{{ unlockedUntil ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
+        <AppButton v-else block class="unlock-btn" :disabled="unlockBusy" @click="askUnlock"><AppIcon name="clock" :size="20" />{{ t.parentCode.unlock }}</AppButton>
+        <p class="help unlock-help"><AppIcon name="info" :size="18" />{{ unlockedUntil ? t.parentCode.relockHint : t.parentCode.unlockHint }}</p>
       </template>
     </section>
     </template>
@@ -294,13 +305,88 @@ async function relockNow() {
 .open-card:first-child {
   margin-top: 0;
 }
-.block-title {
+.block {
+  border-radius: 20px;
+}
+.b-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.b-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+.b-icon :deep(svg),
+.unlock-help :deep(svg),
+.change-btn :deep(svg),
+.unlock-btn :deep(svg) {
+  color: inherit;
+}
+.b-icon.lock {
+  background: #a5501f;
+  color: #fff;
+  box-shadow: 0 0 0 4px #f6dcc8;
+}
+.b-icon.unlock {
+  background: var(--tint-mint);
+  color: var(--journal-green);
+}
+.b-titles {
+  display: grid;
+  min-width: 0;
+}
+.b-title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.b-sub {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.b-sub.missing {
+  color: var(--danger);
 }
 .intro {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--text);
+  line-height: 1.45;
+}
+.code-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 52px;
+  border-radius: 14px;
+  background: #fbe9dc;
+}
+.code-dots span {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.change-btn {
+  border: 0;
+  border-radius: 14px;
+  background: #f1eff4;
+  color: var(--text);
+  font-weight: 900;
+}
+.unlock-btn {
+  min-height: 56px;
+  border-radius: 16px;
+  background: var(--journal-green);
+  box-shadow: 0 6px 14px rgb(32 107 74 / 25%);
+  font-weight: 900;
 }
 .code-line {
   display: flex;
@@ -383,7 +469,21 @@ async function relockNow() {
   font-size: var(--fs-small);
 }
 .unlock-help {
+  display: flex;
+  gap: 8px;
   margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f4f0ea;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.unlock-help :deep(svg) {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-soft);
 }
 .state.pending {
   margin: 0;

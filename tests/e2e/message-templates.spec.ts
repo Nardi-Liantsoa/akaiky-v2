@@ -27,6 +27,9 @@ function templatesApi(initial: Record<number, string | null> = {}) {
   }
   return { handlers, puts }
 }
+// Éditeur fusionné (NAR-291) : on touche un bouton de l'aperçu, puis on modifie son texte.
+const pick = (page: import('@playwright/test').Page, n: number) => page.getByRole('button', { name: new RegExp(`^Modifier le message ${n} :`) }).click()
+const field = (page: import('@playwright/test').Page) => page.getByLabel('Texte du bouton')
 
 test('le gestionnaire modifie un texte, puis le remet par défaut ; seul ce qui change part', async ({ page }) => {
   const api = templatesApi({ 3: 'Bus en retard' })
@@ -39,41 +42,41 @@ test('le gestionnaire modifie un texte, puis le remet par défaut ; seul ce qui 
   await save.click()
   await expect(page.getByRole('status').filter({ hasText: 'Aucune modification à enregistrer.' })).toBeVisible()
   expect(api.puts).toEqual([])
-  await expect(page.getByLabel('Message 3')).toHaveValue('Bus en retard')
-  // Gestionnaire : le champ seul, pas le texte en lecture seule en plus.
-  await expect(page.locator('#template-3')).toHaveCount(1)
+  await pick(page, 3)
+  await expect(field(page)).toHaveValue('Bus en retard')
   await expect(page.locator('.readonly')).toHaveCount(0)
-  await expect(page.getByLabel('Message 2')).toHaveAttribute('placeholder', 'Viens me chercher')
+  await pick(page, 2)
+  await expect(field(page)).toHaveAttribute('placeholder', 'Viens me chercher')
 
-  await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
+  await field(page).fill('Viens me chercher')
   await save.click()
   await expect(page.getByText('Enregistré. Le téléphone l’affichera')).toBeVisible()
-  expect(api.puts).toEqual([{ slot: 2, text: 'Viens me chercher à l’école' }])
+  expect(api.puts).toEqual([{ slot: 2, text: 'Viens me chercher' }])
 
-  // « Texte par défaut » vide le champ ; enregistré, il envoie null.
-  await page.getByRole('listitem').filter({ has: page.getByLabel('Message 3') }).getByRole('button', { name: 'Texte par défaut' }).click()
-  await expect(page.getByLabel('Message 3')).toHaveValue('')
+  // Champ vidé : le texte par défaut ; enregistré, il envoie null.
+  await pick(page, 3)
+  await field(page).fill('')
   await save.click()
   await expect.poll(() => api.puts.at(-1)).toEqual({ slot: 3, text: null })
-  // Plus de 40 caractères (comptés comme le serveur) : signalé, enregistrement bloqué.
-  await page.getByLabel('Message 1').fill('x'.repeat(41))
-  await expect(page.getByText('Entre 1 et 40 caractères.')).toBeVisible()
-  // Envoyé quand même : rien ne part, le focus va au champ fautif.
+  // Plus de 24 caractères (éditeur fusionné) : signalé, enregistrement bloqué, le focus va au champ.
+  await pick(page, 1)
+  await field(page).fill('x'.repeat(25))
+  await expect(page.getByText('24 caractères au plus')).toBeVisible()
   const before = api.puts.length
   await save.click()
-  await expect(page.getByLabel('Message 1')).toBeFocused()
+  await expect(field(page)).toBeFocused()
   expect(api.puts.length).toBe(before)
-  await page.getByLabel('Message 1').fill('😀'.repeat(40))
-  await expect(page.getByText('Entre 1 et 40 caractères.')).toHaveCount(0)
+  await field(page).fill('😀'.repeat(24))
+  await expect(page.getByText('24 caractères au plus')).toHaveCount(0)
 })
 
 test('un contact de famille voit les textes sans pouvoir les modifier', async ({ page }) => {
   const api = templatesApi({ 1: 'Arrivé à la maison' })
   await mockApi(page, { ...api.handlers, 'GET /api/families/me': () => ({ body: { ...FAMILY, role: 'member' } }) })
   await openSection(page, 'Messages rapides')
-  await expect(page.locator('.slots').getByText('Arrivé à la maison')).toBeVisible()
-  await expect(page.locator('.slots').getByText('Tout va bien')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: /^Message / })).toHaveCount(0)
+  await expect(page.locator('.readonly')).toHaveText('Arrivé à la maison')
+  await expect(page.locator('.tiles').getByText('Tout va bien')).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Enregistrer', exact: true })).toHaveCount(0)
 })
 
@@ -83,11 +86,11 @@ test('Réglages › Messages rapides : la fin de la carte n’est pas cachée pa
   await page.setViewportSize({ width: 360, height: 640 })
   await mockApi(page, templatesApi().handlers)
   await openSection(page, 'Messages rapides')
-  await expect(page.getByLabel('Message 4')).toBeVisible()
+  await expect(page.locator('.test')).toBeVisible()
   // Barre « Annuler / Enregistrer » collée en bas, onglets retirés (NAR-268, PDF page 28).
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toHaveCount(0)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  const last = await page.getByLabel('Message 4').boundingBox()
+  const last = await page.locator('.test').boundingBox()
   const bar = await page.locator('.form-bar').boundingBox()
   expect(last!.y + last!.height).toBeLessThanOrEqual(bar!.y)
 })
@@ -123,11 +126,12 @@ for (const { name, text, fail } of failures) {
     const { api, state, reads } = await failingApi(page, fail)
     await openSection(page, 'Messages rapides')
     const card = page.locator('#messages-rapides')
-    const field = page.getByLabel('Message 2')
+    await pick(page, 2)
+    const field = page.getByLabel('Texte du bouton')
     await expect(field).toBeEnabled()
     const before = reads()
 
-    await field.fill('Viens me chercher à l’école')
+    await field.fill('Viens me chercher')
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     // La carte a relu les textes, puis l'erreur est toujours là, seule.
     await expect.poll(reads).toBeGreaterThan(before)
@@ -139,11 +143,11 @@ for (const { name, text, fail } of failures) {
 
     // Enregistrement suivant réussi : l'erreur disparaît.
     state.failing = false
-    await field.fill('Viens me chercher à l’école')
+    await field.fill('Viens me chercher')
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await expect(page.getByText('Enregistré. Le téléphone l’affichera')).toBeVisible()
     await expect(card.getByRole('alert')).toHaveCount(0)
-    expect(api.puts).toEqual([{ slot: 2, text: 'Viens me chercher à l’école' }])
+    expect(api.puts).toEqual([{ slot: 2, text: 'Viens me chercher' }])
   })
 }
 
@@ -151,14 +155,15 @@ test('enregistrement en échec puis autre enfant : l’erreur est effacée', asy
   await failingApi(page, failures[0].fail, { 'GET /api/children': () => ({ body: [FY, TIANA] }) })
   await openSection(page, 'Messages rapides')
   const card = page.locator('#messages-rapides')
-  await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
+  await pick(page, 2)
+  await field(page).fill('Viens me chercher')
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect(card.getByRole('alert')).toHaveText(failures[0].text)
 
   await page.getByRole('button', { name: /Enfant affiché : Fy/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Tiana/ }).click()
   await expect(page.getByRole('button', { name: /Enfant affiché : Tiana/ })).toBeVisible()
-  await expect(page.getByLabel('Message 2')).toBeEnabled()
+  await expect(field(page)).toBeEnabled()
   await expect(card.getByRole('alert')).toHaveCount(0)
 })
 
@@ -169,10 +174,11 @@ test('enregistrement en échec puis relecture en échec : une seule erreur à la
   })
   await openSection(page, 'Messages rapides')
   const card = page.locator('#messages-rapides')
-  await expect(page.getByLabel('Message 2')).toBeEnabled()
+  await pick(page, 2)
+  await expect(field(page)).toBeEnabled()
   const before = reads()
   readFails = true
-  await page.getByLabel('Message 2').fill('Viens me chercher à l’école')
+  await field(page).fill('Viens me chercher')
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
   await expect.poll(reads).toBeGreaterThan(before)
   // Relecture en échec : le seul bloc de chargement (avec « Réessayer »), pas l'erreur d'enregistrement en plus.
@@ -184,7 +190,7 @@ test('enregistrement en échec puis relecture en échec : une seule erreur à la
   readFails = false
   state.failing = true
   await card.getByRole('button', { name: 'Réessayer' }).click()
-  await expect(page.getByLabel('Message 2')).toBeEnabled()
+  await expect(field(page)).toBeEnabled()
   await expect(loadAlert).toHaveCount(0)
   await expect(card.getByRole('alert')).toHaveText(failures[0].text)
   await expect(card.getByRole('alert')).toHaveCount(1)

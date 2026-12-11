@@ -36,13 +36,13 @@ test('le gestionnaire modifie un texte : le téléphone le reçoit (sans 304 pé
   const member = await join(owner, 'member')
   const fy = await pairedChild(owner, 'Fy')
 
-  assert.deepEqual((await templates(member, fy.kid.id)).json(), [1, 2, 3, 4].map((slot) => ({ slot, text: null })))
+  assert.deepEqual((await templates(member, fy.kid.id)).json(), [1, 2, 3, 4].map((slot) => ({ slot, text: null, icon: null, color: null })))
   const first = await config(fy.device)
   assert.deepEqual(first.json().messageTexts, {})
 
   const saved = await put(manager, fy.kid.id, 2, '  Viens me chercher à l’école  ')
   assert.equal(saved.statusCode, 200, saved.body)
-  assert.deepEqual(saved.json(), { slot: 2, text: 'Viens me chercher à l’école' })
+  assert.deepEqual(saved.json(), { slot: 2, text: 'Viens me chercher à l’école', icon: null, color: null })
   // Deux enregistrements simultanés du même texte : une seule écriture, une seule version.
   const v0 = (await ctx.db.query('SELECT config_version FROM children WHERE id = $1', [fy.kid.id])).rows[0].config_version
   await Promise.all([put(manager, fy.kid.id, 3, 'Bus en retard'), put(owner, fy.kid.id, 3, 'Bus en retard')])
@@ -101,4 +101,32 @@ test('droits et validation : contact 403, autre famille 404, texte vide ou trop 
   assert.equal((await call(ctx.app, 'PUT', `/api/children/${kid.id}/message-templates/1`, { cookie: owner.cookie, body: { text: 'Coucou', slot: 3 } })).statusCode, 400)
   const { rowCount } = await ctx.db.query('SELECT 1 FROM quick_message_templates WHERE child_id = $1', [kid.id])
   assert.equal(rowCount, 0)
+})
+
+test('icône et couleur (NAR-291) : le gestionnaire les choisit, le téléphone les reçoit ; null = défaut ; listes fermées ; contact 403', async () => {
+  const owner = await newUser(ctx)
+  await family(owner)
+  const member = await join(owner, 'member')
+  const fy = await pairedChild(owner, 'Fy')
+  const style = (u, slot, body) => call(ctx.app, 'PUT', `/api/children/${fy.kid.id}/message-templates/${slot}`, { cookie: u.cookie, body })
+  const first = await config(fy.device)
+  assert.deepEqual(first.json().messageStyles, {})
+  const res = await style(owner, 1, { icon: 'heart', color: 'rose' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { slot: 1, text: null, icon: 'heart', color: 'rose' })
+  // Le téléphone ne reste pas sur un 304 : la configuration a avancé.
+  const next = await config(fy.device, first.headers.etag)
+  assert.equal(next.statusCode, 200)
+  assert.deepEqual(next.json().messageStyles, { 1: { icon: 'heart', color: 'rose' } })
+  // Texte et style ensemble ; le texte seul garde le style.
+  assert.equal((await style(owner, 1, { text: 'Coucou' })).json().icon, 'heart')
+  const list = (await templates(member, fy.kid.id)).json()
+  assert.deepEqual(list[0], { slot: 1, text: 'Coucou', icon: 'heart', color: 'rose' })
+  assert.deepEqual(list[1], { slot: 2, text: null, icon: null, color: null })
+  // Retour aux valeurs par défaut : la ligne disparaît.
+  await style(owner, 1, { icon: null, color: null })
+  const { rows: [{ n }] } = await ctx.db.query('SELECT count(*)::int AS n FROM quick_message_styles WHERE child_id = $1', [fy.kid.id])
+  assert.equal(n, 0)
+  for (const body of [{ icon: 'rocket' }, { color: 'black' }, {}, { icon: 'home', other: 1 }]) assert.equal((await style(owner, 2, body)).statusCode, 400, JSON.stringify(body))
+  assert.equal((await style(member, 2, { icon: 'home' })).statusCode, 403)
 })

@@ -13,7 +13,8 @@ import ChildSheet from './ChildSheet.vue'
 // Refonte (NAR-267, maquette page 44) : « Afficher les réglages de » (ou « le journal de »), chaque
 // enfant en carte (téléphone relié ou non), l'enfant affiché bordé et coché, « + Ajouter un enfant »,
 // et pour Réglages une note : les réglages s'appliquent au téléphone de l'enfant choisi.
-const props = withDefaults(defineProps<{ context?: 'settings' | 'log' }>(), { context: 'settings' })
+// compact : avatar et chevron seuls (titre long, maquette « Messages rapides — éditeur fusionné »).
+const props = withDefaults(defineProps<{ context?: 'settings' | 'log', compact?: boolean }>(), { context: 'settings', compact: false })
 const t = useT()
 const open = ref(false)
 const opener = ref<HTMLElement | null>(null)
@@ -41,7 +42,7 @@ function pick(id: string) {
            orange au-delà, gris s'il n'est pas relié (dit aussi dans le nom du bouton). -->
       <span class="online" :class="phoneState" aria-hidden="true" />
     </span>
-    <span class="name">{{ current.firstName }}</span>
+    <span v-if="!props.compact" class="name">{{ current.firstName }}</span>
     <AppIcon name="chevron-down" :size="18" />
   </button>
   <ChildSheet v-if="open" :title="t.children.switcher[props.context]" :opener="opener" @close="open = false">
