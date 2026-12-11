@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { shortDuration } from '../../lib/sosTime'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import type { IconName } from '../../components/ui/icons'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -95,14 +94,6 @@ const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
 const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
 onBeforeUnmount(() => clearInterval(statusTimer))
 const lastSign = (d: ChildDevice) => Math.max(Date.parse(statusOf(d.id)?.statusAt ?? '') || 0, Date.parse(d.lastSeenAt) || 0)
-// État réel du téléphone (retour utilisateur du 11/12/2026), comme la carte de l'accueil : en ligne = un signe il y a
-// moins de 20 min (anneau qui respire, coche, valeurs animées) ; sinon hors ligne (anneau orange qui tourne, réseau
-// barré, valeurs du dernier relevé en gris, sans animation).
-const online = (d: ChildDevice) => now.value - lastSign(d) < 20 * 60_000
-const offlineFor = (d: ChildDevice) => {
-  const ms = now.value - lastSign(d)
-  return ms >= 86_400_000 ? t.value.children.desktop.days(Math.floor(ms / 86_400_000)) : shortDuration(ms, t.value)
-}
 const seenAt = (d: ChildDevice) => {
   const at = new Date(lastSign(d))
   return dayKey(at) === dayKey(new Date(now.value)) ? formatClock(at) : `${formatDay(at.toISOString(), locale.value)} ${formatClock(at)}`
@@ -208,18 +199,15 @@ watch(childId, () => {
       <!-- Maquette « Téléphone de Rasoa — mobile » (11/12/2026) : icône qui « respire » et coche, « Relié le … »,
            tuiles Vu / Batterie (jauge qui se remplit) / Réseau (ondes), retrait confirmé sur place ; « Nouveau
            téléphone ? » (échange animé) ; note du verrou (cadenas qui oscille). Animations coupées si mouvement réduit. -->
-      <section v-for="d in devices" :key="d.id" class="card linked" :class="{ stale: !online(d) }">
+      <section v-for="d in devices" :key="d.id" class="card linked">
         <div class="linked-head">
           <span class="dev-icon" aria-hidden="true">
-            <span v-if="online(d)" class="ping" />
-            <span v-else class="spin" />
+            <span class="ping" />
             <span class="dev-tile"><AppIcon name="smartphone" :size="26" /></span>
-            <span v-if="online(d)" class="dev-ok"><AppIcon name="check" :size="12" /></span>
-            <span v-else class="dev-off"><AppIcon name="signal-off" :size="12" /></span>
+            <span class="dev-ok"><AppIcon name="check" :size="12" /></span>
           </span>
           <span class="linked-text">
             <strong>{{ d.model || t.pairing.unknownModel }}</strong>
-            <span class="state" :class="online(d) ? 'on' : 'off'" :role="online(d) ? undefined : 'alert'">{{ online(d) ? t.children.card.online : t.children.card.offlineFor(offlineFor(d)) }}</span>
             <span class="linked-pill">{{ t.pairing.linkedOn(formatDay(d.createdAt, locale)) }}</span>
           </span>
         </div>
@@ -997,74 +985,6 @@ h2 {
   }
   .ping {
     opacity: 0;
-  }
-}
-.state {
-  font-size: 0.85rem;
-  font-weight: 800;
-}
-.state.on {
-  color: var(--call);
-}
-.state.off {
-  color: var(--accent-orange-deep);
-}
-.spin {
-  position: absolute;
-  inset: -7px;
-  border: 3px solid color-mix(in srgb, var(--accent-orange-deep) 25%, transparent);
-  border-top-color: var(--accent-orange-deep);
-  border-radius: 50%;
-  animation: reaching 1.6s linear infinite;
-}
-@keyframes reaching { to { transform: rotate(360deg); } }
-.dev-off {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--accent-orange-deep);
-}
-/* Hors ligne : dernier relevé connu, en gris et immobile. */
-.stale .dev-tile {
-  background: var(--surface-muted);
-  color: var(--text-mute);
-}
-.stale .tile.battery,
-.stale .tile.network {
-  background: var(--surface-muted);
-}
-.stale .tile.battery dt,
-.stale .tile.network dt {
-  color: var(--text-soft);
-}
-.stale .batt {
-  border-color: var(--text-mute);
-}
-.stale .batt::after,
-.stale .batt-fill,
-.stale .waves circle,
-.stale .waves.cell rect {
-  background: var(--text-mute);
-  fill: var(--text-mute);
-}
-.stale .waves path {
-  stroke: var(--text-mute);
-}
-.stale .batt-fill,
-.stale .waves path,
-.stale .waves rect {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
   }
 }
 </style>
