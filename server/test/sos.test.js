@@ -241,7 +241,16 @@ test('alertes en cours de la famille : ouvertes et prises en charge, jamais annu
   assert.equal((await act(owner, d.id, 'handle')).statusCode, 200)
   const seen = await list(member)
   assert.deepEqual(seen.map((x) => [x.id, x.status]).sort(), [[a.id, 'active'], [d.id, 'handled']].sort())
-  assert.deepEqual(Object.keys(seen[0]).sort(), ['cancelledAt', 'childId', 'endsAt', 'handledAt', 'id', 'startedAt', 'status'])
+  assert.deepEqual(Object.keys(seen[0]).sort(), ['cancelledAt', 'childId', 'coming', 'endsAt', 'handledAt', 'id', 'startedAt', 'status'])
+  // « Papa arrive » : le premier membre actuel qui a dit « J'arrive », vu par chacun (isMe pour lui seul).
+  assert.equal(seen.find((x) => x.id === a.id).coming, null)
+  assert.equal((await act(owner, a.id, 'coming')).statusCode, 200)
+  assert.equal((await act(member, a.id, 'coming')).statusCode, 200)
+  const comingOf = async (u) => (await list(u)).find((x) => x.id === a.id).coming
+  const byMember = await comingOf(member)
+  assert.equal(byMember.isMe, false)
+  assert.equal(typeof byMember.name, 'string')
+  assert.equal((await comingOf(owner)).isMe, true)
   const other = await newUser(ctx)
   await family(other)
   assert.deepEqual(await list(other), [])
