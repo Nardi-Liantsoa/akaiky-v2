@@ -21,6 +21,7 @@ import { getPosition } from '../../api/location'
 import BackOnlineToggle from './BackOnlineToggle.vue'
 import { shortDuration } from '../../lib/sosTime'
 import AppIcon from '../ui/AppIcon.vue'
+import { phoneTone, type PhoneTone } from '../../lib/phoneTone'
 
 // Enfants de la famille sur l'accueil (NAR-174) : une carte par enfant, empilées. La carte
 // de l'enfant sélectionné est dépliée (« Aujourd'hui ») ; toucher une autre carte la
@@ -68,11 +69,8 @@ async function loadPosition(id: string) {
 // Pastille de l'avatar (décision utilisateur du 11/12/2026) : l'état du téléphone, comme la ligne sous le prénom.
 // SOS en cours : rouge ; batterie faible ou carte SIM absente : orange ; en ligne : vert ; muet, pas vu depuis
 // 20 min, état pas encore lu ou parent sans Internet : gris.
-function presenceTone(c: Child): 'sos' | 'warn' | 'on' | 'off' {
-  if (sosOf(c)) return 'sos'
-  if (offline.value) return 'off'
-  if (level(c) === 'warn') return 'warn'
-  return onlineOf(c) ? 'on' : 'off'
+function presenceTone(c: Child): PhoneTone {
+  return phoneTone({ sos: !!sosOf(c), parentOffline: offline.value, alerts: alertsFor[c.id] ?? null, lastSeenAt: Date.parse(c.phoneLastSeenAt ?? '') || null, now: now.value.getTime(), batteryPct: batteryFor[c.id]?.pct ?? null, charging: batteryFor[c.id]?.charging ?? null })
 }
 // En ligne : vu depuis moins de 20 min et pas « ne répond plus ». Une batterie faible ou une carte SIM absente ne
 // rend pas le téléphone hors ligne (bug du 11/12/2026 : « Téléphone hors ligne » affiché avec 11 % de batterie).
@@ -285,6 +283,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .presence.warn {
   background: var(--k-orange, #e07b39);
+}
+.presence.lost {
+  background: var(--sos, #c7342b);
 }
 .presence.sos {
   background: var(--sos, #c7342b);
