@@ -60,8 +60,9 @@ const durOf = (_k: number) => 1.1
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 const endOfPeople = () => OUT + durOf(Math.max(1, props.people.length - 1))
 const startOf = (k: number) => (k < props.people.length ? (k === 0 ? FIRST : OUT) : endOfPeople() + (k - props.people.length) * 0.1)
+let still = false
 function frame(now: number) {
-  const sec = reduce ? 99 : (now - t0) / 1000
+  const sec = reduce || still ? 99 : (now - t0) / 1000
   set(ctr.value, 'transform', `translate(${C} ${C}) scale(${smooth(sec / 0.6)})`)
   set(link.value, 'opacity', ease((sec - 0.3) / 0.6))
   slots.value.forEach((p, k) => {
@@ -81,17 +82,28 @@ function frame(now: number) {
     set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${grow * (p ? sizeOf(k) : 1)})`)
     if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.2) / 0.4) * 0.6)
   })
-  if (!reduce && sec < Math.max(endOfPeople(), startOf(slots.value.length - 1)) + 1) raf = requestAnimationFrame(frame)
+  if (!reduce && !still && sec < Math.max(endOfPeople(), startOf(slots.value.length - 1)) + 1) raf = requestAnimationFrame(frame)
 }
+// Animation déjà jouée avec des contacts : un changement ensuite se pose sans animation.
+let played = false
 function start() {
   cancelAnimationFrame(raf)
+  still = false
+  if (props.people.length) played = true
   t0 = performance.now()
   raf = requestAnimationFrame(frame)
 }
+// Dessin final, sans animation : chacun directement à sa place.
+function settle() {
+  cancelAnimationFrame(raf)
+  still = true
+  frame(performance.now())
+}
 onMounted(start)
 onBeforeUnmount(() => cancelAnimationFrame(raf))
-// Contacts changés (ajout, ordre) : l'animation repart, chacun à sa nouvelle place.
-watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void nextTick(start) })
+// Contacts changés (ajout, ordre) : chacun va à sa nouvelle place sans animation ; elle ne rejoue qu'une fois le
+// réglage appliqué sur le téléphone (`replay`, retour du 12/12/2026).
+watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void nextTick(played ? settle : start) })
 watch(() => props.replay, () => { void nextTick(start) })
 </script>
 

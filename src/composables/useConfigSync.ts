@@ -10,8 +10,8 @@ import { children, upsertChild } from '../store/children'
 // (fiche contact → section Contacts). Rien n'est stocké.
 export const POLL_MS = 2_000
 export const WATCH_MS = 30_000
-// Pastille gardée un instant une fois l'issue connue, puis rangée.
-export const DONE_MS = 4_000
+// Pastille gardée un instant une fois l'issue connue, puis rangée ; « Appliqué » se ferme vite (retour du 12/12/2026).
+export const DONE_MS = 1_200
 export const LATE_MS = 8_000
 // Ligne modifiée (liseré vert, « Nom modifié à l'instant ») : 2 minutes.
 export const ROW_MS = 120_000
@@ -30,14 +30,21 @@ const state = reactive({
 })
 // Enregistrements faits ici et pas encore appliqués, par enfant (« 1 changement en attente »).
 const saves = reactive<Record<string, number>>({})
+// Réglages appliqués sur le téléphone, comptés par enfant une fois la pastille « Appliqué » rangée : le cercle des
+// contacts rejoue alors son animation (retour du 12/12/2026).
+const applied = reactive<Record<string, number>>({})
 
 let run = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 const clear = () => { if (timer) { clearTimeout(timer); timer = null } }
 
-function hide(mine: number, after: number) {
+function hide(mine: number, after: number, then?: () => void) {
   clear()
-  timer = setTimeout(() => { if (mine === run) Object.assign(state, { childId: null, target: null, step: 0, late: false }) }, after)
+  timer = setTimeout(() => {
+    if (mine !== run) return
+    Object.assign(state, { childId: null, target: null, step: 0, late: false })
+    then?.()
+  }, after)
 }
 
 async function tick(mine: number, childId: string, until: number) {
@@ -71,7 +78,7 @@ async function tick(mine: number, childId: string, until: number) {
   state.step = step
   if (step === 3) {
     saves[childId] = 0
-    hide(mine, DONE_MS)
+    hide(mine, DONE_MS, () => { applied[childId] = (applied[childId] ?? 0) + 1 })
     return
   }
   if (Date.now() >= until) {
@@ -109,6 +116,7 @@ export function useConfigSync() {
     // Suivi en cours pour cet enfant (« en cours d'envoi » dans l'état global de Réglages).
     watching: (childId: string) => state.childId === childId && state.step > 0 && state.step < 3 && !state.late,
     savesOf: (childId: string) => saves[childId] ?? 0,
+    appliedCount: (childId: string) => applied[childId] ?? 0,
     // Ligne modifiée il y a moins de 2 minutes.
     rowChange: (childId: string, id: string, now = Date.now()): RowChange | null =>
       (state.row && state.row.childId === childId && state.row.id === id && now - state.row.at < ROW_MS ? state.row.change : null)
@@ -120,4 +128,5 @@ export function resetConfigSync(): void {
   dismissSync()
   state.row = null
   for (const k of Object.keys(saves)) delete saves[k]
+  for (const k of Object.keys(applied)) delete applied[k]
 }

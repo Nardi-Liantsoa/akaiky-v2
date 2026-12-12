@@ -158,16 +158,15 @@ async function move(index: number, delta: number) {
   }
 }
 // Enregistre un ordre complet ; true si la liste a été relue (succès ou ordre changé ailleurs).
-// Cercle animé rejoué une fois le nouvel ordre enregistré (retour du 12/12/2026).
-const replay = ref(0)
+// Cercle animé rejoué quand un réglage est appliqué sur le téléphone, une fois la pastille rangée (retour du 12/12/2026).
+const { appliedCount } = useConfigSync()
+const replay = computed(() => appliedCount(props.childId))
 async function save(ids: string[]): Promise<boolean> {
   busy.value = true
   error.value = ''
-  let saved = false
   try {
     await reorderContacts(props.childId, ids)
     afterSave(props.childId)
-    saved = true
   } catch (e) {
     error.value = contactErrorText(e, t.value)
     if (!(e instanceof ApiError && e.code === 'order_mismatch')) { busy.value = false; return false }
@@ -177,7 +176,6 @@ async function save(ids: string[]): Promise<boolean> {
   // Relecture en échec : Réglages l'annonce déjà (bandeau avec « Réessayer »).
   await loadContacts(props.childId, true)
   busy.value = false
-  if (saved) replay.value++
   return true
 }
 </script>
