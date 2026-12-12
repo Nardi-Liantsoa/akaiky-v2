@@ -174,8 +174,10 @@ test('aucun contact relié à un parent : la carte prévient que personne ne pou
 test('ordre des plages : « Descendre » dans la feuille envoie le nouvel ordre, la liste le suit', async ({ page }) => {
   const api = schedulesApi([
     { id: sid(1), label: 'École', days: 31, startMin: 480, endMin: 960, enabled: true },
-    { id: sid(2), label: 'Nuit', days: 127, startMin: 1260, endMin: 390, enabled: true }
+    { id: sid(2), label: 'Nuit', days: 31, startMin: 1260, endMin: 390, enabled: true }
   ])
+  // Dimanche : les deux plages sont « Les autres jours », dans l'ordre du parent (aujourd'hui suit l'ordre des heures).
+  await page.clock.setFixedTime(new Date('2026-12-13T09:00:00Z'))
   await mockApi(page, api.handlers)
   await openSection(page, 'Plages horaires')
   const names = page.locator('.row .name')
