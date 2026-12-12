@@ -110,11 +110,20 @@ const POSITION = {
   }
 }
 
-// État lisible, calculé par la base (son horloge) : active, cancelled, handled, ended.
-export const STATUS_SQL = `CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled'
+// État lisible, calculé par la base (son horloge) : active, cancelled, resolved (« en sécurité », revue
+// « SOS pris en charge » du 12/12/2026), handled, ended.
+export const STATUS_CASE = `CASE WHEN a.cancelled_at IS NOT NULL THEN 'cancelled'
+                         WHEN a.resolved_at IS NOT NULL THEN 'resolved'
                          WHEN a.handled_at IS NOT NULL THEN 'handled'
-                         WHEN a.ends_at <= now() THEN 'ended' ELSE 'active' END AS status`
-const shape = (a) => ({ id: a.id, childId: a.child_id, startedAt: a.started_at, endsAt: a.ends_at, cancelledAt: a.cancelled_at ?? null, handledAt: a.handled_at ?? null, status: a.status })
+                         WHEN a.ends_at <= now() THEN 'ended' ELSE 'active' END`
+export const STATUS_SQL = `${STATUS_CASE} AS status`
+const shape = (a) => ({ id: a.id, childId: a.child_id, startedAt: a.started_at, endsAt: a.ends_at, cancelledAt: a.cancelled_at ?? null, handledAt: a.handled_at ?? null, resolvedAt: a.resolved_at ?? null, status: a.status })
+// « Un mot pour les autres » : texte libre de celui qui a terminé l'alerte, 140 caractères, chiffré.
+export const noteAad = (id) => `sos_alerts:note:${id}`
+const NOTE_MAX = 140
+const NOTE = { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: ['string', 'null'], maxLength: 400 } } }
+// Rouvrir l'alerte : son auteur seulement, dans les 10 minutes.
+export const REOPEN_MINUTES = 10
 
 export async function deviceSosRoutes(app) {
   const { db, config } = app
@@ -182,8 +191,13 @@ export async function deviceSosRoutes(app) {
   app.get('/sos/:id', { config: { device: true, heartbeat: true } }, async (req) => {
     const id = mine(req)
     if (!statusLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop de lectures. Réessayez dans une minute.', 'sos_status_rate_limited')
-    const { rows: [a] } = await db.query(`SELECT ${STATUS_SQL} FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id])
+    const { rows: [a] } = await db.query(`SELECT ${STATUS_SQL}, a.ends_at > now() AS in_window FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id])
     if (!a) throw sosNotFound()
+    // « En sécurité » : lu « handled » (une coque ou un écran antérieurs arrêtent leur cascade comme pour une prise en
+    // charge), avec `resolved: true` qui arrête aussi l'envoi de la position. Pris en charge, dans les 15 min :
+    // `tracking: true`, la position continue (revue « SOS pris en charge » : « En direct » pour celui qui arrive).
+    if (a.status === 'resolved') return { status: 'handled', resolved: true }
+    if (a.status === 'handled') return { status: 'handled', tracking: a.in_window }
     return { status: a.status }
   })
 
@@ -237,11 +251,12 @@ export async function deviceSosRoutes(app) {
     return withTransaction(db, async (conn) => {
       // Alerte de CE téléphone, encore ouverte ; relevé pris pendant l'alerte (pas avant).
       const { rows: [a] } = await conn.query(
-        `SELECT a.id, a.family_id, a.child_id, ${STATUS_SQL},
+        `SELECT a.id, a.family_id, a.child_id, ${STATUS_SQL}, a.ends_at > now() AS in_window,
                 now() - $3 * interval '1 second' < a.started_at - interval '30 seconds' AS too_old
            FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id, ageS])
       if (!a) throw sosNotFound()
-      if (a.status !== 'active') throw new HttpError(409, 'Alerte terminée : la position n’est plus envoyée.', 'sos_closed')
+      // Prise en charge : la position continue jusqu'à « en sécurité » ou la fin des 15 min.
+      if (a.status !== 'active' && !(a.status === 'handled' && a.in_window)) throw new HttpError(409, 'Alerte terminée : la position n’est plus envoyée.', 'sos_closed')
       if (a.too_old) throw new HttpError(409, 'Position prise bien avant l’alerte.', 'stale_position')
       const { rows: [{ pid }] } = await conn.query('SELECT gen_random_uuid() AS pid')
       await conn.query(
@@ -321,9 +336,17 @@ export async function sosRoutes(app) {
     const { rows: runRows } = await conn.query(
       'SELECT started_at, outcome, steps FROM sos_runs WHERE alert_id = $1 AND family_id = $2 ORDER BY started_at, id', [a.id, a.family_id])
     const runs = await namedRuns(conn, config, a.family_id, runRows)
+    const { rows: [resolver] } = a.resolved_by ? await conn.query(
+      'SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = $2 WHERE u.id = $1', [a.resolved_by, a.family_id]) : { rows: [] }
+    let note = null
+    if (a.note_enc) try { note = openField(a.note_enc, config.dataKey, noteAad(a.id)) } catch { note = null }
     return {
       ...shape(a),
       handledBy: a.handled_at ? { name: handler?.name ?? null, isMe: a.handled_by === req.user.id } : null,
+      resolvedBy: a.resolved_at ? { name: resolver?.name ?? null, isMe: a.resolved_by === req.user.id } : null,
+      note,
+      // Rouvrir : son auteur, dans les 10 minutes (heure du serveur).
+      canReopen: !!a.resolved_at && a.resolved_by === req.user.id && Date.now() - new Date(a.resolved_at).getTime() < REOPEN_MINUTES * 60_000,
       position,
       events: events.map((e) => ({ kind: e.kind, at: e.at, name: e.name, isMe: e.user_id === req.user.id })),
       runs
@@ -351,7 +374,7 @@ export async function sosRoutes(app) {
                  JOIN users u ON u.id = e.user_id
                 WHERE e.sos_id = a.id AND e.kind = 'coming' ORDER BY e.at, e.user_id LIMIT 1) AS coming
          FROM sos_alerts a
-        WHERE a.family_id = $1 AND a.cancelled_at IS NULL AND a.ends_at > now()
+        WHERE a.family_id = $1 AND a.cancelled_at IS NULL AND a.resolved_at IS NULL AND a.ends_at > now()
         ORDER BY a.started_at DESC, a.id DESC LIMIT 20`, [own.familyId, req.user.id])
     // Champ par champ, sans position : l'écran de l'alerte la relit. `coming` (canvas « Après ») : le premier
     // membre actuel qui a dit « J'arrive », pour « Papa arrive » dans le bandeau ; null sinon.
@@ -377,7 +400,7 @@ export async function sosRoutes(app) {
       noBody(req)
       const a = await alertOf(db, req)
       // « J'arrive » sur une alerte annulée ou échue : refusé (rien n'est plus suivi).
-      if (kind === 'coming' && (a.status === 'cancelled' || a.status === 'ended')) throw new HttpError(409, 'Alerte terminée.', 'sos_closed')
+      if (kind === 'coming' && (a.status === 'cancelled' || a.status === 'ended' || a.status === 'resolved')) throw new HttpError(409, 'Alerte terminée.', 'sos_closed')
       await db.query(
         'INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, $3) ON CONFLICT (sos_id, user_id, kind) DO NOTHING', [a.id, req.user.id, kind])
       return details(db, req, a)
@@ -390,8 +413,8 @@ export async function sosRoutes(app) {
       // Alerte verrouillée : deux prises en charge simultanées, une seule gagne.
       const a = await alertOf(conn, req, { lock: true })
       if (a.status === 'cancelled') throw new HttpError(409, 'Alerte annulée par l’enfant.', 'sos_cancelled')
-      // Échue (15 min sans prise en charge) : plus de prise en charge enregistrée après coup.
-      if (a.status === 'ended') throw new HttpError(409, 'Alerte terminée.', 'sos_closed')
+      // Échue (15 min sans prise en charge) ou terminée : plus de prise en charge enregistrée après coup.
+      if (a.status === 'ended' || a.status === 'resolved') throw new HttpError(409, 'Alerte terminée.', 'sos_closed')
       if (a.handled_at) {
         // Déjà pris par un autre : refus, l'écran relit l'alerte (qui la tient) par GET.
         if (a.handled_by === req.user.id) return details(conn, req, a)
@@ -403,6 +426,51 @@ export async function sosRoutes(app) {
         'INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, \'handled\') ON CONFLICT (sos_id, user_id, kind) DO NOTHING', [a.id, req.user.id])
       await audit(conn, req, 'sos_handled', a.id)
       return details(conn, req, done)
+    })
+  })
+
+  // « Rasoa est en sécurité » : tout membre ; annulée par l'enfant → 409 ; déjà terminée : rendue telle quelle.
+  // La famille est prévenue (`sos_resolved`, prénom seul) ; le téléphone cesse d'envoyer sa position.
+  app.post('/sos/:id/resolve', async (req) => {
+    noBody(req)
+    return withTransaction(db, async (conn) => {
+      const a = await alertOf(conn, req, { lock: true })
+      if (a.status === 'cancelled') throw new HttpError(409, 'Alerte annulée par l’enfant.', 'sos_cancelled')
+      if (a.status === 'resolved') return details(conn, req, a)
+      const { rows: [done] } = await conn.query(
+        `UPDATE sos_alerts a SET resolved_at = now(), resolved_by = $2 WHERE a.id = $1 RETURNING a.*, 'resolved' AS status`, [a.id, req.user.id])
+      await notifyFamily(conn, done.family_id, 'sos_resolved', done.id)
+      await audit(conn, req, 'sos_resolved', a.id)
+      return details(conn, req, done)
+    })
+  })
+
+  // Rouvrir : l'auteur de « en sécurité », dans les 10 minutes ; le mot est effacé avec.
+  app.post('/sos/:id/reopen', async (req) => {
+    noBody(req)
+    return withTransaction(db, async (conn) => {
+      const a = await alertOf(conn, req, { lock: true })
+      if (a.status !== 'resolved') throw new HttpError(409, 'L’alerte n’est pas terminée.', 'sos_not_resolved')
+      const { rows: [ok] } = await conn.query(
+        `UPDATE sos_alerts a SET resolved_at = NULL, resolved_by = NULL, note_enc = NULL
+          WHERE a.id = $1 AND a.resolved_by = $2 AND a.resolved_at > now() - make_interval(mins => $3) RETURNING a.id`, [a.id, req.user.id, REOPEN_MINUTES])
+      if (!ok) throw new HttpError(409, 'Seul celui qui a terminé l’alerte peut la rouvrir, dans les 10 minutes.', 'sos_reopen_refused')
+      await audit(conn, req, 'sos_reopened', a.id)
+      return details(conn, req, (await alertOf(conn, req)))
+    })
+  })
+
+  // « Un mot pour les autres » : l'auteur de « en sécurité » seulement ; null ou vide l'efface.
+  app.put('/sos/:id/note', { schema: { body: NOTE } }, async (req) => {
+    const raw = req.body.text
+    const text = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : ''
+    if ([...text].length > NOTE_MAX) throw new HttpError(400, 'Texte trop long.', 'note_too_long')
+    return withTransaction(db, async (conn) => {
+      const a = await alertOf(conn, req, { lock: true })
+      if (a.status !== 'resolved' || a.resolved_by !== req.user.id) throw new HttpError(409, 'Seul celui qui a terminé l’alerte écrit ce mot.', 'sos_note_refused')
+      const sealed = text ? sealField(text, config.dataKey, noteAad(a.id)) : null
+      await conn.query('UPDATE sos_alerts SET note_enc = $2 WHERE id = $1', [a.id, sealed])
+      return details(conn, req, { ...a, note_enc: sealed })
     })
   })
 }

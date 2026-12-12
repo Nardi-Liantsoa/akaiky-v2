@@ -140,8 +140,8 @@ test('prise en charge : la première gagne, un member la prend, les autres la vo
   assert.equal(view.handledBy.isMe, false)
   assert.deepEqual(view.events.map((e) => e.kind), ['seen', 'coming', 'handled'])
   assert.equal(view.events.filter((e) => e.isMe).length, 1)
-  // Prise en charge : la position n'est plus envoyée.
-  assert.equal((await position(fy.device, a.id)).statusCode, 409)
+  // Prise en charge : la position continue (« En direct » pour qui arrive) jusqu'à « en sécurité » ou 15 min.
+  assert.equal((await position(fy.device, a.id)).statusCode, 200)
   // Simultanées : une seule gagne.
   const b = (await open(fy.device)).json()
   const results = await Promise.all([act(owner, b.id, 'handle'), act(manager, b.id, 'handle')])
@@ -241,7 +241,7 @@ test('alertes en cours de la famille : ouvertes et prises en charge, jamais annu
   assert.equal((await act(owner, d.id, 'handle')).statusCode, 200)
   const seen = await list(member)
   assert.deepEqual(seen.map((x) => [x.id, x.status]).sort(), [[a.id, 'active'], [d.id, 'handled']].sort())
-  assert.deepEqual(Object.keys(seen[0]).sort(), ['cancelledAt', 'childId', 'coming', 'endsAt', 'handledAt', 'id', 'startedAt', 'status'])
+  assert.deepEqual(Object.keys(seen[0]).sort(), ['cancelledAt', 'childId', 'coming', 'endsAt', 'handledAt', 'id', 'resolvedAt', 'startedAt', 'status'])
   // « Papa arrive » : le premier membre actuel qui a dit « J'arrive », vu par chacun (isMe pour lui seul).
   assert.equal(seen.find((x) => x.id === a.id).coming, null)
   assert.equal((await act(owner, a.id, 'coming')).statusCode, 200)
@@ -267,8 +267,11 @@ test('état de l’alerte pour son téléphone : active puis handled, sans nom n
   await position(fy.device, a.id)
   assert.equal((await act(owner, a.id, 'handle')).statusCode, 200)
   res = await deviceRead(fy.device, a.id)
-  assert.deepEqual(res.json(), { status: 'handled' })
+  assert.deepEqual(res.json(), { status: 'handled', tracking: true })
   assert.doesNotMatch(res.body, /lat|lng|name|Utilisateur/)
+  // « En sécurité » : lu « handled » par une coque antérieure, `resolved` arrête la position.
+  assert.equal((await act(owner, a.id, 'resolve')).statusCode, 200)
+  assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'handled', resolved: true })
 
   // Autre téléphone (même famille, autre enfant) : 404, comme une alerte inconnue.
   const mia = await pairedChild(owner, 'Mia')
@@ -434,4 +437,62 @@ test('SOS hors ligne : autre famille 404 (journal et déroulé), inconnu ou mal 
   assert.ok([403, 404].includes((await readRun(admin, runId)).statusCode))
   // Le téléphone ne lit pas les déroulés par la route des membres.
   assert.ok([401, 403].includes((await native(ctx.app, 'GET', `/api/sos-runs/${runId}`, { token: fy.device.accessToken })).statusCode))
+})
+
+// Revue « SOS pris en charge » (12/12/2026) : « Rasoa est en sécurité », un mot pour les autres, rouvrir.
+const note = (u, id, text) => call(ctx.app, 'PUT', `/api/sos/${id}/note`, { cookie: u.cookie, body: { text } })
+test('en sécurité : tout membre termine ; position refusée, plus au bandeau, famille prévenue ; mot et rouvrir réservés à son auteur', async () => {
+  const { owner, manager, member, fy } = await famille()
+  await pushToken(owner)
+  await pushToken(manager)
+  const a = (await open(fy.device)).json()
+  assert.equal((await act(manager, a.id, 'handle')).statusCode, 200)
+  const done = await act(manager, a.id, 'resolve')
+  assert.equal(done.statusCode, 200, done.body)
+  const view = done.json()
+  assert.equal(view.status, 'resolved')
+  assert.equal(view.resolvedBy.isMe, true)
+  assert.equal(view.canReopen, true)
+  assert.equal(view.note, null)
+  // Rejoué : rendu tel quel, rien d'écrit deux fois.
+  assert.equal((await act(owner, a.id, 'resolve')).json().resolvedBy.isMe, false)
+  assert.equal((await act(owner, a.id, 'resolve')).json().canReopen, false)
+  const pos = await position(fy.device, a.id)
+  assert.equal(pos.statusCode, 409)
+  assert.equal(pos.json().code, 'sos_closed')
+  assert.deepEqual((await call(ctx.app, 'GET', '/api/families/me/sos', { cookie: member.cookie })).json().alerts, [])
+  assert.equal((await act(member, a.id, 'coming')).json().code, 'sos_closed')
+  assert.equal((await outbox(a.id, 'sos_resolved')).length, 2)
+  // Le mot : son auteur seul, 140 caractères, chiffré, effacé par null.
+  assert.equal((await note(owner, a.id, 'Coucou')).statusCode, 409)
+  assert.equal((await note(manager, a.id, 'x'.repeat(141))).statusCode, 400)
+  assert.equal((await call(ctx.app, 'PUT', `/api/sos/${a.id}/note`, { cookie: manager.cookie, body: { text: 'a', other: 1 } })).statusCode, 400)
+  const written = await note(manager, a.id, '  Téléphone tombé, tout va bien  ')
+  assert.equal(written.statusCode, 200, written.body)
+  assert.equal(written.json().note, 'Téléphone tombé, tout va bien')
+  assert.equal((await read(member, a.id)).json().note, 'Téléphone tombé, tout va bien')
+  const { rows: [row] } = await ctx.db.query('SELECT note_enc FROM sos_alerts WHERE id = $1', [a.id])
+  assert.ok(!String(row.note_enc).includes('tombé'), 'chiffré')
+  // Au journal : lue « prise en charge » (bundle antérieur), par qui l'a prise.
+  const log = (await call(ctx.app, 'GET', `/api/children/${fy.kid.id}/journal?kind=sos`, { cookie: owner.cookie })).json().items
+  assert.equal(log.find((i) => i.id === a.id).status, 'handled')
+  // Rouvrir : un autre membre non ; son auteur oui, le mot effacé ; après 10 min, non.
+  assert.equal((await act(owner, a.id, 'reopen')).json().code, 'sos_reopen_refused')
+  const back = await act(manager, a.id, 'reopen')
+  assert.equal(back.statusCode, 200, back.body)
+  assert.equal(back.json().status, 'handled')
+  assert.equal(back.json().note, null)
+  assert.equal((await act(manager, a.id, 'reopen')).json().code, 'sos_not_resolved')
+  await act(manager, a.id, 'resolve')
+  await ctx.db.query("UPDATE sos_alerts SET resolved_at = now() - interval '11 minutes' WHERE id = $1", [a.id])
+  assert.equal((await read(manager, a.id)).json().canReopen, false)
+  assert.equal((await act(manager, a.id, 'reopen')).json().code, 'sos_reopen_refused')
+  // Annulée par l'enfant : pas de « en sécurité » ; autre famille : 404.
+  const c = (await open(fy.device)).json()
+  await cancel(fy.device, c.id)
+  assert.equal((await act(owner, c.id, 'resolve')).json().code, 'sos_cancelled')
+  const other = await newUser(ctx)
+  await family(other)
+  for (const kind of ['resolve', 'reopen']) assert.equal((await act(other, a.id, kind)).statusCode, 404)
+  assert.equal((await note(other, a.id, 'x')).statusCode, 404)
 })

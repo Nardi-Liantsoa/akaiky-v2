@@ -9,7 +9,7 @@ import { FirebaseMessaging, type DeliveredNotification, type FirebaseMessagingPl
 // (hors ligne, alerte inconnue de la liste), le serveur est relu et la notification reste.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TAG = /^sos-([0-9a-f-]{36})$/i
-const SOS_TYPES = new Set(['sos', 'sos_cancelled'])
+const SOS_TYPES = new Set(['sos', 'sos_cancelled', 'sos_resolved'])
 const NATIVE_MS = 3000
 
 // Alerte d'une notification du volet : étiquette `sos-<id>` (Android), `data` (iOS).

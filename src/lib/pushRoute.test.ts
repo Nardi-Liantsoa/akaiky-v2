@@ -11,6 +11,7 @@ describe('boutons des notifications (NAR-311)', () => {
     expect(intentForPush({ type: 'sos', id: SOS, action: 'coming' }, 'tap')).toEqual({ to: { name: 'sos', params: { id: SOS }, query: { action: 'coming' } } })
     // Simple toucher : l'alerte, sans action.
     expect(intentForPush({ type: 'sos', id: SOS }, 'tap')).toEqual({ to: { name: 'sos', params: { id: SOS } } })
+    expect(intentForPush({ type: 'sos_resolved', id: SOS }, 'tap')).toEqual({ to: { name: 'sos', params: { id: SOS } } })
     // Bouton d'un autre type, inconnu ou mal formé : ignoré.
     for (const a of ['read', 'delete', 'https://evil.example', '__proto__', '']) {
       expect(intentForPush({ type: 'sos', id: SOS }, a)).toEqual({ to: { name: 'sos', params: { id: SOS } } })

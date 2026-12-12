@@ -1,7 +1,8 @@
 import { api } from './http'
 
 // SOS en ligne (NAR-248, NAR-249). La position n'est jamais dans une URL ni un journal.
-export type SosStatus = 'active' | 'cancelled' | 'handled' | 'ended'
+// resolved : « en sécurité » (revue « SOS pris en charge », 12/12/2026).
+export type SosStatus = 'active' | 'cancelled' | 'resolved' | 'handled' | 'ended'
 export interface SosSummary {
   id: string
   childId: string
@@ -9,6 +10,8 @@ export interface SosSummary {
   endsAt: string
   cancelledAt: string | null
   handledAt: string | null
+  // Serveur antérieur : absent.
+  resolvedAt?: string | null
   status: SosStatus
   // Premier membre qui a dit « J'arrive » (GET /families/me/sos seulement ; serveur antérieur : absent).
   coming?: { name: string, isMe: boolean } | null
@@ -29,6 +32,10 @@ export interface SosRun { startedAt: string, outcome: SosRunOutcome, steps: SosR
 export interface SosRunDetails extends SosRun { id: string, childId: string, alertId: string | null }
 export interface SosDetails extends SosSummary {
   handledBy: { name: string | null, isMe: boolean } | null
+  resolvedBy?: { name: string | null, isMe: boolean } | null
+  // « Un mot pour les autres », écrit par celui qui a terminé l'alerte.
+  note?: string | null
+  canReopen?: boolean
   position: { lat: number, lng: number, accuracyM: number, recordedAt: string } | null
   events: SosEvent[]
   runs?: SosRun[]
@@ -38,4 +45,5 @@ const one = (id: string) => `/sos/${encodeURIComponent(id)}`
 export const activeSos = () => api.get<{ alerts: SosSummary[] }>('/families/me/sos')
 export const getSos = (id: string) => api.get<SosDetails>(one(id))
 export const getSosRun = (id: string) => api.get<SosRunDetails>(`/sos-runs/${encodeURIComponent(id)}`)
-export const markSos = (id: string, kind: 'seen' | 'coming' | 'handle') => api.post<SosDetails>(`${one(id)}/${kind}`, {})
+export const markSos = (id: string, kind: 'seen' | 'coming' | 'handle' | 'resolve' | 'reopen') => api.post<SosDetails>(`${one(id)}/${kind}`, {})
+export const setSosNote = (id: string, text: string | null) => api.put<SosDetails>(`${one(id)}/note`, { text })
