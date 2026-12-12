@@ -5,7 +5,7 @@ import { colorToken, type AvatarColor } from '../../lib/avatar'
 // Cercle familial animé (maquette « Cercle familial animé », 12/12/2026) : l'enfant au centre, chaque contact sur sa
 // propre orbite en pointillés ; plus il est haut dans l'ordre d'appel, plus il est grand, proche et relié par un lien
 // épais. L'enfant « appelle » ses contacts un à un dans cet ordre (un point part du centre, le contact sonne). Places
-// libres : cercle en pointillés et « + ». Sans bouton (ni rejouer ni pause) ni texte dessous (décisions utilisateur) ;
+// libres : cercle en pointillés et « + ». Les autres contacts ne sont jamais estompés pendant un appel. Sans bouton (ni rejouer ni pause) ni texte dessous (décisions utilisateur) ;
 // mouvement réduit : image fixe. Purement décoratif : la liste dessous porte l'information.
 interface Person { id: string, name: string, color: AvatarColor }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
@@ -76,7 +76,6 @@ function frame(now: number) {
     const sc = pop((sec - st) / 0.6)
     const g = groups.value[k]
     set(g, 'transform', `translate(${x} ${y}) scale(${sc * hi * w}) rotate(${calling && ph > 0.4 ? Math.sin(ph * 80) * 6 * (1 - ph) : 0})`)
-    if (g) g.style.opacity = p && ck >= 0 && !calling ? '0.55' : '1'
     const lp = ease((sec - st - 0.3) / 0.6), r0 = 92, r1 = p ? 46 * w : 32, len = R - r0 - r1
     const l = links.value[k]
     set(l, 'x1', C + r0 * ca); set(l, 'y1', C + r0 * sa)
