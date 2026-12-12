@@ -50,11 +50,12 @@ const set = (e: Element | undefined | null, k: string, v: string | number) => { 
 let raf = 0
 let t0 = 0
 // Chargement (retours du 12/12/2026) : le premier contact apparaît, puis tous les autres sortent en même temps de
-// sous lui et glissent sur le cercle jusqu'à leur place, chacun à sa vitesse (les plus prioritaires arrivent les
-// premiers) ; les places libres ensuite. Doux, sans rebond ; rien ne tourne ; l'animation s'arrête une fois tout en place.
+// sous lui et glissent sur le cercle, dans le sens des aiguilles d'une montre, jusqu'à leur place, chacun à sa vitesse
+// (proportionnelle à la distance) ; les places libres ensuite. Doux, sans rebond ; rien ne tourne ; l'animation s'arrête une fois tout en place.
 const FIRST = 0.4
 const OUT = 0.9
-const durOf = (k: number) => 0.7 + k * 0.22
+// Même durée pour tous : chacun va d'autant plus vite que sa place est loin ; ils s'éventaillent sans se chevaucher.
+const durOf = (_k: number) => 1.1
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 const endOfPeople = () => OUT + durOf(Math.max(1, props.people.length - 1))
 const startOf = (k: number) => (k < props.people.length ? (k === 0 ? FIRST : OUT) : endOfPeople() + (k - props.people.length) * 0.1)
@@ -68,7 +69,8 @@ function frame(now: number) {
     let deg = target, grow = smooth((sec - st) / 0.6)
     if (p && k > 0) {
       const from = angles.value[0] ?? target
-      const delta = ((target - from + 540) % 360) - 180
+      // Tous dans le même sens, celui des aiguilles d'une montre (retour du 12/12/2026).
+      const delta = (target - from + 360) % 360
       const q = smooth((sec - st) / durOf(k))
       deg = from + delta * q
       grow = sec < st ? 0 : 0.35 + 0.65 * q
