@@ -338,12 +338,20 @@ export async function childStatusRoutes(app) {
               EXISTS (SELECT 1 FROM device_alerts a WHERE a.child_id = $1 AND a.family_id = $2 AND a.kind = 'silent'
                         AND a.opened_at < days.stop AND (a.closed_at IS NULL OR a.closed_at > days.start)) AS silent
          FROM days ORDER BY days.day`, [child.id, own.familyId])
-    return {
-      days: rows.map((r) => ({
-        day: r.day,
-        state: !r.paired ? 'none' : r.silent || !r.seen ? 'silent' : r.gap ? 'gaps' : 'reachable'
-      }))
+    // Début de l'historique : premier repère « seen » gardé pour l'enfant. Avant lui, aucune donnée
+    // (téléphone relié avant que le serveur ne note les signaux, ou repères purgés) : « none », jamais
+    // « muet ». Sans aucun repère, un téléphone relié n'a jamais répondu : « silent ».
+    const { rows: [first] } = await db.query(
+      `SELECT to_char(min(day), 'YYYY-MM-DD') AS day FROM device_status_events
+        WHERE child_id = $1 AND family_id = $2 AND kind = 'seen'`, [child.id, own.familyId])
+    // Muet = aucun signal du jour. Un jour qui a répondu mais avec un trou ou une alerte « silence »
+    // (même de quelques minutes) : « quelques coupures ».
+    const state = (r) => {
+      if (!r.paired || (first.day && r.day < first.day)) return 'none'
+      if (!r.seen) return 'silent'
+      return r.gap || r.silent ? 'gaps' : 'reachable'
     }
+    return { days: rows.map((r) => ({ day: r.day, state: state(r) })) }
   })
 
 }

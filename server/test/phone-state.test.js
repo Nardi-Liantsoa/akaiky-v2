@@ -159,7 +159,7 @@ test('phone-events : paramètres, isolation, jour choisi', async () => {
   assert.equal(rows[0].n, 1, 'un repère par jour')
 })
 
-test('phone-days : 12 jours, none avant l\'appairage, silent sans signal ou alerte silence, gaps, reachable', async () => {
+test('phone-days : 12 jours, none avant l\'appairage ou le premier signal, silent sans signal, gaps (trou ou alerte silence), reachable', async () => {
   const { owner, kid, device } = await familyWithChild()
   const other = await familyWithChild()
   assert.equal((await days(other.owner, kid.id)).statusCode, 404)
@@ -183,10 +183,18 @@ test('phone-days : 12 jours, none avant l\'appairage, silent sans signal ou aler
   const list = res.json().days
   assert.equal(list.length, 12)
   const states = list.map((d) => d.state)
-  // Jours -11 à -6 : pas encore relié ; -5 : relié sans signal ; -4 : trou ; -3 : alerte silence ; -2, -1 : rien ; aujourd'hui : joignable.
+  // Jours -11 à -6 : pas encore relié ; -5 : relié, avant le premier signal noté (aucune donnée) ; -4 : trou ;
+  // -3 : signal et alerte silence d'une minute (coupure, pas muet) ; -2, -1 : aucun signal ; aujourd'hui : joignable.
   assert.deepEqual(states.slice(0, 6), ['none', 'none', 'none', 'none', 'none', 'none'])
-  assert.deepEqual(states.slice(6), ['silent', 'gaps', 'silent', 'silent', 'silent', 'reachable'])
+  assert.deepEqual(states.slice(6), ['none', 'gaps', 'gaps', 'silent', 'silent', 'reachable'])
   assert.match(list[11].day, /^\d{4}-\d{2}-\d{2}$/)
+})
+
+test('phone-days : téléphone relié qui n\'a jamais envoyé de signal, muet chaque jour depuis l\'appairage', async () => {
+  const { owner, kid, device } = await familyWithChild()
+  await ctx.db.query(`UPDATE child_devices SET created_at = now() - interval '2 days' WHERE id = $1`, [device.device.id])
+  const states = (await days(owner, kid.id)).json().days.map((d) => d.state)
+  assert.deepEqual(states.slice(8), ['none', 'silent', 'silent', 'silent'])
 })
 
 test('rétention : événements de plus de 30 jours purgés, les autres gardés', async () => {

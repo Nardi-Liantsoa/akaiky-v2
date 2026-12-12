@@ -620,8 +620,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   arrière-plan seulement), et un repère `seen` par téléphone et par jour de Madagascar. Routes (tout membre, autre famille 404) :
   `GET /api/children/:id/status` (relevés détaillés par téléphone, `airplaneSince`, versions), `GET /api/children/:id/phone-events`
   (`day` = `today` ou AAAA-MM-JJ des 30 derniers jours, sinon 400 ; jour de Madagascar, plus récents d'abord, 50 au plus, jamais
-  `seen`), `GET /api/children/:id/phone-days` (aucun paramètre ; 12 jours : `none` aucun téléphone relié ce jour-là, `silent` alerte
-  « silence » ce jour-là ou relié sans aucun signal, `gaps` au moins un `gap`, sinon `reachable`). Purge à 30 jours. Écran :
+  `seen`), `GET /api/children/:id/phone-days` (aucun paramètre ; 12 jours : `none` aucun téléphone relié ce jour-là ou jour antérieur au premier repère `seen` gardé de l'enfant (pas d'historique, jamais « muet »), `silent` relié sans aucun signal ce jour-là, `gaps` signal avec au moins un `gap` ou une alerte « silence », sinon `reachable` ; revue du 12/12/2026). Purge à 30 jours. Écran :
   six tuiles (batterie pleine / en charge / normale / faible ; Wi-Fi et qualité, « Wi-Fi coupé · Données mobiles » si le dernier
   mouvement du jour est une perte, aucun réseau ; opérateur, génération et barres, « SIM retirée · Depuis » ; sonnerie ; mode
   avion, « Avion + Wi-Fi » ; stockage : « Presque plein » sous 1 Go, « Stockage plein » sous 300 Mo, avec barre), carte du haut
