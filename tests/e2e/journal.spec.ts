@@ -323,18 +323,25 @@ test('carte semaine et calendrier : jour choisi, bornes, dernier SOS du mois, re
   api.handlers[`GET /api/children/${FY.id}/journal/days`] = () => ({ body: { days: [{ day: '2026-11-05', sos: true }, { day: '2026-11-17', sos: false }, { day: '2026-11-18', sos: false }] } })
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
-  // Mercredi 18 novembre : la semaine du lundi 12 au mercredi 18 (7 jours finissant aujourd'hui), jamais demain.
+  // Mercredi 18 novembre : la semaine du lundi 16 au dimanche 22 (maquette du 12/12/2026), jours à venir désactivés.
   const week = page.getByRole('list', { name: 'Jours de la semaine' }).getByRole('button')
   await expect(week).toHaveCount(7)
-  await expect(week.last()).toHaveAccessibleName(/18 novembre/)
-  await expect(week.last()).toHaveAttribute('aria-pressed', 'true')
+  await expect(week.first()).toHaveAccessibleName(/16 novembre/)
+  await expect(week.last()).toHaveAccessibleName(/22 novembre/)
+  await expect(week.last()).toBeDisabled()
+  await expect(week.nth(2)).toHaveAccessibleName(/18 novembre/)
+  await expect(week.nth(2)).toHaveAttribute('aria-pressed', 'true')
+  await expect(week.nth(2)).toHaveClass(/\btoday\b/)
+  await expect(page.locator('.week-of')).toHaveText('Semaine du 16 novembre')
   expect((await week.first().boundingBox())!.height).toBeGreaterThanOrEqual(48)
   // Point d'activité sous les jours rendus par le serveur.
   await expect(page.locator('.days li').first()).toBeVisible()
   await expect(page.locator('.week .day .mark.on')).toHaveCount(2)
   // Plus de flèches de semaine ni de bouton calendrier dans la carte : le mois y reste, pour les lecteurs d'écran.
   await expect(page.getByRole('region', { name: 'Jour affiché' }).getByRole('heading', { name: 'Novembre 2026' })).toHaveClass(/visually-hidden/)
-  await expect(page.getByRole('region', { name: 'Jour affiché' }).getByRole('button')).toHaveCount(7)
+  // Les 7 jours et « Voir le mois », qui ouvre le calendrier.
+  await expect(page.getByRole('region', { name: 'Jour affiché' }).getByRole('button')).toHaveCount(8)
+  await expect(page.getByRole('region', { name: 'Jour affiché' }).getByRole('button', { name: 'Voir le mois' })).toHaveAttribute('aria-haspopup', 'dialog')
   await expect(page.getByText('Fy a appelé Papa')).toHaveCount(0)
 
   await page.getByRole('button', { name: /17 novembre/ }).click()
@@ -391,11 +398,13 @@ test('carte semaine : minuit passé, aujourd’hui suit', async ({ page }) => {
   await mockApi(page, api.handlers)
   await page.goto('/espace/journal')
   const week = page.getByRole('list', { name: 'Jours de la semaine' }).getByRole('button')
-  await expect(week.last()).toHaveAccessibleName(/18 novembre/)
+  const pressed = page.getByRole('list', { name: 'Jours de la semaine' }).getByRole('button', { pressed: true })
+  await expect(pressed).toHaveAccessibleName(/18 novembre/)
+  await expect(week.nth(3)).toBeDisabled()
   const before = api.days.length
   await page.clock.runFor(3 * 60_000)
-  await expect(week.last()).toHaveAccessibleName(/19 novembre/)
-  await expect(week.last()).toHaveAttribute('aria-pressed', 'true')
+  await expect(pressed).toHaveAccessibleName(/19 novembre/)
+  await expect(week.nth(3)).toBeEnabled()
   await expect(page.locator('.head-day')).toHaveText('Jeudi 19 novembre')
   // Aujourd'hui relu au serveur (toujours « today »).
   await expect.poll(() => api.days.length).toBeGreaterThan(before)

@@ -20,6 +20,8 @@ const t = useT()
 const bounds = computed(() => dayBounds(props.todayKey))
 const days = computed(() => weekDays(props.modelValue, props.todayKey))
 const month = computed(() => formatMonthYear(props.modelValue.slice(0, 7), locale.value))
+// « Semaine du 7 décembre » : jour et mois du lundi de la semaine affichée.
+const weekStartLabel = computed(() => formatLongDate(dayDate(days.value[0]), locale.value).split(' ').slice(1).join(' '))
 const inRange = (d: string) => d >= bounds.value.min && d <= bounds.value.max
 const long = (d: string) => formatLongDate(dayDate(d), locale.value)
 function pick(d: string) { if (inRange(d) && d !== props.modelValue) emit('update:modelValue', d) }
@@ -84,10 +86,15 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
   <section class="week card" :aria-label="t.parent.log.dayPicker.label">
     <!-- Canvas, board 02 (NAR-294) : la semaine seule, en barrettes colorées ; le calendrier s'ouvre par la date de l'en-tête. -->
     <h2 class="visually-hidden">{{ month }}</h2>
+    <!-- Maquette du 12/12/2026 : « Semaine du 7 décembre » et « Voir le mois » (le calendrier du mois). -->
+    <div class="week-head">
+      <span class="week-of">{{ t.parent.log.live.weekOf(weekStartLabel) }}</span>
+      <button type="button" class="see-month" aria-haspopup="dialog" @click="show($event)">{{ t.parent.log.live.seeMonth }}<AppIcon name="chevron-right" :size="18" /></button>
+    </div>
     <ul ref="strip" class="days" :aria-label="t.parent.log.live.weekLabel">
       <li v-for="d in days" :key="d">
         <button
-          type="button" class="day" :class="{ on: d === modelValue }" :disabled="!inRange(d)"
+          type="button" class="day" :class="{ on: d === modelValue, today: d === todayKey }" :disabled="!inRange(d)"
           :aria-pressed="d === modelValue" :aria-label="long(d)" @click="pick(d)"
         >
           <span v-if="d === modelValue" class="sel" aria-hidden="true" />
@@ -198,7 +205,15 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
   list-style: none;
 }
 .day .mark {
-  min-height: 6px;
+  /* Maquette du 12/12/2026 : une barrette sous chaque jour, grise sans activité, verte avec, rouge avec un SOS. */
+  width: 18px;
+  height: 4px;
+  min-height: 4px;
+  border-radius: 2px;
+  background: var(--k-line, #e8e3da);
+}
+.day:disabled .mark {
+  visibility: hidden;
 }
 .day {
   max-width: 48px;
@@ -275,8 +290,43 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
 .day.on .wd {
   color: inherit;
 }
+.week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.week-of {
+  color: var(--k-mute, #5b5f6b);
+  font-size: 14px;
+  font-weight: 800;
+}
+.see-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-green-ink, #206b4a);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.see-month :deep(svg) {
+  color: inherit !important;
+}
+/* Aujourd'hui : contour en tirets (maquette du 12/12/2026). */
+.day.today:not(.on) {
+  outline: 2px dashed var(--k-green, #206b4a);
+  outline-offset: -2px;
+}
 .day:disabled {
-  color: var(--text-mute);
+  /* Jours à venir : grisés clair, comme dans le calendrier du mois. */
+  color: #c2bcb1;
   cursor: default;
 }
 .cal {

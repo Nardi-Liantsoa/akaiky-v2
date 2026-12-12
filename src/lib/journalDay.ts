@@ -48,8 +48,9 @@ export function clampDay(raw: string, now: Date | string = new Date()): string |
 // si elle déborde sur l'avenir, les 7 jours qui finissent aujourd'hui (on ne montre jamais demain).
 export function weekDays(selected: string, todayKey: string): string[] {
   const weekday = (noon(selected).getUTCDay() + 6) % 7
-  let start = shiftDay(selected, -weekday)
-  if (shiftDay(start, 6) > todayKey) start = shiftDay(todayKey, -6)
+  // Toujours du lundi au dimanche (maquette du 12/12/2026) : les jours à venir sont affichés, grisés.
+  void todayKey
+  const start = shiftDay(selected, -weekday)
   return Array.from({ length: 7 }, (_, i) => shiftDay(start, i))
 }
 

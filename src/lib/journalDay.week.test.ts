@@ -5,8 +5,8 @@ describe('weekDays', () => {
   it('lundi à dimanche du jour choisi', () => {
     expect(weekDays('2026-12-02', '2026-12-11')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'])
   })
-  it('semaine en cours : les 7 jours qui finissent aujourd’hui', () => {
-    expect(weekDays('2026-12-09', '2026-12-11')).toEqual(['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'])
+  it('semaine en cours : du lundi au dimanche, jours à venir compris', () => {
+    expect(weekDays('2026-12-10', '2026-12-12')).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'])
   })
   it('dimanche aujourd’hui : la semaine entière', () => {
     expect(weekDays('2026-12-13', '2026-12-13')[0]).toBe('2026-12-07')
