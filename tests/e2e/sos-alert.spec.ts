@@ -26,6 +26,7 @@ async function setup(page: Page, { family = FAMILY, alert = details(), handle }:
     [`POST /api/sos/${SOS_ID}/coming`]: () => { current = { ...current, events: [{ kind: 'coming', at: new Date().toISOString(), name: USER.name, isMe: true }] }; return { body: current } },
     [`POST /api/sos/${SOS_ID}/resolve`]: () => { current = { ...current, status: 'resolved', resolvedAt: new Date().toISOString(), resolvedBy: { name: USER.name, isMe: true }, note: null, canReopen: true }; return { body: current } },
     [`POST /api/sos/${SOS_ID}/reopen`]: () => { current = { ...current, status: 'handled', resolvedAt: null, resolvedBy: null, note: null, canReopen: false }; return { body: current } },
+    [`POST /api/sos/${SOS_ID}/release`]: () => { current = { ...current, status: 'active', handledAt: null, handledBy: null, events: [...(current as { events: object[] }).events, { kind: 'released', at: new Date(Date.now() + 1000).toISOString(), name: USER.name, isMe: true }] }; return { body: current } },
     [`PUT /api/sos/${SOS_ID}/note`]: () => { current = { ...current, note: 'Téléphone tombé' }; return { body: current } },
     [`POST /api/sos/${SOS_ID}/handle`]: () => {
       if (handle) return handle()
@@ -227,4 +228,17 @@ test('« Fy est en sécurité » : écran Terminé, mot enregistré, rouvrir ram
   expect(calls.filter((r) => r.method() === 'PUT' && r.url().endsWith('/note'))).toHaveLength(1)
   await page.getByRole('button', { name: 'Rouvrir l’alerte' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Vous allez vers Fy' })).toBeVisible()
+})
+
+test('« Je ne peux plus y aller » : retour à l’alerte, « Je m’en occupe » et « J’arrive » de nouveau proposés', async ({ page }) => {
+  const { calls } = await setup(page)
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  await page.getByRole('button', { name: 'Je m’en occupe' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Vous allez vers Fy' })).toBeVisible()
+  await page.getByRole('button', { name: 'Je ne peux plus y aller' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Fy a besoin d’aide' })).toBeVisible()
+  await expect(page.getByText('Vous ne pouvez plus y aller')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Je m’en occupe' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /J’arrive/ })).toBeEnabled()
+  expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/release'))).toHaveLength(1)
 })

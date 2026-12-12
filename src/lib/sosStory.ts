@@ -30,7 +30,7 @@ export function sosStory(a: Pick<SosDetails, 'startedAt' | 'events' | 'runs'>, c
   for (const [i, e] of a.events.entries()) {
     if (e.kind === 'seen') continue
     const who = e.name || s.someone
-    const text = e.kind === 'handled' ? (e.isMe ? s.storyHandledMe : s.storyHandled(who)) : (e.isMe ? s.storyComingMe : s.storyComing(who))
+    const text = e.kind === 'released' ? (e.isMe ? s.releasedMe : s.released(who)) : e.kind === 'handled' ? (e.isMe ? s.storyHandledMe : s.storyHandled(who)) : (e.isMe ? s.storyComingMe : s.storyComing(who))
     lines.push({ key: `ev-${i}`, at: Date.parse(e.at), text, strong: e.kind === 'handled' })
   }
   return lines.filter((l) => Number.isFinite(l.at)).sort((x, y) => x.at - y.at)

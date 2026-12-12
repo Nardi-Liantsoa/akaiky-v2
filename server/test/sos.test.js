@@ -263,12 +263,13 @@ test('état de l’alerte pour son téléphone : active puis handled, sans nom n
   const a = (await open(fy.device)).json()
   let res = await deviceRead(fy.device, a.id)
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { status: 'active' })
+  assert.deepEqual(res.json(), { status: 'active', coming: null })
   await position(fy.device, a.id)
   assert.equal((await act(owner, a.id, 'handle')).statusCode, 200)
   res = await deviceRead(fy.device, a.id)
-  assert.deepEqual(res.json(), { status: 'handled', tracking: true })
-  assert.doesNotMatch(res.body, /lat|lng|name|Utilisateur/)
+  assert.deepEqual(res.json(), { status: 'handled', tracking: true, coming: { name: null } })
+  // Jamais de position ni le nom du compte (seulement le nom de contact connu de l'enfant, ici aucun).
+  assert.doesNotMatch(res.body, /lat|lng|Utilisateur/)
   // « En sécurité » : lu « handled » par une coque antérieure, `resolved` arrête la position.
   assert.equal((await act(owner, a.id, 'resolve')).statusCode, 200)
   assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'handled', resolved: true })
@@ -495,4 +496,50 @@ test('en sécurité : tout membre termine ; position refusée, plus au bandeau, 
   await family(other)
   for (const kind of ['resolve', 'reopen']) assert.equal((await act(other, a.id, kind)).statusCode, 404)
   assert.equal((await note(other, a.id, 'x')).statusCode, 404)
+})
+
+// Revue « SOS pris en charge » : « Je ne peux plus y aller » et « Papa arrive » sur le téléphone de l'enfant.
+test('je ne peux plus y aller : prise en charge levée, famille prévenue, bandeau sans lui ; revenir remet l’heure', async () => {
+  const { owner, manager, member, fy } = await famille()
+  await pushToken(owner)
+  const a = (await open(fy.device)).json()
+  assert.equal((await act(member, a.id, 'release')).json().code, 'sos_not_coming')
+  assert.equal((await act(manager, a.id, 'coming')).statusCode, 200)
+  assert.equal((await act(manager, a.id, 'handle')).statusCode, 200)
+  const out = await act(manager, a.id, 'release')
+  assert.equal(out.statusCode, 200, out.body)
+  assert.equal(out.json().status, 'active')
+  assert.equal(out.json().handledBy, null)
+  assert.ok(out.json().events.some((e) => e.kind === 'released' && e.isMe))
+  assert.equal((await outbox(a.id, 'sos_released')).length, 1)
+  const list = (await call(ctx.app, 'GET', '/api/families/me/sos', { cookie: owner.cookie })).json().alerts
+  assert.equal(list.find((x) => x.id === a.id).coming, null)
+  // Un autre peut la prendre ; lui peut revenir (« J'arrive » à nouveau compté).
+  assert.equal((await act(owner, a.id, 'handle')).statusCode, 200)
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal((await act(manager, a.id, 'coming')).statusCode, 200)
+  assert.equal((await call(ctx.app, 'GET', '/api/families/me/sos', { cookie: owner.cookie })).json().alerts.find((x) => x.id === a.id).coming.isMe, false)
+  // Terminée : plus de retrait.
+  await act(owner, a.id, 'resolve')
+  assert.equal((await act(manager, a.id, 'release')).json().code, 'sos_closed')
+  const other = await newUser(ctx)
+  await family(other)
+  assert.equal((await act(other, a.id, 'release')).statusCode, 404)
+})
+
+test('téléphone de l’enfant : qui arrive, nommé par son contact lié (sinon null), jamais après un retrait', async () => {
+  const { owner, manager, fy } = await famille()
+  const a = (await open(fy.device)).json()
+  assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'active', coming: null })
+  assert.equal((await act(manager, a.id, 'coming')).statusCode, 200)
+  assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'active', coming: { name: null } })
+  // Contact lié au gestionnaire dans la liste de l'enfant : son nom de contact.
+  const { rows: [m] } = await ctx.db.query('SELECT id FROM users WHERE email = $1', [manager.email])
+  const added = await call(ctx.app, 'POST', `/api/children/${fy.kid.id}/contacts`, { cookie: owner.cookie, body: { name: 'Papa', phone: '+261341111111', memberUserId: m.id } })
+  assert.equal(added.statusCode, 201, added.body)
+  const res = await deviceRead(fy.device, a.id)
+  assert.deepEqual(res.json(), { status: 'active', coming: { name: 'Papa' } })
+  assert.doesNotMatch(res.body, /261|@/)
+  await act(manager, a.id, 'release')
+  assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'active', coming: null })
 })

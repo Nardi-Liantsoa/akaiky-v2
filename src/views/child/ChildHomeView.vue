@@ -499,12 +499,15 @@ async function readSos() {
 }
 // SOS en ligne (NAR-248) : alerte et position envoyées aux parents par le serveur, en plus
 // du SOS hors ligne et sans jamais l'attendre.
+const sosComing = ref<{ name: string | null } | null>(null)
 const sosOnline = createSosOnline({
   post: (path, body) => session.post(path, body ?? {}),
   get: (path) => session.get(path),
   // Un parent a pris en charge l'alerte (NAR-254) : le service natif arrête la cascade.
   onHandled: () => { handledPending = true; void sendHandled() },
   onOpened: (id) => { onlineAlertId = id; linkOnline() },
+  // « Papa arrive » sur l'écran du SOS (revue « SOS pris en charge »).
+  onComing: (c) => { sosComing.value = c },
   fix: () => AkaikyLocation.currentPosition(),
   cancelFix: () => AkaikyLocation.cancel(),
   uuid: uuidV4
@@ -536,7 +539,7 @@ async function runSos() {
   // relancé dans ses 15 min) : la même, c'est le même appel à l'aide.
   nativeRunId = null
   handledPending = false
-  if (!sosOnline.active()) onlineAlertId = null
+  if (!sosOnline.active()) { onlineAlertId = null; sosComing.value = null }
   // Lancé d'abord, sans attente : rien ici ne retarde le SOS hors ligne ci-dessous. Gardé même
   // si le service natif refuse ou passe à l'appel direct : l'enfant a demandé de l'aide.
   if (Capacitor.isNativePlatform() && state.value.kind === 'paired') sosOnline.start()
@@ -871,7 +874,7 @@ const text = computed(() => {
       <SosButton @trigger="sos" />
     </footer>
     <UnlockPanel v-if="unlocking" :hash="parentHash" @close="unlocking = false" @unlocked="onUnlocked" />
-    <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :emergency="emergency" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
+    <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
   </main>
   <!-- Écrans sans famille (attente, erreur, téléphone retiré ; planche 09, NAR-241) : le message
        pour l'enfant au centre ; les actions des parents dans une seule carte ; les secours en bas

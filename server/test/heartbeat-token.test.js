@@ -223,7 +223,7 @@ test('jeton « signal de vie » : lit l’état de l’alerte de SON téléphone
   // Natif : sans origine.
   let r = await read(alertA.id, { authorization: `Heartbeat ${token}` })
   assert.equal(r.statusCode, 200, r.body)
-  assert.deepEqual(r.json(), { status: 'active' })
+  assert.deepEqual(r.json(), { status: 'active', coming: null })
   // Alerte d'un autre téléphone : 404 ; page web (autre origine) : refusée.
   assert.equal((await read(alertB.id, { authorization: `Heartbeat ${token}` })).statusCode, 404)
   assert.equal((await read(alertA.id, { authorization: `Heartbeat ${token}`, origin: 'https://evil.example' })).statusCode, 403)

@@ -8,14 +8,15 @@ function setup(over: { post?: (path: string, body?: unknown) => Promise<unknown>
   const calls: [string, unknown][] = []
   const get = vi.fn(over.get ?? (async () => ({ status: 'active' })))
   const onHandled = vi.fn()
+  const onComing = vi.fn()
   const post = vi.fn(over.post ?? (async (path: string) => (path === '/device/sos' ? { id: 'sos-1', status: 'active' } : { ok: true })))
   const fix = vi.fn(over.fix ?? (async () => FIX))
   const s = createSosOnline({
     post: async (path, body) => { calls.push([path, body]); return post(path, body) },
-    get, onHandled,
+    get, onHandled, onComing,
     fix, cancelFix: vi.fn(async () => {}), uuid: () => 'c-1'
   })
-  return { s, post, get, onHandled, fix, calls, paths: () => calls.map(([p]) => p) }
+  return { s, post, get, onHandled, onComing, fix, calls, paths: () => calls.map(([p]) => p) }
 }
 const flush = () => vi.advanceTimersByTimeAsync(0)
 
@@ -193,6 +194,21 @@ describe('createSosOnline', () => {
     await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
     expect(t.s.active()).toBe(false)
     expect(t.onHandled).toHaveBeenCalledTimes(1)
+  })
+
+  it('qui arrive : transmis à chaque lecture de l’état (nom de contact, sinon null) ; personne : null', async () => {
+    let res: Record<string, unknown> = { status: 'active', coming: { name: 'Papa' } }
+    const t = setup({ get: async () => res })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onComing).toHaveBeenLastCalledWith({ name: 'Papa' })
+    res = { status: 'active', coming: { name: 42 } }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onComing).toHaveBeenLastCalledWith({ name: null })
+    res = { status: 'active', coming: null }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onComing).toHaveBeenLastCalledWith(null)
   })
 
   it('position refusée (alerte close) : l’état dit si c’est une prise en charge', async () => {
