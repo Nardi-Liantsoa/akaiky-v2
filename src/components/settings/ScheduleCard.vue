@@ -109,7 +109,8 @@ function close() {
 const toggleDay = (d: number) => { days.value ^= 1 << d }
 const crossesMidnight = computed(() => {
   const a = fromTimeInput(start.value), b = fromTimeInput(end.value)
-  return a !== null && b !== null && b < a
+  // Fin à 00:00 : la journée finit à minuit, pas le lendemain.
+  return a !== null && b !== null && b < a && b !== 0
 })
 
 function input(): ScheduleInput | null {
@@ -242,7 +243,7 @@ let grabX = 0
 // Poignées qui se touchent (moins de 5 % d'écart) : celle du dessus serait toujours prise ; le sens du geste choisit
 // (retour du 12/12/2026) : vers la gauche l'heure la plus tôt, vers la droite la plus tard.
 function grab(which: 'start' | 'end', e: PointerEvent) {
-  const close = Math.abs(pct(startMin.value) - pct(endMin.value)) < 5
+  const close = Math.abs(pct(startMin.value) - pct(endAt.value)) < 5
   draggingHandle = close ? 'auto' : which
   grabX = e.clientX
   if (!close) focusEnd.value = which
@@ -253,8 +254,7 @@ function slide(e: PointerEvent) {
   if (draggingHandle === 'auto') {
     if (Math.abs(e.clientX - grabX) < 3) return
     const left = e.clientX < grabX
-    const dayShape = endMin.value > startMin.value
-    draggingHandle = left === dayShape ? 'start' : 'end'
+    draggingHandle = left === dayShape.value ? 'start' : 'end'
     focusEnd.value = draggingHandle
   }
   const r = track.value.getBoundingClientRect()
@@ -266,6 +266,9 @@ function slide(e: PointerEvent) {
 const release = () => { draggingHandle = null }
 const pct = (m: number) => (m / 1440) * 100
 const span = computed(() => (endMin.value - startMin.value + 1440) % 1440)
+// Fin à minuit (00:00) : la fin de la journée, poignée tout à droite ; la plage reste « de jour ».
+const endAt = computed(() => (endMin.value === 0 ? 1440 : endMin.value))
+const dayShape = computed(() => endAt.value > startMin.value)
 
 // Horloge de 24 h (canvas, board 08) : un arc par plage active aujourd'hui (et la fin d'une plage de nuit
 // commencée la veille), à la couleur de sa place dans la liste ; aiguille à l'heure de Madagascar.
@@ -490,13 +493,13 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
             <input id="schedule-end" :value="end" class="visually-hidden" type="time" step="900" required :aria-label="t.schedules.end" @input="end = ($event.target as HTMLInputElement).value" />
             <div ref="track" class="slider" aria-hidden="true" @pointermove="slide" @pointerup="release" @pointercancel="release">
               <span v-for="o in othersParts" :key="o.key" class="s-other" :style="{ left: `${o.left}%`, width: `${o.width}%` }" />
-              <template v-if="endMin > startMin"><span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${pct(endMin - startMin)}%` }" /></template>
+              <template v-if="dayShape"><span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${pct(endAt - startMin)}%` }" /></template>
               <template v-else>
                 <span class="s-range" :style="{ left: `${pct(startMin)}%`, width: `${100 - pct(startMin)}%` }" />
                 <span class="s-range" :style="{ left: '0%', width: `${pct(endMin)}%` }" />
               </template>
               <span class="s-handle" :style="{ left: `${pct(startMin)}%` }" @pointerdown="grab('start', $event)" />
-              <span class="s-handle" :style="{ left: `${pct(endMin)}%` }" @pointerdown="grab('end', $event)" />
+              <span class="s-handle" :style="{ left: `${pct(endAt)}%` }" @pointerdown="grab('end', $event)" />
             </div>
             <div class="s-axis" aria-hidden="true"><span v-for="h in [0, 6, 12, 18, 24]" :key="h">{{ t.schedules.hourMark(h) }}</span></div>
             <span v-if="others.length" class="s-others">{{ t.schedules.alreadyPlanned(others[0].label, hhmm(others[0].startMin), hhmm(others[0].endMin)) }}</span>

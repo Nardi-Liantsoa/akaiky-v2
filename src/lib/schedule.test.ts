@@ -115,6 +115,12 @@ describe('slideHandle', () => {
     expect(slideHandle('end', 300, 480, 960)).toBe(495)
     expect(slideHandle('end', 1440, 480, 960)).toBe(0)
   })
+  it('fin à minuit (00:00) : la fin de la journée ; la fin ne repasse jamais avant le début', () => {
+    expect(slideHandle('end', 990, 1125, 0)).toBe(1140)
+    expect(slideHandle('end', 1440, 1125, 0)).toBe(0)
+    expect(slideHandle('start', 1440, 1125, 0)).toBe(1425)
+    expect(slideHandle('start', 300, 1125, 0)).toBe(300)
+  })
   it('plage de nuit (21:00 → 06:30) : garde sa forme', () => {
     expect(slideHandle('start', 300, 1260, 390)).toBe(405)
     expect(slideHandle('end', 1300, 1260, 390)).toBe(1245)

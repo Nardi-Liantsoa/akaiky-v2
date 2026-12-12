@@ -236,4 +236,10 @@ test('réglette : poignées collées, glisser à gauche bouge le début, à droi
   await expect(page.locator('#schedule-end')).toHaveValue('08:15')
   await drag(1, 0.95)
   await expect(page.locator('#schedule-end')).toHaveValue('22:45')
+  // Fin tout à droite (minuit), puis ramenée à gauche : elle s'arrête après le début, jamais avant.
+  await drag(1, 1.02)
+  await expect(page.locator('#schedule-end')).toHaveValue('00:00')
+  await drag(1, 0.05)
+  await expect(page.locator('#schedule-end')).toHaveValue('05:00')
+  await expect(page.locator('#schedule-start')).toHaveValue('04:45')
 })

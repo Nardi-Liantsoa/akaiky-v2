@@ -102,6 +102,8 @@ export const visibleContacts = <T extends { parent?: boolean }>(contacts: readon
 // tout à droite vaut minuit (0). `v` : minutes de 0 à 1440, au pas de 15.
 export function slideHandle(which: 'start' | 'end', v: number, start: number, end: number): number {
   const STEP = 15
+  // Fin à minuit (0) : la fin de la journée (24:00), pas une plage de nuit (retour du 12/12/2026).
+  if (end === 0) end = 1440
   if (end > start) {
     if (which === 'start') return Math.max(0, Math.min(v, end - STEP))
     const e = Math.min(1440, Math.max(v, start + STEP))
