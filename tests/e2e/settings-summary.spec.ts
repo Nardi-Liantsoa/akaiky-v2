@@ -89,10 +89,10 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await mockApi(page, { ...base, 'GET /api/children': () => ({ body: [FY, TIANA] }) })
   await page.goto('/espace/reglages')
   await expect(row(page, 'Contacts autorisés')).toContainText('3 contacts sur 6')
-  // Plusieurs enfants (board 24) : une rangée pour choisir sur le résumé ; Tiana, ses propres états.
-  const kids = page.getByRole('group', { name: 'Choisir l’enfant' })
-  await kids.getByRole('button', { name: /^Tiana/ }).click()
-  await expect(kids.getByRole('button', { name: /^Tiana/ })).toHaveAttribute('aria-pressed', 'true')
+  // Plusieurs enfants : même sélecteur que le Journal (décision du 12/12/2026) ; Tiana, ses propres états.
+  await page.locator('.head-switch .switch').click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Tiana/ }).click()
+  await expect(page.locator('.head-switch .switch')).toContainText('Tiana')
   await expect(row(page, 'Contacts autorisés')).toContainText('1 contact sur 6')
   await expect(row(page, 'SOS')).toContainText('Sirène')
   await expect(row(page, 'Code parent')).toContainText('Pas encore défini')
@@ -106,7 +106,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await expect(tabs(page).getByRole('link', { name: 'Réglages' })).toHaveAttribute('aria-current', 'page')
   await page.getByRole('link', { name: 'Retour aux réglages' }).click()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
-  await expect(kids.getByRole('button', { name: /^Tiana/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.head-switch .switch')).toContainText('Tiana')
   await expect(row(page, 'SOS')).toContainText('Sirène')
   // Le contrôle de retour est un retour dans l'historique (pas de doublon empilé) : la
   // section est devant, et non derrière.
@@ -124,7 +124,7 @@ test('ouvrir une section, revenir (contrôle de retour, puis retour de l’histo
   await expect(page.getByRole('button', { name: /Enfant affiché : Fy/ })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages$/)
-  await expect(kids.getByRole('button', { name: /^Fy/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.head-switch .switch')).toContainText('Fy')
   await expect(row(page, 'Plages horaires')).toContainText('École')
 })
 

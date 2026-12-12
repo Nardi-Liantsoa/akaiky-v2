@@ -20,6 +20,8 @@ const t = useT()
 const bounds = computed(() => dayBounds(props.todayKey))
 const days = computed(() => weekDays(props.modelValue, props.todayKey))
 const month = computed(() => formatMonthYear(props.modelValue.slice(0, 7), locale.value))
+// « Semaine du 7 décembre » : jour et mois du lundi de la semaine affichée.
+const weekStartLabel = computed(() => formatLongDate(dayDate(days.value[0]), locale.value).split(' ').slice(1).join(' '))
 const inRange = (d: string) => d >= bounds.value.min && d <= bounds.value.max
 const long = (d: string) => formatLongDate(dayDate(d), locale.value)
 function pick(d: string) { if (inRange(d) && d !== props.modelValue) emit('update:modelValue', d) }
@@ -73,6 +75,9 @@ const monthSummary = computed(() => t.value.parent.log.live.monthSummary(inMonth
 const lastSos = computed(() => inMonth.value.filter(([, m]) => m === 'sos').map(([d]) => d).sort().at(-1) ?? null)
 const formatWeekdayDay = (d: string) => { const w = formatLongDate(dayDate(d), locale.value).split(' ')[0]; return `${w.charAt(0).toLocaleUpperCase()}${w.slice(1)} ${Number(d.slice(8))}` }
 function choose(d: string) { pick(d); open.value = false }
+// Classe de la case : « active » pour un jour avec activité, jamais « on » (réservé au jour choisi :
+// bug du 12/12/2026, les jours actifs paraissaient choisis).
+const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on' ? 'active' : m ?? 'calm' }
 </script>
 
 <template>
@@ -81,10 +86,15 @@ function choose(d: string) { pick(d); open.value = false }
   <section class="week card" :aria-label="t.parent.log.dayPicker.label">
     <!-- Canvas, board 02 (NAR-294) : la semaine seule, en barrettes colorées ; le calendrier s'ouvre par la date de l'en-tête. -->
     <h2 class="visually-hidden">{{ month }}</h2>
+    <!-- Maquette du 12/12/2026 : « Semaine du 7 décembre » et « Voir le mois » (le calendrier du mois). -->
+    <div class="week-head">
+      <span class="week-of">{{ t.parent.log.live.weekOf(weekStartLabel) }}</span>
+      <button type="button" class="see-month" aria-haspopup="dialog" @click="show($event)">{{ t.parent.log.live.seeMonth }}<AppIcon name="chevron-right" :size="18" /></button>
+    </div>
     <ul ref="strip" class="days" :aria-label="t.parent.log.live.weekLabel">
       <li v-for="d in days" :key="d">
         <button
-          type="button" class="day" :class="{ on: d === modelValue }" :disabled="!inRange(d)"
+          type="button" class="day" :class="{ on: d === modelValue, today: d === todayKey }" :disabled="!inRange(d)"
           :aria-pressed="d === modelValue" :aria-label="long(d)" @click="pick(d)"
         >
           <span v-if="d === modelValue" class="sel" aria-hidden="true" />
@@ -99,7 +109,8 @@ function choose(d: string) { pick(d); open.value = false }
     <div class="cal">
       <div class="cal-nav">
         <button type="button" class="nav-btn" :disabled="!canPrev" :aria-label="t.parent.log.live.prevMonth" @click="shownMonth = shiftMonth(shownMonth, -1)"><AppIcon name="chevron-left" :size="20" /></button>
-        <span class="cal-month" aria-live="polite">{{ monthSummary }}</span>
+        <!-- Le résumé du mois est déjà sous le titre de la feuille : pas de doublon ici. -->
+        <span class="cal-month" />
         <button type="button" class="nav-btn" :disabled="!canNext" :aria-label="t.parent.log.live.nextMonth" @click="shownMonth = shiftMonth(shownMonth, 1)"><AppIcon name="chevron-right" :size="20" /></button>
       </div>
       <div class="grid">
@@ -107,7 +118,7 @@ function choose(d: string) { pick(d); open.value = false }
         <template v-for="(d, i) in grid" :key="d ?? `e${i}`">
           <span v-if="!d" />
           <button
-            v-else type="button" class="cell" :class="[marks.get(d) ?? 'calm', { on: d === modelValue, future: d > todayKey }]" :disabled="!inRange(d)"
+            v-else type="button" class="cell" :class="[cellMark(d), { picked: d === modelValue, today: d === todayKey, future: d > todayKey }]" :disabled="!inRange(d)"
             :aria-pressed="d === modelValue" :aria-label="long(d)" @click="choose(d)"
           >{{ Number(d.slice(8)) }}</button>
         </template>
@@ -194,7 +205,15 @@ function choose(d: string) { pick(d); open.value = false }
   list-style: none;
 }
 .day .mark {
-  min-height: 6px;
+  /* Maquette du 12/12/2026 : une barrette sous chaque jour, grise sans activité, verte avec, rouge avec un SOS. */
+  width: 18px;
+  height: 4px;
+  min-height: 4px;
+  border-radius: 2px;
+  background: var(--k-line, #e8e3da);
+}
+.day:disabled .mark {
+  visibility: hidden;
 }
 .day {
   max-width: 48px;
@@ -235,8 +254,8 @@ function choose(d: string) { pick(d); open.value = false }
 }
 .day.on .mark.on,
 .day.on .mark.sos,
-.cell.on .mark.on,
-.cell.on .mark.sos {
+.cell.picked .mark.on,
+.cell.picked .mark.sos {
   background: var(--accent-ink, var(--k-card, #fff));
 }
 .legend {
@@ -271,8 +290,43 @@ function choose(d: string) { pick(d); open.value = false }
 .day.on .wd {
   color: inherit;
 }
+.week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.week-of {
+  color: var(--k-mute, #5b5f6b);
+  font-size: 14px;
+  font-weight: 800;
+}
+.see-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-green-ink, #206b4a);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.see-month :deep(svg) {
+  color: inherit !important;
+}
+/* Aujourd'hui : contour en tirets (maquette du 12/12/2026). */
+.day.today:not(.on) {
+  outline: 2px dashed var(--k-green, #206b4a);
+  outline-offset: -2px;
+}
 .day:disabled {
-  color: var(--text-mute);
+  /* Jours à venir : grisés clair, comme dans le calendrier du mois. */
+  color: #c2bcb1;
   cursor: default;
 }
 .cal {
@@ -338,12 +392,11 @@ function choose(d: string) { pick(d); open.value = false }
   cursor: pointer;
 }
 .cell.today {
-  border-color: var(--journal-green);
+  /* Aujourd'hui : contour en tirets, distinct de la date choisie (bordure pleine). */
+  outline: 2px dashed var(--k-green, #206b4a);
+  outline-offset: -4px;
 }
-.cell.on {
-  background: var(--journal-green);
-  color: var(--accent-ink, #fff);
-}
+
 .cell:disabled {
   color: var(--text-mute);
   font-weight: 600;
@@ -411,7 +464,7 @@ function choose(d: string) { pick(d); open.value = false }
 .cell.calm {
   background: var(--k-bg, #f6f3ee);
 }
-.cell.on {
+.cell.active {
   background: #b9dcc8;
 }
 .cell.sos {
@@ -422,11 +475,24 @@ function choose(d: string) { pick(d); open.value = false }
   background: none;
   color: #c2bcb1;
 }
-.cell.on.on,
+.cell.picked,
 .cell[aria-pressed='true'] {
-  background: var(--k-green, #206b4a);
-  color: #fff;
+  /* Date choisie : un petit point vert sous le chiffre, sans fond ni bordure ; la case garde la teinte du jour
+     (décision du 12/12/2026). */
+  position: relative;
   font-weight: 900;
+}
+.cell.picked::after,
+.cell[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--k-green, #206b4a);
 }
 .legend .sw {
   display: inline-block;
@@ -484,6 +550,8 @@ function choose(d: string) { pick(d); open.value = false }
   font-weight: 700;
 }
 .today-btn {
+  /* Même écart que sous la légende (14 px) : les deux boutons du bas ne se touchent plus. */
+  margin-top: 14px;
   min-height: 52px;
   border: 0;
   border-radius: 16px;

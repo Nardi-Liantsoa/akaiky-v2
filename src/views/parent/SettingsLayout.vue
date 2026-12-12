@@ -10,14 +10,9 @@ import { useT } from '../../composables/useT'
 import SettingsView from './SettingsView.vue'
 import { sectionTitle, SETTINGS_SECTIONS } from '../../lib/settingsSections'
 import { children, loadChildren, selectChild, selectedChild } from '../../store/children'
-import { accentToken, initial, tintToken } from '../../lib/avatar'
 import { formatLongDate } from '../../lib/format'
 import { locale } from '../../composables/useT'
 import { loadContacts } from '../../store/contacts'
-import { getSchedules, type Schedule } from '../../api/schedules'
-import { activeWindow } from '../../lib/schedule'
-import { TZ } from '../../lib/format'
-import { plageTitle } from '../../lib/plageTitle'
 import { canManage, family, loadFamily } from '../../store/family'
 import { useChildSlide } from '../../composables/useChildSlide'
 
@@ -61,20 +56,6 @@ const section = computed(() => route.meta.settingsSection)
 const showsCard = computed(() => family.status === 'ready' && children.status === 'ready' && !!current.value)
 // Canvas, boards 05 à 08 : sur téléphone, l'en-tête reprend la tuile (« Qui peut l'appeler », « Ses messages »,
 // « Ses applis », « Ses horaires ») ; le menu ordinateur garde le nom de la section.
-// Canvas, board 29 : sous chaque enfant de la rangée, la plage en cours (« À l'école »), sinon relié ou à relier.
-const kidPlages = ref<Record<string, Schedule[]>>({})
-watch(() => children.items.map((c) => c.id).join(','), async () => {
-  if (children.items.length < 2) return
-  for (const c of children.items) {
-    const res = await getSchedules(c.id).catch(() => null)
-    if (res) kidPlages.value = { ...kidPlages.value, [c.id]: res }
-  }
-}, { immediate: true })
-function kidStatus(c: { id: string, phoneLastSeenAt: string | null }): string {
-  if (!c.phoneLastSeenAt) return t.value.parent.settings.toLink
-  const running = (kidPlages.value[c.id] ?? []).find((s) => s.enabled && activeWindow(new Date(), [s], TZ))
-  return running ? plageTitle(running.label, t.value) : t.value.parent.settings.linked
-}
 const heading = computed(() => {
   const l = t.value.parent.settings.live
   if (section.value && !desktop.value) {
@@ -128,18 +109,9 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
           <span class="over">{{ todayLine }}</span>
           <h1>{{ heading }}</h1>
         </span>
-        <span v-if="showsCard && current && children.items.length === 1" class="head-switch"><ChildSwitcher /></span>
+        <!-- Même sélecteur que le Journal (décision utilisateur du 12/12/2026), quel que soit le nombre d'enfants. -->
+        <span v-if="showsCard && current" class="head-switch"><ChildSwitcher /></span>
       </div>
-      <div v-if="!section && showsCard && children.items.length > 1" class="kids" role="group" :aria-label="t.parent.settings.pickChild">
-        <button
-          v-for="c in children.items" :key="c.id" type="button" class="kid" :class="{ on: c.id === current?.id }" :aria-pressed="c.id === current?.id"
-          :style="c.id === current?.id ? { background: tintToken(c.avatarColor) } : undefined" @click="selectChild(c.id)"
-        >
-          <span class="kid-av" aria-hidden="true" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': accentToken(c.avatarColor), background: c.phoneLastSeenAt ? accentToken(c.avatarColor) : 'transparent' }">{{ initial(c.firstName) }}</span>
-          <span class="kid-text"><strong>{{ c.firstName }}</strong><span>{{ kidStatus(c) }}</span></span>
-        </button>
-      </div>
-      <p v-if="!section && showsCard && children.items.length > 1" class="swipe-hint">{{ t.parent.settings.swipeHint }}</p>
     </template>
     <StatusBlock v-if="family.status === 'ready' && children.status === 'error'" state="error" :text="t.children.loadError" @retry="loadChildren(true)" />
     <template v-else-if="family.status === 'ready' && children.status === 'ready'">
@@ -175,71 +147,6 @@ watch(() => current.value?.id, (id) => { if (id) void loadContacts(id, true) }, 
   color: var(--k-mute, #5b5f6b);
   font-size: 14px;
   font-weight: 800;
-}
-.kids {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 8px;
-  padding: 6px;
-  border-radius: 22px;
-  background: var(--surface);
-}
-.kid {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 56px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 16px;
-  background: none;
-  color: var(--k-ink, #1f2330);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.kid-av {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  color: #fff;
-  font-weight: 900;
-  box-sizing: border-box;
-}
-.kid-av.dashed {
-  border: 3px dashed var(--ring);
-  color: var(--ring);
-}
-.kid-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  /* Prénom long en malgache (board C, NAR-311) : le texte passe sous l'initiale plutôt que d'être coupé. */
-  flex: 1 1 auto;
-}
-.kid {
-  flex-wrap: wrap;
-}
-.kid-text strong {
-  font-size: 16px;
-  font-weight: 900;
-}
-.kid-text span {
-  color: var(--k-mute, #5b5f6b);
-  font-size: 12px;
-  font-weight: 800;
-}
-.swipe-hint {
-  margin: 0 0 12px;
-  color: var(--k-mute, #5b5f6b);
-  font-size: 13px;
-  font-weight: 700;
-  text-align: center;
 }
 .home-row {
   display: flex;

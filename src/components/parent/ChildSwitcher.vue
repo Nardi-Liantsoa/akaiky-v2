@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { getChildStatus, type DeviceStatusInfo } from '../../api/devices'
+import { netOnline } from '../../lib/netOnline'
+import { phoneTone } from '../../lib/phoneTone'
+import { activeSosFor } from '../../store/sosAlerts'
 import { RouterLink } from 'vue-router'
 import { useT } from '../../composables/useT'
 import AppIcon from '../ui/AppIcon.vue'
@@ -27,7 +31,28 @@ const current = computed(selectedChild)
 const now = ref(Date.now())
 const clock = setInterval(() => { now.value = Date.now() }, 60_000)
 onBeforeUnmount(() => clearInterval(clock))
-const phoneState = computed(() => { const s = current.value?.phoneLastSeenAt; return !s ? 'none' : now.value - Date.parse(s) < 20 * 60_000 ? 'on' : 'off' })
+// Pastille : même règle et mêmes couleurs que la carte de l'accueil et « Son téléphone » (phoneTone, décision
+// utilisateur du 12/12/2026) : alertes du serveur, SOS en cours, parent sans Internet ; état relu chaque minute.
+const status = ref<DeviceStatusInfo[] | null>(null)
+async function loadStatus(id: string | undefined) {
+  if (!id || !current.value?.phoneLastSeenAt) { status.value = null; return }
+  const res = await getChildStatus(id).catch(() => null)
+  if (id === current.value?.id) status.value = res ? res.devices : null
+}
+watch(() => current.value?.id, (id) => { status.value = null; void loadStatus(id) }, { immediate: true })
+const statusTimer = setInterval(() => { void loadStatus(current.value?.id) }, 60_000)
+onBeforeUnmount(() => clearInterval(statusTimer))
+const phoneState = computed(() => {
+  const c = current.value
+  if (!c?.phoneLastSeenAt) return 'none'
+  const d = status.value?.[0]
+  return phoneTone({
+    sos: !!activeSosFor(c.id), parentOffline: !netOnline.value,
+    alerts: status.value ? status.value.flatMap((x) => x.alerts.map((a) => a.kind)) : null,
+    lastSeenAt: Date.parse(c.phoneLastSeenAt) || null, now: now.value,
+    batteryPct: d?.batteryPct ?? null, charging: d?.charging ?? null
+  })
+})
 function pick(id: string) {
   selectChild(id)
   open.value = false
@@ -38,8 +63,7 @@ function pick(id: string) {
   <button v-if="current" type="button" class="switch" :class="{ log: true }" :aria-label="t.children.switchLabel(current.firstName) + ` (${t.children.switcher.phoneState[phoneState]})`" aria-haspopup="dialog" @click="show">
     <span class="av">
       <ChildAvatar :name="current.firstName" :color="current.avatarColor" :size="32" />
-      <!-- Journal et Réglages (« Journal plus vivant », 11/12/2026) : état du téléphone sur l'avatar : vert s'il a été vu depuis moins de 20 min,
-           orange au-delà, gris s'il n'est pas relié (dit aussi dans le nom du bouton). -->
+      <!-- Journal et Réglages : état du téléphone sur l'avatar, même pastille que l'accueil (phoneTone) ; gris s'il n'est pas relié. -->
       <span class="online" :class="phoneState" aria-hidden="true" />
     </span>
     <span v-if="!props.compact" class="name">{{ current.firstName }}</span>
@@ -98,13 +122,18 @@ function pick(id: string) {
   height: 14px;
   border: 2.5px solid var(--surface);
   border-radius: 50%;
-  background: var(--journal-online);
+  background: #9aa0aa;
 }
-.online.off {
-  background: var(--accent-orange-deep);
+/* Mêmes couleurs que la pastille de la carte de l'accueil et de « Son téléphone ». */
+.online.on {
+  background: #2f9e64;
 }
-.online.none {
-  background: var(--text-mute);
+.online.warn {
+  background: var(--k-orange, #e07b39);
+}
+.online.sos,
+.online.lost {
+  background: var(--sos, #c7342b);
 }
 .list {
   display: grid;

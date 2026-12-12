@@ -405,7 +405,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
   background: var(--sos, #c7342b);
 }
 .sig.off {
-  background: #8a8478;
+  background: #9aa0aa;
 }
 /* Pastilles de statut (PDF du 12/12/2026) : l'anneau du téléphone prend la teinte de l'état. */
 .mini.ring-on { box-shadow: 0 0 0 4px #c6e6d3; }
