@@ -15,6 +15,46 @@ export interface CirclePerson { id: string, name: string, color: AvatarColor, pa
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: CirclePerson[], max: number, replay?: number, addTo?: object | null, editTo?: ((id: string) => object) | null }>()
 const router = useRouter()
 const openEdit = (id: string) => { if (props.editTo) void router.push(props.editTo(id) as Parameters<typeof router.push>[0]) }
+// Changer l'ordre (retour du 12/12/2026) : appui long sur une bulle, glissée sur une autre, les deux échangent leur
+// place ; seulement dans le même groupe (parents ou autres), sinon elle revient. Appui court : la fiche.
+const emit = defineEmits<{ swap: [from: string, to: string] }>()
+const svgEl = ref<SVGSVGElement | null>(null)
+const drag = ref<{ id: string, x: number, y: number, target: string | null } | null>(null)
+let press: { id: string, x: number, y: number, timer: ReturnType<typeof setTimeout> | null, moved: boolean } | null = null
+const toSvg = (e: PointerEvent) => {
+  const m = svgEl.value?.getScreenCTM()
+  if (!m) return { x: 0, y: 0 }
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+  return { x: p.x, y: p.y }
+}
+const sameGroup = (a: string, b: string) => props.people.find((p) => p.id === a)?.parent === props.people.find((p) => p.id === b)?.parent
+function down(e: PointerEvent, id: string) {
+  if (!props.editTo) return
+  svgEl.value?.setPointerCapture?.(e.pointerId)
+  press = { id, x: e.clientX, y: e.clientY, moved: false, timer: null }
+  press.timer = setTimeout(() => {
+    if (!press || press.moved) return
+    const n = nodes.value.find((x) => x.id === id)
+    if (n) drag.value = { id, x: n.x, y: n.y, target: null }
+  }, 280)
+}
+function move(e: PointerEvent) {
+  if (!press) return
+  if (!drag.value) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press.moved = true; return }
+  const p = toSvg(e)
+  const near = nodes.value.filter((n) => n.id !== drag.value!.id).map((n) => ({ n, d: Math.hypot(n.x - p.x, n.y - p.y) })).sort((a, b) => a.d - b.d)[0]
+  drag.value = { ...drag.value, x: p.x, y: p.y, target: near && near.d < 40 && sameGroup(drag.value.id, near.n.id) ? near.n.id : null }
+}
+function up() {
+  if (!press) return
+  if (press.timer) clearTimeout(press.timer)
+  const d = drag.value
+  if (d) { if (d.target) emit('swap', d.id, d.target); drag.value = null } else if (!press.moved) openEdit(press.id)
+  press = null
+}
+function cancel() { if (press?.timer) clearTimeout(press.timer); press = null; drag.value = null }
+const drawn = computed(() => (drag.value ? [...nodes.value.filter((n) => n.id !== drag.value!.id), ...nodes.value.filter((n) => n.id === drag.value!.id)] : nodes.value))
+const at = (n: { id: string, x: number, y: number }) => (drag.value?.id === n.id ? { x: drag.value.x, y: drag.value.y } : n)
 const t = useT()
 
 const CX = 180
@@ -53,7 +93,7 @@ watch(() => props.replay, () => { void nextTick(play) })
   <div class="family-circle">
     <p class="lead">{{ C.subtitle }}</p>
     <div :key="run" class="stage" :class="{ still }">
-      <svg viewBox="0 0 360 368" aria-hidden="true">
+      <svg ref="svgEl" viewBox="0 0 360 368" aria-hidden="true" @pointermove="move" @pointerup="up" @pointercancel="cancel">
         <circle class="rg" style="animation-delay: .35s" :cx="CX" :cy="CY" r="150" fill="#FBF6EF" stroke="#E9DFD0" stroke-width="1.5" />
         <circle class="rg" style="animation-delay: .25s" :cx="CX" :cy="CY" r="110" fill="#F8EFE3" stroke="#E5D6C2" stroke-width="1.5" />
         <circle class="rg" style="animation-delay: .15s" :cx="CX" :cy="CY" r="72" fill="#F5E6D4" stroke="#E0CAAE" stroke-width="1.5" />
@@ -77,7 +117,11 @@ watch(() => props.replay, () => { void nextTick(play) })
           </g>
         </g>
         <!-- Contacts, du centre vers leur place -->
-        <g v-for="n in nodes" :key="n.id" :transform="`translate(${n.x} ${n.y})`" :class="{ tap: !!editTo }" @click="openEdit(n.id)">
+        <g
+          v-for="n in drawn" :key="n.id" :transform="`translate(${at(n).x} ${at(n).y})`" :class="{ tap: !!editTo, lifted: drag?.id === n.id, target: drag?.target === n.id }"
+          @pointerdown="down($event, n.id)"
+        >
+          <circle v-if="drag?.target === n.id" :r="n.size / 2 + 10" fill="none" stroke="#2F7356" stroke-width="3" stroke-dasharray="6 5" />
           <g class="ct" :style="{ '--dx': `${n.dx}px`, '--dy': `${n.dy}px`, animationDelay: `${0.55 + n.k * 0.12}s` }">
             <circle :r="n.size / 2 + 4" fill="#fff" />
             <circle :r="n.size / 2" :fill="fill(n.color)" />
@@ -171,6 +215,11 @@ watch(() => props.replay, () => { void nextTick(play) })
 }
 .tap {
   cursor: pointer;
+  touch-action: none;
+}
+.lifted {
+  cursor: grabbing;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.25));
 }
 .free {
   position: absolute;

@@ -393,7 +393,7 @@ const fr = {
   contacts: {
     newTitle: 'Nouveau contact', newSubtitle: (child: string, place: number, max: number) => `Pour ${child} · ${place}e place sur ${max}`,
     nameFor: (child: string) => `Son nom pour ${child}`, number: 'Numéro', alsoIs: 'C’est aussi…', nobody: 'Personne', itsColor: 'Sa couleur',
-    addNamed: (name: string) => `Ajouter ${name}`, rankShort: (n: number) => (n === 1 ? '1er' : `${n}e`), inSos: 'en cas de SOS',
+    addNamed: (name: string) => `Ajouter ${name}`, rankShort: (n: number) => (n === 1 ? '1er' : `${n}e`), rankOf: (n: number, total: number) => `${n === 1 ? '1er' : `${n}e`} sur ${total}`, inSos: 'en cas de SOS',
     callsWeek: (n: number): string => (n > 1 ? 'appels / 7 j' : 'appel / 7 j'), lastCall: 'dernier appel', sosOrder: 'Ordre en cas de SOS',
     afterName: (name: string) => `après ${name}`, firstCalled: 'appelé en premier', removeFrom: (name: string, child: string) => `Retirer ${name} des contacts de ${child}`,
     whoCanCall: 'Qui peut l’appeler', countOf: (n: number, max: number) => `${n} contact${n > 1 ? 's' : ''} sur ${max}`, parentPill: 'Parent',
@@ -1849,7 +1849,7 @@ const mg: Messages = {
   contacts: {
     newTitle: 'Olona vaovao', newSubtitle: (child: string, place: number, max: number) => `Ho an’i ${child} · toerana faha-${place} amin’ny ${max}`,
     nameFor: (child: string) => `Ny anarany ho an’i ${child}`, number: 'Laharana', alsoIs: 'Izy koa dia…', nobody: 'Tsy misy', itsColor: 'Ny lokony',
-    addNamed: (name: string) => `Ampio i ${name}`, rankShort: (n: number) => `${n}`, inSos: 'raha misy SOS',
+    addNamed: (name: string) => `Ampio i ${name}`, rankShort: (n: number) => `${n}`, rankOf: (n: number, total: number) => `Faha-${n} amin’ny ${total}`, inSos: 'raha misy SOS',
     callsWeek: (_n: number): string => 'antso / 7 a', lastCall: 'antso farany', sosOrder: 'Filaharana raha misy SOS',
     afterName: (name: string) => `aorian’i ${name}`, firstCalled: 'antsoina voalohany', removeFrom: (name: string, child: string) => `Esory amin’ny olon’i ${child} i ${name}`,
     whoCanCall: 'Iza no afaka miantso azy', countOf: (n: number, max: number) => `${n} amin’ny ${max}`, parentPill: 'Ray aman-dreny',
@@ -3237,7 +3237,7 @@ const en: Messages = {
   contacts: {
     newTitle: 'New contact', newSubtitle: (child: string, place: number, max: number) => `For ${child} · place ${place} of ${max}`,
     nameFor: (child: string) => `Their name for ${child}`, number: 'Number', alsoIs: 'This is also…', nobody: 'Nobody', itsColor: 'Their colour',
-    addNamed: (name: string) => `Add ${name}`, rankShort: (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`), inSos: 'in an SOS',
+    addNamed: (name: string) => `Add ${name}`, rankShort: (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`), rankOf: (n: number, total: number) => `${n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`} of ${total}`, inSos: 'in an SOS',
     callsWeek: (n: number) => (n === 1 ? 'call / 7 d' : 'calls / 7 d'), lastCall: 'last call', sosOrder: 'Order in an SOS',
     afterName: (name: string) => `after ${name}`, firstCalled: 'called first', removeFrom: (name: string, child: string) => `Remove ${name} from ${child}’s contacts`,
     whoCanCall: 'Who can call', countOf: (n: number, max: number) => `${n} of ${max} contacts`, parentPill: 'Parent',

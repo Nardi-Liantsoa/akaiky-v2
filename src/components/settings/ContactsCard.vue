@@ -61,6 +61,15 @@ const circlePeople = computed(() => base.value.map((c) => {
   return { id: c.id, name: c.name, color: c.avatarColor, parent, sub, recent: days !== null && days < 7, restricted: !parent }
 }))
 const L = computed(() => t.value.contacts.circle)
+// Deux bulles échangées dans le cercle (même groupe) : nouvel ordre enregistré.
+function swap(from: string, to: string) {
+  if (busy.value) return
+  const ids = base.value.map((c) => c.id)
+  const i = ids.indexOf(from), j = ids.indexOf(to)
+  if (i < 0 || j < 0) return
+  ;[ids[i], ids[j]] = [ids[j], ids[i]]
+  void save(ids)
+}
 const editTo = computed(() => (canManage() ? (id: string) => ({ name: 'contact', params: { childId: props.childId, id } }) : null))
 const addTo = computed(() => (canManage() ? { name: 'contact-nouveau', params: { childId: props.childId } } : null))
 const busy = ref(false)
@@ -196,7 +205,7 @@ async function save(ids: string[]): Promise<boolean> {
   <SectionCard class="contacts" flat :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="t.contacts.countOf(shown.length, contacts.max)">
     <!-- Canvas, board 05 (NAR-297) : l'enfant au centre de son cercle, ses contacts autour, places libres en pointillés. -->
     <!-- Maquette « Cercle familial animé » (12/12/2026) : chacun sur son orbite, l'enfant les appelle dans l'ordre. -->
-    <FamilyCircle :child-name="childName || '?'" :child-color="childColor" :people="circlePeople" :max="contacts.max" :replay="replay" :add-to="addTo" :edit-to="editTo" />
+    <FamilyCircle :child-name="childName || '?'" :child-color="childColor" :people="circlePeople" :max="contacts.max" :replay="replay" :add-to="addTo" :edit-to="editTo" @swap="swap" />
     <span class="visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <!-- Liste masquée pour l'instant (retour du 12/12/2026) : le cercle la remplace à l'écran ; gardée pour les lecteurs
