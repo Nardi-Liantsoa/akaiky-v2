@@ -3,9 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { colorToken, type AvatarColor } from '../../lib/avatar'
 
 // Cercle familial animé (maquette « Cercle familial animé », 12/12/2026) : l'enfant au centre, chaque contact sur sa
-// propre orbite en pointillés ; plus il est haut dans l'ordre d'appel, plus il est grand, proche et relié par un lien
-// épais. L'enfant « appelle » ses contacts un à un dans cet ordre (un point part du centre, le contact sonne). Places
-// libres : cercle en pointillés et « + », sans lien vers le centre. Les autres contacts ne sont jamais estompés pendant un appel. Sans bouton (ni rejouer ni pause) ni texte dessous (décisions utilisateur) ;
+// place ; plus il est haut dans l'ordre d'appel, plus il est grand. L'enfant « appelle » ses contacts un à un dans cet ordre (un point part du centre, le contact sonne). Places
+// libres : cercle en pointillés et « + ». Aucun lien tracé vers le centre (retour du 12/12/2026) ; seul le point d'appel le parcourt. Les autres contacts ne sont jamais estompés pendant un appel. Sans bouton (ni rejouer ni pause) ni texte dessous (décisions utilisateur) ;
 // mouvement réduit : image fixe. Purement décoratif : la liste dessous porte l'information.
 interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
@@ -14,7 +13,6 @@ const C = 300
 // Tous les contacts à la même distance, sans cercle tracé (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
 const ORBIT = 215
 const W = [1.18, 1.06, 0.96, 0.88, 0.8, 0.72]
-const LW = [6, 5, 4, 3.2, 2.5, 2]
 // Regroupés par rôle (retour du 12/12/2026) : les parents en haut, les autres contacts en bas, les places libres sur
 // les côtés. Angles en degrés (0 = droite, -90 = haut).
 const GAP = 38
@@ -39,7 +37,6 @@ const ctr = ref<SVGGElement | null>(null)
 const halo = ref<SVGCircleElement | null>(null)
 const cring = ref<SVGCircleElement | null>(null)
 const groups = ref<SVGGElement[]>([])
-const links = ref<SVGLineElement[]>([])
 const dots = ref<SVGCircleElement[]>([])
 const rip1 = ref<SVGCircleElement[]>([])
 const rip2 = ref<SVGCircleElement[]>([])
@@ -89,12 +86,7 @@ function frame(now: number) {
     const sc = pop((sec - st) / 0.6)
     const g = groups.value[k]
     set(g, 'transform', `translate(${x} ${y}) scale(${sc * hi * w}) rotate(${calling && ph > 0.4 ? Math.sin(ph * 80) * 6 * (1 - ph) : 0})`)
-    const lp = ease((sec - st - 0.3) / 0.6), r0 = 92, r1 = p ? 46 * w : 32, len = R - r0 - r1
-    const l = links.value[k]
-    set(l, 'x1', C + r0 * ca); set(l, 'y1', C + r0 * sa)
-    set(l, 'x2', C + (r0 + len * lp) * ca); set(l, 'y2', C + (r0 + len * lp) * sa)
-    set(l, 'stroke-width', p ? LW[k] + (calling ? 2 : 0) : 3)
-    set(l, 'opacity', p ? (calling ? 0.9 : 0.12 + (0.1 * LW[k]) / 6) * lp : 0.25 * lp)
+    const r0 = 92, r1 = p ? 46 * w : 32, len = R - r0 - r1
     if (p) {
       const dot = dots.value[k]
       if (calling && ph < 0.45) {
@@ -122,7 +114,7 @@ function start() {
 onMounted(start)
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 // Contacts changés (ajout, ordre) : l'animation repart, chacun à sa nouvelle place.
-watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; links.value = []; void Promise.resolve().then(start) })
+watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void Promise.resolve().then(start) })
 </script>
 
 <template>
@@ -132,9 +124,6 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).
         <radialGradient id="family-glow"><stop offset="0" stop-color="#d9875a" stop-opacity=".35" /><stop offset="1" stop-color="#d9875a" stop-opacity="0" /></radialGradient>
       </defs>
       <g>
-        <template v-for="(p, k) in slots" :key="`l${k}`">
-          <line v-if="p" :ref="(e) => { if (e) links[k] = e as SVGLineElement }" :x1="C" :y1="C" :x2="C" :y2="C" :stroke="fill(p.color)" stroke-width="3" stroke-linecap="round" opacity="0" />
-        </template>
       </g>
       <g>
       </g>
