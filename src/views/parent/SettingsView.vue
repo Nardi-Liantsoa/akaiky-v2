@@ -11,7 +11,8 @@ import { locale, useT } from '../../composables/useT'
 import { dayKey, formatClock, formatDay, formatShortDay, TZ } from '../../lib/format'
 import { configSync } from '../../lib/configSync'
 import { useConfigSync } from '../../composables/useConfigSync'
-import { activeWindow, clock, weekMinute } from '../../lib/schedule'
+import { activeWindow, clock, toTimeInput, weekMinute } from '../../lib/schedule'
+import { plageAround } from '../../lib/plageAround'
 import { QUICK_SLOTS, quickText } from '../../lib/quickMessages'
 import { accentToken, initial } from '../../lib/avatar'
 import { appsSummary, schedulesSummary, sectionTitle, SETTINGS_SECTIONS, sosSummary, templatesSummary, type SettingsSection } from '../../lib/settingsSections'
@@ -88,6 +89,10 @@ const appsData = computed(() => (state.apps.status === 'ready' ? state.apps.data
 const templateTexts = computed(() => (state.templates.status === 'ready'
   ? QUICK_SLOTS.map((slot) => quickText(slot, t.value.child.quick.texts, state.templates.data?.find((x) => x.slot === slot)?.text ?? null))
   : []))
+// Revue du 12/12/2026 : pendant une plage, la suivante d'aujourd'hui et combien d'autres encore ; frise : l'heure actuelle.
+const around = computed(() => plageAround(new Date(now.value), enabledSchedules.value, TZ))
+const nextToday = computed(() => (current.value && around.value.next?.dayOffset === 0 ? around.value.next : null))
+const nowPct = computed(() => ((weekMinute(new Date(now.value), TZ) % 1440) / 1440) * 100)
 // Couleurs des plages dans la frise et la légende (maquette : vert, puis bleu nuit).
 const PALETTE = ['var(--journal-green)', 'var(--settings-days)', 'var(--accent-orange-deep)', 'var(--accent-violet)']
 const scheduleSegments = computed(() => enabledSchedules.value.flatMap((s, k) => {
@@ -162,6 +167,10 @@ function retryAll() {
     <span class="hero-text">
       <strong>{{ current ? live.untilEnd(heroTitle, current.end) : heroTitle }}</strong>
       <span>{{ heroSentence }}</span>
+      <span v-if="nextToday" class="hero-next">
+        <span class="then-text">{{ live.thenShort(nextToday.label, toTimeInput(nextToday.startMin)) }}</span>
+        <RouterLink v-if="around.laterToday" class="hero-more" :to="{ name: route('schedules') }" :aria-label="live.moreLabel(around.laterToday)">{{ live.moreShort(around.laterToday) }}<AppIcon name="chevron-right" :size="14" /></RouterLink>
+      </span>
     </span>
   </section>
   <nav :aria-label="t.parent.settings.sectionsLabel" :aria-busy="busy">
@@ -192,7 +201,7 @@ function retryAll() {
       </li>
       <li>
         <RouterLink class="tile" :to="{ name: route('schedules') }">
-          <span class="frise" aria-hidden="true"><span v-for="(seg, k) in scheduleSegments" :key="k" class="seg" :style="{ left: `${seg.left}%`, width: `${seg.width}%`, background: seg.color }" /></span>
+          <span class="frise" aria-hidden="true"><span v-for="(seg, k) in scheduleSegments" :key="k" class="seg" :style="{ left: `${seg.left}%`, width: `${seg.width}%`, background: seg.color }" /><span v-if="scheduleSegments.length" class="now-mark" :style="{ left: `${nowPct}%` }" /></span>
           <strong>{{ live.tileSchedules }}</strong>
           <span class="sub">{{ line('schedules', enabledSchedules.length ? enabledSchedules.map((x) => x.label).join(', ') : live.noSchedule) }}</span>
         </RouterLink>
@@ -424,6 +433,50 @@ function retryAll() {
   position: absolute;
   top: 0;
   bottom: 0;
+  border-radius: 3px;
+}
+/* Revue du 12/12/2026 : l'heure actuelle sur la frise. */
+.now-mark {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--k-ink, #1f2330);
+}
+.hero-text {
+  flex: 1;
+  min-width: 0;
+}
+.hero-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.3);
+}
+.then-text::before {
+  content: '→ ';
+}
+.hero-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.hero-more :deep(svg) {
+  color: inherit !important;
 }
 .row {
   display: flex;

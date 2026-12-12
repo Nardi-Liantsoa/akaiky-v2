@@ -79,6 +79,11 @@ const done = computed(() => {
     <span class="track" aria-hidden="true"><span class="fill" :style="{ transform: `scaleX(${done / 100})` }" /></span>
     <span class="foot"><span>{{ clock2(running[0].startMin) }}</span><span>{{ clock2(running[0].endMin) }}</span></span>
     <span class="rule"><AppIcon name="lock" :size="16" />{{ t.children.card.onlyParents }}</span>
+    <!-- Revue du 12/12/2026 : la plage suivante d'aujourd'hui, et combien d'autres encore. -->
+    <span v-if="around.next && around.next.dayOffset === 0" class="then">
+      <span class="then-text">{{ s.then }} <strong>{{ around.next.label }}</strong> {{ s.thenAt(clock2(around.next.startMin)) }}</span>
+      <span v-if="around.laterToday" class="more">{{ s.moreToday(around.laterToday) }}<AppIcon name="chevron-right" :size="14" /></span>
+    </span>
   </RouterLink>
   <!-- Page 5 : temps libre, la plage finie, la suivante, tous ses contacts. -->
   <RouterLink v-else-if="loaded && enabled.length" class="free" :to="{ name: 'reglages-plages' }" @click="selectChild(child.id)">
@@ -172,6 +177,46 @@ const done = computed(() => {
 }
 .rule {
   color: var(--k-green-deep-ink, #3f5a4b);
+}
+.then {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--k-green-deep-ink, #3f5a4b) 18%, transparent);
+  color: var(--k-soft, #464a55);
+  font-size: 14px;
+  font-weight: 700;
+}
+.then-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.then-text::before {
+  content: '→ ';
+}
+.then strong {
+  color: var(--k-ink, #1f2330);
+  font-weight: 900;
+}
+.more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  padding: 3px 6px 3px 9px;
+  border-radius: 999px;
+  background: var(--k-card, #fff);
+  color: var(--k-green-ink, #206b4a);
+  font-size: 12px;
+  font-weight: 900;
+}
+.more :deep(svg) {
+  color: inherit !important;
 }
 .rule :deep(svg),
 .line :deep(svg),

@@ -9,6 +9,8 @@ const WEEK = 7 * DAY
 export interface PlageAround {
   ended: { label: string, endMin: number } | null
   next: { label: string, startMin: number, dayOffset: number } | null
+  // Plages qui commencent encore aujourd'hui après la prochaine (« +3 aujourd'hui », revue du 12/12/2026).
+  laterToday: number
 }
 
 export function plageAround(now: Date, rules: readonly ScheduleRule[], timeZone: string): PlageAround {
@@ -18,11 +20,13 @@ export function plageAround(now: Date, rules: readonly ScheduleRule[], timeZone:
   let endedAt = -1
   let next: PlageAround['next'] = null
   let nextIn = Infinity
+  let startsToday = 0
   for (const r of rules) {
     const length = ((r.endMin - r.startMin + DAY) % DAY) || DAY
     for (let d = 0; d < 7; d++) {
       if (!(r.days & (1 << d))) continue
       const start = d * DAY + r.startMin
+      if (d === today && start > at) startsToday++
       // Fin la plus récente avant maintenant, aujourd'hui seulement (semaine circulaire).
       const end = (start + length) % WEEK
       const sinceEnd = (at - end + WEEK) % WEEK
@@ -32,5 +36,6 @@ export function plageAround(now: Date, rules: readonly ScheduleRule[], timeZone:
       if (until > 0 && until < nextIn) { nextIn = until; next = { label: r.label, startMin: r.startMin, dayOffset: Math.floor((at % DAY + until) / DAY) } }
     }
   }
-  return { ended, next }
+  const laterToday = Math.max(0, startsToday - (next && next.dayOffset === 0 ? 1 : 0))
+  return { ended, next, laterToday }
 }
