@@ -49,9 +49,13 @@ function lineOf(c: { id: string, memberRole: string | null }): string {
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
 // Places autour de l'enfant (canvas, board 05) : une par contact possible, sur un cercle, la première en haut.
+// Places sur le cercle pointillé (maquette du 12/12/2026) : haut, droite, bas, gauche, puis les diagonales ; en pixels
+// depuis le centre, rayon du cercle (110 px).
+const RADIUS = 110
+const ANGLES = [0, 90, 180, 270, 45, 225, 135, 315]
 const places = computed(() => Array.from({ length: contacts.max }, (_, i) => {
-  const a = (i / contacts.max) * 2 * Math.PI
-  return { x: 50 + 38 * Math.sin(a), y: 50 - 38 * Math.cos(a) }
+  const a = ((ANGLES[i] ?? (i * 360) / contacts.max) * Math.PI) / 180
+  return { x: Math.round(RADIUS * Math.sin(a)), y: Math.round(-RADIUS * Math.cos(a)) }
 }))
 const busy = ref(false)
 const error = ref('')
@@ -76,17 +80,26 @@ const dragging = ref<string | null>(null)
 const dragDy = ref(0)
 let startY = 0
 let rows: { id: string, mid: number }[] = []
+// Les parents d'abord (décision utilisateur du 12/12/2026, même règle que le serveur) : chaque groupe dans son ordre.
+const parentsFirst = <T extends { memberRole: string | null }>(list: readonly T[]) => [...list.filter(isParent), ...list.filter((c) => !isParent(c))]
+const base = computed(() => parentsFirst(shown.value))
 const ordered = computed(() => {
   const order = dragOrder.value
-  if (!order) return shown.value
+  if (!order) return base.value
   return order.map((id) => shown.value.find((c) => c.id === id)).filter((c): c is (typeof shown.value)[number] => !!c)
 })
+// Rangs que le contact tenu peut prendre : ceux de son groupe (un parent ne descend pas sous un autre contact).
+const parentCount = computed(() => base.value.filter(isParent).length)
+const groupRange = (id: string) => {
+  const c = base.value.find((x) => x.id === id)
+  return c && isParent(c) ? [0, parentCount.value - 1] : [parentCount.value, base.value.length - 1]
+}
 function dragStart(e: PointerEvent, id: string) {
   if (busy.value || !fresh.value || (e.pointerType === 'mouse' && e.button !== 0)) return
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   startY = e.clientY
   rows = [...(list.value?.querySelectorAll<HTMLElement>('li[data-id]') ?? [])].map((li) => { const r = li.getBoundingClientRect(); return { id: li.dataset.id ?? '', mid: r.top + r.height / 2 } })
-  dragOrder.value = contacts.items.map((c) => c.id)
+  dragOrder.value = base.value.map((c) => c.id)
   dragging.value = id
   dragDy.value = 0
 }
@@ -98,7 +111,8 @@ function dragMove(e: PointerEvent) {
   if (!own) return
   const y = own.mid + dragDy.value
   const others = rows.filter((r) => r.id !== dragging.value)
-  const index = others.filter((r) => r.mid < y).length
+  const [lo, hi] = groupRange(dragging.value)
+  const index = Math.min(hi, Math.max(lo, others.filter((r) => r.mid < y).length))
   const next = others.map((r) => r.id)
   next.splice(index, 0, dragging.value)
   dragOrder.value = next
@@ -121,15 +135,22 @@ async function dragEnd() {
   dragging.value = null
   dragDy.value = 0
   if (!order) return
-  const same = order.every((id, i) => contacts.items[i]?.id === id)
+  const same = order.every((id, i) => base.value[i]?.id === id)
   if (same) { dragOrder.value = null; return }
   await save(order)
   dragOrder.value = null
 }
+// Monter / descendre possible dans son groupe seulement.
+const canMove = (index: number, delta: number) => {
+  const c = base.value[index]
+  if (!c) return false
+  const [lo, hi] = groupRange(c.id)
+  return index + delta >= lo && index + delta <= hi
+}
 async function move(index: number, delta: number) {
   const target = index + delta
-  if (busy.value || target < 0 || target >= contacts.items.length) return
-  const ids = contacts.items.map((c) => c.id)
+  if (busy.value || !canMove(index, delta)) return
+  const ids = base.value.map((c) => c.id)
   ;[ids[index], ids[target]] = [ids[target], ids[index]]
   if (!(await save(ids))) return
   // La flèche touchée peut disparaître (contact arrivé premier ou dernier, NAR-222) : le focus
@@ -167,9 +188,9 @@ async function save(ids: string[]): Promise<boolean> {
     <!-- Canvas, board 05 (NAR-297) : l'enfant au centre de son cercle, ses contacts autour, places libres en pointillés. -->
     <div class="circle" aria-hidden="true">
       <span class="ring" />
-      <span class="center"><ChildAvatar :name="childName || '?'" :color="childColor" :size="64" /></span>
-      <span v-for="(p, i) in places" :key="i" class="spot" :class="{ empty: !ordered[i], pop: ordered[i] && isJustAdded(ordered[i].id) }" :style="{ left: `${p.x}%`, top: `${p.y}%` }">
-        <template v-if="ordered[i]"><ChildAvatar :name="ordered[i].name" :color="ordered[i].avatarColor" :size="40" /><span class="spot-name" :data-name="ordered[i].name" /></template>
+      <span class="center"><ChildAvatar :name="childName || '?'" :color="childColor" :size="80" /></span>
+      <span v-for="(p, i) in places" :key="i" class="spot" :class="{ empty: !ordered[i], pop: ordered[i] && isJustAdded(ordered[i].id) }" :style="{ left: `calc(50% + ${p.x}px)`, top: `calc(50% + ${p.y}px)` }">
+        <template v-if="ordered[i]"><ChildAvatar :name="ordered[i].name" :color="ordered[i].avatarColor" :size="44" /><span class="spot-name" :data-name="ordered[i].name" /></template>
         <span v-else class="free" />
       </span>
     </div>
@@ -191,9 +212,15 @@ async function save(ids: string[]): Promise<boolean> {
             <span :id="`contact-phone-${c.id}`" class="visually-hidden" data-selectable>{{ formatPhone(c.phone) }}</span>
           </span>
         </component>
+        <!-- Poignée visible (retour utilisateur du 12/12/2026 : l'ordre ne se changeait pas) : glissée au doigt ou à la souris,
+             dans le groupe du contact. -->
+        <span
+          v-if="canManage() && shown.length > 1 && groupRange(c.id)[0] < groupRange(c.id)[1]" class="grip" aria-hidden="true"
+          @pointerdown="dragStart($event, c.id)" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragCancel"
+        ><AppIcon name="grip" :size="22" /></span>
         <span v-if="canManage() && shown.length > 1" class="sr-move">
-          <button v-if="i > 0" class="icon" type="button" :disabled="busy" :aria-label="t.contacts.moveUp(c.name)" @click="move(i, -1)"><AppIcon name="chevron-up" :size="22" /></button>
-          <button v-if="i < shown.length - 1" class="icon" type="button" :disabled="busy" :aria-label="t.contacts.moveDown(c.name)" @click="move(i, 1)"><AppIcon name="chevron-down" :size="22" /></button>
+          <button v-if="canMove(i, -1)" class="icon" type="button" :disabled="busy" :aria-label="t.contacts.moveUp(c.name)" @click="move(i, -1)"><AppIcon name="chevron-up" :size="22" /></button>
+          <button v-if="canMove(i, 1)" class="icon" type="button" :disabled="busy" :aria-label="t.contacts.moveDown(c.name)" @click="move(i, 1)"><AppIcon name="chevron-down" :size="22" /></button>
         </span>
       </li>
     </ol>
@@ -229,7 +256,7 @@ async function save(ids: string[]): Promise<boolean> {
 }
 .circle {
   position: relative;
-  height: 230px;
+  height: 312px;
   margin-bottom: 12px;
   border-radius: 24px;
   background: var(--surface);
@@ -238,8 +265,8 @@ async function save(ids: string[]): Promise<boolean> {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 190px;
-  height: 190px;
+  width: 220px;
+  height: 220px;
   transform: translate(-50%, -50%);
   border: 2px dashed var(--k-line, #e6dccf);
   border-radius: 50%;
@@ -258,7 +285,7 @@ async function save(ids: string[]): Promise<boolean> {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  transform: translate(-50%, -20px);
+  transform: translate(-50%, -22px);
   animation: spot-in var(--duree-feuille, 280ms) var(--courbe-entree, ease-out);
 }
 .spot.empty {
@@ -274,8 +301,8 @@ async function save(ids: string[]): Promise<boolean> {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 2px dashed #b9b2a6;
   border-radius: 50%;
   transform: translateX(-50%);
@@ -326,6 +353,24 @@ async function save(ids: string[]): Promise<boolean> {
   padding: 10px 12px;
   border-radius: 18px;
   background: var(--surface);
+}
+.grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -6px -6px 0;
+  border-radius: 12px;
+  color: var(--text-mute, #8a8f99);
+  cursor: grab;
+  touch-action: none;
+}
+.grip :deep(svg) {
+  color: inherit !important;
+}
+.dragging .grip {
+  cursor: grabbing;
 }
 .row.changed {
   box-shadow: inset 0 0 0 2px #8cbfa2;

@@ -7,6 +7,7 @@ import { MANAGERS, ROLES, lockOwnFamily, notFound, requireOwnFamily, roleDenied 
 import { createLimiter, newToken } from '../security.js'
 import { authEmails } from '../mailer.js'
 import { consumeQuota } from '../quotas.js'
+import { parentsFirst } from './contacts.js'
 import { passwordOf } from '../password-confirm.js'
 
 // Le schéma ne fait que borner l'entrée brute ; la règle (1 à 80 caractères
@@ -271,6 +272,8 @@ export default async function familiesRoutes(app) {
       if (target.role === 'owner' && role !== 'owner' && owners === 1) throw lastOwner()
       if (target.role !== role) {
         await conn.query('UPDATE memberships SET role = $1 WHERE family_id = $2 AND user_id = $3', [role, familyId, target.user_id])
+        // Devenu gestionnaire, ou plus : ses contacts liés changent de groupe (les parents d'abord).
+        await parentsFirst(conn, familyId)
         if (role === 'member') await dropInvitationsOf(conn, familyId, target.user_id)
         await audit(conn, req, 'member_role_changed', target.user_id, { from: target.role, to: role })
       }
@@ -290,6 +293,7 @@ export default async function familiesRoutes(app) {
       if (!leaving && actor.role !== 'owner' && target.role === 'owner') throw roleDenied()
       if (target.role === 'owner' && owners === 1) throw lastOwner()
       await conn.query('DELETE FROM memberships WHERE family_id = $1 AND user_id = $2', [familyId, target.user_id])
+      await parentsFirst(conn, familyId)
       await dropInvitationsOf(conn, familyId, target.user_id)
       await audit(conn, req, leaving ? 'member_left' : 'member_removed', target.user_id)
       return { ok: true }

@@ -62,16 +62,20 @@ test('ajouter un contact puis le faire monter : liste, compteur et ordre', async
   await expect(page.getByText('+261 34 12 345 67').first()).toBeAttached()
   await expect(page.getByRole('listitem').filter({ hasText: 'Papa' })).toContainText('Parent')
 
-  // Monter / Descendre : clavier et lecteur d'écran (au doigt, la poignée ⠿, NAR-267).
-  await page.getByRole('button', { name: 'Monter Papa' }).focus()
-  await page.keyboard.press('Enter')
+  // Les parents d'abord (décision du 12/12/2026) : Papa, lié à un gestionnaire, passe en tête de lui-même et ne
+  // descend pas sous un autre contact ; seul parent, il n'a ni flèche ni poignée.
   await expect(page.getByRole('listitem').first()).toContainText('Papa')
-  expect(api.items().map((c) => c.name)).toEqual(['Papa', 'Maman', 'Mamie'])
-  // Premier de la liste : ne peut plus monter, la flèche disparaît (NAR-222), le dernier ne descend pas.
   await expect(page.getByRole('button', { name: 'Monter Papa' })).toHaveCount(0)
-  // Le focus suit Papa sur la flèche qui lui reste (clavier, lecteur d'écran).
-  await expect(page.getByRole('button', { name: 'Descendre Papa' })).toBeFocused()
-  await expect(page.getByRole('button', { name: 'Descendre Mamie' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Descendre Papa' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Monter Maman' })).toHaveCount(0)
+  // Monter / Descendre dans son groupe : clavier et lecteur d'écran (au doigt, la poignée ⠿ visible).
+  await page.getByRole('button', { name: 'Monter Mamie' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('listitem').nth(1)).toContainText('Mamie')
+  expect(api.items().map((c) => c.name)).toEqual(['Papa', 'Mamie', 'Maman'])
+  // Le focus suit Mamie sur la flèche qui lui reste (clavier, lecteur d'écran).
+  await expect(page.getByRole('button', { name: 'Descendre Mamie' })).toBeFocused()
+  await expect(page.locator('.row .grip')).toHaveCount(2)
 })
 
 test('numéro refusé par le serveur : message traduit, rien n’est ajouté', async ({ page }) => {
