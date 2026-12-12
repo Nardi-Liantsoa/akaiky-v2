@@ -15,7 +15,7 @@ const ORBIT = 215
 const W = [1.18, 1.06, 0.96, 0.88, 0.8, 0.72]
 // Regroupés par rôle (retour du 12/12/2026) : les parents en haut, les autres contacts en bas, les places libres sur
 // les côtés. Angles en degrés (0 = droite, -90 = haut).
-const GAP = 38
+const GAP = 46
 const spread = (n: number, center: number) => Array.from({ length: n }, (_, i) => center + (i - (n - 1) / 2) * GAP)
 const angles = computed(() => {
   const parents = props.people.filter((p) => p.parent).length
