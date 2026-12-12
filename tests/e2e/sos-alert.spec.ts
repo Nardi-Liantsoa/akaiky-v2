@@ -54,14 +54,17 @@ test('bandeau SOS sur l’accueil, puis l’écran de l’alerte : enfant, heure
   await expect.poll(() => calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/seen')).length).toBe(1)
 })
 
-test('« J’arrive » puis « Je prends en charge » : l’écran le dit, le bouton disparaît', async ({ page }) => {
+test('« J’arrive » puis « Je prends en charge » : « Vous allez vers Fy », la frise le dit, le bouton disparaît', async ({ page }) => {
   const { calls } = await setup(page)
   await page.goto(`/espace/sos/${SOS_ID}`)
   await page.getByRole('button', { name: 'J’arrive' }).click()
-  await expect(page.getByText('Vous arrivez')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'J’arrive' })).toBeDisabled()
+  // Revue « SOS pris en charge » (12/12/2026) : en route vers l'enfant.
+  await expect(page.getByRole('heading', { level: 1, name: 'Vous allez vers Fy' })).toBeVisible()
+  await expect(page.getByText(/^Vous · en route depuis \d\d:\d\d$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'J’arrive' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Je m’en occupe' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Vous avez pris en charge cette alerte.' })).toBeVisible()
+  await expect(page.getByText('Vous avez pris en charge · appels arrêtés')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Appeler les secours' })).toHaveAttribute('href', 'tel:117')
   await expect(page.getByRole('button', { name: 'Je m’en occupe' })).toHaveCount(0)
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/handle'))).toHaveLength(1)
 })
@@ -69,10 +72,10 @@ test('« J’arrive » puis « Je prends en charge » : l’écran le dit, le bo
 test('bouton « J’arrive » de la notification (NAR-311, ?action=coming) : envoyé une fois à l’ouverture, paramètre retiré', async ({ page }) => {
   const { calls } = await setup(page)
   await page.goto(`/espace/sos/${SOS_ID}?action=coming`)
-  await expect(page.getByText('Vous arrivez')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Vous allez vers Fy' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/espace/sos/${SOS_ID}$`))
   await page.reload()
-  await expect(page.getByText('Vous arrivez')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Vous allez vers Fy' })).toBeVisible()
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/coming'))).toHaveLength(1)
 })
 
