@@ -13,3 +13,13 @@ describe('inMadagascar', () => {
     expect(inMadagascar(-20.16, 57.5)).toBe(false)
   })
 })
+
+describe('inBounds', () => {
+  it('dans ou hors de la zone des tuiles ; zone inconnue = dedans', async () => {
+    const { inBounds } = await import('./mapArea')
+    const tana: [number, number, number, number] = [47.515, -18.925, 47.535, -18.905]
+    expect(inBounds(-18.915, 47.525, tana)).toBe(true)
+    expect(inBounds(-18.8792, 47.5079, tana)).toBe(false)
+    expect(inBounds(-18.8792, 47.5079, null)).toBe(true)
+  })
+})

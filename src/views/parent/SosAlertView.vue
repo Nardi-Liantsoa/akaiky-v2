@@ -44,6 +44,8 @@ const busy = ref<'coming' | 'handle' | null>(null)
 const battery = ref<number | null>(null)
 // Carte impossible sur ce téléphone (WebGL2, fond non installé) : position en texte seulement.
 const mapOff = ref(false)
+// Position hors de la zone couverte par les tuiles : carte factice et « pas de carte à cet endroit ».
+const noTiles = ref(false)
 const now = ref(Date.now())
 
 const child = computed(() => children.items.find((c) => c.id === alert.value?.childId) ?? null)
@@ -212,11 +214,11 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
       <div class="map">
         <MapView
           v-if="alert.position && !mapOff && inMadagascar(alert.position.lat, alert.position.lng)" :lat="alert.position.lat" :lng="alert.position.lng" :accuracy-m="alert.position.accuracyM"
-          :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" attribution="top-right" @unavailable="mapOff = true"
+          :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" attribution="top-right" @unavailable="mapOff = true" @outside="mapOff = true; noTiles = true"
         />
         <template v-else>
           <FakeMap class="fake" :marker="alert.position ? 'pin' : 'none'" tone="sos" />
-          <span v-if="alert.position && (mapOff || !inMadagascar(alert.position.lat, alert.position.lng))" class="soon">{{ t.locate.mapUnavailable }}</span>
+          <span v-if="alert.position && (mapOff || !inMadagascar(alert.position.lat, alert.position.lng))" class="soon">{{ !inMadagascar(alert.position.lat, alert.position.lng) ? t.locate.mapOutside : noTiles ? t.locate.mapNoTiles : t.locate.mapUnavailable }}</span>
         </template>
       </div>
 

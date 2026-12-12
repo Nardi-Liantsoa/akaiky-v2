@@ -18,6 +18,8 @@ const props = defineProps<{ child: Child, offline?: boolean }>()
 const t = useT()
 const position = ref<ChildPosition | null>(null)
 const mapOff = ref(false)
+// Position hors de la zone couverte par les tuiles : carte factice et « pas de carte à cet endroit ».
+const noTiles = ref(false)
 async function load(id: string) {
   try {
     const r = await getPosition(id)
@@ -38,7 +40,7 @@ const when = (iso: string) => `${formatDay(iso, locale.value)} ${formatClock(new
       <FakeMap class="fake" :marker="position ? (offline ? 'pin' : 'dot') : 'none'" :tone="offline ? 'offline' : 'ok'" />
       <MapView
         v-if="position && !mapOff && inMadagascar(position.lat, position.lng)" class="real" :lat="position.lat" :lng="position.lng" :accuracy-m="position.accuracyM" :name="child.firstName"
-        :color="child.avatarColor" :label="t.locate.mapLabel(child.firstName)" @unavailable="mapOff = true"
+        :color="child.avatarColor" :label="t.locate.mapLabel(child.firstName)" @unavailable="mapOff = true" @outside="mapOff = true; noTiles = true"
       />
     </div>
     <span class="text">
