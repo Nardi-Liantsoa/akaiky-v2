@@ -123,44 +123,46 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
     <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId, unlinked: !c.phoneLastSeenAt, retreat: retreatOf(c) }, sosOf(c) ? 'level-sos' : level(c) && `level-${level(c)}`]">
       <!-- Canvas, board 01 (NAR-293) : anneau à sa couleur, l'état en une ligne, la batterie en petite pile. -->
       <div class="head">
-        <!-- Avatar : même lien que le prénom, hors de l'ordre de tabulation (un seul arrêt par carte). -->
+        <!-- Revue « Zones » (L, 12/12/2026) : chaque zone ouvre ce qu'elle montre. Avatar et son crayon → Modifier ;
+             prénom, état et chevron → Son téléphone. Contact : l'avatar sélectionne seulement. -->
         <component
-          :is="canManage() ? RouterLink : 'button'" :type="canManage() ? undefined : 'button'" class="select" tabindex="-1" aria-hidden="true"
+          :is="canManage() ? RouterLink : 'button'" :type="canManage() ? undefined : 'button'" class="select"
+          :tabindex="canManage() && c.phoneLastSeenAt ? undefined : -1" :aria-hidden="canManage() && c.phoneLastSeenAt ? undefined : 'true'" :aria-label="canManage() && c.phoneLastSeenAt ? t.children.card.editOf(c.firstName) : undefined"
           :to="canManage() ? { name: 'enfant', params: { id: c.id } } : undefined" @click="selectChild(c.id)"
         >
           <span class="avatar" :class="{ dashed: !c.phoneLastSeenAt }" :style="{ '--ring': colorToken(c.avatarColor), '--tint': tintToken(c.avatarColor) }">
             <ChildAvatar v-if="c.phoneLastSeenAt" :name="c.firstName" :color="c.avatarColor" :size="60" />
             <span v-else class="ghost">{{ initial(c.firstName) }}</span>
-            <!-- Pastille d'état sur l'avatar, selon le téléphone. -->
-            <span v-if="c.phoneLastSeenAt" class="presence" :class="presenceTone(c)" />
+            <!-- Pastille d'état sur l'avatar, selon le téléphone ; crayon du gestionnaire à sa place sur une carte reliée. -->
+            <span v-if="c.phoneLastSeenAt" class="presence" :class="[presenceTone(c), { top: canManage() }]" />
+            <span v-if="c.phoneLastSeenAt && canManage()" class="edit-badge" aria-hidden="true"><AppIcon name="edit" :size="14" /></span>
           </span>
         </component>
-        <div class="who">
-          <h2 class="title">
-            <!-- Gestionnaire : le prénom ouvre son profil (board 01) ; contact : sélection seule. -->
-            <component
-              :is="canManage() ? RouterLink : 'button'" :type="canManage() ? undefined : 'button'" class="name-link name" :to="canManage() ? { name: 'enfant', params: { id: c.id } } : undefined"
-              :aria-current="c.id === children.selectedId ? 'true' : undefined" :aria-label="canManage() ? t.children.card.editOf(c.firstName) : undefined" @click="selectChild(c.id)"
-            >{{ c.firstName }}</component>
-          </h2>
-          <template v-if="!c.phoneLastSeenAt">
-            <span v-if="!anySos" class="segs" aria-hidden="true"><span class="on" /><span /><span /></span>
-            <span class="status">{{ t.children.card.toLink }}</span>
-          </template>
-          <!-- État du téléphone : ouvre « Son téléphone » (décision utilisateur du 11/12/2026, seul accès sur téléphone). -->
-          <RouterLink v-else class="state-link" :to="{ name: 'telephone', params: { id: c.id } }">
-            <span class="visually-hidden">{{ `${t.children.card.phoneOf(c.firstName)} : ` }}</span>
+        <RouterLink v-if="c.phoneLastSeenAt" class="who phone-zone" :to="{ name: 'telephone', params: { id: c.id } }" :aria-current="c.id === children.selectedId ? 'true' : undefined" @click="selectChild(c.id)">
+          <h2 class="title"><span class="name">{{ c.firstName }}</span></h2>
+          <span class="visually-hidden">{{ `${t.children.card.phoneOf(c.firstName)} : ` }}</span>
           <span v-if="sosOf(c)" class="pill alert"><span class="dot" aria-hidden="true" />{{ `${t.children.card.sos} · ${t.children.card.liveSos.toLocaleLowerCase()}` }}</span>
           <span v-else-if="offline" class="state stale">{{ t.homeStates.unverified(formatClock(new Date(c.phoneLastSeenAt))) }}</span>
           <span v-else-if="silentOf(c)" class="state offline" role="alert">{{ t.children.card.offlineFor(sinceText(c)) }}<span class="visually-hidden">{{ ` ${t.children.desktop.offlineHint(c.firstName)}` }}</span></span>
           <span v-else-if="onlineOf(c)" class="state online">{{ t.children.card.online }}</span>
           <span v-else class="status">{{ lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
-          </RouterLink>
+        </RouterLink>
+        <div v-else class="who">
+          <h2 class="title">
+            <component
+              :is="canManage() ? RouterLink : 'button'" :type="canManage() ? undefined : 'button'" class="name-link name" :to="canManage() ? { name: 'enfant', params: { id: c.id } } : undefined"
+              :aria-current="c.id === children.selectedId ? 'true' : undefined" :aria-label="canManage() ? t.children.card.editOf(c.firstName) : undefined" @click="selectChild(c.id)"
+            >{{ c.firstName }}</component>
+          </h2>
+          <span v-if="!anySos" class="segs" aria-hidden="true"><span class="on" /><span /><span /></span>
+          <span class="status">{{ t.children.card.toLink }}</span>
         </div>
-        <RouterLink v-if="!anySos && c.phoneLastSeenAt && batteryFor[c.id]?.pct != null" class="pile" :class="{ low: (batteryFor[c.id]?.pct ?? 100) < 20, stale: offline }" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="`${t.children.card.battery(batteryFor[c.id]!.pct!)} · ${t.children.card.phoneOf(c.firstName)}`">
+        <!-- Batterie : seulement quand elle est faible (sinon « Son téléphone » la montre). -->
+        <RouterLink v-if="!anySos && c.phoneLastSeenAt && (batteryFor[c.id]?.pct ?? 100) < 20" class="pile low" :class="{ stale: offline }" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="`${t.children.card.battery(batteryFor[c.id]!.pct!)} · ${t.children.card.phoneOf(c.firstName)}`">
           <span class="cell" aria-hidden="true"><span :style="{ width: `${batteryFor[c.id]!.pct}%` }" /></span>
           <span aria-hidden="true">{{ batteryFor[c.id]!.pct }} %</span>
         </RouterLink>
+        <RouterLink v-if="c.phoneLastSeenAt" class="chev" :to="{ name: 'telephone', params: { id: c.id } }" tabindex="-1" aria-hidden="true"><AppIcon name="chevron-right" :size="22" /></RouterLink>
         <RouterLink v-if="!anySos && !c.phoneLastSeenAt && canManage()" class="link-btn" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="t.children.card.pairOf(c.firstName)">{{ t.children.card.link }}</RouterLink>
       </div>
       <PhoneStatus
@@ -223,7 +225,51 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 .head .title {
   flex: none;
 }
-/* Prénom : ouvre le profil ; état : ouvre « Son téléphone » (décision utilisateur du 11/12/2026). */
+/* Revue « Zones » (L) : prénom, état et chevron = une seule zone vers « Son téléphone » ; avatar et crayon = Modifier. */
+.phone-zone {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  color: inherit;
+  text-decoration: none;
+}
+.phone-zone .title {
+  flex: none;
+}
+.chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  min-height: 48px;
+  color: var(--ink-soft, #8a8f99);
+  text-decoration: none;
+}
+.avatar {
+  position: relative;
+}
+.edit-badge :deep(svg) {
+  color: var(--text) !important;
+}
+.edit-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line, #e2ddd4);
+  border-radius: 50%;
+  background: var(--surface-card, #fff);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+/* Prénom (carte non reliée) : ouvre le profil. */
 .name-link {
   /* Cible tactile de 48 px sans déplacer la carte. */
   display: inline-flex;
@@ -285,6 +331,11 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .presence.on {
   background: #2f9e64;
+}
+/* Gestionnaire : le crayon prend le coin du bas, la pastille d'état passe en haut. */
+.presence.top {
+  top: -2px;
+  bottom: auto;
 }
 .presence.warn {
   background: var(--k-orange, #e07b39);

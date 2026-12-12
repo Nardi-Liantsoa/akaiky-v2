@@ -201,10 +201,11 @@ test('accueil : l’en-tête de la carte, « Appeler » et « Où est … ? » f
     [`GET /api/children/${FY}/journal`]: () => ({ body: { items: [], next: null } })
   })
   await page.goto('/espace')
-  // En-tête « Modifier le profil » : avatar et prénom (crayon et menu « ⋯ » retirés du téléphone, board 01).
+  // Revue « Zones » (L, 12/12/2026) : l'avatar et son crayon → Modifier ; prénom et état → Son téléphone.
   const head = page.getByRole('link', { name: 'Modifier le profil de Fy' })
   await expect(head).toBeVisible()
-  await expect(head).toContainText('Fy')
+  await expect(head.locator('.edit-badge')).toBeVisible()
+  await expect(page.locator('.child .phone-zone')).toHaveAttribute('href', `/espace/enfant/${FY}/telephone`)
   const call = page.getByRole('link', { name: 'Appeler Fy : ajouter son numéro' })
   const locate = page.getByRole('link', { name: 'Où est Fy ?' })
   for (const target of [head, call, locate]) {
