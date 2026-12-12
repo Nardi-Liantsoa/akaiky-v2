@@ -11,7 +11,7 @@ interface Person { id: string, name: string, color: AvatarColor, parent: boolean
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
 
 const C = 300
-// Un seul cercle en pointillés, et tous les contacts dessus (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
+// Tous les contacts à la même distance, sans cercle tracé (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
 const ORBIT = 215
 const W = [1.18, 1.06, 0.96, 0.88, 0.8, 0.72]
 const LW = [6, 5, 4, 3.2, 2.5, 2]
@@ -38,7 +38,6 @@ const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-
 const ctr = ref<SVGGElement | null>(null)
 const halo = ref<SVGCircleElement | null>(null)
 const cring = ref<SVGCircleElement | null>(null)
-const orbits = ref<SVGCircleElement[]>([])
 const groups = ref<SVGGElement[]>([])
 const links = ref<SVGLineElement[]>([])
 const dots = ref<SVGCircleElement[]>([])
@@ -46,6 +45,9 @@ const rip1 = ref<SVGCircleElement[]>([])
 const rip2 = ref<SVGCircleElement[]>([])
 const rings = ref<SVGCircleElement[]>([])
 const pluses = ref<SVGPathElement[]>([])
+// Onde qui part du centre, à intervalle régulier (retour du 12/12/2026) : deux anneaux décalés.
+const waves = ref<SVGCircleElement[]>([])
+const WAVE_S = 2.4
 
 const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : 1 - (1 - x) ** 3)
 const pop = (x: number) => { if (x <= 0) return 0; if (x >= 1) return 1; const c = 1.70158; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2 }
@@ -64,13 +66,15 @@ function frame(now: number) {
   const pulse = (Math.sin(sec * 2.2) + 1) / 2
   set(halo.value, 'r', 110 + pulse * 25)
   set(cring.value, 'stroke-width', 6 + pulse * 3)
-  const d = ease((sec - 0.4) / 1.2)
-  // Une orbite par contact seulement (retour du 12/12/2026 : trop de cercles en pointillés).
-  orbits.value.slice(0, 1).forEach((o) => {
-    set(o, 'stroke-dashoffset', reduce ? 0 : -sec * 6)
-    o.style.opacity = String(d * 0.9)
-    set(o, 'r', ORBIT * (0.6 + 0.4 * d))
+  waves.value.forEach((w, i) => {
+    if (reduce || sec < 1) { set(w, 'opacity', 0); return }
+    const q = (((sec - 1) / WAVE_S) + i * 0.5) % 1
+    // Jusqu'au-delà des contacts (retour du 12/12/2026), bord du cadre.
+    set(w, 'r', 92 + q * (310 - 92))
+    set(w, 'opacity', (1 - q) * 0.5)
+    set(w, 'stroke-width', 6 * (1 - q) + 1)
   })
+  // Une orbite par contact seulement (retour du 12/12/2026 : trop de cercles en pointillés).
   const n = props.people.length
   let ck = -1, ph = 0
   if (!reduce && n && sec >= START) { const c = (sec - START) / PER; ck = Math.floor(c) % n; ph = c % 1 }
@@ -118,7 +122,7 @@ function start() {
 onMounted(start)
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 // Contacts changés (ajout, ordre) : l'animation repart, chacun à sa nouvelle place.
-watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; orbits.value = []; void Promise.resolve().then(start) })
+watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void Promise.resolve().then(start) })
 </script>
 
 <template>
@@ -134,15 +138,14 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).
         />
       </g>
       <g>
-        <circle
-          v-for="(r, j) in [ORBIT]" :key="`o${j}`" :ref="(e) => { if (e) orbits[j] = e as SVGCircleElement }" :cx="C" :cy="C" :r="r" fill="none"
-          stroke="var(--k-ring, #e4ddd1)" stroke-width="3" stroke-dasharray="8 10" stroke-linecap="round" style="opacity: 0"
-        />
       </g>
       <g>
         <template v-for="(p, k) in slots" :key="`d${k}`">
           <circle v-if="p" :ref="(e) => { if (e) dots[k] = e as SVGCircleElement }" r="8" :fill="fill(p.color)" opacity="0" />
         </template>
+      </g>
+      <g>
+        <circle v-for="i in 2" :key="`w${i}`" :ref="(e) => { if (e) waves[i - 1] = e as SVGCircleElement }" :cx="C" :cy="C" r="92" fill="none" :stroke="fill(childColor)" stroke-width="4" opacity="0" />
       </g>
       <g ref="ctr" :transform="`translate(${C} ${C}) scale(0)`">
         <circle ref="halo" r="120" fill="url(#family-glow)" />
