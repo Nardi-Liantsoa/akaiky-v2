@@ -122,6 +122,27 @@ const shape = (a) => ({ id: a.id, childId: a.child_id, startedAt: a.started_at, 
 export const noteAad = (id) => `sos_alerts:note:${id}`
 const NOTE_MAX = 140
 const NOTE = { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: ['string', 'null'], maxLength: 400 } } }
+// « Je ne peux plus y aller » : un « J'arrive » ou une prise en charge compte tant que son auteur ne s'est pas retiré après.
+const STILL_ON = `NOT EXISTS (SELECT 1 FROM sos_events r WHERE r.sos_id = e.sos_id AND r.user_id = e.user_id AND r.kind = 'released' AND r.at > e.at)`
+// Nouveau geste après un retrait : son heure est remise à maintenant ; sinon la première heure est gardée.
+const REDO = `ON CONFLICT (sos_id, user_id, kind) DO UPDATE SET at = CASE
+  WHEN EXISTS (SELECT 1 FROM sos_events r WHERE r.sos_id = sos_events.sos_id AND r.user_id = sos_events.user_id AND r.kind = 'released' AND r.at > sos_events.at)
+  THEN now() ELSE sos_events.at END`
+// Qui arrive, pour le téléphone de l'enfant (« Papa arrive ») : le premier membre actuel encore en route (J'arrive ou
+// prise en charge, sans retrait après), nommé par SON contact dans la liste de l'enfant (le nom que l'enfant connaît) ;
+// sans contact lié : nom null (« Un parent arrive »). Jamais d'adresse, de numéro ni de position.
+async function comingForChild(db, config, a) {
+  const { rows: [c] } = await db.query(
+    `SELECT e.user_id, ac.id AS contact_id, ac.name_enc FROM sos_events e
+       JOIN memberships m ON m.user_id = e.user_id AND m.family_id = $2
+       LEFT JOIN allowed_contacts ac ON ac.child_id = $3 AND ac.family_id = $2 AND ac.member_user_id = e.user_id
+      WHERE e.sos_id = $1 AND e.kind IN ('coming', 'handled') AND ${STILL_ON}
+      ORDER BY e.at, e.user_id LIMIT 1`, [a.id, a.family_id, a.child_id])
+  if (!c) return null
+  let name = null
+  if (c.name_enc) try { name = openField(c.name_enc, config.dataKey, contactAad(c.contact_id, 'name')) } catch { name = null }
+  return { name }
+}
 // Rouvrir l'alerte : son auteur seulement, dans les 10 minutes.
 export const REOPEN_MINUTES = 10
 
@@ -191,13 +212,16 @@ export async function deviceSosRoutes(app) {
   app.get('/sos/:id', { config: { device: true, heartbeat: true } }, async (req) => {
     const id = mine(req)
     if (!statusLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop de lectures. Réessayez dans une minute.', 'sos_status_rate_limited')
-    const { rows: [a] } = await db.query(`SELECT ${STATUS_SQL}, a.ends_at > now() AS in_window FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id])
+    const { rows: [a] } = await db.query(`SELECT a.id, a.family_id, a.child_id, ${STATUS_SQL}, a.ends_at > now() AS in_window FROM sos_alerts a WHERE a.id = $1 AND a.device_id = $2`, [id, req.device.id])
     if (!a) throw sosNotFound()
+    // Revue « SOS pris en charge » : « Papa arrive » sur l'écran de l'enfant (décision utilisateur du 12/12/2026).
+    const coming = a.status === 'active' || a.status === 'handled' ? await comingForChild(db, config, a) : null
+    if (a.status === 'handled') return { status: 'handled', tracking: a.in_window, coming }
+    if (a.status === 'active') return { status: 'active', coming }
     // « En sécurité » : lu « handled » (une coque ou un écran antérieurs arrêtent leur cascade comme pour une prise en
     // charge), avec `resolved: true` qui arrête aussi l'envoi de la position. Pris en charge, dans les 15 min :
     // `tracking: true`, la position continue (revue « SOS pris en charge » : « En direct » pour celui qui arrive).
     if (a.status === 'resolved') return { status: 'handled', resolved: true }
-    if (a.status === 'handled') return { status: 'handled', tracking: a.in_window }
     return { status: a.status }
   })
 
@@ -372,7 +396,7 @@ export async function sosRoutes(app) {
               (SELECT json_build_object('name', u.name, 'isMe', e.user_id = $2) FROM sos_events e
                  JOIN memberships m ON m.user_id = e.user_id AND m.family_id = a.family_id
                  JOIN users u ON u.id = e.user_id
-                WHERE e.sos_id = a.id AND e.kind = 'coming' ORDER BY e.at, e.user_id LIMIT 1) AS coming
+                WHERE e.sos_id = a.id AND e.kind = 'coming' AND ${STILL_ON} ORDER BY e.at, e.user_id LIMIT 1) AS coming
          FROM sos_alerts a
         WHERE a.family_id = $1 AND a.cancelled_at IS NULL AND a.resolved_at IS NULL AND a.ends_at > now()
         ORDER BY a.started_at DESC, a.id DESC LIMIT 20`, [own.familyId, req.user.id])
@@ -402,7 +426,7 @@ export async function sosRoutes(app) {
       // « J'arrive » sur une alerte annulée ou échue : refusé (rien n'est plus suivi).
       if (kind === 'coming' && (a.status === 'cancelled' || a.status === 'ended' || a.status === 'resolved')) throw new HttpError(409, 'Alerte terminée.', 'sos_closed')
       await db.query(
-        'INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, $3) ON CONFLICT (sos_id, user_id, kind) DO NOTHING', [a.id, req.user.id, kind])
+        `INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, $3) ${kind === 'coming' ? REDO : 'ON CONFLICT (sos_id, user_id, kind) DO NOTHING'}`, [a.id, req.user.id, kind])
       return details(db, req, a)
     })
   }
@@ -423,7 +447,7 @@ export async function sosRoutes(app) {
       const { rows: [done] } = await conn.query(
         `UPDATE sos_alerts a SET handled_by = $2, handled_at = now() WHERE a.id = $1 RETURNING a.*, 'handled' AS status`, [a.id, req.user.id])
       await conn.query(
-        'INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, \'handled\') ON CONFLICT (sos_id, user_id, kind) DO NOTHING', [a.id, req.user.id])
+        `INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, 'handled') ${REDO}`, [a.id, req.user.id])
       await audit(conn, req, 'sos_handled', a.id)
       return details(conn, req, done)
     })
@@ -471,6 +495,32 @@ export async function sosRoutes(app) {
       const sealed = text ? sealField(text, config.dataKey, noteAad(a.id)) : null
       await conn.query('UPDATE sos_alerts SET note_enc = $2 WHERE id = $1', [a.id, sealed])
       return details(conn, req, { ...a, note_enc: sealed })
+    })
+  })
+
+  // « Je ne peux plus y aller » : celui qui arrivait ou s'en occupait se retire ; sa prise en charge est levée (l'alerte
+  // redevient « en cours » pour les autres, le bandeau revient) et la famille est prévenue (`sos_released`). La cascade
+  // d'appels déjà arrêtée sur le téléphone ne repart pas (le natif la tient pour finie) ; la position continue.
+  app.post('/sos/:id/release', async (req) => {
+    noBody(req)
+    return withTransaction(db, async (conn) => {
+      const a = await alertOf(conn, req, { lock: true })
+      if (a.status !== 'active' && a.status !== 'handled') throw new HttpError(409, 'Alerte terminée.', 'sos_closed')
+      const { rows: [on] } = await conn.query(
+        `SELECT 1 FROM sos_events e WHERE e.sos_id = $1 AND e.user_id = $2 AND e.kind IN ('coming', 'handled') AND ${STILL_ON} LIMIT 1`, [a.id, req.user.id])
+      if (!on && a.handled_by !== req.user.id) throw new HttpError(409, 'Vous n’étiez pas en route.', 'sos_not_coming')
+      let current = a
+      if (a.handled_by === req.user.id) {
+        const { rows: [up] } = await conn.query(
+          `UPDATE sos_alerts a SET handled_by = NULL, handled_at = NULL WHERE a.id = $1 RETURNING a.*, ${STATUS_CASE} AS status`, [a.id])
+        current = up
+      }
+      await conn.query(
+        `INSERT INTO sos_events(sos_id, user_id, kind) VALUES ($1, $2, 'released')
+         ON CONFLICT (sos_id, user_id, kind) DO UPDATE SET at = now()`, [a.id, req.user.id])
+      await notifyFamily(conn, a.family_id, 'sos_released', a.id)
+      await audit(conn, req, 'sos_released', a.id)
+      return details(conn, req, current)
     })
   })
 }

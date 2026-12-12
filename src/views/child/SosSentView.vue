@@ -8,9 +8,11 @@ import type { SosState } from '../../native/akaikySos'
 // SOS envoyé (NAR-151, maquette écran 3) : fond rouge, étapes suivies en direct par le
 // service natif (SMS aux parents, cascade d'appels, position dans le SMS), secours, annuler.
 // `plannedCalls` : ordre prévu (src/lib/sosCascade.ts), montré avant le premier état natif.
-const props = defineProps<{ state: SosState | null, plannedCalls: string[], emergency: string }>()
+// coming : qui arrive (« Papa arrive », revue « SOS pris en charge », 12/12/2026), lu sur l'alerte en ligne.
+const props = defineProps<{ state: SosState | null, plannedCalls: string[], emergency: string, coming?: { name: string | null } | null }>()
 const emit = defineEmits<{ cancel: [], close: [], emergency: [] }>()
 const t = useT()
+const comingText = computed(() => (props.coming ? (props.coming.name ? t.value.child.sos.comingName(props.coming.name) : t.value.child.sos.comingSomeone) : ''))
 
 const status = computed(() => props.state?.status ?? 'starting')
 const running = computed(() => props.state?.active !== false && (status.value === 'starting' || status.value === 'calling' || status.value === 'emergency'))
@@ -85,6 +87,10 @@ onBeforeUnmount(() => pop?.())
           <h1 id="sos-sent-title">{{ t.child.sos.headline }}</h1>
         </header>
         <ol class="steps" aria-live="polite">
+          <li v-if="comingText" class="step coming">
+            <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="18" /></span>
+            <span class="txt"><span class="lb">{{ comingText }}</span></span>
+          </li>
           <li class="step" :class="{ muted: !smsDone && !smsFailed && !smsNone }">
             <span class="ic" :class="smsDone ? 'ok' : smsFailed ? 'warn' : smsNone ? 'none' : 'wait'" aria-hidden="true">
               <AppIcon v-if="smsDone" name="check" :size="18" />
@@ -128,6 +134,10 @@ onBeforeUnmount(() => pop?.())
           <li v-if="positionText">
             <span class="ic" :class="state?.positionKnown ? 'ok' : 'warn'" aria-hidden="true"><AppIcon v-if="state?.positionKnown" name="check" :size="16" /><span v-else>!</span></span>
             {{ positionText }}
+          </li>
+          <li v-if="comingText">
+            <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
+            {{ comingText }}
           </li>
           <li v-if="status === 'answered' || status === 'handled'">
             <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="16" /></span>

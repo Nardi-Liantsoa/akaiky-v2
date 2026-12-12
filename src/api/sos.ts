@@ -16,7 +16,7 @@ export interface SosSummary {
   // Premier membre qui a dit « J'arrive » (GET /families/me/sos seulement ; serveur antérieur : absent).
   coming?: { name: string, isMe: boolean } | null
 }
-export interface SosEvent { kind: 'seen' | 'coming' | 'handled', at: string, name: string, isMe: boolean }
+export interface SosEvent { kind: 'seen' | 'coming' | 'handled' | 'released', at: string, name: string, isMe: boolean }
 // Déroulé du SOS natif sur le téléphone de l'enfant (NAR-255) : jamais de numéro ni de position ;
 // contact = prénom actuel dans la liste (retiré depuis : null).
 export interface SosRunStep {
@@ -45,5 +45,5 @@ const one = (id: string) => `/sos/${encodeURIComponent(id)}`
 export const activeSos = () => api.get<{ alerts: SosSummary[] }>('/families/me/sos')
 export const getSos = (id: string) => api.get<SosDetails>(one(id))
 export const getSosRun = (id: string) => api.get<SosRunDetails>(`/sos-runs/${encodeURIComponent(id)}`)
-export const markSos = (id: string, kind: 'seen' | 'coming' | 'handle' | 'resolve' | 'reopen') => api.post<SosDetails>(`${one(id)}/${kind}`, {})
+export const markSos = (id: string, kind: 'seen' | 'coming' | 'handle' | 'resolve' | 'reopen' | 'release') => api.post<SosDetails>(`${one(id)}/${kind}`, {})
 export const setSosNote = (id: string, text: string | null) => api.put<SosDetails>(`${one(id)}/note`, { text })

@@ -19,12 +19,21 @@ export const CANCEL_RETRY_MS = 1_000
 export const CANCEL_RETRY_FOR_MS = 10_000
 export const STATUS_EVERY_MS = 5_000
 
-export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, onOpened }: {
+const readComing = (c: unknown): { name: string | null } | null => {
+  if (!c || typeof c !== 'object') return null
+  const name = (c as { name?: unknown }).name
+  return { name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : null }
+}
+
+export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, onOpened, onComing }: {
   post(path: string, body?: unknown): Promise<unknown>
   get(path: string): Promise<unknown>
   onHandled(): void
   // Alerte ouverte (identifiant) : confiée au service natif, qui la relit pendant la cascade.
   onOpened?(id: string): void
+  // Qui arrive (« Papa arrive », revue « SOS pris en charge ») : nom de son contact, null = un parent sans contact lié ;
+  // null pour l'objet = personne. Serveur antérieur : jamais appelé.
+  onComing?(coming: { name: string | null } | null): void
   fix(): Promise<Fix>
   cancelFix(): Promise<unknown>
   uuid(): string
@@ -73,8 +82,9 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
   let handledSent = false
   async function check(gen: number): Promise<boolean> {
     try {
-      const res = await get(`/device/sos/${id}`) as { status?: unknown, tracking?: unknown, resolved?: unknown }
+      const res = await get(`/device/sos/${id}`) as { status?: unknown, tracking?: unknown, resolved?: unknown, coming?: unknown }
       if (gen !== generation) return true
+      if (res && 'coming' in res) onComing?.(readComing(res.coming))
       if (res?.status === 'active') return false
       if (res?.status === 'handled') {
         if (!handledSent) { handledSent = true; onHandled() }

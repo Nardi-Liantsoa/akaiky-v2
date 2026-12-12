@@ -42,7 +42,7 @@ const alert = ref<SosDetails | null>(null)
 const status = ref<'loading' | 'ready' | 'error' | 'missing'>('loading')
 const loadError = ref('')
 const actionError = ref('')
-const busy = ref<'coming' | 'handle' | 'resolve' | 'reopen' | null>(null)
+const busy = ref<'coming' | 'handle' | 'resolve' | 'reopen' | 'release' | null>(null)
 const battery = ref<number | null>(null)
 const batteryAt = ref<string | null>(null)
 // Carte impossible sur ce téléphone (WebGL2, fond non installé) : position en texte seulement.
@@ -57,12 +57,17 @@ const ago = (iso: string) => shortDuration(now.value - Date.parse(iso), t.value)
 const open = computed(() => alert.value?.status === 'active')
 // Plus rien ne change (annulée, échue, introuvable) : la relecture s'arrête.
 const settled = computed(() => status.value === 'missing' || alert.value?.status === 'cancelled' || alert.value?.status === 'ended')
-const mine = (kind: 'coming' | 'handled') => !!alert.value?.events.some((e) => e.kind === kind && e.isMe)
-// Une ligne par membre : son geste le plus fort (s'en occupe > arrive > a vu).
+// « Je ne peux plus y aller » (revue « SOS pris en charge ») : un geste compte tant qu'aucun retrait ne le suit.
+const at = (iso: string) => Date.parse(iso) || 0
+const releasedAt = (isMe: boolean, name: string) => Math.max(0, ...(alert.value?.events ?? []).filter((e) => e.kind === 'released' && (isMe ? e.isMe : !e.isMe && e.name === name)).map((e) => at(e.at)))
+const mine = (kind: 'coming' | 'handled') => !!alert.value?.events.some((e) => e.kind === kind && e.isMe && at(e.at) > releasedAt(true, ''))
+// Une ligne par membre : son geste le plus fort (s'en occupe > arrive > ne peut plus y aller > a vu) ; un retrait
+// efface « arrive » et « s'en occupe » qui le précèdent.
 const people = computed(() => {
-  const rank = { seen: 0, coming: 1, handled: 2 } as const
+  const rank = { seen: 0, released: 1, coming: 2, handled: 3 } as const
   const best = new Map<string, { kind: keyof typeof rank, name: string, isMe: boolean }>()
   for (const e of alert.value?.events ?? []) {
+    if ((e.kind === 'coming' || e.kind === 'handled') && at(e.at) <= releasedAt(e.isMe, e.name)) continue
     const key = e.isMe ? '\u0000me' : e.name
     const prev = best.get(key)
     if (!prev || rank[e.kind] > rank[prev.kind]) best.set(key, { kind: e.kind, name: e.name, isMe: e.isMe })
@@ -110,7 +115,7 @@ async function saveNote() {
     actionError.value = errorText(e, t.value)
   }
 }
-const personText = (p: { kind: 'seen' | 'coming' | 'handled', name: string, isMe: boolean }) =>
+const personText = (p: { kind: 'seen' | 'coming' | 'handled' | 'released', name: string, isMe: boolean }) =>
   p.isMe ? t.value.sosAlert[`${p.kind}Me`] : t.value.sosAlert[p.kind](p.name || t.value.sosAlert.someone)
 
 let timer: ReturnType<typeof setInterval> | undefined
@@ -166,7 +171,7 @@ watch(() => alert.value?.childId, (childId) => {
   if (!children.items.some((c) => c.id === childId)) void loadChildren(true)
 })
 
-async function act(kind: 'coming' | 'handle' | 'resolve' | 'reopen') {
+async function act(kind: 'coming' | 'handle' | 'resolve' | 'reopen' | 'release') {
   if (!alert.value || busy.value) return
   busy.value = kind
   actionError.value = ''
@@ -363,7 +368,11 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
         </div>
         <p v-if="alert.status === 'active' && !enRoute" class="hint">{{ t.sosAlert.handleNote }}</p>
         <button v-if="enRoute" type="button" class="btn safe-btn" :disabled="busy !== null" @click="act('resolve')">{{ t.sosAlert.safe(name) }}</button>
-        <a v-if="enRoute" class="help-call" :href="`tel:${helpNumber}`">{{ t.sosAlert.callHelp }}</a>
+        <!-- Page 1 : « Je ne peux plus y aller » à gauche, « Appeler les secours » à droite. -->
+        <div v-if="enRoute" class="route-links">
+          <button type="button" class="release-link" :disabled="busy !== null" @click="act('release')">{{ t.sosAlert.releaseAction }}</button>
+          <a class="help-call" :href="`tel:${helpNumber}`">{{ t.sosAlert.callHelp }}</a>
+        </div>
       </div>
     </template>
   </section>
@@ -548,6 +557,21 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 }
 .story li.strong span {
   font-weight: 800;
+}
+.route-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.release-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .help-call {
   align-self: flex-end;
