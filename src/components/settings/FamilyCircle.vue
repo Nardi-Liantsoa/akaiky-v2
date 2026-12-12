@@ -39,6 +39,7 @@ const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-
 // Éléments animés, mis à jour à chaque image (attributs SVG, sans passer par la réactivité de Vue).
 const ctr = ref<SVGGElement | null>(null)
 const groups = ref<SVGGElement[]>([])
+const link = ref<SVGCircleElement | null>(null)
 const pluses = ref<SVGPathElement[]>([])
 
 const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : 1 - (1 - x) ** 3)
@@ -54,6 +55,7 @@ const startOf = (k: number) => (k < props.people.length ? 0.4 + k * STEP : 0.4 +
 function frame(now: number) {
   const sec = reduce ? 99 : (now - t0) / 1000
   set(ctr.value, 'transform', `translate(${C} ${C}) scale(${pop(sec / 0.5)})`)
+  set(link.value, 'opacity', ease((sec - 0.3) / 0.6))
   slots.value.forEach((p, k) => {
     const a = ((angles.value[k] ?? k * 60) * Math.PI) / 180
     const x = C + ORBIT * Math.cos(a), y = C + ORBIT * Math.sin(a)
@@ -84,6 +86,8 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).
       </g>
       <g>
       </g>
+      <!-- Un cercle plein qui relie tous les contacts (retour du 12/12/2026), sous les bulles. -->
+      <circle ref="link" :cx="C" :cy="C" :r="ORBIT" fill="none" stroke="var(--k-line, #e4ddd1)" stroke-width="4" opacity="0" />
       <g ref="ctr" :transform="`translate(${C} ${C}) scale(0)`">
         <circle r="120" fill="url(#family-glow)" />
         <circle r="92" fill="none" stroke="#e9c4a6" stroke-width="7" />
