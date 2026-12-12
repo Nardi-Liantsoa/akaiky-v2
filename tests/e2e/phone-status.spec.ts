@@ -47,9 +47,9 @@ test('téléphone : « En ligne · vu à », batterie en pile, ni relevés déta
   await home(page, () => ({ body: { devices: [device()] } }))
   await page.goto('/espace')
   await expectOnline(page)
-  // La batterie et l'état ouvrent « Son téléphone » (décision du 11/12/2026, seul accès sur téléphone).
-  await expect(page.getByRole('link', { name: 'Batterie 57 % · Téléphone de Fy' })).toHaveAttribute('href', /\/espace\/enfant\/[^/]+\/telephone$/)
-  await expect(page.locator('.child .pile')).not.toHaveClass(/\blow\b/)
+  // Revue « Zones » (L, 12/12/2026) : prénom, état et chevron ouvrent « Son téléphone » ; la pile n'apparaît que faible.
+  await expect(page.locator('.child .phone-zone')).toHaveAttribute('href', /\/espace\/enfant\/[^/]+\/telephone$/)
+  await expect(page.locator('.child .pile')).toHaveCount(0)
   const state = page.getByRole('link', { name: 'Téléphone de Fy : En ligne' })
   await state.click()
   await expect(page.getByRole('heading', { level: 1, name: 'Son téléphone' })).toBeVisible()
@@ -193,7 +193,6 @@ test('la carte ne bouge pas quand l’état du téléphone arrive', async ({ pag
   const before = (await card.boundingBox())?.height
   release()
   await expectOnline(page)
-  await expect(page.getByRole('link', { name: 'Batterie 57 % · Téléphone de Fy' })).toBeVisible()
   const after = (await card.boundingBox())?.height
   expect(before).toBeGreaterThan(0)
   // À 2 px près (arrondis de la police entre la ligne d'attente et « En ligne · vu à »).
