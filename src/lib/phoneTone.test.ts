@@ -1,24 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { phoneTone } from './phoneTone'
+import { phoneState, phoneTone } from './phoneTone'
 
 const now = Date.parse('2026-12-12T09:00:00Z')
-const base = { sos: false, parentOffline: false, alerts: [] as never[], lastSeenAt: now - 60_000, now }
+const base = { sos: false, parentOffline: false, alerts: [] as never[], lastSeenAt: now - 60_000, now, batteryPct: 64, charging: false }
+const min = (n: number) => now - n * 60_000
 
-describe('phoneTone', () => {
-  it('vert en ligne, gris au-delà de 20 min', () => {
+describe('phoneState', () => {
+  it('tout va bien en ligne', () => {
+    expect(phoneState(base)).toEqual({ state: 'ok', extra: [] })
     expect(phoneTone(base)).toBe('on')
-    expect(phoneTone({ ...base, lastSeenAt: now - 21 * 60_000 })).toBe('off')
   })
-  it('orange pour batterie faible ou carte SIM absente, même vu récemment', () => {
-    expect(phoneTone({ ...base, alerts: ['battery_low'] })).toBe('warn')
+  it('batterie faible d’après l’alerte du serveur ; en charge à 15–19 % ; carte SIM en plus', () => {
+    expect(phoneState({ ...base, alerts: ['battery_low'], batteryPct: 12 }).state).toBe('battery')
+    expect(phoneState({ ...base, alerts: ['battery_low'], batteryPct: 17, charging: true }).state).toBe('charging')
+    expect(phoneState({ ...base, alerts: ['battery_low'], batteryPct: 17 }).state).toBe('battery')
+    expect(phoneState({ ...base, alerts: ['battery_low', 'sim_absent'], batteryPct: 9 })).toEqual({ state: 'battery', extra: ['sim'] })
+    expect(phoneState({ ...base, alerts: ['sim_absent'] }).state).toBe('sim')
     expect(phoneTone({ ...base, alerts: ['sim_absent'] })).toBe('warn')
   })
-  it('gris si le téléphone ne répond plus, si le parent est hors ligne ou si l’état n’est pas lu', () => {
-    expect(phoneTone({ ...base, alerts: ['silent', 'battery_low'] })).toBe('off')
-    expect(phoneTone({ ...base, parentOffline: true })).toBe('off')
-    expect(phoneTone({ ...base, alerts: null })).toBe('off')
+  it('silence : pas de signal (20–60 min), sans nouvelles (≥ 60 min ou alerte), sans doute éteint (batterie < 5 %)', () => {
+    expect(phoneState({ ...base, lastSeenAt: min(34) }).state).toBe('quiet')
+    expect(phoneState({ ...base, lastSeenAt: min(72) }).state).toBe('lost')
+    expect(phoneState({ ...base, alerts: ['silent'], lastSeenAt: min(30) }).state).toBe('lost')
+    expect(phoneState({ ...base, lastSeenAt: min(30), batteryPct: 3 }).state).toBe('dead')
+    expect(phoneTone({ ...base, lastSeenAt: min(72) })).toBe('lost')
+    expect(phoneTone({ ...base, lastSeenAt: min(34) })).toBe('off')
   })
-  it('rouge pendant un SOS, avant tout le reste', () => {
-    expect(phoneTone({ ...base, sos: true, parentOffline: true, alerts: ['silent'] })).toBe('sos')
+  it('SOS avant tout, puis parent hors ligne, puis état non lu', () => {
+    expect(phoneState({ ...base, sos: true, parentOffline: true }).state).toBe('sos')
+    expect(phoneState({ ...base, parentOffline: true, alerts: ['silent'] }).state).toBe('parentOffline')
+    expect(phoneState({ ...base, alerts: null }).state).toBe('unknown')
   })
 })

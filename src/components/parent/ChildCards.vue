@@ -70,7 +70,7 @@ async function loadPosition(id: string) {
 // SOS en cours : rouge ; batterie faible ou carte SIM absente : orange ; en ligne : vert ; muet, pas vu depuis
 // 20 min, état pas encore lu ou parent sans Internet : gris.
 function presenceTone(c: Child): PhoneTone {
-  return phoneTone({ sos: !!sosOf(c), parentOffline: offline.value, alerts: alertsFor[c.id] ?? null, lastSeenAt: Date.parse(c.phoneLastSeenAt ?? '') || null, now: now.value.getTime() })
+  return phoneTone({ sos: !!sosOf(c), parentOffline: offline.value, alerts: alertsFor[c.id] ?? null, lastSeenAt: Date.parse(c.phoneLastSeenAt ?? '') || null, now: now.value.getTime(), batteryPct: batteryFor[c.id]?.pct ?? null, charging: batteryFor[c.id]?.charging ?? null })
 }
 // En ligne : vu depuis moins de 20 min et pas « ne répond plus ». Une batterie faible ou une carte SIM absente ne
 // rend pas le téléphone hors ligne (bug du 11/12/2026 : « Téléphone hors ligne » affiché avec 11 % de batterie).
@@ -283,6 +283,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 }
 .presence.warn {
   background: var(--k-orange, #e07b39);
+}
+.presence.lost {
+  background: var(--sos, #c7342b);
 }
 .presence.sos {
   background: var(--sos, #c7342b);

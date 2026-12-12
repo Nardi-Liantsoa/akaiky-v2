@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ChildAvatar from './ChildAvatar.vue'
+import { RouterLink } from 'vue-router'
 import { children } from '../../store/children'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getPhoneDays, getPhoneEvents, refreshChildStatus, type ChildDevice, type DeviceStatusInfo, type PhoneDayState, type PhoneEvent } from '../../api/devices'
@@ -11,7 +12,8 @@ import { getUsage } from '../../api/journal'
 import PhoneTiles from './PhoneTiles.vue'
 import PhoneToday from './PhoneToday.vue'
 import { airplaneState, formatBytes, storageLevel, toFix } from '../../lib/phoneState'
-import { phoneTone } from '../../lib/phoneTone'
+import { phoneState, toneOf, type PhoneState } from '../../lib/phoneTone'
+import type { IconName } from '../ui/icons'
 import { netOnline } from '../../lib/netOnline'
 import { activeSosFor } from '../../store/sosAlerts'
 
@@ -37,11 +39,6 @@ const online = computed(() => now.value - lastSign.value < 20 * 60_000)
 // Maquette : « 2 déc. · 18:24 » (jour court) ; « 2 déc. 18:24 » dans le pied de l'encadré du signal.
 const when = (ms: number) => `${formatShortDay(new Date(ms).toISOString(), locale.value)} · ${formatClock(new Date(ms))}`
 const whenSpace = (ms: number) => `${formatShortDay(new Date(ms).toISOString(), locale.value)} ${formatClock(new Date(ms))}`
-const since = computed(() => {
-  const m = Math.max(0, Math.floor((now.value - lastSign.value) / 60_000))
-  return { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60), m: m % 60 }
-})
-const agoMin = computed(() => Math.max(0, Math.round((now.value - lastSign.value) / 60_000)))
 
 // « Réessayer de joindre » : le serveur réveille le téléphone ; l'état est relu ; sans réponse après 5 s, on le dit.
 const searching = ref(false)
@@ -85,28 +82,64 @@ const span = (min: number) => {
   const m = min % 60
   return m ? u.hMin(h, m) : u.h(h)
 }
-// Verdict (board 26) : « Tout va bien », sinon ce qui ne va pas, en pêche.
-// Même règle que la pastille de la carte de l'accueil (phoneTone, décision du 12/12/2026) : alertes du serveur,
-// SOS en cours, parent sans Internet.
+// Pastilles de statut (PDF « Pastille de statut – propositions », 12/12/2026) : même règle que la carte de
+// l'accueil (phoneState), une icône dans la pastille, un titre qui nomme le problème, un anneau autour du
+// téléphone et un pouls qui change d'allure : chaque état se lit sans percevoir la couleur.
 const alertKinds = computed(() => props.status ? props.status.alerts.map((a) => a.kind) : null)
-const presence = computed(() => phoneTone({ sos: !!activeSosFor(props.childId), parentOffline: !netOnline.value, alerts: alertKinds.value, lastSeenAt: lastSign.value || null, now: now.value }))
+const sosAlert = computed(() => activeSosFor(props.childId))
+const input = computed(() => ({ sos: !!sosAlert.value, parentOffline: !netOnline.value, alerts: alertKinds.value, lastSeenAt: lastSign.value || null, now: now.value, batteryPct: props.status?.batteryPct ?? null, charging: props.status?.charging ?? null }))
+const st = computed(() => phoneState(input.value))
+// Parent sans Internet : le dernier état connu, estompé, sous un bandeau à part.
+const lastKnown = computed(() => phoneState({ ...input.value, parentOffline: false, now: lastSign.value || now.value }))
+const shown = computed(() => (st.value.state === 'parentOffline' ? lastKnown.value.state : st.value.state))
+const presence = computed(() => toneOf(shown.value))
+const s2 = computed(() => pd.value.st)
+// Espace insécable avant « % » : « 12 % » ne se coupe jamais.
+const pctText = (n: number | null | undefined) => (n == null ? '?' : t.value.phoneState.percent(n).replace(' %', '\u00a0%'))
+const agoText = (ms: number) => { const m = Math.max(0, Math.floor((now.value - ms) / 60_000)); return m < 1 ? p.value.justNow : p.value.minutesAgo(m) }
+const quietMin = computed(() => Math.max(0, Math.floor((now.value - lastSign.value) / 60_000)))
+const DOT_ICON: Partial<Record<PhoneState, IconName>> = { ok: 'check', battery: 'battery', charging: 'bolt', sim: 'sim-off', quiet: 'clock', dead: 'power' }
+const DOT_TEXT: Partial<Record<PhoneState, string>> = { sos: '!', lost: '?' }
 const verdict = computed(() => {
-  if (presence.value === 'sos') return t.value.children.card.sos
+  const s = s2.value
+  if (st.value.state === 'sos') return s.sos
+  if (st.value.state === 'parentOffline') return lastKnown.value.state === 'ok' ? s.wasFine(formatClock(new Date(lastSign.value))) : s.wasState(formatClock(new Date(lastSign.value)))
   if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplane
   if (airplaneKind.value === 'off') return pd.value.verdict.airplaneFor(span(Math.max(0, Math.floor((now.value - airplaneSince.value) / 60_000))))
-  if (!netOnline.value) return t.value.homeStates.unverified(formatClock(new Date(lastSign.value)))
-  if (!online.value || alertKinds.value?.includes('silent')) return p.value.silentFor(since.value.d ? `${since.value.d} ${p.value.d}` : since.value.h ? `${since.value.h} ${p.value.h}` : `${since.value.m} ${p.value.min}`)
-  if (alertKinds.value?.includes('battery_low')) return p.value.batteryLow
-  if (alertKinds.value?.includes('sim_absent')) return p.value.noSim
-  return p.value.allGood
+  switch (st.value.state) {
+    case 'battery': return s.battery(pctText(props.status?.batteryPct))
+    case 'charging': return s.charging(pctText(props.status?.batteryPct))
+    case 'sim': return s.sim
+    case 'quiet': return s.quiet(quietMin.value)
+    case 'lost': return s.lost(span(quietMin.value))
+    case 'dead': return s.dead
+    case 'unknown': return p.value.lastSignal
+    default: return s.ok
+  }
+})
+const seenLine = computed(() => {
+  const time = formatClock(new Date(lastSign.value)), pct = props.status?.batteryPct
+  return pct == null ? s2.value.seenAt(time) : s2.value.seenWith(time, pctText(pct))
 })
 const verdictSub = computed(() => {
-  if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplaneSub(agoMin.value < 1 ? p.value.justNow : p.value.minutesAgo(agoMin.value))
+  const s = s2.value, last = p.value.lastSignalAgo(agoText(lastSign.value))
+  if (st.value.state === 'sos') return sosAlert.value ? s.sosSub(formatClock(new Date(sosAlert.value.startedAt)), agoText(Date.parse(sosAlert.value.startedAt))) : ''
+  if (st.value.state === 'parentOffline') return s.beforeCut
+  if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplaneSub(agoText(lastSign.value))
   if (airplaneKind.value === 'off') return pd.value.verdict.airplaneAt(formatClock(new Date(airplaneSince.value)))
-  return online.value ? p.value.lastSignalAgo(agoMin.value < 1 ? p.value.justNow : p.value.minutesAgo(agoMin.value)) : p.value.lastSeen(whenSpace(lastSign.value))
+  switch (st.value.state) {
+    case 'battery': return (props.status?.batteryPct ?? 0) >= 15 ? s.liftsAt20 : last
+    case 'charging': return s.liftsAt20
+    case 'sim': return s.simSub
+    case 'quiet': case 'lost': return seenLine.value
+    case 'dead': return s.deadSub(pctText(props.status?.batteryPct), formatClock(new Date(lastSign.value)))
+    default: return last
+  }
 })
-const verdictNote = computed(() => airplaneKind.value === 'online' ? pd.value.verdict.onlineAirplaneNote
-  : airplaneKind.value === 'off' ? pd.value.verdict.airplaneNote : '')
+const verdictNote = computed(() => (st.value.state === 'sos' || st.value.state === 'parentOffline' ? '' : airplaneKind.value === 'online' ? pd.value.verdict.onlineAirplaneNote
+  : airplaneKind.value === 'off' ? pd.value.verdict.airplaneNote : ''))
+const childPhone = computed(() => children.items.find((c) => c.id === props.childId)?.phone ?? null)
+const showAirplane = computed(() => !!airplaneKind.value && st.value.state !== 'sos' && st.value.state !== 'parentOffline')
 const fixes = computed(() => toFix(props.status))
 const storageFull = computed(() => {
   const s = props.status
@@ -144,24 +177,37 @@ watch(() => props.childId, async (id) => {
   const usage = await getUsage(id).catch(() => null)
   if (usage && id === props.childId) activeDays.value = usage.activeDays
 }, { immediate: true })
-const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.value === p.value.allGood ? 'good' : 'warn')
+const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'online' ? 'amber' : 'warn') : `st-${shown.value}`))
 </script>
 
 <template>
   <!-- Canvas, board 26 (NAR-304) : un verdict d'abord, le téléphone dessiné avec l'enfant, trois mesures,
        « Toujours joignable ? » sur 12 jours, un seul bouton et le retrait en lien rouge. -->
   <div class="lp" :class="online ? 'is-on' : 'is-off'">
-  <section class="card verdict" :class="tone" :role="online ? undefined : 'status'">
-    <span v-if="airplaneKind" class="mini plane" aria-hidden="true"><AppIcon name="plane" :size="34" /></span>
-    <span v-else class="mini" aria-hidden="true">
+  <p v-if="st.state === 'parentOffline'" class="off-banner" role="status"><AppIcon name="signal-off" :size="18" />{{ s2.parentBanner }}</p>
+  <section class="card verdict" :class="[tone, { faded: st.state === 'parentOffline' }]" :role="online ? undefined : 'status'">
+    <span v-if="showAirplane" class="mini plane" aria-hidden="true"><AppIcon name="plane" :size="34" /></span>
+    <span v-else class="mini" :class="`ring-${presence}`" aria-hidden="true">
       <ChildAvatar :name="childName || '?'" :color="childColor" :size="36" />
-      <span class="sig" :class="[presence, { live: presence === 'on' }]" />
+      <span v-if="shown !== 'unknown'" class="sig" :class="[presence, { live: presence === 'on' && st.state !== 'parentOffline' }]">
+        <AppIcon v-if="DOT_ICON[shown]" :name="DOT_ICON[shown]!" :size="14" /><b v-else>{{ DOT_TEXT[shown] }}</b>
+      </span>
     </span>
     <span class="v-text">
       <strong class="v-title">{{ verdict }}</strong>
       <span class="v-sub">{{ verdictSub }}</span>
       <span v-if="verdictNote" class="v-note">{{ verdictNote }}</span>
-      <svg v-if="!airplaneKind" class="pulse" height="22" aria-hidden="true"><g v-if="online" class="scroll"><path :key="lastSign" class="draw" :d="beats" pathLength="100" /></g><path v-else d="M0 12 H200" /></svg>
+      <span v-if="st.extra.includes('sim') && !showAirplane" class="v-chip">{{ s2.plusSim }}</span>
+      <span v-if="st.state === 'sos'" class="v-actions">
+        <a v-if="childPhone" class="v-btn solid" :href="`tel:${childPhone}`">{{ s2.call }}</a>
+        <RouterLink class="v-btn ghost" :to="{ name: 'position', params: { id: childId } }">{{ s2.seePosition }}</RouterLink>
+      </span>
+      <a v-else-if="st.state === 'lost' && childPhone" class="v-btn outline" :href="`tel:${childPhone}`">{{ s2.callToCheck }}</a>
+      <svg v-if="!showAirplane && st.state !== 'sos' && st.state !== 'lost'" class="pulse" height="22" aria-hidden="true">
+        <g v-if="presence === 'on' || presence === 'warn'" :class="{ scroll: st.state !== 'parentOffline' }"><path :key="lastSign" class="draw" :d="beats" pathLength="100" /></g>
+        <template v-else-if="shown === 'quiet' || shown === 'dead'"><path :d="shown === 'quiet' ? 'M0 12 H20 l6 -10 l6 20 l6 -10 H95 l6 -10 l6 20 l6 -10 H130' : 'M0 12 H20 l6 -10 l6 20 l6 -10 H50'" /><path class="dash" :d="shown === 'quiet' ? 'M140 12 H1200' : 'M60 12 H1200'" /></template>
+        <path v-else d="M0 12 H200" />
+      </svg>
     </span>
   </section>
   <template v-if="!online">
@@ -325,13 +371,29 @@ const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.
 }
 .sig {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 20px;
-  height: 20px;
+  top: -12px;
+  right: -12px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #8a8478;
   box-shadow: 0 0 0 4px var(--surface);
+}
+.sig {
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.sig :deep(svg) {
+  color: #fff !important;
+}
+.sig b {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+}
+.sig.on {
+  background: #2f9e64;
 }
 .sig.warn {
   background: var(--k-orange, #e07b39);
@@ -339,6 +401,97 @@ const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.
 .sig.sos {
   background: var(--sos, #c7342b);
 }
+.sig.lost {
+  background: var(--sos, #c7342b);
+}
+.sig.off {
+  background: #8a8478;
+}
+/* Pastilles de statut (PDF du 12/12/2026) : l'anneau du téléphone prend la teinte de l'état. */
+.mini.ring-on { box-shadow: 0 0 0 4px #c6e6d3; }
+.mini.ring-warn { box-shadow: 0 0 0 4px #f3c6a6; }
+.mini.ring-sos { box-shadow: 0 0 0 4px #f5b3ad; }
+.mini.ring-lost { box-shadow: 0 0 0 4px #f0b8b2; }
+.mini.ring-off { box-shadow: 0 0 0 4px #d6d2ca; }
+.verdict.st-ok .v-title,
+.verdict.st-unknown .v-title { color: var(--k-green-ink, #206b4a); }
+.verdict.st-battery .v-title,
+.verdict.st-charging .v-title,
+.verdict.st-sim .v-title { color: var(--k-orange-ink, #b4500f); }
+.verdict.st-quiet .v-title,
+.verdict.st-dead .v-title { color: var(--k-ink, #3a3f4b); }
+.verdict.st-lost {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px #e8a29a;
+}
+.verdict.st-lost .v-title { color: var(--k-red-deep-ink, #a3261b); }
+.verdict.st-sos {
+  background: var(--sos, #c7342b);
+  color: #fff;
+}
+.verdict.st-sos .v-title,
+.verdict.st-sos .v-sub { color: #fff; }
+.verdict.faded .mini,
+.verdict.faded .v-text { opacity: 0.55; }
+.verdict.st-battery,
+.verdict.st-charging,
+.verdict.st-sim,
+.verdict.st-quiet,
+.verdict.st-dead,
+.verdict.st-ok,
+.verdict.st-unknown,
+.verdict.st-parentOffline { background: var(--surface); }
+.pulse .dash {
+  stroke-dasharray: 3 6;
+}
+.verdict.st-battery .pulse path,
+.verdict.st-charging .pulse path,
+.verdict.st-sim .pulse path { stroke: var(--k-orange, #e07b39) !important; }
+.verdict.st-quiet .pulse path,
+.verdict.st-dead .pulse path { stroke: #9a958c !important; }
+/* Téléphone muet : l'enfant en gris, comme sur la carte de l'accueil. */
+.mini.ring-off :deep(.avatar),
+.mini.ring-lost :deep(.avatar),
+.mini.ring-off > :first-child,
+.mini.ring-lost > :first-child { filter: grayscale(1) opacity(0.75); }
+.off-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 -12px;
+  padding: 10px 16px 22px;
+  border-radius: 20px 20px 0 0;
+  background: var(--k-bg, #ece6df);
+  font-size: 14px;
+  font-weight: 800;
+}
+.v-chip {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--k-peach, #fbe3d2);
+  color: var(--k-orange-ink, #b4500f);
+  font-size: 13px;
+  font-weight: 900;
+}
+.v-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.v-btn {
+  display: inline-grid;
+  place-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.v-btn.solid { background: #fff; color: var(--sos, #c7342b); }
+.v-btn.ghost { box-shadow: inset 0 0 0 2px #fff; color: #fff; }
+.v-btn.outline { box-shadow: inset 0 0 0 2px var(--sos, #c7342b); color: var(--k-red-deep-ink, #a3261b); }
 .sig.live {
   width: 28px;
   height: 28px;
@@ -362,7 +515,8 @@ const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.
 }
 .v-title {
   color: var(--k-green-ink, #206b4a);
-  font-size: 26px;
+  font-size: 22px;
+  line-height: 1.2;
   font-weight: 900;
 }
 .warn .v-title {

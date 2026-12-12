@@ -126,6 +126,7 @@ export const ICONS = {
   // Carte SIM absente : la carte barrée.
   'sim-off': { shapes: [path('M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'), path('M3 3l18 18')] },
   // Batterie en charge : éclair, posé à côté de la batterie.
+  power: { shapes: [path('M12 3v8'), path('M6.3 6.6a8 8 0 1 0 11.4 0')] },
   bolt: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [path('M13 2 4 14h7l-1 8 9-12h-7z')] },
   // Poignée de glisser (contacts, refonte NAR-267) : six points pleins.
   grip: { svg: { fill: 'currentColor', stroke: 'none' }, shapes: [circle(9, 6, 1.6), circle(15, 6, 1.6), circle(9, 12, 1.6), circle(15, 12, 1.6), circle(9, 18, 1.6), circle(15, 18, 1.6)] },

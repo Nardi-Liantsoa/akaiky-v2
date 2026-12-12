@@ -1374,6 +1374,30 @@ const fr = {
   // « Son téléphone » enrichi (NAR-313) : six tuiles, verdicts du mode avion, réglages à faire,
   // « Aujourd'hui », « Toujours joignable ? » sur trois niveaux, pied de page.
   phoneDetail: {
+    st: {
+      ok: 'Tout va bien',
+      battery: (pct: string): string => `Batterie faible · ${pct}`,
+      charging: (pct: string): string => `En charge · ${pct}`,
+      liftsAt20: 'L’alerte se lève à 20 %',
+      sim: 'Carte SIM absente',
+      simSub: 'Appels et SOS par SMS impossibles',
+      sos: 'SOS en cours',
+      sosSub: (time: string, ago: string): string => `Déclenché à ${time} · ${ago}`,
+      call: 'Appeler',
+      seePosition: 'Voir la position',
+      quiet: (min: number): string => `Pas de signal depuis ${min}\u00a0min`,
+      lost: (span: string): string => `Sans nouvelles depuis ${span}`,
+      seenWith: (time: string, pct: string): string => `Vu à ${time} · batterie ${pct} à ce moment`,
+      seenAt: (time: string): string => `Vu à ${time}`,
+      callToCheck: 'Appeler pour vérifier',
+      dead: 'Téléphone sans doute éteint',
+      deadSub: (pct: string, time: string): string => `Batterie à ${pct} au dernier signal, ${time}`,
+      parentBanner: 'Vous êtes hors ligne : état non vérifié',
+      wasFine: (time: string): string => `Tout allait bien à ${time}`,
+      wasState: (time: string): string => `Dernier état reçu à ${time}`,
+      beforeCut: 'Dernier état reçu avant votre coupure',
+      plusSim: '+1 · Carte SIM absente'
+    },
     tiles: 'État du téléphone',
     battery: {
       full: 'Chargée', fullSub: 'Peut être débranché', charging: 'En charge', plugged: (source: string): string => `Branché · ${source}`, pluggedAny: 'Branché',
@@ -2686,6 +2710,30 @@ const mg: Messages = {
     }
   },
   phoneDetail: {
+    st: {
+      ok: 'Milamina ny zava-drehetra',
+      battery: (pct: string) => `Efa ho lany ny bateria · ${pct}`,
+      charging: (pct: string) => `Mameno bateria · ${pct}`,
+      liftsAt20: 'Miala ny fampitandremana rehefa 20 %',
+      sim: 'Tsy misy karatra SIM',
+      simSub: 'Tsy afaka miantso na mandefa SOS amin’ny SMS',
+      sos: 'SOS mandeha',
+      sosSub: (time: string, ago: string) => `Natomboka tamin’ny ${time} · ${ago}`,
+      call: 'Antsoy',
+      seePosition: 'Jereo ny toerana',
+      quiet: (min: number) => `Tsy nisy famantarana nandritra ny ${min}\u00a0min`,
+      lost: (span: string) => `Tsy nisy vaovao nandritra ny ${span}`,
+      seenWith: (time: string, pct: string) => `Hita tamin’ny ${time} · bateria ${pct} tamin’izay`,
+      seenAt: (time: string) => `Hita tamin’ny ${time}`,
+      callToCheck: 'Antsoy hanamarinana',
+      dead: 'Mety maty ny finday',
+      deadSub: (pct: string, time: string) => `Bateria ${pct} tamin’ny famantarana farany, ${time}`,
+      parentBanner: 'Tsy an-tserasera ianao : tsy voamarina ny toetra',
+      wasFine: (time: string) => `Milamina ny zava-drehetra tamin’ny ${time}`,
+      wasState: (time: string) => `Toetra farany voaray tamin’ny ${time}`,
+      beforeCut: 'Toetra farany voaray talohan’ny fahatapahanao',
+      plusSim: '+1 · Tsy misy karatra SIM'
+    },
     tiles: 'Toetry ny finday',
     battery: {
       full: 'Feno', fullSub: 'Azo esorina', charging: 'Am-pamenoana', plugged: (source: string): string => `Mifandray · ${source}`, pluggedAny: 'Mifandray',
@@ -3995,6 +4043,30 @@ const en: Messages = {
     }
   },
   phoneDetail: {
+    st: {
+      ok: 'All good',
+      battery: (pct: string) => `Low battery · ${pct}`,
+      charging: (pct: string) => `Charging · ${pct}`,
+      liftsAt20: 'The alert clears at 20%',
+      sim: 'No SIM card',
+      simSub: 'No calls and no SOS by text message',
+      sos: 'SOS in progress',
+      sosSub: (time: string, ago: string) => `Started at ${time} · ${ago}`,
+      call: 'Call',
+      seePosition: 'See location',
+      quiet: (min: number) => `No signal for ${min}\u00a0min`,
+      lost: (span: string) => `No news for ${span}`,
+      seenWith: (time: string, pct: string) => `Seen at ${time} · battery ${pct} then`,
+      seenAt: (time: string) => `Seen at ${time}`,
+      callToCheck: 'Call to check',
+      dead: 'Phone probably off',
+      deadSub: (pct: string, time: string) => `Battery at ${pct} at the last signal, ${time}`,
+      parentBanner: 'You are offline: status not verified',
+      wasFine: (time: string) => `All was well at ${time}`,
+      wasState: (time: string) => `Last status received at ${time}`,
+      beforeCut: 'Last status received before you lost connection',
+      plusSim: '+1 · No SIM card'
+    },
     tiles: 'Phone state',
     battery: {
       full: 'Charged', fullSub: 'Can be unplugged', charging: 'Charging', plugged: (source: string): string => `Plugged in · ${source}`, pluggedAny: 'Plugged in',

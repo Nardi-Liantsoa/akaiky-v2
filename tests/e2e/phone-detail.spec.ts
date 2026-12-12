@@ -135,8 +135,8 @@ test('coque et serveur antérieurs : trois tuiles comme avant, ni réglages, ni 
 // Décision du 12/12/2026 : « Son téléphone » et la carte de l'accueil suivent la même règle (phoneTone) : alertes
 // du serveur, pas le pourcentage seul.
 for (const c of [
-  { name: 'alerte batterie ouverte à 18 %', status: { ...base, ...DETAIL, batteryPct: 18, charging: false, alerts: [{ kind: 'battery_low', openedAt: ago(30) }] }, title: 'Batterie faible', tone: 'warn' },
-  { name: '12 % sans alerte (pas encore ouverte)', status: { ...base, ...DETAIL, batteryPct: 12, charging: false, alerts: [] }, title: 'Tout va bien', tone: 'on' }
+  { name: 'alerte batterie ouverte à 18 %', status: { ...base, ...DETAIL, batteryPct: 18, charging: false, alerts: [{ kind: 'battery_low', openedAt: ago(30) }] }, title: /^Batterie faible · 18\s%$/, tone: 'warn' },
+  { name: '12 % sans alerte (pas encore ouverte)', status: { ...base, ...DETAIL, batteryPct: 12, charging: false, alerts: [] }, title: /^Tout va bien$/, tone: 'on' }
 ]) {
   test(`même état sur « Son téléphone » et l’accueil : ${c.name}`, async ({ page }) => {
     const linked = { ...FY, phoneLastSeenAt: ago(3) }
