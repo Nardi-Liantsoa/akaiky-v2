@@ -73,6 +73,9 @@ const monthSummary = computed(() => t.value.parent.log.live.monthSummary(inMonth
 const lastSos = computed(() => inMonth.value.filter(([, m]) => m === 'sos').map(([d]) => d).sort().at(-1) ?? null)
 const formatWeekdayDay = (d: string) => { const w = formatLongDate(dayDate(d), locale.value).split(' ')[0]; return `${w.charAt(0).toLocaleUpperCase()}${w.slice(1)} ${Number(d.slice(8))}` }
 function choose(d: string) { pick(d); open.value = false }
+// Classe de la case : « active » pour un jour avec activité, jamais « on » (réservé au jour choisi :
+// bug du 12/12/2026, les jours actifs paraissaient choisis).
+const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on' ? 'active' : m ?? 'calm' }
 </script>
 
 <template>
@@ -99,7 +102,8 @@ function choose(d: string) { pick(d); open.value = false }
     <div class="cal">
       <div class="cal-nav">
         <button type="button" class="nav-btn" :disabled="!canPrev" :aria-label="t.parent.log.live.prevMonth" @click="shownMonth = shiftMonth(shownMonth, -1)"><AppIcon name="chevron-left" :size="20" /></button>
-        <span class="cal-month" aria-live="polite">{{ monthSummary }}</span>
+        <!-- Le résumé du mois est déjà sous le titre de la feuille : pas de doublon ici. -->
+        <span class="cal-month" />
         <button type="button" class="nav-btn" :disabled="!canNext" :aria-label="t.parent.log.live.nextMonth" @click="shownMonth = shiftMonth(shownMonth, 1)"><AppIcon name="chevron-right" :size="20" /></button>
       </div>
       <div class="grid">
@@ -107,7 +111,7 @@ function choose(d: string) { pick(d); open.value = false }
         <template v-for="(d, i) in grid" :key="d ?? `e${i}`">
           <span v-if="!d" />
           <button
-            v-else type="button" class="cell" :class="[marks.get(d) ?? 'calm', { on: d === modelValue, future: d > todayKey }]" :disabled="!inRange(d)"
+            v-else type="button" class="cell" :class="[cellMark(d), { picked: d === modelValue, today: d === todayKey, future: d > todayKey }]" :disabled="!inRange(d)"
             :aria-pressed="d === modelValue" :aria-label="long(d)" @click="choose(d)"
           >{{ Number(d.slice(8)) }}</button>
         </template>
@@ -235,8 +239,8 @@ function choose(d: string) { pick(d); open.value = false }
 }
 .day.on .mark.on,
 .day.on .mark.sos,
-.cell.on .mark.on,
-.cell.on .mark.sos {
+.cell.picked .mark.on,
+.cell.picked .mark.sos {
   background: var(--accent-ink, var(--k-card, #fff));
 }
 .legend {
@@ -338,9 +342,9 @@ function choose(d: string) { pick(d); open.value = false }
   cursor: pointer;
 }
 .cell.today {
-  border-color: var(--journal-green);
+  box-shadow: inset 0 0 0 2px var(--k-green, #206b4a);
 }
-.cell.on {
+.cell.picked {
   background: var(--journal-green);
   color: var(--accent-ink, #fff);
 }
@@ -411,7 +415,7 @@ function choose(d: string) { pick(d); open.value = false }
 .cell.calm {
   background: var(--k-bg, #f6f3ee);
 }
-.cell.on {
+.cell.active {
   background: #b9dcc8;
 }
 .cell.sos {
@@ -422,7 +426,7 @@ function choose(d: string) { pick(d); open.value = false }
   background: none;
   color: #c2bcb1;
 }
-.cell.on.on,
+.cell.picked,
 .cell[aria-pressed='true'] {
   background: var(--k-green, #206b4a);
   color: #fff;

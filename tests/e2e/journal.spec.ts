@@ -355,6 +355,13 @@ test('carte semaine et calendrier : jour choisi, bornes, dernier SOS du mois, re
   await expect(cal.getByRole('button', { name: /17 novembre/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(cal.getByRole('button', { name: /\b5 novembre/ })).toHaveClass(/\bsos\b/)
   await expect(cal.getByRole('button', { name: /16 novembre/ })).toHaveClass(/\bcalm\b/)
+  // Bug du 12/12/2026 : un seul jour paraît choisi (les jours actifs ne prennent pas le vert foncé), le résumé n'est
+  // pas répété, aujourd'hui est cerclé.
+  await expect(cal.locator('.cell.picked')).toHaveCount(1)
+  await expect(cal.locator('.cell.active:not(.picked)')).not.toHaveCount(0)
+  await expect(cal.locator('.cell.active:not(.picked)[aria-pressed="true"]')).toHaveCount(0)
+  expect((await cal.textContent())!.split('3 jours actifs · 1 SOS').length - 1).toBe(1)
+  await expect(cal.getByRole('button', { name: /18 novembre/ })).toHaveClass(/\btoday\b/)
   await expect(cal.getByRole('button', { name: /19 novembre/ })).toBeDisabled()
   await expect(cal.getByRole('button', { name: 'Mois suivant' })).toBeDisabled()
   await cal.getByRole('button', { name: /10 novembre/ }).click()
