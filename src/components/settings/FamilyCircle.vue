@@ -5,7 +5,7 @@ import { colorToken, type AvatarColor } from '../../lib/avatar'
 // Cercle familial (maquette « Cercle familial animé », retours du 12/12/2026) : l'enfant au centre, ses contacts autour,
 // regroupés par rôle (parents en haut, autres en bas), plus grands s'ils sont plus haut dans l'ordre d'appel ; places
 // libres : cercle en pointillés et « + ». Seule animation : le chargement, un contact après l'autre dans l'ordre d'appel.
-// Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
+// Chacun sort du précédent et glisse jusqu'à sa place. Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
 interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
 
@@ -21,16 +21,18 @@ const sizeOf = (k: number) => {
 }
 // Regroupés par rôle (retour du 12/12/2026) : les parents en haut, les autres contacts en bas, les places libres sur
 // les côtés. Angles en degrés (0 = droite, -90 = haut).
-const GAP = 46
+const GAP = 60
 const spread = (n: number, center: number) => Array.from({ length: n }, (_, i) => center + (i - (n - 1) / 2) * GAP)
 const angles = computed(() => {
   const parents = props.people.filter((p) => p.parent).length
   const used = [...spread(parents, -90), ...spread(props.people.length - parents, 90)]
-  const free = [180, 0, 145, 35, 215, -35].filter((a) => used.every((u) => Math.abs((((a - u) % 360) + 540) % 360 - 180) >= 34))
+  const near = (a: number, u: number) => Math.abs((((a - u) % 360) + 540) % 360 - 180)
+  const free = [180, 0, 150, 30, 210, -30, 120, 60, 240, -60].filter((a) => used.every((u) => near(a, u) >= 55))
   return [...used, ...free]
 })
 
 const slots = computed(() => Array.from({ length: Math.max(props.max, props.people.length) }, (_, k) => props.people[k] ?? null))
+const drawOrder = computed(() => slots.value.map((_, k) => k).reverse())
 const initial = (n: string) => (n.trim()[0] ?? '?').toLocaleUpperCase()
 const fill = (c: AvatarColor) => colorToken(c)
 
@@ -43,24 +45,37 @@ const link = ref<SVGCircleElement | null>(null)
 const pluses = ref<SVGPathElement[]>([])
 
 const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : 1 - (1 - x) ** 3)
-const pop = (x: number) => { if (x <= 0) return 0; if (x >= 1) return 1; const c = 1.70158; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2 }
 const set = (e: Element | undefined | null, k: string, v: string | number) => { if (e) e.setAttribute(k, String(v)) }
 
 let raf = 0
 let t0 = 0
 // Les contacts se chargent un par un, dans l'ordre d'appel, puis les places libres ; rien ne tourne (retour du
 // 12/12/2026). L'animation s'arrête une fois tout en place.
-const STEP = 0.35
+// Plus doux (retour du 12/12/2026) : glissement plus long, accéléré puis ralenti, sans rebond.
+const STEP = 0.75
+const TRAVEL = 0.8
+const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 const startOf = (k: number) => (k < props.people.length ? 0.4 + k * STEP : 0.4 + props.people.length * STEP + (k - props.people.length) * 0.1)
 function frame(now: number) {
   const sec = reduce ? 99 : (now - t0) / 1000
-  set(ctr.value, 'transform', `translate(${C} ${C}) scale(${pop(sec / 0.5)})`)
+  set(ctr.value, 'transform', `translate(${C} ${C}) scale(${smooth(sec / 0.6)})`)
   set(link.value, 'opacity', ease((sec - 0.3) / 0.6))
   slots.value.forEach((p, k) => {
-    const a = ((angles.value[k] ?? k * 60) * Math.PI) / 180
-    const x = C + ORBIT * Math.cos(a), y = C + ORBIT * Math.sin(a)
     const st = startOf(k)
-    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${pop((sec - st) / 0.5) * (p ? sizeOf(k) : 1)})`)
+    const target = angles.value[k] ?? k * 60
+    // Chaque contact sort du précédent et glisse sur le cercle jusqu'à sa place en grandissant (retour du 12/12/2026) ;
+    // le premier, et les places libres, apparaissent sur place.
+    let deg = target, grow = smooth((sec - st) / 0.6)
+    if (p && k > 0) {
+      const from = angles.value[k - 1] ?? target
+      const delta = ((target - from + 540) % 360) - 180
+      const q = smooth((sec - st) / TRAVEL)
+      deg = from + delta * q
+      grow = sec < st ? 0 : 0.35 + 0.65 * q
+    }
+    const a = (deg * Math.PI) / 180
+    const x = C + ORBIT * Math.cos(a), y = C + ORBIT * Math.sin(a)
+    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${grow * (p ? sizeOf(k) : 1)})`)
     if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.2) / 0.4) * 0.6)
   })
   if (!reduce && sec < startOf(slots.value.length - 1) + 1) raf = requestAnimationFrame(frame)
@@ -95,11 +110,12 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).
         <text class="ini big">{{ initial(childName) }}</text>
       </g>
       <g>
-        <g v-for="(p, k) in slots" :key="`n${k}-${p?.id ?? 'free'}`" :ref="(e) => { if (e) groups[k] = e as SVGGElement }" transform="scale(0)">
-          <template v-if="p">
-            <circle r="44" :fill="fill(p.color)" />
-            <text class="ini">{{ initial(p.name) }}</text>
-            <text class="lbl" y="72">{{ p.name }}</text>
+        <!-- Dessinés du dernier au premier : chaque contact sort de sous le précédent (retour du 12/12/2026). -->
+        <g v-for="k in drawOrder" :key="`n${k}-${slots[k]?.id ?? 'free'}`" :ref="(e) => { if (e) groups[k] = e as SVGGElement }" transform="scale(0)">
+          <template v-if="slots[k]">
+            <circle r="44" :fill="fill(slots[k]!.color)" />
+            <text class="ini">{{ initial(slots[k]!.name) }}</text>
+            <text class="lbl" y="72">{{ slots[k]!.name }}</text>
           </template>
           <template v-else>
             <circle r="30" fill="var(--surface, #fff)" stroke="var(--k-line, #b9b3a6)" stroke-width="4" stroke-dasharray="8 7" />
