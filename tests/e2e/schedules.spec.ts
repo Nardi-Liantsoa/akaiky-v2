@@ -190,3 +190,23 @@ test('ordre des plages : « Descendre » dans la feuille envoie le nouvel ordre,
   await expect(names).toHaveText(['Nuit', 'École'])
   expect(api.sent.filter((x) => x.method === 'ORDER').map((x) => x.body)).toEqual([[sid(2), sid(1)]])
 })
+
+// Retour du 12/12/2026 : sur la réglette, une poignée s'arrête à l'autre ; début et fin ne s'intervertissent pas.
+test('réglette : le début glissé au-delà de la fin s’arrête 15 min avant elle', async ({ page }) => {
+  const api = schedulesApi([])
+  await mockApi(page, api.handlers)
+  await openSection(page, 'Plages horaires')
+  await page.getByRole('button', { name: /Ajouter une plage/ }).last().click()
+  const track = page.locator('.slider')
+  // La feuille monte encore : mesurer une fois en place.
+  await page.waitForTimeout(700)
+  const box = (await track.boundingBox())!
+  const handle = page.locator('.s-handle').first()
+  const h = (await handle.boundingBox())!
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.9, h.y + h.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.locator('#schedule-start')).toHaveValue('15:45')
+  await expect(page.locator('#schedule-end')).toHaveValue('16:00')
+})

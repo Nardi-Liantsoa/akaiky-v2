@@ -10,7 +10,7 @@ import { createSchedule, reorderSchedules, deleteSchedule, getSchedules, updateS
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
-import { activeWindow, daysSummary, fromTimeInput, toTimeInput, weekMinute } from '../../lib/schedule'
+import { activeWindow, daysSummary, fromTimeInput, toTimeInput, weekMinute, slideHandle } from '../../lib/schedule'
 import { children } from '../../store/children'
 import { formatClock, minuteOfDay, TZ } from '../../lib/format'
 import { canManage } from '../../store/family'
@@ -250,8 +250,10 @@ function grab(which: 'start' | 'end', e: PointerEvent) {
 function slide(e: PointerEvent) {
   if (!draggingHandle || !track.value) return
   const r = track.value.getBoundingClientRect()
-  const v = Math.round((Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1440) / 15) * 15 % 1440
-  if (draggingHandle === 'start') start.value = toTimeInput(v); else end.value = toTimeInput(v)
+  const v = Math.round((Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1440) / 15) * 15
+  // Une poignée s'arrête à l'autre : début et fin ne s'intervertissent jamais (retour du 12/12/2026).
+  const next = slideHandle(draggingHandle, v, startMin.value, endMin.value)
+  if (draggingHandle === 'start') start.value = toTimeInput(next); else end.value = toTimeInput(next)
 }
 const release = () => { draggingHandle = null }
 const pct = (m: number) => (m / 1440) * 100

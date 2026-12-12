@@ -96,3 +96,17 @@ export function fromTimeInput(v: string): number | null {
 // Contacts montrés à l'enfant : pendant une plage, les seuls parents (owner, manager).
 export const visibleContacts = <T extends { parent?: boolean }>(contacts: readonly T[], window: ActiveWindow | null): T[] =>
   window ? contacts.filter((c) => c.parent === true) : [...contacts]
+
+// Réglette du formulaire (retour du 12/12/2026) : une poignée ne passe jamais l'autre (15 min d'écart au moins), sinon
+// début et fin s'intervertiraient. Une plage qui traverse minuit (fin ≤ début) garde sa forme ; la poignée de fin
+// tout à droite vaut minuit (0). `v` : minutes de 0 à 1440, au pas de 15.
+export function slideHandle(which: 'start' | 'end', v: number, start: number, end: number): number {
+  const STEP = 15
+  if (end > start) {
+    if (which === 'start') return Math.max(0, Math.min(v, end - STEP))
+    const e = Math.min(1440, Math.max(v, start + STEP))
+    return e === 1440 ? 0 : e
+  }
+  if (which === 'start') return Math.min(1440 - STEP, Math.max(v, end + STEP))
+  return Math.max(0, Math.min(v, start - STEP))
+}
