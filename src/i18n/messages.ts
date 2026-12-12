@@ -288,7 +288,7 @@ const fr = {
     // Menu « ⋯ » d'un enfant (02/12/2026) : libellé explicite et ce que fait chaque action.
     menu: { edit: 'Modifier le profil', editHint: 'Prénom, couleur, numéro', phone: (name: string) => `Téléphone de ${name}`, phoneHint: 'Relier ou retirer son téléphone', phoneLinked: (model: string) => `${model} · relié`, journal: (name: string) => `Journal de ${name}`, journalHint: 'Appels, messages, SOS' },
     // Feuille de choix de l'enfant (refonte NAR-267, maquette page 44).
-    switcher: { settings: 'Afficher les réglages de', log: 'Afficher le journal de', linked: 'Téléphone relié', settingsNote: 'Les réglages s’appliquent au téléphone de l’enfant choisi.', phoneState: { on: 'téléphone en ligne', off: 'téléphone hors ligne', none: 'téléphone pas encore relié' } },
+    switcher: { settings: 'Afficher les réglages de', log: 'Afficher le journal de', linked: 'Téléphone relié', settingsNote: 'Les réglages s’appliquent au téléphone de l’enfant choisi.', phoneState: { on: 'téléphone en ligne', off: 'téléphone hors ligne', none: 'téléphone pas encore relié', warn: 'téléphone à vérifier', sos: 'SOS en cours', lost: 'sans nouvelles du téléphone' } },
     // Ligne d'état de la carte de l'accueil (NAR-192) : pastille, puis le dernier passage.
     seenAt: (time: string) => `vu à ${time}`,
     seenAtOn: (day: string, time: string) => `vu le ${day} à ${time}`,
@@ -1706,7 +1706,7 @@ const mg: Messages = {
   },
   children: {
     menu: { edit: 'Ovay ny mombamomba azy', editHint: 'Anarana, loko, laharana', phone: (name: string) => `Findain’i ${name}`, phoneHint: 'Ampifandraisina na esorina ny findainy', phoneLinked: (model: string) => `${model} · mifandray`, journal: (name: string) => `Tantaran’i ${name}`, journalHint: 'Antso, hafatra, SOS' },
-    switcher: { settings: 'Asehoy ny fandrindran’i', log: 'Asehoy ny tantaran’i', linked: 'Mifandray ny finday', settingsNote: 'Ny fandrindrana dia mihatra amin’ny findain’ny zaza voafidy.', phoneState: { on: 'finday mifandray', off: 'finday tsy mifandray', none: 'finday mbola tsy nampifandraisina' } },
+    switcher: { settings: 'Asehoy ny fandrindran’i', log: 'Asehoy ny tantaran’i', linked: 'Mifandray ny finday', settingsNote: 'Ny fandrindrana dia mihatra amin’ny findain’ny zaza voafidy.', phoneState: { on: 'finday mifandray', off: 'finday tsy mifandray', none: 'finday mbola tsy nampifandraisina', warn: 'finday tokony hojerena', sos: 'SOS mandeha', lost: 'tsy misy vaovao avy amin’ny finday' } },
     seenAt: (time: string) => `hita tamin’ny ${time}`,
     seenAtOn: (day: string, time: string) => `hita ny ${day}, ${time}`,
     levels: { ok: 'Milamina', warn: 'Mila jerena', alert: 'Tsy mamaly', none: 'Tsy mifandray ny finday' },
@@ -3040,7 +3040,7 @@ const en: Messages = {
   },
   children: {
     menu: { edit: 'Edit profile', editHint: 'First name, colour, number', phone: (name: string) => `${name}’s phone`, phoneHint: 'Link or remove their phone', phoneLinked: (model: string) => `${model} · linked`, journal: (name: string) => `${name}’s log`, journalHint: 'Calls, messages, SOS' },
-    switcher: { settings: 'Show settings for', log: 'Show the log for', linked: 'Phone linked', settingsNote: 'Settings apply to the chosen child’s phone.', phoneState: { on: 'phone online', off: 'phone offline', none: 'phone not linked yet' } },
+    switcher: { settings: 'Show settings for', log: 'Show the log for', linked: 'Phone linked', settingsNote: 'Settings apply to the chosen child’s phone.', phoneState: { on: 'phone online', off: 'phone offline', none: 'phone not linked yet', warn: 'phone to check', sos: 'SOS in progress', lost: 'no news from the phone' } },
     seenAt: (time: string) => `seen at ${time}`,
     seenAtOn: (day: string, time: string) => `seen on ${day} at ${time}`,
     levels: { ok: 'Safe', warn: 'Check phone', alert: 'Not responding', none: 'Phone not linked' },
