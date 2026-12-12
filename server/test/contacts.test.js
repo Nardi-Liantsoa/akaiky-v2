@@ -219,3 +219,31 @@ test('ordre inchangé : ni écriture ni audit ; un membre lié à un seul contac
   assert.equal((await patch(owner, b.id, { memberUserId: manager.id })).json().code, 'member_already_linked')
   assert.equal((await list(owner, fy.id)).json().country, 'MG')
 })
+
+// Décision utilisateur du 12/12/2026 : les contacts liés à un gestionnaire (owner, manager) passent toujours en premier.
+test('les parents d’abord : ajout, réordonnancement, rôle changé ; chaque groupe garde son ordre', async () => {
+  const owner = await newUser(ctx)
+  await family(owner)
+  const fy = await child(owner)
+  const manager = await join(owner, 'manager')
+  const member = await join(owner, 'member')
+  const names = async () => (await list(owner, fy.id)).json().contacts.map((c) => c.name)
+  const tatie = (await add(owner, fy.id, 'Tatie', phone(31))).json()
+  const tonton = (await add(owner, fy.id, 'Tonton', phone(32), { memberUserId: member.id })).json()
+  const maman = (await add(owner, fy.id, 'Maman', phone(33), { memberUserId: owner.id })).json()
+  const papa = (await add(owner, fy.id, 'Papa', phone(34), { memberUserId: manager.id })).json()
+  assert.deepEqual(await names(), ['Maman', 'Papa', 'Tatie', 'Tonton'])
+  // Un autre contact placé avant un parent : remis après ; l'ordre dans chaque groupe est celui demandé.
+  assert.equal((await order(owner, fy.id, [tonton.id, papa.id, tatie.id, maman.id])).statusCode, 200)
+  assert.deepEqual(await names(), ['Papa', 'Maman', 'Tonton', 'Tatie'])
+  // Le contact « member » devient gestionnaire : il rejoint les parents ; le gestionnaire redevenu contact les quitte.
+  assert.equal((await call(ctx.app, 'PATCH', `/api/families/me/members/${member.id}`, { cookie: owner.cookie, body: { role: 'manager' } })).statusCode, 200)
+  assert.deepEqual(await names(), ['Papa', 'Maman', 'Tonton', 'Tatie'])
+  assert.equal((await call(ctx.app, 'PATCH', `/api/families/me/members/${manager.id}`, { cookie: owner.cookie, body: { role: 'member' } })).statusCode, 200)
+  assert.deepEqual(await names(), ['Maman', 'Tonton', 'Papa', 'Tatie'])
+  // Lien retiré : il quitte les parents.
+  assert.equal((await patch(owner, maman.id, { memberUserId: null })).statusCode, 200)
+  assert.deepEqual(await names(), ['Tonton', 'Maman', 'Papa', 'Tatie'])
+  const positions = (await list(owner, fy.id)).json().contacts.map((c) => c.position)
+  assert.deepEqual(positions, [1, 2, 3, 4])
+})

@@ -34,6 +34,21 @@ const duplicate = () => new HttpError(409, 'Ce numéro est déjà dans les conta
 // Données associées du chiffrement : aussi lues par la configuration d'appareil (devices.js).
 export const contactAad = (id, column) => `allowed_contacts:${column}:${id}`
 
+// Les parents d'abord (décision utilisateur du 12/12/2026) : un contact lié à un `owner`/`manager` de la famille passe
+// toujours avant les autres ; dans chaque groupe, l'ordre choisi est gardé. Positions recomptées sans trou (1, 2, 3…),
+// seules celles qui changent sont écrites. `childId` null : tous les enfants de la famille (rôle changé, membre parti).
+export async function parentsFirst(conn, familyId, childId = null) {
+  return conn.query(
+    `UPDATE allowed_contacts c SET position = n.rank
+       FROM (SELECT a.id, row_number() OVER (
+                      PARTITION BY a.child_id
+                      ORDER BY (m.role IN ('owner', 'manager')) IS TRUE DESC, a.position) AS rank
+               FROM allowed_contacts a
+               LEFT JOIN memberships m ON m.family_id = a.family_id AND m.user_id = a.member_user_id
+              WHERE a.family_id = $1 AND ($2::uuid IS NULL OR a.child_id = $2)) n
+      WHERE c.id = n.id AND c.position <> n.rank`, [familyId, childId])
+}
+
 export default async function contactsRoutes(app) {
   const { db, config } = app
   const key = config.dataKey
@@ -117,6 +132,7 @@ export default async function contactsRoutes(app) {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [newId, own.familyId, req.params.childId, member, sealField(name, key, contactAad(newId, 'name')), sealField(phone, key, contactAad(newId, 'phone')),
           phoneIndex(phone), existing.length + 1, color])
+      await parentsFirst(conn, own.familyId, req.params.childId)
       await audit(conn, req, 'contact_added', newId, { childId: req.params.childId })
       return readOne(conn, newId)
     }))
@@ -138,6 +154,7 @@ export default async function contactsRoutes(app) {
       if (req.body.avatarColor !== undefined) set('avatar_color', req.body.avatarColor)
       if (req.body.memberUserId !== undefined) set('member_user_id', await checkMember(conn, own.familyId, req.body.memberUserId))
       await conn.query(`UPDATE allowed_contacts SET ${sets.join(', ')} WHERE id = $1 AND family_id = $2`, values)
+      if (req.body.memberUserId !== undefined) await parentsFirst(conn, own.familyId, childId)
       await audit(conn, req, 'contact_updated', id, { childId })
       return readOne(conn, id)
     }))
@@ -149,11 +166,8 @@ export default async function contactsRoutes(app) {
       const own = await lockFamilyMembers(conn, req, MANAGERS)
       const childId = await lockedContact(conn, own.familyId, req.params.id)
       await conn.query('DELETE FROM allowed_contacts WHERE id = $1 AND family_id = $2', [req.params.id, own.familyId])
-      // Positions recomptées sans trou : 1, 2, 3…
-      await conn.query(
-        `UPDATE allowed_contacts c SET position = n.rank
-           FROM (SELECT id, row_number() OVER (ORDER BY position) AS rank FROM allowed_contacts WHERE child_id = $1) n
-          WHERE c.id = n.id AND c.position <> n.rank`, [childId])
+      // Positions recomptées sans trou : 1, 2, 3… (les parents d'abord).
+      await parentsFirst(conn, own.familyId, childId)
       await audit(conn, req, 'contact_removed', req.params.id, { childId })
     }))
     return { ok: true }
@@ -174,6 +188,8 @@ export default async function contactsRoutes(app) {
       const { rowCount } = await conn.query(
         `UPDATE allowed_contacts c SET position = o.rank
            FROM unnest($1::uuid[]) WITH ORDINALITY AS o(id, rank) WHERE c.id = o.id AND c.child_id = $2 AND c.position <> o.rank`, [ids, req.params.childId])
+      // Un ordre qui place un autre contact avant un parent est corrigé (les parents d'abord, chaque groupe dans l'ordre demandé).
+      await parentsFirst(conn, own.familyId, req.params.childId)
       if (rowCount) await audit(conn, req, 'contacts_reordered', req.params.childId)
     }))
     return { ok: true }
