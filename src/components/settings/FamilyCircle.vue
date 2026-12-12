@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { colorToken, type AvatarColor } from '../../lib/avatar'
-import { useT } from '../../composables/useT'
 
 // Cercle familial animé (maquette « Cercle familial animé », 12/12/2026) : l'enfant au centre, chaque contact sur sa
 // propre orbite en pointillés ; plus il est haut dans l'ordre d'appel, plus il est grand, proche et relié par un lien
 // épais. L'enfant « appelle » ses contacts un à un dans cet ordre (un point part du centre, le contact sonne). Places
-// libres : cercle en pointillés et « + ». Sans bouton (ni rejouer ni pause, décision utilisateur) ; mouvement réduit :
-// image fixe et l'ordre d'appel en texte. Purement décoratif : la liste dessous porte l'information.
-interface Person { id: string, name: string, color: AvatarColor, detail?: string | null }
+// libres : cercle en pointillés et « + ». Sans bouton (ni rejouer ni pause) ni texte dessous (décisions utilisateur) ;
+// mouvement réduit : image fixe. Purement décoratif : la liste dessous porte l'information.
+interface Person { id: string, name: string, color: AvatarColor }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
-const t = useT()
 
 const C = 300
 // Un seul cercle en pointillés, et tous les contacts dessus (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
@@ -26,8 +24,6 @@ const initial = (n: string) => (n.trim()[0] ?? '?').toLocaleUpperCase()
 const fill = (c: AvatarColor) => colorToken(c)
 
 const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-const info = ref('')
-const orderText = computed(() => t.value.contacts.circleOrder(props.people.map((p) => p.name).join(' → ')))
 
 // Éléments animés, mis à jour à chaque image (attributs SVG, sans passer par la réactivité de Vue).
 const ctr = ref<SVGGElement | null>(null)
@@ -50,7 +46,6 @@ let raf = 0
 let t0 = 0
 let last = 0
 let rot = 0
-let lastCall = -2
 function frame(now: number) {
   const dt = now - last
   last = now
@@ -70,11 +65,6 @@ function frame(now: number) {
   const n = props.people.length
   let ck = -1, ph = 0
   if (!reduce && n && sec >= START) { const c = (sec - START) / PER; ck = Math.floor(c) % n; ph = c % 1 }
-  if (ck !== lastCall) {
-    lastCall = ck
-    const p = props.people[ck]
-    info.value = p ? t.value.contacts.circleCalling(props.childName, p.name, p.detail ?? null) : reduce && n ? orderText.value : ''
-  }
   slots.value.forEach((p, k) => {
     const R = ORBIT
     const a = ((ANGLES[k % ANGLES.length] + rot) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
@@ -115,7 +105,6 @@ function start() {
   t0 = performance.now()
   last = t0
   rot = 0
-  lastCall = -2
   raf = requestAnimationFrame(frame)
 }
 onMounted(start)
@@ -169,7 +158,6 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}`).join('|'), (
         </g>
       </g>
     </svg>
-    <p class="info">{{ info }}</p>
   </div>
 </template>
 
@@ -198,12 +186,5 @@ svg {
   fill: var(--text);
   font: 800 19px var(--font, Nunito), sans-serif;
   text-anchor: middle;
-}
-.info {
-  min-height: 1.6em;
-  margin: 0;
-  color: var(--text-soft);
-  font-weight: 800;
-  text-align: center;
 }
 </style>

@@ -6,7 +6,6 @@ import { reorderContacts } from '../../api/contacts'
 import { afterSave, useConfigSync, type RowChange } from '../../composables/useConfigSync'
 import ChildAvatar from '../parent/ChildAvatar.vue'
 import FamilyCircle from './FamilyCircle.vue'
-import { formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
@@ -49,11 +48,8 @@ function lineOf(c: { id: string, memberRole: string | null }): string {
   return isParent(c) ? t.value.contacts.noCallYet : school.value ? t.value.contacts.notDuringSchool : t.value.contacts.notDuringSchedules
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
-// Cercle animé : l'ordre affiché (les parents d'abord), le jour du dernier appel de chacun.
-const circlePeople = computed(() => ordered.value.map((c) => {
-  const call = lastCall.value[c.id]
-  return { id: c.id, name: c.name, color: c.avatarColor, detail: call && (call.kind === 'call_in' || call.kind === 'call_out') ? formatShortDay(call.at, locale.value) : null }
-}))
+// Cercle animé : l'ordre affiché (les parents d'abord).
+const circlePeople = computed(() => ordered.value.map((c) => ({ id: c.id, name: c.name, color: c.avatarColor })))
 const busy = ref(false)
 const error = ref('')
 // Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.
