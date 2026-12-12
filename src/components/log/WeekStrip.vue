@@ -431,6 +431,8 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
   background: var(--k-green, #206b4a);
   color: #fff;
   font-weight: 900;
+  /* Date choisie encadrée (décision du 12/12/2026) : liseré clair puis bordure verte. */
+  box-shadow: 0 0 0 2px var(--k-card, #fff), 0 0 0 4px var(--k-green, #206b4a);
 }
 .legend .sw {
   display: inline-block;
@@ -488,6 +490,8 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
   font-weight: 700;
 }
 .today-btn {
+  /* Même écart que sous la légende (14 px) : les deux boutons du bas ne se touchent plus. */
+  margin-top: 14px;
   min-height: 52px;
   border: 0;
   border-radius: 16px;
