@@ -35,17 +35,12 @@ const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-
 
 // Éléments animés, mis à jour à chaque image (attributs SVG, sans passer par la réactivité de Vue).
 const ctr = ref<SVGGElement | null>(null)
-const halo = ref<SVGCircleElement | null>(null)
-const cring = ref<SVGCircleElement | null>(null)
 const groups = ref<SVGGElement[]>([])
 const dots = ref<SVGCircleElement[]>([])
 const rip1 = ref<SVGCircleElement[]>([])
 const rip2 = ref<SVGCircleElement[]>([])
 const rings = ref<SVGCircleElement[]>([])
 const pluses = ref<SVGPathElement[]>([])
-// Onde qui part du centre, à intervalle régulier (retour du 12/12/2026) : un seul anneau, lent et léger.
-const waves = ref<SVGCircleElement[]>([])
-const WAVE_S = 5
 
 const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : 1 - (1 - x) ** 3)
 const pop = (x: number) => { if (x <= 0) return 0; if (x >= 1) return 1; const c = 1.70158; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2 }
@@ -61,18 +56,7 @@ function frame(now: number) {
   const sec = reduce ? 99 : (now - t0) / 1000
   if (!reduce && sec > 3) rot += dt * 0.0012
   set(ctr.value, 'transform', `translate(${C} ${C}) scale(${pop(sec / 0.7)})`)
-  const pulse = (Math.sin(sec * 0.9) + 1) / 2
-  set(halo.value, 'r', 112 + pulse * 10)
-  set(cring.value, 'stroke-width', 7)
-  waves.value.forEach((w, i) => {
-    if (reduce || sec < 1) { set(w, 'opacity', 0); return }
-    if (i > 0) { set(w, 'opacity', 0); return }
-    const q = ((sec - 1) / WAVE_S) % 1
-    // Jusqu'au-delà des contacts (retour du 12/12/2026), bord du cadre ; douce, sans à-coup.
-    set(w, 'r', 92 + ease(q) * (310 - 92))
-    set(w, 'opacity', (1 - q) * 0.22)
-    set(w, 'stroke-width', 3)
-  })
+  // Sans pulsation (retour du 12/12/2026) : halo et anneau du centre immobiles.
   const n = props.people.length
   let ck = -1, ph = 0
   if (!reduce && n && sec >= START) { const c = (sec - START) / PER; ck = Math.floor(c) % n; ph = c % 1 }
@@ -134,12 +118,9 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).
           <circle v-if="p" :ref="(e) => { if (e) dots[k] = e as SVGCircleElement }" r="8" :fill="fill(p.color)" opacity="0" />
         </template>
       </g>
-      <g>
-        <circle v-for="i in 2" :key="`w${i}`" :ref="(e) => { if (e) waves[i - 1] = e as SVGCircleElement }" :cx="C" :cy="C" r="92" fill="none" :stroke="fill(childColor)" stroke-width="4" opacity="0" />
-      </g>
       <g ref="ctr" :transform="`translate(${C} ${C}) scale(0)`">
-        <circle ref="halo" r="120" fill="url(#family-glow)" />
-        <circle ref="cring" r="92" fill="none" stroke="#e9c4a6" stroke-width="7" />
+        <circle r="120" fill="url(#family-glow)" />
+        <circle r="92" fill="none" stroke="#e9c4a6" stroke-width="7" />
         <circle r="80" :fill="fill(childColor)" />
         <text class="ini big">{{ initial(childName) }}</text>
       </g>
