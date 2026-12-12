@@ -342,12 +342,11 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
   cursor: pointer;
 }
 .cell.today {
-  box-shadow: inset 0 0 0 2px var(--k-green, #206b4a);
+  /* Aujourd'hui : contour en tirets, distinct de la date choisie (bordure pleine). */
+  outline: 2px dashed var(--k-green, #206b4a);
+  outline-offset: -4px;
 }
-.cell.picked {
-  background: var(--journal-green);
-  color: var(--accent-ink, #fff);
-}
+
 .cell:disabled {
   color: var(--text-mute);
   font-weight: 600;
@@ -428,11 +427,9 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
 }
 .cell.picked,
 .cell[aria-pressed='true'] {
-  background: var(--k-green, #206b4a);
-  color: #fff;
   font-weight: 900;
-  /* Date choisie encadrée (décision du 12/12/2026) : liseré clair puis bordure verte. */
-  box-shadow: 0 0 0 2px var(--k-card, #fff), 0 0 0 4px var(--k-green, #206b4a);
+  /* Date choisie : encadrée seulement, son fond garde la teinte du jour (décision du 12/12/2026). */
+  box-shadow: inset 0 0 0 3px var(--k-green, #206b4a);
 }
 .legend .sw {
   display: inline-block;
