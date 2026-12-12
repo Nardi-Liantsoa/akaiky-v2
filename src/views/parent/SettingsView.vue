@@ -12,7 +12,7 @@ import { dayKey, formatClock, formatDay, formatShortDay, TZ } from '../../lib/fo
 import { configSync } from '../../lib/configSync'
 import { useConfigSync } from '../../composables/useConfigSync'
 import { activeWindow, clock, toTimeInput, weekMinute } from '../../lib/schedule'
-import { plageAround } from '../../lib/plageAround'
+import { continuesAfter, plageAround } from '../../lib/plageAround'
 import { QUICK_SLOTS, quickText } from '../../lib/quickMessages'
 import { accentToken, initial } from '../../lib/avatar'
 import { appsSummary, schedulesSummary, sectionTitle, SETTINGS_SECTIONS, sosSummary, templatesSummary, type SettingsSection } from '../../lib/settingsSections'
@@ -92,6 +92,8 @@ const templateTexts = computed(() => (state.templates.status === 'ready'
 // Revue du 12/12/2026 : pendant une plage, la suivante d'aujourd'hui et combien d'autres encore ; frise : l'heure actuelle.
 const around = computed(() => plageAround(new Date(now.value), enabledSchedules.value, TZ))
 const nextToday = computed(() => (current.value && around.value.next?.dayOffset === 0 ? around.value.next : null))
+// Une autre plage en cours qui continue après la première prend le relais (« Ensuite : Repos jusqu'à 17:45 »).
+const relay = computed(() => (current.value ? continuesAfter(new Date(now.value), enabledSchedules.value.filter((r) => activeWindow(new Date(now.value), [r], TZ)), TZ) : null))
 const nowPct = computed(() => ((weekMinute(new Date(now.value), TZ) % 1440) / 1440) * 100)
 // Couleurs des plages dans la frise et la légende (maquette : vert, puis bleu nuit).
 const PALETTE = ['var(--journal-green)', 'var(--settings-days)', 'var(--accent-orange-deep)', 'var(--accent-violet)']
@@ -167,8 +169,9 @@ function retryAll() {
     <span class="hero-text">
       <strong>{{ current ? live.untilEnd(heroTitle, current.end) : heroTitle }}</strong>
       <span>{{ heroSentence }}</span>
-      <span v-if="nextToday" class="hero-next">
-        <span class="then-text">{{ live.thenShort(nextToday.label, toTimeInput(nextToday.startMin)) }}</span>
+      <span v-if="relay || nextToday" class="hero-next">
+        <span v-if="relay" class="then-text">{{ live.thenUntil(relay.label, toTimeInput(relay.endMin)) }}</span>
+        <span v-else-if="nextToday" class="then-text">{{ live.thenShort(nextToday.label, toTimeInput(nextToday.startMin)) }}</span>
         <RouterLink v-if="around.laterToday" class="hero-more" :to="{ name: route('schedules') }" :aria-label="live.moreLabel(around.laterToday)">{{ live.moreShort(around.laterToday) }}<AppIcon name="chevron-right" :size="14" /></RouterLink>
       </span>
     </span>

@@ -9,7 +9,7 @@ import { TZ } from '../../lib/format'
 import { activeWindow, toTimeInput, weekMinute } from '../../lib/schedule'
 import { selectChild } from '../../store/children'
 import { canManage } from '../../store/family'
-import { plageAround } from '../../lib/plageAround'
+import { continuesAfter, plageAround } from '../../lib/plageAround'
 import { formatLongDate } from '../../lib/format'
 import { locale } from '../../composables/useT'
 import AppIcon from '../ui/AppIcon.vue'
@@ -50,6 +50,8 @@ const s = computed(() => t.value.children.card.activity)
 // sans plage active du tout, « Aucune activité prévue ».
 const enabled = computed(() => list.value.filter((x) => x.enabled))
 const around = computed(() => plageAround(new Date(now.value), enabled.value, TZ))
+// Une autre plage en cours qui continue après la première : elle prend le relais (« Ensuite : Repos jusqu'à 17:45 »).
+const relay = computed(() => continuesAfter(new Date(now.value), running.value, TZ))
 const nextWhen = computed(() => {
   const n = around.value.next
   if (!n) return ''
@@ -80,8 +82,9 @@ const done = computed(() => {
     <span class="foot"><span>{{ clock2(running[0].startMin) }}</span><span>{{ clock2(running[0].endMin) }}</span></span>
     <span class="rule"><AppIcon name="lock" :size="16" />{{ t.children.card.onlyParents }}</span>
     <!-- Revue du 12/12/2026 : la plage suivante d'aujourd'hui, et combien d'autres encore. -->
-    <span v-if="around.next && around.next.dayOffset === 0" class="then">
-      <span class="then-text">{{ s.then }} <strong>{{ around.next.label }}</strong> {{ s.thenAt(clock2(around.next.startMin)) }}</span>
+    <span v-if="relay || (around.next && around.next.dayOffset === 0)" class="then">
+      <span v-if="relay" class="then-text">{{ s.then }} <strong>{{ relay.label }}</strong> {{ s.thenUntil(clock2(relay.endMin)) }}</span>
+      <span v-else-if="around.next" class="then-text">{{ s.then }} <strong>{{ around.next.label }}</strong> {{ s.thenAt(clock2(around.next.startMin)) }}</span>
       <span v-if="around.laterToday" class="more">{{ s.moreToday(around.laterToday) }}<AppIcon name="chevron-right" :size="14" /></span>
     </span>
   </RouterLink>

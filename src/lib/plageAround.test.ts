@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plageAround } from './plageAround'
+import { continuesAfter, plageAround } from './plageAround'
 
 const TZ = 'Indian/Antananarivo'
 // Vendredi 11 décembre 2026, heure de Madagascar (UTC+3).
@@ -31,5 +31,12 @@ describe('plageAround', () => {
   })
   it('sans plage : rien', () => {
     expect(plageAround(at(10, 7), [], TZ)).toEqual({ ended: null, next: null, laterToday: 0 })
+  })
+  it('samedi 16:18 : Sport (jusqu’à 17:00) et Repos (jusqu’à 17:45) en même temps, Repos prend le relais', () => {
+    const sport = { label: 'Sport', days: 32, startMin: 780, endMin: 1020 }
+    const repos = { label: 'Repos', days: 32, startMin: 960, endMin: 1065 }
+    expect(continuesAfter(at(12, 16, 18), [sport, repos], TZ)).toBe(repos)
+    expect(continuesAfter(at(12, 16, 18), [repos, sport], TZ)).toBe(null)
+    expect(continuesAfter(at(12, 16, 18), [sport], TZ)).toBe(null)
   })
 })
