@@ -427,9 +427,22 @@ const cellMark = (d: string) => { const m = marks.value.get(d); return m === 'on
 }
 .cell.picked,
 .cell[aria-pressed='true'] {
+  /* Date choisie : un petit point vert sous le chiffre, sans fond ni bordure ; la case garde la teinte du jour
+     (décision du 12/12/2026). */
+  position: relative;
   font-weight: 900;
-  /* Date choisie : encadrée seulement, son fond garde la teinte du jour (décision du 12/12/2026). */
-  box-shadow: inset 0 0 0 3px var(--k-green, #206b4a);
+}
+.cell.picked::after,
+.cell[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--k-green, #206b4a);
 }
 .legend .sw {
   display: inline-block;
