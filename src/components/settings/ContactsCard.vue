@@ -49,7 +49,7 @@ function lineOf(c: { id: string, memberRole: string | null }): string {
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
 // Cercle animé : l'ordre affiché (les parents d'abord).
-const circlePeople = computed(() => ordered.value.map((c) => ({ id: c.id, name: c.name, color: c.avatarColor })))
+const circlePeople = computed(() => ordered.value.map((c) => ({ id: c.id, name: c.name, color: c.avatarColor, parent: isParent(c) })))
 const busy = ref(false)
 const error = ref('')
 // Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.

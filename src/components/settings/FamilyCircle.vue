@@ -7,7 +7,7 @@ import { colorToken, type AvatarColor } from '../../lib/avatar'
 // épais. L'enfant « appelle » ses contacts un à un dans cet ordre (un point part du centre, le contact sonne). Places
 // libres : cercle en pointillés et « + ». Les autres contacts ne sont jamais estompés pendant un appel. Sans bouton (ni rejouer ni pause) ni texte dessous (décisions utilisateur) ;
 // mouvement réduit : image fixe. Purement décoratif : la liste dessous porte l'information.
-interface Person { id: string, name: string, color: AvatarColor }
+interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
 
 const C = 300
@@ -15,7 +15,16 @@ const C = 300
 const ORBIT = 215
 const W = [1.18, 1.06, 0.96, 0.88, 0.8, 0.72]
 const LW = [6, 5, 4, 3.2, 2.5, 2]
-const ANGLES = [-90, -30, 30, 90, 150, 210]
+// Regroupés par rôle (retour du 12/12/2026) : les parents en haut, les autres contacts en bas, les places libres sur
+// les côtés. Angles en degrés (0 = droite, -90 = haut).
+const GAP = 52
+const spread = (n: number, center: number) => Array.from({ length: n }, (_, i) => center + (i - (n - 1) / 2) * GAP)
+const angles = computed(() => {
+  const parents = props.people.filter((p) => p.parent).length
+  const used = [...spread(parents, -90), ...spread(props.people.length - parents, 90)]
+  const free = [180, 0, 145, 35, 215, -35].filter((a) => used.every((u) => Math.abs((((a - u) % 360) + 540) % 360 - 180) >= 34))
+  return [...used, ...free]
+})
 const START = 3.4
 const PER = 2.6
 
@@ -67,7 +76,7 @@ function frame(now: number) {
   if (!reduce && n && sec >= START) { const c = (sec - START) / PER; ck = Math.floor(c) % n; ph = c % 1 }
   slots.value.forEach((p, k) => {
     const R = ORBIT
-    const a = ((ANGLES[k % ANGLES.length] + rot) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
+    const a = (((angles.value[k] ?? k * 60) + rot) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
     const x = C + R * ca, y = C + R * sa
     const w = p ? W[k] : 1
     const st = p ? 1 + k * 0.35 : 2.6 + k * 0.1
@@ -109,7 +118,7 @@ function start() {
 onMounted(start)
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 // Contacts changés (ajout, ordre) : l'animation repart, chacun à sa nouvelle place.
-watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}`).join('|'), () => { groups.value = []; orbits.value = []; void Promise.resolve().then(start) })
+watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; orbits.value = []; void Promise.resolve().then(start) })
 </script>
 
 <template>
