@@ -10,9 +10,11 @@ import { createSchedule, reorderSchedules, deleteSchedule, getSchedules, updateS
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
-import { activeWindow, daysSummary, fromTimeInput, toTimeInput, weekMinute, slideHandle } from '../../lib/schedule'
+import { daysSummary, fromTimeInput, slideHandle, toTimeInput } from '../../lib/schedule'
+import { dayView } from '../../lib/scheduleDay'
+import { plageAround } from '../../lib/plageAround'
 import { children } from '../../store/children'
-import { formatClock, minuteOfDay, TZ } from '../../lib/format'
+import { minuteOfDay, TZ } from '../../lib/format'
 import { canManage } from '../../store/family'
 import { contacts } from '../../store/contacts'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
@@ -219,12 +221,6 @@ onBeforeUnmount(() => clearInterval(tick))
 // Fuseau de la famille : Madagascar (families.timezone n'est ni rendu ni modifiable par l'API, CLAUDE.md) ;
 // l'heure de fin est écrite dans ce fuseau par Intl. Plage qui couvre toute la semaine : « En cours » sans heure.
 
-const activeUntil = (s: Schedule): string | null => {
-  if (!s.enabled) return null
-  const w = activeWindow(now.value, [s], TZ)
-  if (!w) return null
-  return w.until ? t.value.schedules.activeUntil(formatClock(w.until)) : t.value.schedules.activeAlways
-}
 // Frise de 24 h : la plage (deux morceaux si elle passe minuit), foncée jusqu'à maintenant quand elle est en cours.
 const nowMin = computed(() => minuteOfDay(now.value))
 // Aucun contact relié à un parent (owner, manager) : pendant une plage, personne ne
@@ -275,30 +271,56 @@ const span = computed(() => (endMin.value - startMin.value + 1440) % 1440)
 // commencée la veille), à la couleur de sa place dans la liste ; aiguille à l'heure de Madagascar.
 const ARC_COLORS = ['#206b4a', '#2e46a8', '#c4572c', '#7a5bd1', '#b38300']
 const RING = 2 * Math.PI * 80
-const todayIdx = computed(() => Math.floor(weekMinute(now.value, TZ) / 1440) % 7)
+// Maquettes « horloge v4 à v6 » (12/12/2026) : la journée de la famille (scheduleDay.ts). Arcs : passé estompé,
+// reste à la couleur de la plage ; point rouge à l'heure actuelle.
+const view = computed(() => dayView(now.value, sorted.value, TZ))
+const V = computed(() => t.value.schedules.v)
+const dur = (min: number) => V.value.dur(Math.floor(min / 60), min % 60)
+const leftOf = (s: Schedule) => (s.endMin - view.value.minute + 1440) % 1440
+const untilAt = (at: number) => (at - view.value.minute + 1440) % 1440
+const progressOf = (s: Schedule) => { const span = (s.endMin - s.startMin + 1440) % 1440 || 1440; return Math.min(100, Math.max(0, ((span - leftOf(s)) / span) * 100)) }
+const shownNext = computed(() => view.value.upcoming.slice(0, 3))
+const moreNext = computed(() => Math.max(0, view.value.upcoming.length - 3))
+// Rien aujourd'hui (v5) : la prochaine plage, un autre jour.
+const soon = computed(() => {
+  if (view.value.today.length) return null
+  const n = plageAround(now.value, sorted.value.filter((s) => s.enabled), TZ).next
+  if (!n) return null
+  const rule = sorted.value.find((s) => s.enabled && s.label === n.label && s.startMin === n.startMin)
+  return { label: n.label, when: V.value.nextDay(t.value.schedules.days[(view.value.day + n.dayOffset) % 7], hhmm(n.startMin)), color: rule ? colorOf(rule) : ARC_COLORS[0] }
+})
 const arcs = computed(() => {
-  const d = todayIdx.value, prev = (d + 6) % 7
-  const out: { key: string, color: string, dash: string, offset: number }[] = []
-  sorted.value.forEach((s, i) => {
+  const d = view.value.day, prev = (d + 6) % 7, m = view.value.minute
+  const out: { key: string, color: string, dash: string, offset: number, faded: boolean }[] = []
+  const piece = (key: string, color: string, from: number, to: number, faded: boolean) => {
+    if (to <= from) return
+    const len = ((to - from) / 1440) * RING
+    out.push({ key, color, dash: `${len} ${RING - len}`, offset: -(from / 1440) * RING, faded })
+  }
+  // Passé estompé, à venir plein.
+  const span = (key: string, color: string, from: number, to: number) => {
+    piece(`${key}-p`, color, from, Math.min(to, Math.max(from, m)), true)
+    piece(`${key}-f`, color, Math.max(from, m), to, false)
+  }
+  sorted.value.forEach((s) => {
     if (!s.enabled) return
-    const color = ARC_COLORS[i % ARC_COLORS.length]
-    const arc = (from: number, to: number, k: string) => {
-      const len = ((to - from) / 1440) * RING
-      out.push({ key: `${s.id}-${k}`, color, dash: `${len} ${RING - len}`, offset: -(from / 1440) * RING })
-    }
-    if (s.days & (1 << d)) arc(s.startMin, s.endMin > s.startMin ? s.endMin : 1440, 'a')
-    if (s.endMin < s.startMin && s.days & (1 << prev)) arc(0, s.endMin, 'b')
+    const color = colorOf(s)
+    if (s.days & (1 << d)) span(s.id, color, s.startMin, s.endMin > s.startMin ? s.endMin : 1440)
+    if (s.endMin < s.startMin && s.days & (1 << prev)) span(`${s.id}-b`, color, 0, s.endMin)
   })
   return out
 })
-const hand = computed(() => {
-  const a = (nowMin.value / 1440) * 2 * Math.PI
-  return { x: 100 + 62 * Math.sin(a), y: 100 - 62 * Math.cos(a) }
+const dot = computed(() => {
+  const a = (view.value.minute / 1440) * 2 * Math.PI
+  return { x: 100 + 80 * Math.sin(a), y: 100 - 80 * Math.cos(a) }
 })
-const nowActive = computed(() => sorted.value.find((s) => activeUntil(s)) ?? null)
-const nextToday = computed(() => sorted.value
-  .filter((s) => s.enabled && s.days & (1 << todayIdx.value) && s.startMin > nowMin.value)
-  .sort((a, b) => a.startMin - b.startMin)[0] ?? null)
+const TICKS = Array.from({ length: 24 }, (_, h) => {
+  const a = (h / 24) * 2 * Math.PI, major = h % 6 === 0, r1 = major ? 63 : 66
+  return { h, major, x1: 100 + r1 * Math.sin(a), y1: 100 - r1 * Math.cos(a), x2: 100 + 69 * Math.sin(a), y2: 100 - 69 * Math.cos(a) }
+})
+const badgeOf = (r: { s: Schedule, phase: string }) => (r.phase === 'done' ? V.value.done : r.phase === 'now' ? (r.s === view.value.primary ? V.value.runningLeft(dur(leftOf(r.s))) : V.value.running) : '')
+const timesOf = (s: Schedule) => `${hhmm(s.startMin)} → ${hhmm(s.endMin)}${s.endMin < s.startMin ? ' (+1)' : ''}`
+const showDay = () => document.getElementById('plages-today')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 const colorOf = (s: Schedule) => ARC_COLORS[sorted.value.indexOf(s) % ARC_COLORS.length]
 // Noms proposés (canvas, board 17) : le nom et son icône d'une touche ; « Autre… » ouvre le champ libre.
 const NAME_CHIPS = ['school', 'pencil', 'moon', 'food'] as const
@@ -322,8 +344,7 @@ function daysSummaryLong(mask: number): string {
 const tint = (s: Schedule) => `color-mix(in srgb, ${colorOf(s)} 14%, #fff)`
 // Ligne de la liste : « Lun–Ven · 08:00 → 16:00 ».
 const listLine = (s: Schedule) => `${daysSummary(s.days, t.value.schedules.days, t.value.schedules.everyDay)} · ${hhmm(s.startMin)} → ${hhmm(s.endMin)}${s.endMin < s.startMin ? ' (+1)' : ''}`
-const leftNow = (s: Schedule) => { const m = (s.endMin - nowMin.value + 1440) % 1440; return t.value.schedules.stillLeft(Math.floor(m / 60), m % 60) }
-const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.dayNames[todayIdx.value], hhmm(nowMin.value)))
+const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.dayNames[view.value.day], hhmm(nowMin.value)))
 </script>
 
 <template>
@@ -335,37 +356,96 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="noParent" class="warning" role="status">{{ t.schedules.noParent }}</p>
       <section v-if="items.length" class="clock-card" :aria-label="t.schedules.clockLabel">
-        <svg width="168" height="168" viewBox="0 0 200 200" aria-hidden="true">
-          <circle cx="100" cy="100" r="80" fill="none" stroke="#efede6" stroke-width="22" />
-          <circle v-for="a in arcs" :key="a.key" class="arc" cx="100" cy="100" r="80" fill="none" :stroke="a.color" stroke-width="22" :stroke-dasharray="a.dash" :stroke-dashoffset="a.offset" transform="rotate(-90 100 100)" />
-          <line x1="100" y1="100" :x2="hand.x" :y2="hand.y" stroke="#c2412c" stroke-width="4" stroke-linecap="round" />
-          <circle cx="100" cy="100" r="7" fill="#c2412c" />
-          <text x="100" y="12" text-anchor="middle" class="h">{{ t.schedules.hourMark(0) }}</text>
-          <text x="194" y="104" text-anchor="end" class="h">6</text>
-          <text x="100" y="198" text-anchor="middle" class="h">12</text>
-          <text x="6" y="104" class="h">18</text>
+        <svg class="dial" viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="80" fill="none" stroke="#efede6" stroke-width="20" />
+          <circle v-for="a in arcs" :key="a.key" class="arc" cx="100" cy="100" r="80" fill="none" :stroke="a.color" :stroke-opacity="a.faded ? 0.35 : 1" stroke-width="20" :stroke-dasharray="a.dash" :stroke-dashoffset="a.offset" transform="rotate(-90 100 100)" />
+          <line v-for="k in TICKS" :key="k.h" :x1="k.x1" :y1="k.y1" :x2="k.x2" :y2="k.y2" :stroke="k.major ? '#5b5f6b' : '#b9b2a6'" :stroke-width="k.major ? 2.5 : 1" stroke-linecap="round" />
+          <text x="100" y="52" text-anchor="middle" class="h">{{ t.schedules.hourMark(0) }}</text>
+          <text x="156" y="104" text-anchor="end" class="h">{{ t.schedules.hourMark(6) }}</text>
+          <text x="100" y="156" text-anchor="middle" class="h">{{ t.schedules.hourMark(12) }}</text>
+          <text x="44" y="104" text-anchor="start" class="h">{{ t.schedules.hourMark(18) }}</text>
+          <text x="100" y="106" text-anchor="middle" class="c-time">{{ hhmm(view.minute) }}</text>
+          <text x="100" y="122" text-anchor="middle" class="c-day">{{ t.schedules.dayNames[view.day].toLocaleLowerCase() }}</text>
+          <circle :cx="dot.x" :cy="dot.y" r="8" fill="#c2412c" stroke="#fff" stroke-width="3" />
         </svg>
-        <span class="clock-text">
-          <span class="clock-kicker">{{ t.schedules.now }}</span>
-          <strong class="clock-title">{{ nowActive ? plageTitle(nowActive.label, t) : t.schedules.clockFree }}</strong>
-          <span v-if="nowActive" class="clock-sub">{{ leftNow(nowActive) }}</span>
-          <span class="clock-next">{{ nextToday ? t.schedules.clockNext(nextToday.label, hhmm(nextToday.startMin)) : t.schedules.clockNoMore }}</span>
-        </span>
+        <div class="clock-text">
+          <!-- v4 / v6 : une plage en cours. -->
+          <template v-if="view.primary">
+            <span class="clock-kicker">{{ t.schedules.now }}</span>
+            <strong class="clock-title">{{ plageTitle(view.primary.label, t) }}</strong>
+            <span class="clock-times">{{ timesOf(view.primary) }}</span>
+            <span class="clock-bar" aria-hidden="true"><span :style="{ width: `${progressOf(view.primary)}%`, background: colorOf(view.primary) }" /></span>
+            <strong class="clock-left">{{ V.left(dur(leftOf(view.primary))) }}</strong>
+          </template>
+          <!-- v5 : rien aujourd'hui. -->
+          <template v-else-if="!view.today.length">
+            <span class="clock-kicker muted">{{ V.todayKicker }}</span>
+            <strong class="clock-title">{{ V.nothing }}</strong>
+            <span class="clock-times">{{ V.enjoy }}</span>
+          </template>
+          <template v-else>
+            <span class="clock-kicker">{{ t.schedules.now }}</span>
+            <strong class="clock-title">{{ V.noneNow }}</strong>
+          </template>
+          <span class="clock-rule" aria-hidden="true" />
+          <template v-if="view.today.length">
+            <span class="clock-kicker muted">{{ V.then }}</span>
+            <ul v-if="shownNext.length" class="next-list">
+              <li v-for="u in shownNext" :key="u.s.id">
+                <span class="n-bar" :style="{ background: colorOf(u.s) }" aria-hidden="true" />
+                <span class="n-time">{{ hhmm(u.at) }}</span>
+                <strong class="n-name">{{ u.s.label }}</strong>
+                <span class="n-in">{{ u.relay ? V.until(hhmm(u.s.endMin)) : V.inTime(dur(untilAt(u.at))) }}</span>
+              </li>
+            </ul>
+            <span v-else-if="view.freeFrom !== null" class="clock-none">{{ V.freeFrom(hhmm(view.freeFrom)) }}</span>
+            <button v-if="moreNext" type="button" class="clock-link" @click="showDay">{{ V.more(moreNext) }}</button>
+          </template>
+          <template v-else>
+            <span class="clock-kicker muted">{{ V.soon }}</span>
+            <span v-if="soon" class="next-one"><span class="n-bar" :style="{ background: soon.color }" aria-hidden="true" /><span class="n-time">{{ soon.when }}</span><strong class="n-name">{{ soon.label }}</strong></span>
+            <button v-if="canManage()" type="button" class="clock-link" aria-haspopup="dialog" :disabled="busy" @click="open(undefined, undefined, $event)">{{ V.addActivity }}</button>
+          </template>
+        </div>
       </section>
-      <ul v-if="sorted.length" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
-        <li v-for="s in sorted" :key="s.id" :data-id="s.id" class="row" :class="{ off: !s.enabled }">
-          <span class="r-bar" :style="{ background: colorOf(s) }" aria-hidden="true" />
-          <component :is="canManage() ? 'button' : 'span'" :type="canManage() ? 'button' : undefined" class="r-text" :aria-label="canManage() ? t.schedules.editOne(s.label) : undefined" @click="canManage() && open(s, undefined, $event)">
-            <span class="r-icon" :style="{ background: tint(s), color: colorOf(s) }" aria-hidden="true"><AppIcon :name="iconOfSchedule(s)" :size="22" /></span>
-            <span class="r-words">
-              <strong class="name">{{ s.label }}</strong>
-              <span class="r-line">{{ listLine(s) }}</span>
-            </span>
-          </component>
-          <ToggleSwitch v-if="canManage()" class="toggle" :model-value="optimistic[s.id] ?? s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy" @update:model-value="toggle(s)" />
-          <span v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</span>
-        </li>
-      </ul>
+      <!-- Maquette « liste améliorée » (12/12/2026) : aujourd'hui dans l'ordre des heures (terminée, en cours, chevauchement),
+           puis les autres jours. -->
+      <template v-if="sorted.length">
+        <h3 v-if="view.today.length" id="plages-today" class="sec today">{{ V.todaySection(t.schedules.dayNames[view.day]) }}</h3>
+        <ul v-if="view.today.length" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
+          <li
+            v-for="r in view.today" :key="r.s.id" :data-id="r.s.id" class="row" :class="[r.phase, { primary: r.s === view.primary }]"
+            :style="r.s === view.primary ? { '--c': colorOf(r.s) } : undefined"
+          >
+            <span class="r-bar" :style="{ background: colorOf(r.s) }" aria-hidden="true" />
+            <component :is="canManage() ? 'button' : 'span'" :type="canManage() ? 'button' : undefined" class="r-text" :aria-label="canManage() ? t.schedules.editOne(r.s.label) : undefined" @click="canManage() && open(r.s, undefined, $event)">
+              <span class="r-icon" :style="{ background: tint(r.s), color: colorOf(r.s) }" aria-hidden="true"><AppIcon :name="iconOfSchedule(r.s)" :size="22" /></span>
+              <span class="r-words">
+                <span class="r-head"><strong class="name">{{ r.s.label }}</strong><span v-if="badgeOf(r)" class="badge" :class="r.phase" :style="r.phase === 'now' ? { background: colorOf(r.s) } : undefined">{{ badgeOf(r) }}</span></span>
+                <span class="r-line">{{ timesOf(r.s) }}</span>
+                <span v-if="r.overlap && r.phase !== 'done'" class="overlap"><AppIcon name="warning" :size="16" />{{ V.overlaps(r.overlap.label, hhmm(r.overlap.from), hhmm(r.overlap.to)) }}</span>
+              </span>
+            </component>
+            <ToggleSwitch v-if="canManage()" class="toggle" :model-value="optimistic[r.s.id] ?? r.s.enabled" :label="t.schedules.toggle(r.s.label)" hide-label :disabled="busy" @update:model-value="toggle(r.s)" />
+            <span v-else class="state">{{ r.s.enabled ? t.schedules.on : t.schedules.off }}</span>
+          </li>
+        </ul>
+        <h3 v-if="view.others.length && view.today.length" class="sec">{{ V.otherDays }}</h3>
+        <ul v-if="view.others.length" class="list" :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }">
+          <li v-for="s in view.others" :key="s.id" :data-id="s.id" class="row" :class="{ off: !s.enabled }">
+            <span class="r-bar" :style="{ background: colorOf(s) }" aria-hidden="true" />
+            <component :is="canManage() ? 'button' : 'span'" :type="canManage() ? 'button' : undefined" class="r-text" :aria-label="canManage() ? t.schedules.editOne(s.label) : undefined" @click="canManage() && open(s, undefined, $event)">
+              <span class="r-icon" :style="{ background: tint(s), color: colorOf(s) }" aria-hidden="true"><AppIcon :name="iconOfSchedule(s)" :size="22" /></span>
+              <span class="r-words">
+                <span class="r-head"><strong class="name">{{ s.label }}</strong><span v-if="!s.enabled" class="badge done">{{ V.off }}</span></span>
+                <span class="r-line">{{ listLine(s) }}</span>
+              </span>
+            </component>
+            <ToggleSwitch v-if="canManage()" class="toggle" :model-value="optimistic[s.id] ?? s.enabled" :label="t.schedules.toggle(s.label)" hide-label :disabled="busy" @update:model-value="toggle(s)" />
+            <span v-else class="state">{{ s.enabled ? t.schedules.on : t.schedules.off }}</span>
+          </li>
+        </ul>
+      </template>
       <!-- Canvas « Encore plus loin », board G (NAR-311) : aucune plage, on demande l'heure de l'école et la
            plage « École » (lundi → vendredi, jusqu'à 16:00) s'ouvre préremplie, rien n'est enregistré avant « Ajouter ». -->
       <div v-else-if="status === 'ready' && canManage()" class="quick">
@@ -463,21 +543,37 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
 }
 .clock-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 12px;
   padding: 16px;
   border-radius: 24px;
   background: var(--surface);
 }
-.clock-card svg {
+.dial {
   flex: none;
+  width: 208px;
+  height: 208px;
+  margin: 0 auto;
 }
 .h {
-  fill: var(--k-mute, #5b5f6b);
+  fill: var(--k-ink, #1f2330);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 10px;
+  font-weight: 900;
+}
+.c-time {
+  fill: var(--k-ink, #1f2330);
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 900;
+}
+.c-day {
+  fill: var(--k-mute, #7a7468);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
 }
 .arc {
   animation: arc-in var(--duree-progression, 600ms) var(--courbe-entree, ease-out);
@@ -487,6 +583,7 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
 }
 .clock-text {
   display: flex;
+  flex: 1 1 190px;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
@@ -498,20 +595,155 @@ const headerLine = computed(() => t.value.schedules.headerNow(t.value.schedules.
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.clock-title {
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1.2;
+.clock-kicker.muted {
+  color: var(--k-mute, #7a7468);
 }
-.clock-sub {
-  color: var(--k-soft, #464a55);
-  font-size: 14px;
+.clock-title {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.clock-times {
+  color: var(--k-mute, #7a7468);
+  font-size: 15px;
   font-weight: 700;
 }
-.clock-next {
+.clock-bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--k-empty, #efede6);
+  overflow: hidden;
+}
+.clock-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.clock-left {
+  font-size: 18px;
+  font-weight: 900;
+}
+.clock-rule {
+  display: block;
+  height: 1px;
+  margin: 6px 0 2px;
+  background: var(--k-line, #e6e1d6);
+}
+.next-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.next-list li,
+.next-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.n-bar {
+  flex: none;
+  width: 4px;
+  height: 22px;
+  border-radius: 2px;
+}
+.n-time {
+  flex: none;
+  color: var(--k-mute, #7a7468);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.n-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.n-in {
+  flex: none;
+  color: var(--k-mute, #7a7468);
+  font-size: 13px;
+  font-weight: 700;
+}
+.clock-none {
+  color: var(--k-mute, #7a7468);
+  font-size: 15px;
+  font-weight: 700;
+}
+.clock-link {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--k-blue-ink2, #2e46a8);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+/* Maquette « liste améliorée ». */
+.sec {
+  margin: 14px 4px 8px;
+  color: var(--k-mute, #7a7468);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sec.today {
+  color: var(--k-green-ink, #206b4a);
+  scroll-margin-top: 80px;
+}
+.r-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.badge.done {
+  background: var(--k-empty, #ece9e3);
+  color: var(--k-mute, #7a7468);
+}
+.row.done .r-text {
+  opacity: 0.55;
+}
+.row.done .badge {
+  opacity: 1;
+}
+.row.primary {
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+.overlap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fbeee8;
+  color: #b3401e;
   font-size: 13px;
   font-weight: 800;
+}
+.overlap :deep(svg) {
+  flex: none;
+  color: inherit !important;
 }
 .list {
   display: flex;
