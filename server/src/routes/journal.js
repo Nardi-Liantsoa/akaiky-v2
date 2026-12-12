@@ -33,7 +33,7 @@ import { ROLES, requireOwnFamily } from '../families.js'
 import { openField } from '../crypto-fields.js'
 import { eventAad } from './devices.js'
 import { readersOf, sentText } from './messages.js'
-import { STATUS_SQL, answeredContactId, contactNames } from './sos.js'
+import { STATUS_CASE, answeredContactId, contactNames } from './sos.js'
 
 const KINDS = {
   all: { events: ['call_out', 'call_in', 'call_blocked', 'unlock'], messages: true, sos: true },
@@ -164,7 +164,7 @@ export async function journalRoutes(app) {
            FROM device_events e, span WHERE e.child_id = $1 AND e.family_id = $2 AND e.started_at >= span.start AND e.started_at < span.stop
          UNION ALL SELECT q.created_at, 'message', NULL, q.slot, false
            FROM quick_messages q, span WHERE q.child_id = $1 AND q.family_id = $2 AND q.created_at >= span.start AND q.created_at < span.stop
-         UNION ALL SELECT a.started_at, 'sos', NULL, NULL, a.handled_by IS NOT NULL
+         UNION ALL SELECT a.started_at, 'sos', NULL, NULL, a.handled_by IS NOT NULL OR a.resolved_by IS NOT NULL
            FROM sos_alerts a, span WHERE a.child_id = $1 AND a.family_id = $2 AND a.cancelled_at IS NULL AND a.started_at >= span.start AND a.started_at < span.stop
          UNION ALL SELECT r.started_at, 'sos', NULL, NULL, r.outcome IN ('answered', 'handled')
            FROM sos_runs r, span WHERE r.child_id = $1 AND r.family_id = $2 AND r.alert_id IS NULL AND r.outcome <> 'cancelled'
@@ -249,9 +249,10 @@ export async function journalRoutes(app) {
            FROM child_devices d WHERE d.child_id = $1 AND d.family_id = $2 AND 'unlock' = ANY($3::text[]) AND ${ONGOING}
          UNION ALL
          SELECT 'sos', a.id, 'sos', date_trunc('milliseconds', a.started_at), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                ${STATUS_SQL},
-                (SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = a.family_id WHERE u.id = a.handled_by),
-                a.handled_at
+                -- « En sécurité » se lit « pris en charge » au journal (par qui l'a prise, sinon qui l'a terminée).
+                CASE WHEN a.cancelled_at IS NULL AND a.resolved_at IS NOT NULL THEN 'handled' ELSE ${STATUS_CASE} END,
+                (SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = a.family_id WHERE u.id = COALESCE(a.handled_by, a.resolved_by)),
+                COALESCE(a.handled_at, a.resolved_at)
            FROM sos_alerts a WHERE a.child_id = $1 AND a.family_id = $2 AND $9
          UNION ALL
          SELECT 'sos_run', r.id, 'sos', date_trunc('milliseconds', r.started_at), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, r.outcome, NULL, NULL

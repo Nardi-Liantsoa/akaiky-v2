@@ -179,6 +179,22 @@ describe('createSosOnline', () => {
     expect(t.get.mock.calls.length).toBe(reads)
   })
 
+  // Revue « SOS pris en charge » (12/12/2026) : la position continue après la prise en charge, jusqu'à « en sécurité ».
+  it('pris en charge et suivi : onHandled une fois, la position continue ; « en sécurité » : fini', async () => {
+    let res: Record<string, unknown> = { status: 'handled', tracking: true }
+    const t = setup({ get: async () => res })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(POSITION_EVERY_MS * 2)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.s.active()).toBe(true)
+    expect(t.paths().filter((p) => p.endsWith('/positions')).length).toBeGreaterThanOrEqual(3)
+    res = { status: 'handled', resolved: true }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.s.active()).toBe(false)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+  })
+
   it('position refusée (alerte close) : l’état dit si c’est une prise en charge', async () => {
     const t = setup({ post: async (path) => { if (path.endsWith('/positions')) throw new DeviceError(409, 'sos_closed'); return { id: 'sos-1' } }, get: async () => ({ status: 'handled' }) })
     t.s.start()

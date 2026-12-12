@@ -47,6 +47,12 @@ const TEXTS = {
     fr: (n) => ({ title: `SOS : ${n} a besoin d’aide`, body: 'Ouvrez Akaiky maintenant.' }),
     en: (n) => ({ title: `SOS: ${n} needs help`, body: 'Open Akaiky now.' })
   },
+  // « En sécurité » (revue « SOS pris en charge ») : remplace l'alerte dans le volet (même étiquette).
+  sos_resolved: {
+    mg: (n) => ({ title: `Tsy misy olana intsony i ${n}`, body: 'Vita ny fampandrenesana SOS.' }),
+    fr: (n) => ({ title: `${n} est en sécurité`, body: 'L’alerte SOS est terminée.' }),
+    en: (n) => ({ title: `${n} is safe`, body: 'The SOS alert is over.' })
+  },
   sos_cancelled: {
     mg: (n) => ({ title: `Nofoanan’i ${n} ny SOS`, body: 'Nofoanany tao anatin’ny segondra vitsy.' }),
     fr: (n) => ({ title: `SOS annulé par ${n}`, body: 'Annulé dans les premières secondes.' }),
@@ -95,7 +101,10 @@ const DATA_EVENTS = new Set(['config', 'locate', 'status'])
 // Événements dont `ref` est l'enfant (prénom lu sur l'enfant, NAR-147).
 export const CHILD_EVENTS = new Set(['battery_low', 'sim_absent', 'silent', 'back_online'])
 // Événements dont `ref` est une alerte SOS (prénom lu sur son enfant, NAR-248).
-export const SOS_EVENTS = new Set(['sos', 'sos_cancelled'])
+export const SOS_EVENTS = new Set(['sos', 'sos_cancelled', 'sos_resolved'])
+// Types que la coque parent Android sait construire (ParentNotification.kt, VISIBLE) : les autres partent en
+// notification ordinaire, sinon la coque les ignore (cas de `back_online` avant le 12/12/2026).
+export const NATIVE_EVENTS = new Set(['message', 'battery_low', 'sim_absent', 'silent', 'sos', 'sos_cancelled', 'test'])
 export const EVENTS = new Set([...Object.keys(TEXTS), ...DATA_EVENTS])
 export const kindOf = (event) => DATA_EVENTS.has(event) ? 'data' : 'notification'
 

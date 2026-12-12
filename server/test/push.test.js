@@ -8,7 +8,8 @@ import {
   MAX_ATTEMPTS, PER_OWNER_PER_HOUR, RETRY_AFTER_MAX_S, classifyFcm, createFakeProvider, createFcmProvider, fcmRequestBody, fcmSendUrl,
   loadServiceAccount, notifyDevice, notifyFamily, notifySession, parseRetryAfter, runPushWorker, signJwt, tokenIndex
 } from '../src/push.js'
-import { MAX_PAYLOAD_BYTES, buildPayload } from '../src/push-texts.js'
+import { MAX_PAYLOAD_BYTES, NATIVE_EVENTS, buildPayload } from '../src/push-texts.js'
+import { readFileSync } from 'node:fs'
 
 const APK = { DEVICE_APK_URL: 'https://akaiky.test/downloads/akaiky-enfant.apk', DEVICE_APK_SIGNATURE_SHA256: 'A'.repeat(43) }
 let dbh, ctx, fake
@@ -608,6 +609,13 @@ test('notifications utiles (NAR-311) : nativeDisplay déclaré par la coque pare
   // Réenregistré sans le drapeau (coque remplacée par une antérieure) : notification ordinaire.
   assert.equal((await putToken(owner, tNative)).statusCode, 200)
   assert.equal(await flag(tNative), false)
+})
+
+test('types construits par la coque parent Android : même liste que ParentNotification.kt (VISIBLE) ; les autres partent en notification ordinaire', () => {
+  const kt = readFileSync(new URL('../../android/app/src/parent/java/mg/nosytech/akaiky/ParentNotification.kt', import.meta.url), 'utf8')
+  const visible = kt.match(/VISIBLE = setOf\(([^)]*)\)/)[1].match(/"([a-z_]+)"/g).map((x) => x.slice(1, -1))
+  assert.deepEqual([...NATIVE_EVENTS].sort(), visible.sort())
+  assert.ok(!NATIVE_EVENTS.has('back_online') && !NATIVE_EVENTS.has('sos_resolved'))
 })
 
 // ---------------------------------------------------------------- FCM sans réseau

@@ -67,14 +67,19 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
     return null
   }
 
-  // Vrai si l'alerte est finie pour le serveur (prise en charge : onHandled d'abord). Réseau en
-  // échec : faux, relue au tour suivant.
+  // Vrai si l'alerte est finie pour le serveur (prise en charge : onHandled d'abord, une fois). Prise en
+  // charge et encore suivie (`tracking`, revue « SOS pris en charge ») : la position continue jusqu'à
+  // « en sécurité » (`resolved`) ou la fin des 15 min. Réseau en échec : faux, relue au tour suivant.
+  let handledSent = false
   async function check(gen: number): Promise<boolean> {
     try {
-      const res = await get(`/device/sos/${id}`) as { status?: unknown }
+      const res = await get(`/device/sos/${id}`) as { status?: unknown, tracking?: unknown, resolved?: unknown }
       if (gen !== generation) return true
       if (res?.status === 'active') return false
-      if (res?.status === 'handled') onHandled()
+      if (res?.status === 'handled') {
+        if (!handledSent) { handledSent = true; onHandled() }
+        if (res.tracking === true && res.resolved !== true) return false
+      }
       finish()
       return true
     } catch (e) {

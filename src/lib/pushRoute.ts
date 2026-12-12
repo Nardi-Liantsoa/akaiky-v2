@@ -18,7 +18,7 @@ const HOME: RouteLocationRaw = { name: 'espace' }
 
 // SOS (NAR-249) : écran de l'alerte, identifiant vérifié (uuid) ; sinon l'accueil, qui montre
 // le bandeau des alertes en cours.
-const SOS_TYPES = new Set(['sos', 'sos_cancelled'])
+const SOS_TYPES = new Set(['sos', 'sos_cancelled', 'sos_resolved'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Boutons des notifications (NAR-311), liste fermée par type (server/src/push-texts.js, ACTIONS).

@@ -20,7 +20,7 @@ import pg from 'pg'
 import { blindIndex, openField, sealField } from './crypto-fields.js'
 import { withTransaction } from './db.js'
 import { SESSION_RULE } from './lib.js'
-import { CHILD_EVENTS, SOS_EVENTS, buildPayload, kindOf } from './push-texts.js'
+import { CHILD_EVENTS, NATIVE_EVENTS, SOS_EVENTS, buildPayload, kindOf } from './push-texts.js'
 
 export const PUSH_EVERY_MS = 10_000
 export const MAX_ATTEMPTS = 5
@@ -407,7 +407,7 @@ export async function runPushWorker(db, provider, config, log, { batch = 50, con
       name = openField(m.first_name_enc, config.dataKey, childAad(m.child_id))
     }
     // Coque parent Android qui construit la notification (NAR-311) : session de compte seulement.
-    const native = t.native_display === true && t.platform === 'android' && !!t.session_id
+    const native = t.native_display === true && t.platform === 'android' && !!t.session_id && NATIVE_EVENTS.has(row.event)
     const child = row.event === 'message' ? messageById.get(row.ref)?.child_id ?? null : null
     const message = buildPayload({ event: row.event, ref: row.ref, lang: t.lang, name, child, native })
     let result

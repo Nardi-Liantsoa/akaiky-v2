@@ -7,7 +7,7 @@ import { resetJournalView } from '../../store/journalView'
 import { backTo } from '../../lib/navigation'
 import { ApiError } from '../../api/http'
 import { getChildStatus } from '../../api/devices'
-import { getSos, markSos, type SosDetails } from '../../api/sos'
+import { getSos, markSos, setSosNote, type SosDetails } from '../../api/sos'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import SosRunSteps from '../../components/sos/SosRunSteps.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -42,7 +42,7 @@ const alert = ref<SosDetails | null>(null)
 const status = ref<'loading' | 'ready' | 'error' | 'missing'>('loading')
 const loadError = ref('')
 const actionError = ref('')
-const busy = ref<'coming' | 'handle' | null>(null)
+const busy = ref<'coming' | 'handle' | 'resolve' | 'reopen' | null>(null)
 const battery = ref<number | null>(null)
 const batteryAt = ref<string | null>(null)
 // Carte impossible sur ce téléphone (WebGL2, fond non installé) : position en texte seulement.
@@ -83,6 +83,33 @@ const stale = computed(() => live.value && !!alert.value?.position && now.value 
 const story = computed(() => (alert.value ? sosStory(alert.value, name.value, t.value) : []))
 const others = computed(() => people.value.filter((p) => !p.isMe))
 const helpNumber = emergencyNumber('MG')
+// Page 3 : « Rasoa est en sécurité », récapitulatif, un mot pour les autres (son auteur seul), rouvrir (10 min).
+const done = computed(() => alert.value?.status === 'resolved')
+const doneMine = computed(() => done.value && !!alert.value?.resolvedBy?.isMe)
+const alertLength = computed(() => (alert.value?.resolvedAt ? shortDuration(Date.parse(alert.value.resolvedAt) - Date.parse(alert.value.startedAt), t.value) : ''))
+const recap = computed(() => {
+  const a = alert.value
+  if (!a?.resolvedAt) return story.value
+  return [...story.value, { key: 'resolved', at: Date.parse(a.resolvedAt), text: t.value.sosAlert.storyResolved(name.value), strong: true }]
+})
+const noteDraft = ref('')
+const noteState = ref<'idle' | 'saving' | 'saved'>('idle')
+watch(() => (done.value ? alert.value?.id : ''), (k) => { if (k) { noteDraft.value = alert.value?.note ?? ''; noteState.value = 'idle' } }, { immediate: true })
+async function saveNote() {
+  const a = alert.value
+  const text = noteDraft.value.trim()
+  if (!a || !doneMine.value || text === (a.note ?? '') || noteState.value === 'saving') return
+  noteState.value = 'saving'
+  actionError.value = ''
+  const n = ++issued
+  try {
+    apply(n, await setSosNote(a.id, text || null))
+    noteState.value = 'saved'
+  } catch (e) {
+    noteState.value = 'idle'
+    actionError.value = errorText(e, t.value)
+  }
+}
 const personText = (p: { kind: 'seen' | 'coming' | 'handled', name: string, isMe: boolean }) =>
   p.isMe ? t.value.sosAlert[`${p.kind}Me`] : t.value.sosAlert[p.kind](p.name || t.value.sosAlert.someone)
 
@@ -139,7 +166,7 @@ watch(() => alert.value?.childId, (childId) => {
   if (!children.items.some((c) => c.id === childId)) void loadChildren(true)
 })
 
-async function act(kind: 'coming' | 'handle') {
+async function act(kind: 'coming' | 'handle' | 'resolve' | 'reopen') {
   if (!alert.value || busy.value) return
   busy.value = kind
   actionError.value = ''
@@ -207,29 +234,57 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
     </template>
     <template v-else-if="alert">
       <!-- Refonte (NAR-270, PDF page 2) : retour en haut à gauche, « • SOS EN COURS · 1 MIN » à droite. -->
-      <header class="head">
+      <header class="head" :class="{ done }">
         <!-- Canvas (NAR-310, animation 21) : prise en charge = couche verte qui apparaît en fondu (400 ms). -->
         <span class="head-ok" aria-hidden="true" />
         <p class="kicker">
           <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
-          <span v-if="enRoute" class="since pill">{{ t.sosAlert.routePill(formatClock(new Date(alert.startedAt))) }}</span>
+          <span v-if="done" class="since pill">{{ t.sosAlert.doneAt(formatClock(new Date(alert.resolvedAt!))) }}</span>
+          <span v-else-if="enRoute" class="since pill">{{ t.sosAlert.routePill(formatClock(new Date(alert.startedAt))) }}</span>
           <span v-else class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <!-- Canvas, board 34 (NAR-307) : l'enfant à sa couleur, la batterie dans la phrase, Appeler en premier. -->
         <div class="who-row">
-          <span class="h-av"><span v-if="alert.status === 'active'" class="ring" aria-hidden="true" /><span v-if="alert.status === 'active'" class="ring late" aria-hidden="true" /><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
+          <span class="h-av"><span v-if="alert.status === 'active'" class="ring" aria-hidden="true" /><span v-if="alert.status === 'active'" class="ring late" aria-hidden="true" /><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /><span v-if="done" class="safe-badge" aria-hidden="true"><AppIcon name="check" :size="16" /></span></span>
           <span class="h-text">
-            <h1>{{ enRoute ? t.sosAlert.goingTo(name) : t.sosAlert.title(name) }}</h1>
-            <p v-if="enRoute" class="meta">{{ battery !== null && batteryAt ? t.sosAlert.batteryAgo(battery, ago(batteryAt)) : t.sosAlert.started(formatClock(new Date(alert.startedAt))) }}</p>
+            <h1>{{ done ? t.sosAlert.safe(name) : enRoute ? t.sosAlert.goingTo(name) : t.sosAlert.title(name) }}</h1>
+            <p v-if="done" class="meta">{{ alert.resolvedBy?.isMe ? t.sosAlert.confirmedByMe(alertLength) : t.sosAlert.confirmedBy(alert.resolvedBy?.name || t.sosAlert.someone, alertLength) }}</p>
+            <p v-else-if="enRoute" class="meta">{{ battery !== null && batteryAt ? t.sosAlert.batteryAgo(battery, ago(batteryAt)) : t.sosAlert.started(formatClock(new Date(alert.startedAt))) }}</p>
             <p v-else class="meta">{{ capFirst([battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ')) }}</p>
           </span>
         </div>
-        <a v-if="child?.phone && alert.status !== 'cancelled'" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
+        <a v-if="child?.phone && alert.status !== 'cancelled' && !done" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
       </header>
 
       <!-- Carte auto-hébergée (NAR-205) ; sans position, ou carte impossible sur ce téléphone :
            l'enfant et son cercle, la position reste en texte dessous. -->
-      <div class="sheet">
+      <div v-if="done" class="sheet">
+        <div class="card warned" role="status">
+          <AppIcon name="shield" :size="26" />
+          <span><strong>{{ t.sosAlert.familyWarned }}</strong><span>{{ t.sosAlert.sharingStopped(name) }}</span></span>
+        </div>
+        <section v-if="doneMine" class="card" aria-labelledby="sos-note">
+          <h2 id="sos-note" class="who-title"><label for="sos-note-input">{{ t.sosAlert.noteTitle }}</label></h2>
+          <input id="sos-note-input" v-model="noteDraft" class="note-input" type="text" maxlength="140" :placeholder="t.sosAlert.notePlaceholder" enterkeyhint="done" @blur="saveNote" @keydown.enter.prevent="saveNote">
+          <p class="note-state" role="status">{{ noteState === 'saved' ? t.sosAlert.noteSaved : '' }}</p>
+        </section>
+        <section v-else-if="alert.note" class="card" aria-labelledby="sos-note">
+          <h2 id="sos-note" class="who-title">{{ t.sosAlert.noteBy(alert.resolvedBy?.name || t.sosAlert.someone) }}</h2>
+          <p class="note-text">{{ alert.note }}</p>
+        </section>
+        <section class="card" aria-labelledby="sos-recap">
+          <h2 id="sos-recap" class="who-title">{{ t.sosAlert.recapTitle }}</h2>
+          <ol class="story">
+            <li v-for="l in recap" :key="l.key" :class="{ strong: l.strong }"><time>{{ formatClock(new Date(l.at)) }}</time><span>{{ l.text }}</span></li>
+          </ol>
+        </section>
+        <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+        <div class="done-actions">
+          <button type="button" class="btn close-btn" @click="goBack">{{ t.sosAlert.close }}</button>
+          <button v-if="alert.canReopen" type="button" class="link-btn" :disabled="busy !== null" @click="act('reopen')">{{ t.sosAlert.reopen }}</button>
+        </div>
+      </div>
+      <div v-else class="sheet">
       <div class="map-card card">
       <div class="map">
         <MapView
@@ -263,7 +318,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
         <p v-else-if="alert.status === 'ended'" class="state" role="status">{{ t.sosAlert.ended }}</p>
 
         <div v-if="stale" class="stale-card" role="status">
-          <AppIcon name="alert-circle" :size="24" />
+          <AppIcon name="warning" :size="24" />
           <span><strong>{{ t.sosAlert.staleTitle(name) }}</strong><span>{{ t.sosAlert.staleBody(formatClock(new Date(alert.position!.recordedAt)), name) }}</span></span>
         </div>
 
@@ -307,6 +362,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
           <button v-if="!enRoute" type="button" class="btn coming" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">{{ people.some((p) => p.kind === 'coming' && !p.isMe) ? t.sosAlert.comingToo : t.sosAlert.comingAction }}</button>
         </div>
         <p v-if="alert.status === 'active' && !enRoute" class="hint">{{ t.sosAlert.handleNote }}</p>
+        <button v-if="enRoute" type="button" class="btn safe-btn" :disabled="busy !== null" @click="act('resolve')">{{ t.sosAlert.safe(name) }}</button>
         <a v-if="enRoute" class="help-call" :href="`tel:${helpNumber}`">{{ t.sosAlert.callHelp }}</a>
       </div>
     </template>
@@ -314,6 +370,97 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 </template>
 
 <style scoped>
+/* Page 3 : terminé, en-tête vert. */
+.sos-alert .head.done {
+  background: #23704a;
+}
+.sos-alert .head.done .head-ok {
+  opacity: 0;
+}
+.h-av {
+  position: relative;
+}
+.safe-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  color: #23704a;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
+}
+.warned {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.warned > span {
+  display: flex;
+  flex-direction: column;
+}
+.warned :deep(svg) {
+  flex: none;
+  color: #23704a;
+}
+.warned span span {
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.note-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--line, #d9d2c7);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+}
+.note-state {
+  min-height: 1.2em;
+  margin: 6px 0 0;
+  color: #23704a;
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+.note-text {
+  margin: 0;
+}
+.done-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+}
+.close-btn {
+  width: 100%;
+  min-height: 54px;
+  border: 2px solid #23704a;
+  background: transparent;
+  color: #23704a;
+  font-weight: 900;
+}
+.link-btn {
+  border: 0;
+  background: none;
+  color: #23704a;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.safe-btn {
+  width: 100%;
+  min-height: 54px;
+  background: #23704a;
+  color: #fff;
+  font-weight: 900;
+}
 /* Revue « SOS pris en charge » (12/12/2026) : en route vers l'enfant, en-tête brun. */
 .sos-alert.route .head {
   background: #9a4a0a;
