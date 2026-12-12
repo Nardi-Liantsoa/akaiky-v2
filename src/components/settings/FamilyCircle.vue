@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { colorToken, type AvatarColor } from '../../lib/avatar'
 
 // Cercle familial (maquette « Cercle familial animé », retours du 12/12/2026) : l'enfant au centre, ses contacts autour,
@@ -7,7 +7,8 @@ import { colorToken, type AvatarColor } from '../../lib/avatar'
 // libres : cercle en pointillés et « + ». Seule animation : le chargement (tous sortent de sous le premier, à des vitesses
 // différentes). Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
 interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
-const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
+// replay : augmenté par la liste après un nouvel ordre enregistré ; l'animation repart alors (retour du 12/12/2026).
+const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number, replay?: number }>()
 
 const C = 300
 // Tous les contacts à la même distance, sans cercle tracé (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
@@ -90,7 +91,8 @@ function start() {
 onMounted(start)
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 // Contacts changés (ajout, ordre) : l'animation repart, chacun à sa nouvelle place.
-watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void Promise.resolve().then(start) })
+watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void nextTick(start) })
+watch(() => props.replay, () => { void nextTick(start) })
 </script>
 
 <template>
