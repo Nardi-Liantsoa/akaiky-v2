@@ -16,6 +16,8 @@ import { locale, useT } from '../../composables/useT'
 import { errorText } from '../../lib/errors'
 import { formatClock } from '../../lib/format'
 import { removeSosNotification } from '../../lib/sosNotifications'
+import { emergencyNumber } from '../../lib/emergency'
+import { sosStory } from '../../lib/sosStory'
 import { dial } from '../../lib/dial'
 import { sosScreenAction } from '../../lib/pushRoute'
 import { formatCoord, shortDuration } from '../../lib/sosTime'
@@ -42,6 +44,7 @@ const loadError = ref('')
 const actionError = ref('')
 const busy = ref<'coming' | 'handle' | null>(null)
 const battery = ref<number | null>(null)
+const batteryAt = ref<string | null>(null)
 // Carte impossible sur ce téléphone (WebGL2, fond non installé) : position en texte seulement.
 const mapOff = ref(false)
 // Position hors de la zone couverte par les tuiles : carte factice et « pas de carte à cet endroit ».
@@ -66,6 +69,20 @@ const people = computed(() => {
   }
   return [...best.values()].sort((a, b) => rank[b.kind] - rank[a.kind])
 })
+// Revue « SOS pris en charge » (12/12/2026, page 1) : celui qui a pris en charge (ou dit « J'arrive ») voit
+// « Vous allez vers Rasoa », sa route depuis telle heure et une seule frise « Ce qui s'est passé ».
+const live = computed(() => alert.value?.status === 'active' || alert.value?.status === 'handled')
+const enRoute = computed(() => live.value && (mine('handled') || (alert.value?.status === 'active' && mine('coming'))))
+const routeSince = computed(() => {
+  const at = (alert.value?.events ?? []).filter((e) => e.isMe && e.kind !== 'seen').map((e) => Date.parse(e.at)).filter(Number.isFinite)
+  return at.length ? formatClock(new Date(Math.min(...at))) : ''
+})
+// Page 2 : rien reçu depuis 2 min (le téléphone envoie sa position toutes les 30 s) = le téléphone ne répond plus.
+const STALE_MS = 2 * 60_000
+const stale = computed(() => live.value && !!alert.value?.position && now.value - Date.parse(alert.value.position.recordedAt) > STALE_MS)
+const story = computed(() => (alert.value ? sosStory(alert.value, name.value, t.value) : []))
+const others = computed(() => people.value.filter((p) => !p.isMe))
+const helpNumber = emergencyNumber('MG')
 const personText = (p: { kind: 'seen' | 'coming' | 'handled', name: string, isMe: boolean }) =>
   p.isMe ? t.value.sosAlert[`${p.kind}Me`] : t.value.sosAlert[p.kind](p.name || t.value.sosAlert.someone)
 
@@ -113,6 +130,7 @@ async function readBattery() {
   const s = await getChildStatus(childId).catch(() => null)
   const fresh = s?.devices.find((d) => typeof d.batteryPct === 'number' && d.statusAt && Date.now() - Date.parse(d.statusAt) < BATTERY_MAX_AGE_MS)
   battery.value = fresh?.batteryPct ?? null
+  batteryAt.value = fresh?.statusAt ?? null
 }
 watch(() => alert.value?.childId, (childId) => {
   if (!childId) return
@@ -180,7 +198,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 </script>
 
 <template>
-  <section class="sos-alert" :class="alert?.status">
+  <section class="sos-alert" :class="[alert?.status, { route: enRoute }]">
     <StatusBlock v-if="status === 'loading'" state="loading" fill />
     <template v-else-if="status === 'missing' || status === 'error'">
       <h1 class="visually-hidden">{{ t.sosAlert.label }}</h1>
@@ -194,14 +212,16 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
         <span class="head-ok" aria-hidden="true" />
         <p class="kicker">
           <RouterLink class="head-back" :to="backTarget" :aria-label="fromLog ? t.sosAlert.backLog : t.sosAlert.back" @click.prevent="goBack"><AppIcon name="chevron-left" :size="24" /></RouterLink>
-          <span class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
+          <span v-if="enRoute" class="since pill">{{ t.sosAlert.routePill(formatClock(new Date(alert.startedAt))) }}</span>
+          <span v-else class="since"><span v-if="alert.status === 'active'" class="live-dot" aria-hidden="true" />{{ alert.status === 'active' ? t.sosAlert.runningFor(ago(alert.startedAt)) : `${t.sosAlert.label} · ${t.sosAlert.ago(ago(alert.startedAt))}` }}</span>
         </p>
         <!-- Canvas, board 34 (NAR-307) : l'enfant à sa couleur, la batterie dans la phrase, Appeler en premier. -->
         <div class="who-row">
           <span class="h-av"><span v-if="alert.status === 'active'" class="ring" aria-hidden="true" /><span v-if="alert.status === 'active'" class="ring late" aria-hidden="true" /><ChildAvatar :name="name" :color="child?.avatarColor ?? 'yellow'" :size="52" /></span>
           <span class="h-text">
-            <h1>{{ t.sosAlert.title(name) }}</h1>
-            <p class="meta">{{ capFirst([battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ')) }}</p>
+            <h1>{{ enRoute ? t.sosAlert.goingTo(name) : t.sosAlert.title(name) }}</h1>
+            <p v-if="enRoute" class="meta">{{ battery !== null && batteryAt ? t.sosAlert.batteryAgo(battery, ago(batteryAt)) : t.sosAlert.started(formatClock(new Date(alert.startedAt))) }}</p>
+            <p v-else class="meta">{{ capFirst([battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ')) }}</p>
           </span>
         </div>
         <a v-if="child?.phone && alert.status !== 'cancelled'" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
@@ -220,9 +240,11 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
           <FakeMap class="fake" :marker="alert.position ? 'pin' : 'none'" tone="sos" />
           <span v-if="alert.position && (mapOff || !inMadagascar(alert.position.lat, alert.position.lng))" class="soon">{{ !inMadagascar(alert.position.lat, alert.position.lng) ? t.locate.mapOutside : noTiles ? t.locate.mapNoTiles : t.locate.mapUnavailable }}</span>
         </template>
+        <!-- Revue « SOS pris en charge » : l'état de la position posé sur la carte (page 1 en direct, page 2 périmée). -->
+        <span v-if="enRoute && alert.position" class="map-chip" :class="{ stale }"><span class="chip-dot" aria-hidden="true" />{{ stale ? t.sosAlert.lastChip(ago(alert.position.recordedAt)) : t.sosAlert.liveChip(alert.position.accuracyM, ago(alert.position.recordedAt)) }}</span>
       </div>
 
-        <div class="place" role="status">
+        <div v-if="!enRoute || !alert.position || mapOff || !inMadagascar(alert.position.lat, alert.position.lng)" class="place" role="status">
           <span class="dot" :class="{ off: !alert.position || !open }" aria-hidden="true" />
           <div v-if="alert.position">
             <strong>{{ t.sosAlert.liveShort(alert.position.accuracyM) }}</strong>
@@ -235,12 +257,31 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
       </div>
 
         <p v-if="alert.status === 'cancelled'" class="state cancelled" role="status">{{ t.sosAlert.cancelled(name) }}</p>
-        <p v-else-if="alert.status === 'handled'" class="state handled" role="status">
+        <p v-else-if="alert.status === 'handled' && !enRoute" class="state handled" role="status">
           <AppIcon name="shield" :size="20" />{{ alert.handledBy?.isMe ? t.sosAlert.handledByMe : t.sosAlert.handledBy(alert.handledBy?.name || t.sosAlert.someone) }}
         </p>
         <p v-else-if="alert.status === 'ended'" class="state" role="status">{{ t.sosAlert.ended }}</p>
 
-        <section v-if="people.length" class="card" aria-labelledby="sos-who">
+        <div v-if="stale" class="stale-card" role="status">
+          <AppIcon name="alert-circle" :size="24" />
+          <span><strong>{{ t.sosAlert.staleTitle(name) }}</strong><span>{{ t.sosAlert.staleBody(formatClock(new Date(alert.position!.recordedAt)), name) }}</span></span>
+        </div>
+
+        <section v-if="enRoute" class="card" aria-labelledby="sos-who">
+          <h2 id="sos-who" class="who-title">{{ t.sosAlert.whoTitle }}</h2>
+          <ul class="people">
+            <li class="me-row"><ChildAvatar :name="t.sosAlert.meInitial" color="blue" :size="40" /><strong>{{ t.sosAlert.enRouteSince(routeSince) }}</strong></li>
+            <li v-for="(p, i) in others" :key="p.name"><ChildAvatar :name="p.name || '?'" :color="PEOPLE_COLORS[(i + 1) % PEOPLE_COLORS.length]" :size="28" /><span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span></li>
+          </ul>
+        </section>
+        <section v-if="enRoute" class="card" aria-labelledby="sos-story">
+          <h2 id="sos-story" class="who-title">{{ t.sosAlert.storyTitle }}</h2>
+          <ol class="story">
+            <li v-for="l in story" :key="l.key" :class="{ strong: l.strong }"><time>{{ formatClock(new Date(l.at)) }}</time><span>{{ l.text }}</span></li>
+          </ol>
+        </section>
+
+        <section v-if="people.length && !enRoute" class="card" aria-labelledby="sos-who">
         <h2 id="sos-who" class="who-title">{{ t.sosAlert.whoTitle }}</h2>
         <ul class="people">
           <li v-for="(p, i) in people" :key="p.isMe ? 'me' : p.name">
@@ -251,7 +292,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
         </section>
 
         <!-- Déroulé sur le téléphone (NAR-255), reçu au retour du réseau : SMS et appels, sans position. -->
-        <section v-if="alert.runs?.some((r) => r.steps.length)" class="run card" aria-labelledby="sos-run-title">
+        <section v-if="!enRoute && alert.runs?.some((r) => r.steps.length)" class="run card" aria-labelledby="sos-run-title">
           <h2 id="sos-run-title" class="run-title"><AppIcon name="smartphone" :size="20" />{{ t.sosAlert.runTitle(name) }}</h2>
           <SosRunSteps :runs="alert.runs ?? []" :child-name="name" />
         </section>
@@ -261,17 +302,112 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 
         <!-- Annulée ou échue (15 min) : plus d'action, seulement l'appel (handled : J'arrive grisé). -->
         <!-- Board 34 : deux boutons de même taille ; Appeler est dans l'en-tête. -->
-        <div v-if="alert.status !== 'cancelled' && alert.status !== 'ended'" class="actions two">
+        <div v-if="alert.status !== 'cancelled' && alert.status !== 'ended' && !(enRoute && mine('handled'))" class="actions two">
           <button v-if="alert.status === 'active'" type="button" class="btn handle" :disabled="busy !== null" @click="act('handle')">{{ t.sosAlert.handleMine }}</button>
-          <button type="button" class="btn coming" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">{{ people.some((p) => p.kind === 'coming' && !p.isMe) ? t.sosAlert.comingToo : t.sosAlert.comingAction }}</button>
+          <button v-if="!enRoute" type="button" class="btn coming" :disabled="busy !== null || mine('coming') || alert.status === 'handled'" @click="act('coming')">{{ people.some((p) => p.kind === 'coming' && !p.isMe) ? t.sosAlert.comingToo : t.sosAlert.comingAction }}</button>
         </div>
-        <p v-if="alert.status === 'active'" class="hint">{{ t.sosAlert.handleNote }}</p>
+        <p v-if="alert.status === 'active' && !enRoute" class="hint">{{ t.sosAlert.handleNote }}</p>
+        <a v-if="enRoute" class="help-call" :href="`tel:${helpNumber}`">{{ t.sosAlert.callHelp }}</a>
       </div>
     </template>
   </section>
 </template>
 
 <style scoped>
+/* Revue « SOS pris en charge » (12/12/2026) : en route vers l'enfant, en-tête brun. */
+.sos-alert.route .head {
+  background: #9a4a0a;
+}
+.sos-alert.route .head-ok {
+  opacity: 0;
+}
+.sos-alert.route .head h1 {
+  font-size: 1.6rem;
+}
+.kicker .since.pill {
+  padding: 6px 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.22);
+  font-weight: 800;
+}
+.route .head-call {
+  color: var(--sos-deep);
+}
+.map-chip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+.map-chip .chip-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #2f9e64;
+}
+.map-chip.stale .chip-dot {
+  background: #9aa0aa;
+}
+.stale-card {
+  display: flex;
+  gap: 12px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid #f0c9a8;
+  border-radius: var(--radius-sm);
+  background: #fdeee1;
+  color: #7a3a0c;
+}
+.stale-card span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stale-card strong {
+  color: #6b3008;
+}
+.people .me-row {
+  gap: 14px;
+  color: var(--text);
+  font-size: 1.05rem;
+}
+.story {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.story li {
+  display: flex;
+  gap: 12px;
+}
+.story time {
+  flex: none;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+.story li.strong span {
+  font-weight: 800;
+}
+.help-call {
+  align-self: flex-end;
+  color: var(--sos-deep);
+  font-weight: 800;
+  text-decoration: underline;
+}
 /* Canvas, board 34 (NAR-307). */
 .who-row {
   display: flex;
@@ -441,6 +577,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 .people {
   list-style: none;
   margin: 0;
+  padding: 0;
   display: grid;
   gap: var(--space-2);
 }

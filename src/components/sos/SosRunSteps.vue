@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { SosRun } from '../../api/sos'
 import { useT } from '../../composables/useT'
 import { formatClock } from '../../lib/format'
+import { runStepText } from '../../lib/sosStory'
 
 // Déroulé du SOS natif sur le téléphone de l'enfant (NAR-255), dans l'ordre : heure (début +
 // secondes) et étape ; contacts nommés par la liste actuelle, jamais de numéro ni de position.
@@ -29,14 +30,9 @@ const story = computed(() => {
 })
 const t = useT()
 const steps = computed(() => {
-  const s = t.value.sosAlert
   return props.runs.flatMap((run, r) => run.steps.map((st, i) => {
     const start = Date.parse(run.startedAt)
-    const who = st.contact || s.runRemoved
-    const text = st.kind === 'sms' ? (st.result === 'sent' ? s.runSmsSent(who) : st.result === 'pending' ? s.runSmsPending(who) : s.runSmsFailed(who))
-      : st.kind === 'call' ? (st.result === 'answered' ? s.runAnswered(who) : st.result === 'noAnswer' ? s.runNoAnswer(who) : s.runCallFailed(who))
-        : st.kind === 'emergency' ? s.runEmergency : st.kind === 'incoming' ? s.runIncoming(props.childName)
-          : st.kind === 'cancelled' ? s.runCancelled(props.childName) : s.runHandled
+    const text = runStepText(st, props.childName, t.value)
     const ok = st.result === 'sent' || st.result === 'answered' || st.kind === 'handled' || st.kind === 'incoming'
     return { key: `${r}-${i}`, time: formatClock(new Date(start + st.atS * 1000)), text, muted: !ok }
   }))
