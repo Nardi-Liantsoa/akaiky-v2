@@ -12,7 +12,13 @@ const props = defineProps<{ childName: string, childColor: AvatarColor, people: 
 const C = 300
 // Tous les contacts à la même distance, sans cercle tracé (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
 const ORBIT = 215
-const W = [1.18, 1.06, 0.96, 0.88, 0.8, 0.72]
+// Taille des bulles (retour du 12/12/2026) : selon la priorité (7 % de moins par rang) et la place libre (plus grandes
+// quand il y a peu de contacts). Deux voisines (46° à 215 d'écart) ne se touchent jamais : rayon ≤ 64 sur 168 d'écart.
+const sizeOf = (k: number) => {
+  const n = props.people.length
+  const base = n <= 2 ? 1.45 : n === 3 ? 1.35 : n === 4 ? 1.25 : n === 5 ? 1.12 : 1
+  return base * (1 - 0.07 * k)
+}
 // Regroupés par rôle (retour du 12/12/2026) : les parents en haut, les autres contacts en bas, les places libres sur
 // les côtés. Angles en degrés (0 = droite, -90 = haut).
 const GAP = 46
@@ -52,7 +58,7 @@ function frame(now: number) {
     const a = ((angles.value[k] ?? k * 60) * Math.PI) / 180
     const x = C + ORBIT * Math.cos(a), y = C + ORBIT * Math.sin(a)
     const st = startOf(k)
-    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${pop((sec - st) / 0.5) * (p ? W[k] : 1)})`)
+    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${pop((sec - st) / 0.5) * (p ? sizeOf(k) : 1)})`)
     if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.2) / 0.4) * 0.6)
   })
   if (!reduce && sec < startOf(slots.value.length - 1) + 1) raf = requestAnimationFrame(frame)
