@@ -2,10 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { colorToken, type AvatarColor } from '../../lib/avatar'
 
-// Cercle familial animé (maquette « Cercle familial animé », retours du 12/12/2026) : l'enfant au centre, ses contacts
-// autour, regroupés par rôle (parents en haut, autres en bas), plus grands s'ils sont plus haut dans l'ordre d'appel ;
-// places libres : cercle en pointillés et « + ». Seuls mouvements : l'apparition, puis une rotation lente. Ni pulsation,
-// ni lien, ni appel animé, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
+// Cercle familial (maquette « Cercle familial animé », retours du 12/12/2026) : l'enfant au centre, ses contacts autour,
+// regroupés par rôle (parents en haut, autres en bas), plus grands s'ils sont plus haut dans l'ordre d'appel ; places
+// libres : cercle en pointillés et « + ». Seule animation : le chargement, un contact après l'autre dans l'ordre d'appel.
+// Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
 interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
 
@@ -41,30 +41,25 @@ const set = (e: Element | undefined | null, k: string, v: string | number) => { 
 
 let raf = 0
 let t0 = 0
-let last = 0
-let rot = 0
+// Les contacts se chargent un par un, dans l'ordre d'appel, puis les places libres ; rien ne tourne (retour du
+// 12/12/2026). L'animation s'arrête une fois tout en place.
+const STEP = 0.35
+const startOf = (k: number) => (k < props.people.length ? 0.4 + k * STEP : 0.4 + props.people.length * STEP + (k - props.people.length) * 0.1)
 function frame(now: number) {
-  const dt = now - last
-  last = now
   const sec = reduce ? 99 : (now - t0) / 1000
-  if (!reduce && sec > 3) rot += dt * 0.0012
-  set(ctr.value, 'transform', `translate(${C} ${C}) scale(${pop(sec / 0.7)})`)
-  // Sans pulsation ni appel animé (retours du 12/12/2026) : les contacts apparaissent, puis le cercle tourne lentement.
+  set(ctr.value, 'transform', `translate(${C} ${C}) scale(${pop(sec / 0.5)})`)
   slots.value.forEach((p, k) => {
-    const a = (((angles.value[k] ?? k * 60) + rot) * Math.PI) / 180
+    const a = ((angles.value[k] ?? k * 60) * Math.PI) / 180
     const x = C + ORBIT * Math.cos(a), y = C + ORBIT * Math.sin(a)
-    const w = p ? W[k] : 1
-    const st = p ? 1 + k * 0.35 : 2.6 + k * 0.1
-    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${pop((sec - st) / 0.6) * w})`)
-    if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.4) / 0.5) * 0.6)
+    const st = startOf(k)
+    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${pop((sec - st) / 0.5) * (p ? W[k] : 1)})`)
+    if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.2) / 0.4) * 0.6)
   })
-  if (!reduce) raf = requestAnimationFrame(frame)
+  if (!reduce && sec < startOf(slots.value.length - 1) + 1) raf = requestAnimationFrame(frame)
 }
 function start() {
   cancelAnimationFrame(raf)
   t0 = performance.now()
-  last = t0
-  rot = 0
   raf = requestAnimationFrame(frame)
 }
 onMounted(start)
