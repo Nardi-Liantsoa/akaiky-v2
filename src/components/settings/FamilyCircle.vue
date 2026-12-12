@@ -1,176 +1,246 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { colorToken, type AvatarColor } from '../../lib/avatar'
+import { useT } from '../../composables/useT'
 
-// Cercle familial (maquette « Cercle familial animé », retours du 12/12/2026) : l'enfant au centre, ses contacts autour,
-// regroupés par rôle (parents en haut, autres en bas), plus grands s'ils sont plus haut dans l'ordre d'appel ; places
-// libres : cercle en pointillés et « + ». Seule animation : le chargement (tous sortent de sous le premier, à des vitesses
-// différentes). Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
-interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
-// replay : augmenté par la liste après un nouvel ordre enregistré ; l'animation repart alors (retour du 12/12/2026).
-const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number, replay?: number }>()
+// Cercle de contacts de l'enfant (maquette « Cercle de contacts de l'enfant », 12/12/2026) : l'enfant au centre, trois
+// anneaux = l'ordre d'appel (1er au centre, 2e–3e au milieu, 4e à 6e au bord), un petit numéro pour l'ordre exact. Le
+// trait vers l'enfant dit le lien : épais et qui pulse doucement (appelé cette semaine), fin et pâle (pas d'appel depuis
+// 7 jours), pointillés + horloge (ne peut pas être appelé pendant les plages). Place libre : rond en pointillés « + ».
+// Animation : anneaux, puis chaque contact sort du centre ; rejouée quand un réglage est appliqué (`replay`) ; un
+// changement de liste se pose sans animation. Mouvement réduit : rien ne bouge. Décoratif : la liste dessous fait foi.
+export interface CirclePerson { id: string, name: string, color: AvatarColor, parent: boolean, sub: string, recent: boolean, restricted: boolean }
+// editTo : la fiche d'un contact (gestionnaire), ouverte en touchant sa bulle (retour du 12/12/2026).
+const props = defineProps<{ childName: string, childColor: AvatarColor, people: CirclePerson[], max: number, replay?: number, addTo?: object | null, editTo?: ((id: string) => object) | null }>()
+const router = useRouter()
+const openEdit = (id: string) => { if (props.editTo) void router.push(props.editTo(id) as Parameters<typeof router.push>[0]) }
+const t = useT()
 
-const C = 300
-// Tous les contacts à la même distance, sans cercle tracé (retour du 12/12/2026) ; l'ordre se lit à la taille et au lien.
-const ORBIT = 215
-// Taille des bulles (retour du 12/12/2026) : selon la priorité (7 % de moins par rang) et la place libre (plus grandes
-// quand il y a peu de contacts). Deux voisines (46° à 215 d'écart) ne se touchent jamais : rayon ≤ 64 sur 168 d'écart.
-const sizeOf = (k: number) => {
-  const n = props.people.length
-  const base = n <= 2 ? 1.45 : n === 3 ? 1.35 : n === 4 ? 1.25 : n === 5 ? 1.12 : 1
-  return base * (1 - 0.07 * k)
-}
-// Regroupés par rôle (retour du 12/12/2026) : les parents en haut, les autres contacts en bas, les places libres sur
-// les côtés. Angles en degrés (0 = droite, -90 = haut).
-const GAP = 60
-const spread = (n: number, center: number) => Array.from({ length: n }, (_, i) => center + (i - (n - 1) / 2) * GAP)
-const angles = computed(() => {
-  const parents = props.people.filter((p) => p.parent).length
-  const used = [...spread(parents, -90), ...spread(props.people.length - parents, 90)]
-  const near = (a: number, u: number) => Math.abs((((a - u) % 360) + 540) % 360 - 180)
-  const free = [180, 0, 150, 30, 210, -30, 120, 60, 240, -60].filter((a) => used.every((u) => near(a, u) >= 55))
-  return [...used, ...free]
+const CX = 180
+const CY = 184
+// Place de chaque rang : angle (degrés, 0 = droite, -90 = haut), anneau, taille de la bulle.
+const SLOTS = [
+  { a: -90, r: 72, s: 54 }, { a: -10, r: 110, s: 48 }, { a: 55, r: 110, s: 48 },
+  { a: 125, r: 150, s: 42 }, { a: 195, r: 148, s: 42 }, { a: -48, r: 152, s: 42 }
+]
+const nodes = computed(() => props.people.slice(0, SLOTS.length).map((p, k) => {
+  const sl = SLOTS[k], a = (sl.a * Math.PI) / 180
+  const x = CX + sl.r * Math.cos(a), y = CY + sl.r * Math.sin(a)
+  return { ...p, k, x, y, size: sl.s, dx: CX - x, dy: CY - y }
+}))
+const free = computed(() => {
+  const k = props.people.length
+  if (k >= Math.min(props.max, SLOTS.length)) return null
+  const sl = SLOTS[k], a = (sl.a * Math.PI) / 180
+  return { x: CX + sl.r * Math.cos(a), y: CY + sl.r * Math.sin(a) }
 })
-
-const slots = computed(() => Array.from({ length: Math.max(props.max, props.people.length) }, (_, k) => props.people[k] ?? null))
-const drawOrder = computed(() => slots.value.map((_, k) => k).reverse())
-const initial = (n: string) => (n.trim()[0] ?? '?').toLocaleUpperCase()
 const fill = (c: AvatarColor) => colorToken(c)
+const initial = (n: string) => (n.trim()[0] ?? '?').toLocaleUpperCase()
+const C = computed(() => t.value.contacts.circle)
 
-const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-
-// Éléments animés, mis à jour à chaque image (attributs SVG, sans passer par la réactivité de Vue).
-const ctr = ref<SVGGElement | null>(null)
-const groups = ref<SVGGElement[]>([])
-const link = ref<SVGCircleElement | null>(null)
-const pluses = ref<SVGPathElement[]>([])
-
-const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : 1 - (1 - x) ** 3)
-const set = (e: Element | undefined | null, k: string, v: string | number) => { if (e) e.setAttribute(k, String(v)) }
-
-let raf = 0
-let t0 = 0
-// Chargement (retours du 12/12/2026) : le premier contact apparaît, puis tous les autres sortent en même temps de
-// sous lui et glissent sur le cercle, dans le sens des aiguilles d'une montre, jusqu'à leur place, chacun à sa vitesse
-// (proportionnelle à la distance) ; les places libres ensuite. Doux, sans rebond ; rien ne tourne ; l'animation s'arrête une fois tout en place.
-const FIRST = 0.4
-const OUT = 0.9
-// Même durée pour tous : chacun va d'autant plus vite que sa place est loin ; ils s'éventaillent sans se chevaucher.
-const durOf = (_k: number) => 1.1
-const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
-const endOfPeople = () => OUT + durOf(Math.max(1, props.people.length - 1))
-const startOf = (k: number) => (k < props.people.length ? (k === 0 ? FIRST : OUT) : endOfPeople() + (k - props.people.length) * 0.1)
-let still = false
-function frame(now: number) {
-  const sec = reduce || still ? 99 : (now - t0) / 1000
-  set(ctr.value, 'transform', `translate(${C} ${C}) scale(${smooth(sec / 0.6)})`)
-  set(link.value, 'opacity', ease((sec - 0.3) / 0.6))
-  slots.value.forEach((p, k) => {
-    const st = startOf(k)
-    const target = angles.value[k] ?? k * 60
-    let deg = target, grow = smooth((sec - st) / 0.6)
-    if (p && k > 0) {
-      const from = angles.value[0] ?? target
-      // Tous dans le même sens, celui des aiguilles d'une montre (retour du 12/12/2026).
-      const delta = (target - from + 360) % 360
-      const q = smooth((sec - st) / durOf(k))
-      deg = from + delta * q
-      grow = sec < st ? 0 : 0.35 + 0.65 * q
-    }
-    const a = (deg * Math.PI) / 180
-    const x = C + ORBIT * Math.cos(a), y = C + ORBIT * Math.sin(a)
-    set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${grow * (p ? sizeOf(k) : 1)})`)
-    if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.2) / 0.4) * 0.6)
-  })
-  if (!reduce && !still && sec < Math.max(endOfPeople(), startOf(slots.value.length - 1)) + 1) raf = requestAnimationFrame(frame)
-}
-// Animation déjà jouée avec des contacts : un changement ensuite se pose sans animation.
+// Animation rejouée en remontant le dessin (clé) ; `still` : le même dessin, sans animation.
+const run = ref(0)
+const still = ref(false)
 let played = false
-function start() {
-  cancelAnimationFrame(raf)
-  still = false
-  if (props.people.length) played = true
-  t0 = performance.now()
-  raf = requestAnimationFrame(frame)
-}
-// Dessin final, sans animation : chacun directement à sa place.
-function settle() {
-  cancelAnimationFrame(raf)
-  still = true
-  frame(performance.now())
-}
-onMounted(start)
-onBeforeUnmount(() => cancelAnimationFrame(raf))
-// Contacts changés (ajout, ordre) : chacun va à sa nouvelle place sans animation ; elle ne rejoue qu'une fois le
-// réglage appliqué sur le téléphone (`replay`, retour du 12/12/2026).
-watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { groups.value = []; void nextTick(played ? settle : start) })
-watch(() => props.replay, () => { void nextTick(start) })
+function play() { still.value = false; run.value++; if (props.people.length) played = true }
+function settle() { still.value = true; run.value++ }
+watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).join('|'), () => { void nextTick(played ? settle : play) }, { immediate: true })
+watch(() => props.replay, () => { void nextTick(play) })
 </script>
 
 <template>
-  <div class="family-circle" aria-hidden="true">
-    <svg viewBox="-12 -12 624 624">
-      <defs>
-        <radialGradient id="family-glow"><stop offset="0" stop-color="#d9875a" stop-opacity=".35" /><stop offset="1" stop-color="#d9875a" stop-opacity="0" /></radialGradient>
-      </defs>
-      <g>
-      </g>
-      <g>
-      </g>
-      <!-- Un cercle plein qui relie tous les contacts (retour du 12/12/2026), sous les bulles. -->
-      <circle ref="link" :cx="C" :cy="C" :r="ORBIT" fill="none" stroke="var(--k-line, #e4ddd1)" stroke-width="4" opacity="0" />
-      <g ref="ctr" :transform="`translate(${C} ${C}) scale(0)`">
-        <circle r="120" fill="url(#family-glow)" />
-        <circle r="92" fill="none" stroke="#e9c4a6" stroke-width="7" />
-        <circle r="80" :fill="fill(childColor)" />
-        <text class="ini big">{{ initial(childName) }}</text>
-      </g>
-      <g>
-        <!-- Dessinés du dernier au premier : les contacts sortent de sous le premier (retour du 12/12/2026). -->
-        <g v-for="k in drawOrder" :key="`n${k}-${slots[k]?.id ?? 'free'}`" :ref="(e) => { if (e) groups[k] = e as SVGGElement }" transform="scale(0)">
-          <template v-if="slots[k]">
-            <circle r="44" :fill="fill(slots[k]!.color)" />
-            <text class="ini">{{ initial(slots[k]!.name) }}</text>
-            <text class="lbl" y="72">{{ slots[k]!.name }}</text>
-          </template>
-          <template v-else>
-            <circle r="30" fill="var(--surface, #fff)" stroke="var(--k-line, #b9b3a6)" stroke-width="4" stroke-dasharray="8 7" />
-            <path :ref="(e) => { if (e) pluses[k] = e as SVGPathElement }" d="M-9 0H9M0-9V9" stroke="var(--k-line, #b9b3a6)" stroke-width="4" stroke-linecap="round" opacity="0" />
-          </template>
+  <div class="family-circle">
+    <p class="lead">{{ C.subtitle }}</p>
+    <div :key="run" class="stage" :class="{ still }">
+      <svg viewBox="0 0 360 368" aria-hidden="true">
+        <circle class="rg" style="animation-delay: .35s" :cx="CX" :cy="CY" r="150" fill="#FBF6EF" stroke="#E9DFD0" stroke-width="1.5" />
+        <circle class="rg" style="animation-delay: .25s" :cx="CX" :cy="CY" r="110" fill="#F8EFE3" stroke="#E5D6C2" stroke-width="1.5" />
+        <circle class="rg" style="animation-delay: .15s" :cx="CX" :cy="CY" r="72" fill="#F5E6D4" stroke="#E0CAAE" stroke-width="1.5" />
+        <template v-for="n in nodes" :key="`l${n.id}`">
+          <line
+            :class="n.recent && !n.restricted ? 'pl' : 'ln'" :x1="CX" :y1="CY" :x2="n.x" :y2="n.y" :stroke="fill(n.color)" stroke-linecap="round"
+            :stroke-width="n.restricted ? 2.5 : n.recent ? 6 : 3" :stroke-dasharray="n.restricted ? '5 6' : undefined" :opacity="n.restricted ? 0.7 : n.recent ? 1 : 0.5"
+          />
+          <g v-if="n.restricted" class="ln" :transform="`translate(${(CX + n.x) / 2 - 9} ${(CY + n.y) / 2 - 9})`" :stroke="fill(n.color)" stroke-width="2" fill="#fff" stroke-linecap="round">
+            <circle cx="9" cy="9" r="8" /><path d="M9 5v4l2.5 1.5" fill="none" />
+          </g>
+        </template>
+        <text class="ln ring-t" :x="CX" y="250" fill="#9C7F5C">{{ C.ring1 }}</text>
+        <text class="ln ring-t" :x="CX" y="282" fill="#A98F70">{{ C.ring23 }}</text>
+        <text class="ln ring-t" :x="CX" y="322" fill="#B5A086">{{ C.ring46 }}</text>
+        <!-- Enfant -->
+        <g :transform="`translate(${CX} ${CY})`">
+          <g class="kid">
+            <circle r="51" fill="#EAC3A5" /><circle r="48" fill="#fff" /><circle r="42" :fill="fill(childColor)" />
+            <text class="ini" font-size="38">{{ initial(childName) }}</text>
+          </g>
         </g>
-      </g>
-    </svg>
+        <!-- Contacts, du centre vers leur place -->
+        <g v-for="n in nodes" :key="n.id" :transform="`translate(${n.x} ${n.y})`" :class="{ tap: !!editTo }" @click="openEdit(n.id)">
+          <g class="ct" :style="{ '--dx': `${n.dx}px`, '--dy': `${n.dy}px`, animationDelay: `${0.55 + n.k * 0.12}s` }">
+            <circle :r="n.size / 2 + 4" fill="#fff" />
+            <circle :r="n.size / 2" :fill="fill(n.color)" />
+            <text class="ini" :font-size="n.size * 0.41">{{ initial(n.name) }}</text>
+            <g :transform="`translate(${n.size * 0.55} ${-n.size * 0.4})`">
+              <circle :r="n.k === 0 ? 13 : 12" fill="#fff" /><circle :r="n.k === 0 ? 11 : 10" :fill="n.parent ? '#1E1F2B' : '#E9E6DF'" />
+              <text class="badge" :fill="n.parent ? '#fff' : '#1E1F2B'">{{ n.k + 1 }}</text>
+            </g>
+            <text class="name" :y="n.k === 0 ? -n.size / 2 - 22 : n.size / 2 + 17">{{ n.name }}</text>
+            <text class="sub" :class="{ restricted: n.restricted, parent: n.parent && n.k === 0 }" :y="n.k === 0 ? -n.size / 2 - 8 : n.size / 2 + 31">{{ n.parent ? C.parentTag(n.sub) : n.sub }}</text>
+          </g>
+        </g>
+      </svg>
+      <!-- Place libre -->
+      <component
+        :is="addTo ? RouterLink : 'span'" v-if="free" :to="addTo ?? undefined" class="free" tabindex="-1" aria-hidden="true" :style="{ left: `${(free.x / 360) * 100}%`, top: `${(free.y / 368) * 100}%` }"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </component>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .family-circle {
   margin-bottom: 12px;
-  padding: 6px;
-  border-radius: 24px;
+  padding: 10px 0 4px;
+  border-radius: 28px;
   background: var(--surface);
 }
-svg {
-  display: block;
-  /* Carte plus petite (retour du 12/12/2026). */
-  width: min(100%, 250px);
-  height: auto;
+.lead {
+  margin: 0 16px 4px;
+  color: var(--text-soft);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.stage {
+  position: relative;
+  width: min(100%, 360px);
   margin: 0 auto;
-  /* Cadre serré sur le cercle (retour du 12/12/2026) : les ondes d'appel peuvent en déborder un peu. */
+}
+.stage > svg {
+  display: block;
+  width: 100%;
+  height: auto;
   overflow: visible;
 }
 .ini {
   fill: #fff;
-  font: 900 30px var(--font, Nunito), sans-serif;
+  font-family: inherit;
+  font-weight: 900;
   text-anchor: middle;
   dominant-baseline: central;
 }
-.ini.big {
-  font-size: 64px;
-}
-.lbl {
-  fill: var(--text);
-  font: 800 19px var(--font, Nunito), sans-serif;
+.badge {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
   text-anchor: middle;
+  dominant-baseline: central;
+}
+.name {
+  fill: var(--text, #1e1f2b);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  text-anchor: middle;
+}
+.sub {
+  fill: #6b6a66;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.sub.parent {
+  fill: #8a4a22;
+  font-weight: 800;
+}
+.sub.restricted {
+  fill: #2f7356;
+  font-weight: 800;
+}
+.ring-t {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-anchor: middle;
+}
+.tap {
+  cursor: pointer;
+}
+.free {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 12.2%;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #eef5f0;
+  color: #2f7356;
+  transform: translate(-50%, -50%);
+}
+/* Seul le contour en pointillés tourne ; le « + » reste droit, à sa taille (retour du 12/12/2026). */
+.free::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px dashed #9fc2ae;
+  border-radius: 50%;
+  animation: spin 14s linear infinite;
+}
+.free svg {
+  width: 40%;
+  height: 40%;
+}
+/* Maquette : enfant qui apparaît, anneaux qui s'ouvrent, contacts qui sortent du centre, traits ensuite. */
+.kid {
+  animation: kid 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes kid {
+  from { transform: scale(0); }
+}
+.rg {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rg 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes rg {
+  from { transform: scale(0.2); opacity: 0; }
+}
+.ct {
+  animation: ct 0.6s cubic-bezier(0.25, 1.3, 0.5, 1) both;
+}
+@keyframes ct {
+  from { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
+}
+.ln {
+  animation: ln 0.6s 1.3s both;
+}
+@keyframes ln {
+  from { opacity: 0; }
+}
+.pl {
+  animation: ln 0.6s 1.3s both, pl 2.4s 2s ease-in-out infinite;
+}
+@keyframes pl {
+  50% { stroke-width: 10px; opacity: 0.55; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.still *,
+.still .free::before {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage *,
+  .free::before {
+    animation: none !important;
+  }
 }
 </style>

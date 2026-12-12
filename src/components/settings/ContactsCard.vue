@@ -6,6 +6,7 @@ import { reorderContacts } from '../../api/contacts'
 import { afterSave, useConfigSync, type RowChange } from '../../composables/useConfigSync'
 import ChildAvatar from '../parent/ChildAvatar.vue'
 import FamilyCircle from './FamilyCircle.vue'
+import { dayKey } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
@@ -50,7 +51,18 @@ function lineOf(c: { id: string, memberRole: string | null }): string {
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
 // Cercle animé : l'ordre enregistré (les parents d'abord), jamais l'ordre provisoire d'un glisser en cours : l'animation
 // ne repart qu'une fois le nouvel ordre appliqué (retour du 12/12/2026).
-const circlePeople = computed(() => base.value.map((c) => ({ id: c.id, name: c.name, color: c.avatarColor, parent: isParent(c) })))
+const circlePeople = computed(() => base.value.map((c) => {
+  const parent = isParent(c)
+  const call = lastCall.value[c.id]
+  const days = call ? Math.round((Date.parse(dayKey(new Date())) - Date.parse(dayKey(new Date(call.at)))) / 86_400_000) : null
+  const C = t.value.contacts.circle
+  // Maquette « Cercle de contacts de l'enfant » : le dernier appel, ou « hors école » pour un contact non parent.
+  const sub = !parent ? (school.value ? C.outSchool : C.outSlots) : days === null ? C.never : days <= 0 ? C.today : days === 1 ? C.yesterday : C.daysAgo(days)
+  return { id: c.id, name: c.name, color: c.avatarColor, parent, sub, recent: days !== null && days < 7, restricted: !parent }
+}))
+const L = computed(() => t.value.contacts.circle)
+const editTo = computed(() => (canManage() ? (id: string) => ({ name: 'contact', params: { childId: props.childId, id } }) : null))
+const addTo = computed(() => (canManage() ? { name: 'contact-nouveau', params: { childId: props.childId } } : null))
 const busy = ref(false)
 const error = ref('')
 // Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.
@@ -184,10 +196,12 @@ async function save(ids: string[]): Promise<boolean> {
   <SectionCard class="contacts" flat :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="t.contacts.countOf(shown.length, contacts.max)">
     <!-- Canvas, board 05 (NAR-297) : l'enfant au centre de son cercle, ses contacts autour, places libres en pointillés. -->
     <!-- Maquette « Cercle familial animé » (12/12/2026) : chacun sur son orbite, l'enfant les appelle dans l'ordre. -->
-    <FamilyCircle :child-name="childName || '?'" :child-color="childColor" :people="circlePeople" :max="contacts.max" :replay="replay" />
+    <FamilyCircle :child-name="childName || '?'" :child-color="childColor" :people="circlePeople" :max="contacts.max" :replay="replay" :add-to="addTo" :edit-to="editTo" />
     <span class="visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging }">
+    <!-- Liste masquée pour l'instant (retour du 12/12/2026) : le cercle la remplace à l'écran ; gardée pour les lecteurs
+         d'écran et le clavier (Monter / Descendre). -->
+    <ol v-if="shown.length" ref="list" class="list visually-hidden" :class="{ dragging: !!dragging }">
       <li v-for="(c, i) in ordered" :key="c.id" :data-id="c.id" class="row" :class="{ held: dragging === c.id, changed: !!changeOf(c.id) }" :style="dragging === c.id ? { transform: `translateY(${heldShift}px)` } : undefined">
         <!-- Rang SOS en carré (foncé : parent, sable : autre) ; glissé pour changer l'ordre. -->
         <span
@@ -232,6 +246,28 @@ async function save(ids: string[]): Promise<boolean> {
       <RouterLink class="other" :to="{ name: 'contact-nouveau', params: { childId } }">{{ t.homeStates.contactsEmpty.other }}</RouterLink>
     </div>
     <StatusBlock v-else state="empty" :text="t.contacts.empty" />
+    <!-- Maquette « Cercle de contacts de l'enfant » : comment lire le cercle. -->
+    <section v-if="shown.length" class="legend" aria-labelledby="circle-legend">
+      <h3 id="circle-legend" class="lg-title">{{ L.legendTitle }}</h3>
+      <p class="lg-lead">{{ L.legendLead(childName || '?') }}</p>
+      <p class="lg-k">{{ L.distTitle }}</p>
+      <div class="lg-dist">
+        <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="36" fill="#FBF6EF" stroke="#E9DFD0" stroke-width="1.5" /><circle cx="38" cy="38" r="25" fill="#F8EFE3" stroke="#E5D6C2" stroke-width="1.5" /><circle cx="38" cy="38" r="15" fill="#F5E6D4" stroke="#E0CAAE" stroke-width="1.5" /><circle cx="38" cy="38" r="8" fill="#D9774A" /></svg>
+        <ul>
+          <li><span class="sw" style="background:#F5E6D4;border-color:#E0CAAE" /><strong>{{ L.center }}</strong><span>{{ L.centerSub }}</span></li>
+          <li><span class="sw" style="background:#F8EFE3;border-color:#E5D6C2" /><strong>{{ L.middle }}</strong><span>{{ L.middleSub }}</span></li>
+          <li><span class="sw" style="background:#FBF6EF;border-color:#E9DFD0" /><strong>{{ L.edge }}</strong><span>{{ L.edgeSub }}</span></li>
+        </ul>
+      </div>
+      <p class="lg-note"><span class="num" aria-hidden="true">1</span>{{ L.badgeNote }}</p>
+      <p class="lg-k">{{ L.lineTitle }}</p>
+      <div class="lg-grid">
+        <div class="lg-cell"><svg width="100%" height="22" viewBox="0 0 132 22" aria-hidden="true"><line x1="14" y1="11" x2="116" y2="11" stroke="#3F72C9" stroke-width="6" stroke-linecap="round" /><circle cx="9" cy="11" r="8" fill="#D9774A" /><circle cx="122" cy="11" r="8" fill="#3F72C9" /></svg><strong>{{ L.thick }}</strong><span>{{ L.thickSub }}</span></div>
+        <div class="lg-cell"><svg width="100%" height="22" viewBox="0 0 132 22" aria-hidden="true"><line x1="14" y1="11" x2="116" y2="11" stroke="#7357C4" stroke-width="3" stroke-linecap="round" opacity="0.5" /><circle cx="9" cy="11" r="8" fill="#D9774A" /><circle cx="122" cy="11" r="8" fill="#7357C4" /></svg><strong>{{ L.thin }}</strong><span>{{ L.thinSub }}</span></div>
+        <div class="lg-cell"><svg width="100%" height="22" viewBox="0 0 132 22" aria-hidden="true"><line x1="14" y1="11" x2="116" y2="11" stroke="#2F7356" stroke-width="2.5" stroke-dasharray="5 6" stroke-linecap="round" /><circle cx="9" cy="11" r="8" fill="#D9774A" /><circle cx="122" cy="11" r="8" fill="#2F7356" /><g transform="translate(58 1)" stroke="#2F7356" stroke-width="2" fill="#FFFFFF" stroke-linecap="round"><circle cx="9" cy="10" r="8" /><path d="M9 6v4l2.5 1.5" fill="none" /></g></svg><strong>{{ L.dashed }}</strong><span>{{ L.dashedSub }}</span></div>
+        <div class="lg-cell"><svg width="100%" height="22" viewBox="0 0 132 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5" fill="#EEF5F0" stroke="#7FAF94" stroke-width="1.5" stroke-dasharray="3 3" /><path d="M11 6.5v9M6.5 11h9" stroke="#2F7356" stroke-width="2.2" stroke-linecap="round" /></svg><strong>{{ L.free }}</strong><span>{{ L.freeSub }}</span></div>
+      </div>
+    </section>
     <RouterLink v-if="canManage() && shown.length && shown.length < contacts.max" class="add" :to="{ name: 'contact-nouveau', params: { childId } }">
       {{ t.contacts.addPerson(contacts.max - shown.length) }}
     </RouterLink>
@@ -547,5 +583,114 @@ async function save(ids: string[]): Promise<boolean> {
 .other:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+.lg-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+.lg-lead {
+  margin: -6px 0 4px;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lg-k {
+  margin: 4px 0 0;
+  color: var(--text-mute, #6b6a66);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.lg-dist {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lg-dist svg {
+  flex: none;
+}
+.lg-dist ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lg-dist li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.lg-dist li span:last-child {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+.sw {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid;
+  border-radius: 50%;
+}
+.lg-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-muted, #f8f5ef);
+  font-size: 13px;
+  font-weight: 600;
+}
+.num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1e1f2b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+}
+.lg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lg-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface-muted, #f8f5ef);
+}
+.lg-cell strong {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.lg-cell span {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 </style>

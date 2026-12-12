@@ -399,6 +399,16 @@ const fr = {
     whoCanCall: 'Qui peut l’appeler', countOf: (n: number, max: number) => `${n} contact${n > 1 ? 's' : ''} sur ${max}`, parentPill: 'Parent',
     addPerson: (free: number) => `+ Ajouter une personne · ${free} place${free > 1 ? 's' : ''}`,
     talkedAt: (child: string, time: string, min: number) => `A parlé avec ${child} à ${time} · ${min} min`, missedAt: (time: string) => `Appel manqué à ${time}`,
+    circle: {
+      subtitle: 'Plus un contact est proche, plus il est appelé en premier.', today: 'aujourd’hui', yesterday: 'hier', daysAgo: (n: number) => `il y a ${n} j`,
+      never: 'pas encore appelé', outSchool: 'hors école', outSlots: 'hors plages', parentTag: (s: string) => `Parent · ${s}`,
+      ring1: '1ER', ring23: '2E – 3E', ring46: '4E – 6E', add: 'Ajouter une personne',
+      legendTitle: 'Comment lire le cercle', legendLead: (n: string) => `${n} est au centre. Chaque bulle est une personne que ${n} peut appeler.`,
+      distTitle: '1 · La distance = l’ordre d’appel', center: 'Centre', centerSub: 'appelé en 1er', middle: 'Milieu', middleSub: '2e et 3e', edge: 'Bord', edgeSub: '4e à 6e',
+      badgeNote: 'Le petit numéro donne l’ordre exact.', lineTitle: '2 · Le trait = le lien',
+      thick: 'Trait épais qui pulse', thickSub: 'Appelé cette semaine', thin: 'Trait fin et pâle', thinSub: 'Pas d’appel depuis 7 jours ou plus',
+      dashed: 'Pointillés + horloge', dashedSub: 'Ne peut pas être appelé à certaines heures', free: 'Rond en pointillés', freeSub: 'Une place libre à remplir'
+    },
     lastCallDay: (day: string) => `Dernier appel : ${day}`, noCallYet: 'Pas encore d’appel', notDuringSchedules: 'Pas pendant les plages horaires', notDuringSchool: 'Pas pendant l’école',
     // Canvas, boards 05 et 19 (NAR-297).
     onPhoneOf: (child: string) => `Sur le téléphone de ${child}`, calling: (name: string) => `${name} appelle…`,
@@ -1845,6 +1855,16 @@ const mg: Messages = {
     whoCanCall: 'Iza no afaka miantso azy', countOf: (n: number, max: number) => `${n} amin’ny ${max}`, parentPill: 'Ray aman-dreny',
     addPerson: (free: number) => `+ Hanampy olona · toerana ${free}`,
     talkedAt: (child: string, time: string, min: number) => `Niresaka tamin’i ${child} tamin’ny ${time} · ${min} min`, missedAt: (time: string) => `Antso tsy voaray tamin’ny ${time}`,
+    circle: {
+      subtitle: 'Arakaraka ny akaikin’ny olona no iantsoana azy voalohany.', today: 'androany', yesterday: 'omaly', daysAgo: (n: number) => `${n} andro lasa`,
+      never: 'mbola tsy niantso', outSchool: 'ivelan’ny sekoly', outSlots: 'ivelan’ny fotoana', parentTag: (s: string) => `Ray aman-dreny · ${s}`,
+      ring1: '1', ring23: '2 – 3', ring46: '4 – 6', add: 'Hanampy olona',
+      legendTitle: 'Ahoana no hamakiana ny faribolana', legendLead: (n: string) => `Eo afovoany i ${n}. Olona azon’i ${n} antsoina ny boribory tsirairay.`,
+      distTitle: '1 · Ny halavirana = ny filaharan’ny antso', center: 'Afovoany', centerSub: 'antsoina voalohany', middle: 'Antenantenany', middleSub: 'faha-2 sy faha-3', edge: 'Sisiny', edgeSub: 'faha-4 ka hatramin’ny faha-6',
+      badgeNote: 'Ny isa kely no manome ny filaharana marina.', lineTitle: '2 · Ny tsipika = ny fifandraisana',
+      thick: 'Tsipika matevina mitepo', thickSub: 'Niantso tamin’ity herinandro ity', thin: 'Tsipika manify sy mavomavo', thinSub: 'Tsy nisy antso nandritra ny 7 andro na mihoatra',
+      dashed: 'Teboka + famantaranandro', dashedSub: 'Tsy azo antsoina amin’ny ora sasany', free: 'Boribory misy teboka', freeSub: 'Toerana malalaka azo fenoina'
+    },
     lastCallDay: (day: string) => `Antso farany : ${day}`, noCallYet: 'Mbola tsy nisy antso', notDuringSchedules: 'Tsy mandritra ny fotoana voafetra', notDuringSchool: 'Tsy mandritra ny sekoly',
     onPhoneOf: (child: string) => `Ao amin’ny findain’i ${child}`, calling: (name: string) => `Miantso i ${name}…`,
     consequence: (rank: number, parent: boolean, school: boolean) => `${parent ? '' : `Tsy mandritra ${school ? 'ny sekoly' : 'ny fotoana voafetra'} (tsy ray aman-dreny). `}Antsoina faha-${rank} raha misy SOS.`,
@@ -3223,6 +3243,16 @@ const en: Messages = {
     whoCanCall: 'Who can call', countOf: (n: number, max: number) => `${n} of ${max} contacts`, parentPill: 'Parent',
     addPerson: (free: number) => `+ Add a person · ${free} place${free > 1 ? 's' : ''} left`,
     talkedAt: (child: string, time: string, min: number) => `Talked with ${child} at ${time} · ${min} min`, missedAt: (time: string) => `Missed call at ${time}`,
+    circle: {
+      subtitle: 'The closer a contact is, the sooner they are called.', today: 'today', yesterday: 'yesterday', daysAgo: (n: number) => `${n} d ago`,
+      never: 'not called yet', outSchool: 'outside school', outSlots: 'outside time slots', parentTag: (s: string) => `Parent · ${s}`,
+      ring1: '1ST', ring23: '2ND – 3RD', ring46: '4TH – 6TH', add: 'Add a person',
+      legendTitle: 'How to read the circle', legendLead: (n: string) => `${n} is in the centre. Each bubble is someone ${n} can call.`,
+      distTitle: '1 · Distance = call order', center: 'Centre', centerSub: 'called first', middle: 'Middle', middleSub: '2nd and 3rd', edge: 'Edge', edgeSub: '4th to 6th',
+      badgeNote: 'The small number gives the exact order.', lineTitle: '2 · The line = the bond',
+      thick: 'Thick pulsing line', thickSub: 'Called this week', thin: 'Thin pale line', thinSub: 'No call for 7 days or more',
+      dashed: 'Dots + clock', dashedSub: 'Can’t be called at certain times', free: 'Dotted circle', freeSub: 'A free place to fill'
+    },
     lastCallDay: (day: string) => `Last call: ${day}`, noCallYet: 'No call yet', notDuringSchedules: 'Not during time slots', notDuringSchool: 'Not during school',
     onPhoneOf: (child: string) => `On ${child}’s phone`, calling: (name: string) => `${name} is calling…`,
     consequence: (rank: number, parent: boolean, school: boolean) => `${parent ? '' : `Not during ${school ? 'school' : 'time slots'} (not a parent). `}Called ${rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : `${rank}th`} in an SOS.`,
