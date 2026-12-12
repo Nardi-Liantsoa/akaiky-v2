@@ -39,3 +39,13 @@ export function plageAround(now: Date, rules: readonly ScheduleRule[], timeZone:
   const laterToday = Math.max(0, startsToday - (next && next.dayOffset === 0 ? 1 : 0))
   return { ended, next, laterToday }
 }
+
+// Plages en cours en même temps (retour du 12/12/2026) : celle qui continue après la fin de la première (ordre du parent)
+// prend le relais, « Ensuite : Repos jusqu'à 17:45 ». La première qui finit après elle ; null sinon.
+export function continuesAfter<T extends ScheduleRule>(now: Date, running: readonly T[], timeZone: string): T | null {
+  const [first, ...others] = running
+  if (!first) return null
+  const m = weekMinute(now, timeZone) % DAY
+  const left = (r: ScheduleRule) => (r.endMin - m + DAY) % DAY
+  return others.filter((r) => left(r) > left(first)).sort((a, b) => left(a) - left(b))[0] ?? null
+}
