@@ -24,7 +24,8 @@ const angles = computed(() => {
   return [...used, ...free]
 })
 const START = 3.4
-const PER = 2.6
+// Calme (retour du 12/12/2026 : « pas de migraine ») : appel lent, une seule onde, pas de secousse.
+const PER = 4
 
 const slots = computed(() => Array.from({ length: Math.max(props.max, props.people.length) }, (_, k) => props.people[k] ?? null))
 const initial = (n: string) => (n.trim()[0] ?? '?').toLocaleUpperCase()
@@ -42,9 +43,9 @@ const rip1 = ref<SVGCircleElement[]>([])
 const rip2 = ref<SVGCircleElement[]>([])
 const rings = ref<SVGCircleElement[]>([])
 const pluses = ref<SVGPathElement[]>([])
-// Onde qui part du centre, à intervalle régulier (retour du 12/12/2026) : deux anneaux décalés.
+// Onde qui part du centre, à intervalle régulier (retour du 12/12/2026) : un seul anneau, lent et léger.
 const waves = ref<SVGCircleElement[]>([])
-const WAVE_S = 2.4
+const WAVE_S = 5
 
 const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : 1 - (1 - x) ** 3)
 const pop = (x: number) => { if (x <= 0) return 0; if (x >= 1) return 1; const c = 1.70158; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2 }
@@ -58,20 +59,20 @@ function frame(now: number) {
   const dt = now - last
   last = now
   const sec = reduce ? 99 : (now - t0) / 1000
-  if (!reduce && sec > 3) rot += dt * 0.003
+  if (!reduce && sec > 3) rot += dt * 0.0012
   set(ctr.value, 'transform', `translate(${C} ${C}) scale(${pop(sec / 0.7)})`)
-  const pulse = (Math.sin(sec * 2.2) + 1) / 2
-  set(halo.value, 'r', 110 + pulse * 25)
-  set(cring.value, 'stroke-width', 6 + pulse * 3)
+  const pulse = (Math.sin(sec * 0.9) + 1) / 2
+  set(halo.value, 'r', 112 + pulse * 10)
+  set(cring.value, 'stroke-width', 7)
   waves.value.forEach((w, i) => {
     if (reduce || sec < 1) { set(w, 'opacity', 0); return }
-    const q = (((sec - 1) / WAVE_S) + i * 0.5) % 1
-    // Jusqu'au-delà des contacts (retour du 12/12/2026), bord du cadre.
-    set(w, 'r', 92 + q * (310 - 92))
-    set(w, 'opacity', (1 - q) * 0.5)
-    set(w, 'stroke-width', 6 * (1 - q) + 1)
+    if (i > 0) { set(w, 'opacity', 0); return }
+    const q = ((sec - 1) / WAVE_S) % 1
+    // Jusqu'au-delà des contacts (retour du 12/12/2026), bord du cadre ; douce, sans à-coup.
+    set(w, 'r', 92 + ease(q) * (310 - 92))
+    set(w, 'opacity', (1 - q) * 0.22)
+    set(w, 'stroke-width', 3)
   })
-  // Une orbite par contact seulement (retour du 12/12/2026 : trop de cercles en pointillés).
   const n = props.people.length
   let ck = -1, ph = 0
   if (!reduce && n && sec >= START) { const c = (sec - START) / PER; ck = Math.floor(c) % n; ph = c % 1 }
@@ -82,10 +83,10 @@ function frame(now: number) {
     const w = p ? W[k] : 1
     const st = p ? 1 + k * 0.35 : 2.6 + k * 0.1
     const calling = k === ck
-    const hi = 1 + (calling ? 0.08 * ease(ph / 0.4) : 0)
+    const hi = 1 + (calling ? 0.05 * Math.sin(Math.min(1, ph / 0.6) * Math.PI) : 0)
     const sc = pop((sec - st) / 0.6)
     const g = groups.value[k]
-    set(g, 'transform', `translate(${x} ${y}) scale(${sc * hi * w}) rotate(${calling && ph > 0.4 ? Math.sin(ph * 80) * 6 * (1 - ph) : 0})`)
+    set(g, 'transform', `translate(${x} ${y}) scale(${sc * hi * w})`)
     const r0 = 92, r1 = p ? 46 * w : 32, len = R - r0 - r1
     if (p) {
       const dot = dots.value[k]
@@ -93,13 +94,14 @@ function frame(now: number) {
         const dd = r0 + len * ease(ph / 0.45)
         set(dot, 'cx', C + dd * ca); set(dot, 'cy', C + dd * sa); set(dot, 'opacity', 1)
       } else set(dot, 'opacity', 0)
-      ;[rip1.value[k], rip2.value[k]].forEach((r, j) => {
-        if (calling && ph > 0.4) { const q = (((ph - 0.4) / 0.6) * 2 + j * 0.5) % 1; set(r, 'r', 44 + q * 40); set(r, 'opacity', (1 - q) * 0.7) } else set(r, 'opacity', 0)
-      })
+      // Une seule onde douce autour du contact appelé.
+      const r = rip1.value[k]
+      if (calling && ph > 0.4) { const q = Math.min(1, (ph - 0.4) / 0.5); set(r, 'r', 44 + ease(q) * 30); set(r, 'opacity', (1 - q) * 0.35) } else set(r, 'opacity', 0)
+      set(rip2.value[k], 'opacity', 0)
     } else {
-      const b = (Math.sin(sec * 2 + k) + 1) / 2
-      set(rings.value[k], 'r', 28 + b * 4)
-      set(pluses.value[k], 'opacity', ease((sec - st - 0.4) / 0.5) * (0.35 + b * 0.5))
+      // Places libres immobiles.
+      set(rings.value[k], 'r', 30)
+      set(pluses.value[k], 'opacity', ease((sec - st - 0.4) / 0.5) * 0.6)
     }
   })
   if (!reduce) raf = requestAnimationFrame(frame)
