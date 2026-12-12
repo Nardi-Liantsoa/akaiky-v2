@@ -471,6 +471,15 @@ const fr = {
     effectLong: (days: string, child: string, start: string, end: string) => `${days}, ${child} ne verra que ses parents et le SOS de ${start} à ${end}.`,
     fromTo: (a: string, b: string) => `Du ${a} au ${b}`, onDays: (list: string) => `Le ${list}`, everyDayLong: 'Tous les jours',
     // Canvas, boards 08 et 17 (NAR-301).
+    v: {
+      todayKicker: 'Aujourd’hui', nothing: 'Rien de prévu', enjoy: 'Profite de ton temps libre', soon: 'Prochainement', addActivity: 'Ajouter une activité',
+      then: 'Ensuite', freeFrom: (time: string) => `Rien d’autre aujourd’hui · libre dès ${time}`, noneNow: 'Pas de plage en ce moment',
+      dur: (h: number, m: number) => (h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`), inTime: (d: string) => `dans ${d}`, left: (d: string) => `encore ${d}`,
+      until: (time: string) => `jusqu’à ${time}`, more: (n: number) => `+ ${n} autre${n > 1 ? 's' : ''} · voir la journée`,
+      todaySection: (day: string) => `Aujourd’hui · ${day}`, otherDays: 'Les autres jours',
+      done: 'Terminé', running: 'En cours', runningLeft: (d: string) => `En cours · ${d}`, off: 'Désactivé',
+      overlaps: (label: string, from: string, to: string) => `Chevauche ${label} (${from}–${to})`, nextDay: (day: string, time: string) => `${day} · ${time}`
+    },
     now: 'Maintenant', clockLabel: 'Horloge de la journée', clockFree: 'Pas de plage en ce moment', clockNext: (label: string, time: string) => `Puis ${label} à ${time}`, clockNoMore: 'Rien d’autre aujourd’hui',
     effect: (child: string) => `Pendant cette plage, ${child} ne verra que ses parents et le SOS.`,
     defaultLabel: 'École',
@@ -1901,6 +1910,15 @@ const mg: Messages = {
     alreadyPlanned: (label: string, start: string, end: string) => `${label} efa voafetra ${start} hatramin’ny ${end}`,
     effectLong: (days: string, child: string, start: string, end: string) => `${days}, ny ray aman-dreniny sy ny SOS ihany no hitan’i ${child} manomboka ${start} hatramin’ny ${end}.`,
     fromTo: (a: string, b: string) => `Manomboka ${a} ka hatramin’ny ${b}`, onDays: (list: string) => `Ny ${list}`, everyDayLong: 'Isan’andro',
+    v: {
+      todayKicker: 'Androany', nothing: 'Tsy misy voalahatra', enjoy: 'Ankafizo ny fotoanao malalaka', soon: 'Manaraka', addActivity: 'Hanampy asa',
+      then: 'Avy eo', freeFrom: (time: string) => `Tsy misy hafa androany · malalaka manomboka ${time}`, noneNow: 'Tsy misy fotoana voafetra izao',
+      dur: (h: number, m: number) => (h ? `${h} o ${String(m).padStart(2, '0')}` : `${m} min`), inTime: (d: string) => `afaka ${d}`, left: (d: string) => `mbola ${d}`,
+      until: (time: string) => `hatramin’ny ${time}`, more: (n: number) => `+ ${n} hafa · jereo ny andro`,
+      todaySection: (day: string) => `Androany · ${day}`, otherDays: 'Ireo andro hafa',
+      done: 'Vita', running: 'Mandeha', runningLeft: (d: string) => `Mandeha · ${d}`, off: 'Tsy mandeha',
+      overlaps: (label: string, from: string, to: string) => `Mifanindry amin’i ${label} (${from}–${to})`, nextDay: (day: string, time: string) => `${day} · ${time}`
+    },
     now: 'Izao', clockLabel: 'Famantaranandron’ny andro', clockFree: 'Tsy misy fotoana voafetra izao', clockNext: (label: string, time: string) => `Avy eo ${label} amin’ny ${time}`, clockNoMore: 'Tsy misy hafa intsony androany',
     effect: (child: string) => `Mandritra io fotoana io, ny ray aman-dreniny sy ny SOS ihany no hitan’i ${child}.`,
     defaultLabel: 'Sekoly',
@@ -3270,6 +3288,15 @@ const en: Messages = {
     alreadyPlanned: (label: string, start: string, end: string) => `${label} already planned from ${start} to ${end}`,
     effectLong: (days: string, child: string, start: string, end: string) => `${days}, ${child} will only see their parents and SOS from ${start} to ${end}.`,
     fromTo: (a: string, b: string) => `From ${a} to ${b}`, onDays: (list: string) => `On ${list}`, everyDayLong: 'Every day',
+    v: {
+      todayKicker: 'Today', nothing: 'Nothing planned', enjoy: 'Enjoy your free time', soon: 'Coming up', addActivity: 'Add an activity',
+      then: 'Next', freeFrom: (time: string) => `Nothing else today · free from ${time}`, noneNow: 'No time slot right now',
+      dur: (h: number, m: number) => (h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`), inTime: (d: string) => `in ${d}`, left: (d: string) => `${d} left`,
+      until: (time: string) => `until ${time}`, more: (n: number) => `+ ${n} more · see the day`,
+      todaySection: (day: string) => `Today · ${day}`, otherDays: 'Other days',
+      done: 'Done', running: 'Now', runningLeft: (d: string) => `Now · ${d}`, off: 'Off',
+      overlaps: (label: string, from: string, to: string) => `Overlaps ${label} (${from}–${to})`, nextDay: (day: string, time: string) => `${day} · ${time}`
+    },
     now: 'Now', clockLabel: 'Clock of the day', clockFree: 'No time slot right now', clockNext: (label: string, time: string) => `Then ${label} at ${time}`, clockNoMore: 'Nothing else today',
     effect: (child: string) => `During this time slot, ${child} only sees their parents and SOS.`,
     defaultLabel: 'School',
