@@ -210,3 +210,28 @@ test('réglette : le début glissé au-delà de la fin s’arrête 15 min avant 
   await expect(page.locator('#schedule-start')).toHaveValue('15:45')
   await expect(page.locator('#schedule-end')).toHaveValue('16:00')
 })
+
+// Poignées qui se touchent (08:00 et 08:15) : le sens du geste choisit, celle du dessus n'est plus toujours prise.
+test('réglette : poignées collées, glisser à gauche bouge le début, à droite la fin', async ({ page }) => {
+  await mockApi(page, schedulesApi([]).handlers)
+  await openSection(page, 'Plages horaires')
+  await page.getByRole('button', { name: /Ajouter une plage/ }).last().click()
+  await page.waitForTimeout(700)
+  const track = page.locator('.slider')
+  const drag = async (i: number, toPct: number) => {
+    const box = (await track.boundingBox())!
+    const h = (await page.locator('.s-handle').nth(i).boundingBox())!
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * toPct, h.y + h.height / 2, { steps: 10 })
+    await page.mouse.up()
+  }
+  await drag(1, 0.1)
+  await expect(page.locator('#schedule-end')).toHaveValue('08:15')
+  // Les deux se touchent : vers la gauche, le début part.
+  await drag(0, 0.2)
+  await expect(page.locator('#schedule-start')).toHaveValue('04:45')
+  await expect(page.locator('#schedule-end')).toHaveValue('08:15')
+  await drag(1, 0.95)
+  await expect(page.locator('#schedule-end')).toHaveValue('22:45')
+})

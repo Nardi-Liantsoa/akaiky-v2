@@ -241,14 +241,26 @@ const startMin = computed(() => fromTimeInput(start.value) ?? 8 * 60)
 const endMin = computed(() => fromTimeInput(end.value) ?? 16 * 60)
 // Frise : poignées de début et de fin, glissées par pas de 15 min.
 const track = ref<HTMLElement | null>(null)
-let draggingHandle: 'start' | 'end' | null = null
+let draggingHandle: 'start' | 'end' | 'auto' | null = null
+let grabX = 0
+// Poignées qui se touchent (moins de 5 % d'écart) : celle du dessus serait toujours prise ; le sens du geste choisit
+// (retour du 12/12/2026) : vers la gauche l'heure la plus tôt, vers la droite la plus tard.
 function grab(which: 'start' | 'end', e: PointerEvent) {
-  draggingHandle = which
-  focusEnd.value = which
+  const close = Math.abs(pct(startMin.value) - pct(endMin.value)) < 5
+  draggingHandle = close ? 'auto' : which
+  grabX = e.clientX
+  if (!close) focusEnd.value = which
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
 function slide(e: PointerEvent) {
   if (!draggingHandle || !track.value) return
+  if (draggingHandle === 'auto') {
+    if (Math.abs(e.clientX - grabX) < 3) return
+    const left = e.clientX < grabX
+    const dayShape = endMin.value > startMin.value
+    draggingHandle = left === dayShape ? 'start' : 'end'
+    focusEnd.value = draggingHandle
+  }
   const r = track.value.getBoundingClientRect()
   const v = Math.round((Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1440) / 15) * 15
   // Une poignée s'arrête à l'autre : début et fin ne s'intervertissent jamais (retour du 12/12/2026).
