@@ -131,3 +131,27 @@ test('coque et serveur antérieurs : trois tuiles comme avant, ni réglages, ni 
   await expect(page.getByText('Tout va bien')).toBeVisible()
   await expect(page.getByText(/^App v1\.0 · Android 13 · mis à jour il y a 3 min$/)).toBeVisible()
 })
+
+// Décision du 12/12/2026 : « Son téléphone » et la carte de l'accueil suivent la même règle (phoneTone) : alertes
+// du serveur, pas le pourcentage seul.
+for (const c of [
+  { name: 'alerte batterie ouverte à 18 %', status: { ...base, ...DETAIL, batteryPct: 18, charging: false, alerts: [{ kind: 'battery_low', openedAt: ago(30) }] }, title: 'Batterie faible', tone: 'warn' },
+  { name: '12 % sans alerte (pas encore ouverte)', status: { ...base, ...DETAIL, batteryPct: 12, charging: false, alerts: [] }, title: 'Tout va bien', tone: 'on' }
+]) {
+  test(`même état sur « Son téléphone » et l’accueil : ${c.name}`, async ({ page }) => {
+    const linked = { ...FY, phoneLastSeenAt: ago(3) }
+    await mockApi(page, {
+      ...me,
+      'GET /api/families/me': () => ({ body: FAMILY }),
+      'GET /api/children': () => ({ body: [linked] }),
+      [`GET /api/children/${FY.id}/devices`]: () => ({ body: [PHONE] }),
+      [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [c.status] } }),
+      [`GET /api/children/${FY.id}/usage`]: () => ({ body: { messages: {}, calls: [], activeDays: [] } })
+    })
+    await page.goto(`/espace/enfant/${FY.id}/telephone`)
+    await expect(page.locator('.verdict .v-title')).toHaveText(c.title)
+    await expect(page.locator(`.verdict .sig.${c.tone}`)).toHaveCount(1)
+    await page.goto('/espace')
+    await expect(page.locator(`li.child .presence.${c.tone}`)).toHaveCount(1)
+  })
+}

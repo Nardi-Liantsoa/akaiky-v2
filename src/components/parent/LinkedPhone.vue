@@ -11,6 +11,9 @@ import { getUsage } from '../../api/journal'
 import PhoneTiles from './PhoneTiles.vue'
 import PhoneToday from './PhoneToday.vue'
 import { airplaneState, formatBytes, storageLevel, toFix } from '../../lib/phoneState'
+import { phoneTone } from '../../lib/phoneTone'
+import { netOnline } from '../../lib/netOnline'
+import { activeSosFor } from '../../store/sosAlerts'
 
 // « Téléphone de … » (maquette « refonte vivante » et sa spécification, 11/12/2026). L'écran n'affiche que ce que le
 // téléphone a réellement signalé : toute valeur qui n'est pas en direct porte sa date et son heure. Deux états sur la
@@ -62,8 +65,6 @@ onBeforeUnmount(() => { clearInterval(tick); timers.forEach(clearTimeout); timer
 
 // Pouls en ligne : un battement tous les 75 px, assez long pour les écrans larges (décalé de 75 px en boucle).
 const beats = 'M0 22' + Array.from({ length: 16 }, (_, i) => ` H${i * 75 + 20} l6 -12 l6 22 l6 -10`).join('') + ' H1200'
-const battery = computed(() => props.status?.batteryPct ?? null)
-const sim = computed(() => props.status?.simState ?? 'unknown')
 const childName = computed(() => children.items.find((c) => c.id === props.childId)?.firstName ?? '')
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
 const pd = computed(() => t.value.phoneDetail)
@@ -85,12 +86,18 @@ const span = (min: number) => {
   return m ? u.hMin(h, m) : u.h(h)
 }
 // Verdict (board 26) : « Tout va bien », sinon ce qui ne va pas, en pêche.
+// Même règle que la pastille de la carte de l'accueil (phoneTone, décision du 12/12/2026) : alertes du serveur,
+// SOS en cours, parent sans Internet.
+const alertKinds = computed(() => props.status ? props.status.alerts.map((a) => a.kind) : null)
+const presence = computed(() => phoneTone({ sos: !!activeSosFor(props.childId), parentOffline: !netOnline.value, alerts: alertKinds.value, lastSeenAt: lastSign.value || null, now: now.value }))
 const verdict = computed(() => {
+  if (presence.value === 'sos') return t.value.children.card.sos
   if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplane
   if (airplaneKind.value === 'off') return pd.value.verdict.airplaneFor(span(Math.max(0, Math.floor((now.value - airplaneSince.value) / 60_000))))
-  if (!online.value) return p.value.silentFor(since.value.d ? `${since.value.d} ${p.value.d}` : since.value.h ? `${since.value.h} ${p.value.h}` : `${since.value.m} ${p.value.min}`)
-  if (battery.value !== null && battery.value < 15) return p.value.batteryLow
-  if (sim.value === 'absent') return p.value.noSim
+  if (!netOnline.value) return t.value.homeStates.unverified(formatClock(new Date(lastSign.value)))
+  if (!online.value || alertKinds.value?.includes('silent')) return p.value.silentFor(since.value.d ? `${since.value.d} ${p.value.d}` : since.value.h ? `${since.value.h} ${p.value.h}` : `${since.value.m} ${p.value.min}`)
+  if (alertKinds.value?.includes('battery_low')) return p.value.batteryLow
+  if (alertKinds.value?.includes('sim_absent')) return p.value.noSim
   return p.value.allGood
 })
 const verdictSub = computed(() => {
@@ -148,7 +155,7 @@ const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.
     <span v-if="airplaneKind" class="mini plane" aria-hidden="true"><AppIcon name="plane" :size="34" /></span>
     <span v-else class="mini" aria-hidden="true">
       <ChildAvatar :name="childName || '?'" :color="childColor" :size="36" />
-      <span class="sig" :class="{ live: online }" />
+      <span class="sig" :class="[presence, { live: presence === 'on' }]" />
     </span>
     <span class="v-text">
       <strong class="v-title">{{ verdict }}</strong>
@@ -325,6 +332,12 @@ const tone = computed(() => airplaneKind.value === 'online' ? 'amber' : verdict.
   border-radius: 50%;
   background: #8a8478;
   box-shadow: 0 0 0 4px var(--surface);
+}
+.sig.warn {
+  background: var(--k-orange, #e07b39);
+}
+.sig.sos {
+  background: var(--sos, #c7342b);
 }
 .sig.live {
   width: 28px;
