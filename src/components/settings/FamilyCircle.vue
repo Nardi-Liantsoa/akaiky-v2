@@ -4,8 +4,8 @@ import { colorToken, type AvatarColor } from '../../lib/avatar'
 
 // Cercle familial (maquette « Cercle familial animé », retours du 12/12/2026) : l'enfant au centre, ses contacts autour,
 // regroupés par rôle (parents en haut, autres en bas), plus grands s'ils sont plus haut dans l'ordre d'appel ; places
-// libres : cercle en pointillés et « + ». Seule animation : le chargement, un contact après l'autre dans l'ordre d'appel.
-// Chacun sort du précédent et glisse jusqu'à sa place. Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
+// libres : cercle en pointillés et « + ». Seule animation : le chargement (tous sortent de sous le premier, à des vitesses
+// différentes). Rien ne tourne ni ne pulse ; ni lien, ni bouton, ni texte. Mouvement réduit : image fixe. Purement décoratif.
 interface Person { id: string, name: string, color: AvatarColor, parent: boolean }
 const props = defineProps<{ childName: string, childColor: AvatarColor, people: Person[], max: number }>()
 
@@ -49,13 +49,15 @@ const set = (e: Element | undefined | null, k: string, v: string | number) => { 
 
 let raf = 0
 let t0 = 0
-// Les contacts se chargent un par un, dans l'ordre d'appel, puis les places libres ; rien ne tourne (retour du
-// 12/12/2026). L'animation s'arrête une fois tout en place.
-// Plus doux (retour du 12/12/2026) : glissement plus long, accéléré puis ralenti, sans rebond.
-const STEP = 0.75
-const TRAVEL = 0.8
+// Chargement (retours du 12/12/2026) : le premier contact apparaît, puis tous les autres sortent en même temps de
+// sous lui et glissent sur le cercle jusqu'à leur place, chacun à sa vitesse (les plus prioritaires arrivent les
+// premiers) ; les places libres ensuite. Doux, sans rebond ; rien ne tourne ; l'animation s'arrête une fois tout en place.
+const FIRST = 0.4
+const OUT = 0.9
+const durOf = (k: number) => 0.7 + k * 0.22
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
-const startOf = (k: number) => (k < props.people.length ? 0.4 + k * STEP : 0.4 + props.people.length * STEP + (k - props.people.length) * 0.1)
+const endOfPeople = () => OUT + durOf(Math.max(1, props.people.length - 1))
+const startOf = (k: number) => (k < props.people.length ? (k === 0 ? FIRST : OUT) : endOfPeople() + (k - props.people.length) * 0.1)
 function frame(now: number) {
   const sec = reduce ? 99 : (now - t0) / 1000
   set(ctr.value, 'transform', `translate(${C} ${C}) scale(${smooth(sec / 0.6)})`)
@@ -63,13 +65,11 @@ function frame(now: number) {
   slots.value.forEach((p, k) => {
     const st = startOf(k)
     const target = angles.value[k] ?? k * 60
-    // Chaque contact sort du précédent et glisse sur le cercle jusqu'à sa place en grandissant (retour du 12/12/2026) ;
-    // le premier, et les places libres, apparaissent sur place.
     let deg = target, grow = smooth((sec - st) / 0.6)
     if (p && k > 0) {
-      const from = angles.value[k - 1] ?? target
+      const from = angles.value[0] ?? target
       const delta = ((target - from + 540) % 360) - 180
-      const q = smooth((sec - st) / TRAVEL)
+      const q = smooth((sec - st) / durOf(k))
       deg = from + delta * q
       grow = sec < st ? 0 : 0.35 + 0.65 * q
     }
@@ -78,7 +78,7 @@ function frame(now: number) {
     set(groups.value[k], 'transform', `translate(${x} ${y}) scale(${grow * (p ? sizeOf(k) : 1)})`)
     if (!p) set(pluses.value[k], 'opacity', ease((sec - st - 0.2) / 0.4) * 0.6)
   })
-  if (!reduce && sec < startOf(slots.value.length - 1) + 1) raf = requestAnimationFrame(frame)
+  if (!reduce && sec < Math.max(endOfPeople(), startOf(slots.value.length - 1)) + 1) raf = requestAnimationFrame(frame)
 }
 function start() {
   cancelAnimationFrame(raf)
@@ -110,7 +110,7 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}:${p.parent}`).
         <text class="ini big">{{ initial(childName) }}</text>
       </g>
       <g>
-        <!-- Dessinés du dernier au premier : chaque contact sort de sous le précédent (retour du 12/12/2026). -->
+        <!-- Dessinés du dernier au premier : les contacts sortent de sous le premier (retour du 12/12/2026). -->
         <g v-for="k in drawOrder" :key="`n${k}-${slots[k]?.id ?? 'free'}`" :ref="(e) => { if (e) groups[k] = e as SVGGElement }" transform="scale(0)">
           <template v-if="slots[k]">
             <circle r="44" :fill="fill(slots[k]!.color)" />
