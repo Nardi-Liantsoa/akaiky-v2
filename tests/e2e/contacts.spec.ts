@@ -194,7 +194,7 @@ test('changement d’enfant : la carte des contacts reste en place, estompée, j
     await route.fulfill({ json: { version: 1, max: 6, country: 'MG', contacts: [{ id: cid(9), childId: TIANA.id, name: 'Dadabe', phone: '+261331112233', position: 1, avatarColor: 'blue', memberUserId: null, memberRole: null }] } })
   })
   await openSection(page, 'Contacts autorisés')
-  await expect(page.getByText('Maman')).toBeVisible()
+  await expect(page.locator('.list').getByText('Maman')).toBeVisible()
   // Sélecteur compact (NAR-174) : « Fy ▾ », puis Tiana dans la liste.
   await page.getByRole('button', { name: /Enfant affiché : Fy/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Tiana/ }).click()
@@ -203,7 +203,7 @@ test('changement d’enfant : la carte des contacts reste en place, estompée, j
   await expect(card).toHaveAttribute('aria-busy', 'true')
   await expect(card).toBeVisible()
   release()
-  await expect(page.getByText('Dadabe')).toBeVisible()
+  await expect(page.locator('.list').getByText('Dadabe')).toBeVisible()
   await expect(card).toHaveAttribute('aria-busy', 'false')
 })
 

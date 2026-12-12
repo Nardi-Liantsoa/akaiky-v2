@@ -5,6 +5,8 @@ import { ApiError } from '../../api/http'
 import { reorderContacts } from '../../api/contacts'
 import { afterSave, useConfigSync, type RowChange } from '../../composables/useConfigSync'
 import ChildAvatar from '../parent/ChildAvatar.vue'
+import FamilyCircle from './FamilyCircle.vue'
+import { formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
 import SectionCard from '../ui/SectionCard.vue'
 import StatusBlock from '../ui/StatusBlock.vue'
@@ -17,7 +19,6 @@ import { children } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
 import { canManage, family } from '../../store/family'
 import { AVATAR_COLORS } from '../../lib/avatar'
-import { isJustAdded } from '../../lib/contactPop'
 import { hasSchoolPlage } from '../../lib/schoolPlage'
 
 const props = defineProps<{ childId: string }>()
@@ -48,14 +49,10 @@ function lineOf(c: { id: string, memberRole: string | null }): string {
   return isParent(c) ? t.value.contacts.noCallYet : school.value ? t.value.contacts.notDuringSchool : t.value.contacts.notDuringSchedules
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
-// Places autour de l'enfant (canvas, board 05) : une par contact possible, sur un cercle, la première en haut.
-// Places sur le cercle pointillé (maquette du 12/12/2026) : haut, droite, bas, gauche, puis les diagonales ; en pixels
-// depuis le centre, rayon du cercle (110 px).
-const RADIUS = 110
-const ANGLES = [0, 90, 180, 270, 45, 225, 135, 315]
-const places = computed(() => Array.from({ length: contacts.max }, (_, i) => {
-  const a = ((ANGLES[i] ?? (i * 360) / contacts.max) * Math.PI) / 180
-  return { x: Math.round(RADIUS * Math.sin(a)), y: Math.round(-RADIUS * Math.cos(a)) }
+// Cercle animé : l'ordre affiché (les parents d'abord), le jour du dernier appel de chacun.
+const circlePeople = computed(() => ordered.value.map((c) => {
+  const call = lastCall.value[c.id]
+  return { id: c.id, name: c.name, color: c.avatarColor, detail: call && (call.kind === 'call_in' || call.kind === 'call_out') ? formatShortDay(call.at, locale.value) : null }
 }))
 const busy = ref(false)
 const error = ref('')
@@ -186,14 +183,8 @@ async function save(ids: string[]): Promise<boolean> {
 <template>
   <SectionCard class="contacts" flat :class="{ stale: !fresh }" :aria-busy="!fresh" :title="t.contacts.title" :help="t.contacts.countOf(shown.length, contacts.max)">
     <!-- Canvas, board 05 (NAR-297) : l'enfant au centre de son cercle, ses contacts autour, places libres en pointillés. -->
-    <div class="circle" aria-hidden="true">
-      <span class="ring" />
-      <span class="center"><ChildAvatar :name="childName || '?'" :color="childColor" :size="80" /></span>
-      <span v-for="(p, i) in places" :key="i" class="spot" :class="{ empty: !ordered[i], pop: ordered[i] && isJustAdded(ordered[i].id) }" :style="{ left: `calc(50% + ${p.x}px)`, top: `calc(50% + ${p.y}px)` }">
-        <template v-if="ordered[i]"><ChildAvatar :name="ordered[i].name" :color="ordered[i].avatarColor" :size="44" /><span class="spot-name" :data-name="ordered[i].name" /></template>
-        <span v-else class="free" />
-      </span>
-    </div>
+    <!-- Maquette « Cercle familial animé » (12/12/2026) : chacun sur son orbite, l'enfant les appelle dans l'ordre. -->
+    <FamilyCircle :child-name="childName || '?'" :child-color="childColor" :people="circlePeople" :max="contacts.max" />
     <span class="visually-hidden" role="meter" :aria-valuenow="shown.length" aria-valuemin="0" :aria-valuemax="contacts.max" :aria-label="t.contacts.count(shown.length, contacts.max)" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <ol v-if="shown.length" ref="list" class="list" :class="{ dragging: !!dragging }">
