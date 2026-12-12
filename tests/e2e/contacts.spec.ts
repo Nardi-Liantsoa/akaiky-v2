@@ -194,7 +194,8 @@ test('changement d’enfant : la carte des contacts reste en place, estompée, j
     await route.fulfill({ json: { version: 1, max: 6, country: 'MG', contacts: [{ id: cid(9), childId: TIANA.id, name: 'Dadabe', phone: '+261331112233', position: 1, avatarColor: 'blue', memberUserId: null, memberRole: null }] } })
   })
   await openSection(page, 'Contacts autorisés')
-  await expect(page.getByText('Maman')).toBeVisible()
+  // Liste masquée à l'écran pour l'instant (cercle à la place) : présente pour les lecteurs d'écran.
+  await expect(page.locator('.list').getByText('Maman')).toBeAttached()
   // Sélecteur compact (NAR-174) : « Fy ▾ », puis Tiana dans la liste.
   await page.getByRole('button', { name: /Enfant affiché : Fy/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Tiana/ }).click()
@@ -203,7 +204,7 @@ test('changement d’enfant : la carte des contacts reste en place, estompée, j
   await expect(card).toHaveAttribute('aria-busy', 'true')
   await expect(card).toBeVisible()
   release()
-  await expect(page.getByText('Dadabe')).toBeVisible()
+  await expect(page.locator('.list').getByText('Dadabe')).toBeAttached()
   await expect(card).toHaveAttribute('aria-busy', 'false')
 })
 
@@ -217,7 +218,8 @@ test('fiche contact : « ‹ Contacts », Enregistrer et le retour de l’histor
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Qui peut l’appeler' })).toBeVisible()
   // Retour de l'historique (bouton Android) depuis la fiche : la section aussi.
-  await page.getByRole('link', { name: 'Modifier Maman' }).click()
+  // Liste masquée à l'écran (cercle à la place) : la fiche s'ouvre au clavier.
+  await page.getByRole('link', { name: 'Modifier Maman' }).press('Enter')
   await expect(page.getByRole('button', { name: /^Son nom pour Fy/ })).toContainText('Maman')
   await page.goBack()
   await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)

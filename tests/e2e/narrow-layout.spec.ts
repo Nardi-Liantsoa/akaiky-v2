@@ -72,7 +72,8 @@ test('formulaires enfant et contact : lien retour en tête et jamais « Annuler 
   }
 })
 
-test('ligne de contact : la fiche s’ouvre par la ligne, Monter et Descendre restent sur la ligne, cibles de 48 px', async ({ page }) => {
+// Liste des contacts masquée à l'écran pour l'instant (retour du 12/12/2026 : le cercle la remplace).
+test.skip('ligne de contact : la fiche s’ouvre par la ligne, Monter et Descendre restent sur la ligne, cibles de 48 px', async ({ page }) => {
   await mockApi(page, api)
   await page.goto('/espace/reglages/contacts')
   const item = page.getByRole('listitem').filter({ hasText: 'Dadabe Rakotomalala' })

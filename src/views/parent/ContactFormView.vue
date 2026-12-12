@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { hasSchoolPlage } from '../../lib/schoolPlage'
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
-import { addContact, removeContact, updateContact, type ContactInput } from '../../api/contacts'
+import { addContact, removeContact, reorderContacts, updateContact, type ContactInput } from '../../api/contacts'
 import { afterSave } from '../../composables/useConfigSync'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
@@ -137,6 +137,33 @@ watch(() => [childId.value, id.value] as const, async ([cid, contactId]) => {
 }, { immediate: true })
 const position = computed(() => (existing.value ? contacts.items.findIndex((c) => c.id === existing.value!.id) + 1 : contacts.items.length + 1))
 const before = computed(() => (position.value > 1 ? contacts.items[position.value - 2]?.name ?? '' : ''))
+// Ordre d'appel depuis la fiche (retour du 12/12/2026 : la liste est masquée) : Monter / Descendre, dans le groupe du
+// contact (les parents restent devant les autres, même règle que le serveur).
+const isParentC = (c: { memberRole: string | null }) => c.memberRole === 'owner' || c.memberRole === 'manager'
+function canStep(delta: number): boolean {
+  const e = existing.value
+  if (!e) return false
+  const i = contacts.items.findIndex((c) => c.id === e.id), j = i + delta
+  return j >= 0 && j < contacts.items.length && isParentC(contacts.items[j]) === isParentC(e)
+}
+async function step(delta: number) {
+  const e = existing.value
+  if (!e || busy.value || !canStep(delta)) return
+  const ids = contacts.items.map((c) => c.id)
+  const i = ids.indexOf(e.id)
+  ;[ids[i], ids[i + delta]] = [ids[i + delta], ids[i]]
+  busy.value = true
+  error.value = ''
+  try {
+    await reorderContacts(childId.value, ids)
+    afterSave(childId.value)
+    await loadContacts(childId.value, true)
+  } catch (err) {
+    error.value = contactErrorText(err, t.value)
+  } finally {
+    busy.value = false
+  }
+}
 async function save() {
   if (busy.value) return
   nameError.value = nameValid.value ? '' : length(name.value) ? t.value.forms.tooLong(40) : t.value.forms.contactName
@@ -272,7 +299,12 @@ async function remove() {
         <button type="button" class="row" @click="openField('phone', $event)"><span class="r-label">{{ t.contacts.number }}</span><span class="r-value">{{ formatPhone(existing.phone) }}</span><span class="chev" aria-hidden="true">›</span></button>
         <button type="button" class="row" @click="openField('color', $event)"><span class="r-label">{{ t.contacts.color }}</span><span class="dot" :style="{ background: colorToken(existing.avatarColor as AvatarColor) }" /><span class="chev" aria-hidden="true">›</span></button>
         <button type="button" class="row" @click="openField('member', $event)"><span class="r-label">{{ t.contacts.alsoIs }}</span><span class="r-value">{{ memberOf(existing.memberUserId)?.name ?? t.contacts.nobody }}</span><span class="chev" aria-hidden="true">›</span></button>
-        <RouterLink class="row" :to="{ name: 'reglages-contacts' }" @click="pickChild"><span class="r-label">{{ t.contacts.sosOrder }}</span><span class="r-value">{{ before ? t.contacts.afterName(before) : t.contacts.firstCalled }}</span><span class="chev" aria-hidden="true">›</span></RouterLink>
+        <div class="row order-row">
+          <span class="r-label">{{ t.contacts.sosOrder }}</span>
+          <span class="r-value">{{ t.contacts.rankOf(position, contacts.items.length) }}<small>{{ before ? t.contacts.afterName(before) : t.contacts.firstCalled }}</small></span>
+          <button type="button" class="step" :disabled="busy || !canStep(-1)" :aria-label="t.contacts.moveUp(existing.name)" @click="step(-1)"><AppIcon name="chevron-up" :size="22" /></button>
+          <button type="button" class="step" :disabled="busy || !canStep(1)" :aria-label="t.contacts.moveDown(existing.name)" @click="step(1)"><AppIcon name="chevron-down" :size="22" /></button>
+        </div>
       </section>
       <button type="button" class="remove-link" :disabled="busy" @click="confirming.ask(existing.id, $event)">{{ t.contacts.removeFrom(existing.name, child.firstName) }}</button>
       <ChildSheet v-if="editingField" :title="editingField === 'name' ? t.contacts.nameFor(child.firstName) : editingField === 'phone' ? t.contacts.number : editingField === 'color' ? t.contacts.color : t.contacts.alsoIs" :opener="fieldOpener" :close-disabled="busy" @close="closeField">
@@ -517,6 +549,35 @@ legend {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+.order-row {
+  cursor: default;
+}
+.order-row .r-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.order-row small {
+  color: var(--k-mute, #7a7468);
+  font-size: 12px;
+  font-weight: 700;
+}
+.step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-muted, #f3efe8);
+  color: var(--k-ink, #1f2330);
+  cursor: pointer;
+}
+.step:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .row:last-child {
   border-bottom: 0;
