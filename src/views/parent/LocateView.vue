@@ -34,6 +34,8 @@ const askedAt = ref<string | null>(null)
 const failed = ref(false)
 const missing = ref(false)
 const mapOff = ref(false)
+// Position hors de la zone couverte par les tuiles : carte factice et « pas de carte à cet endroit ».
+const noTiles = ref(false)
 // Une demande à la fois : un double appui n'use pas le quota (10 par 10 min).
 const busy = ref(false)
 const now = ref(Date.now())
@@ -117,7 +119,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
         <span v-if="pending && !position" class="ripples" aria-hidden="true"><span class="rip" /><span class="rip late" /></span>
         <MapView
           v-if="position && !mapOff && inMadagascar(position.lat, position.lng)" :lat="position.lat" :lng="position.lng" :accuracy-m="position.accuracyM"
-          :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" @unavailable="mapOff = true"
+          :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" @unavailable="mapOff = true" @outside="mapOff = true; noTiles = true"
         />
         <FakeMap v-else :marker="position ? (fresh ? 'dot' : 'pin') : 'none'" :tone="position && !fresh ? 'offline' : 'ok'" />
       </div>
@@ -128,7 +130,7 @@ onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange',
             <strong>{{ position ? (fresh ? t.locate.isHere(name) : t.locate.wasHere(name)) : t.locate.waitingFor(name) }}</strong>
             <span v-if="statusText">{{ statusText }}</span>
             <!-- Carte indisponible ou hors de Madagascar : les coordonnées, seule façon de lire la position. -->
-            <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="coords">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }} · {{ inMadagascar(position.lat, position.lng) ? t.locate.mapUnavailable : t.locate.mapOutside }}</span>
+            <span v-if="position && (mapOff || !inMadagascar(position.lat, position.lng))" class="coords">{{ t.sosAlert.coords(formatCoord(position.lat, locale), formatCoord(position.lng, locale)) }} · {{ !inMadagascar(position.lat, position.lng) ? t.locate.mapOutside : noTiles ? t.locate.mapNoTiles : t.locate.mapUnavailable }}</span>
           </div>
         </div>
         <p class="seen"><AppIcon name="info" :size="18" />{{ t.locate.childSees(name) }}</p>

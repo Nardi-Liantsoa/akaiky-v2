@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { API_BASE } from '../api/base'
 import { locale } from '../composables/useT'
 import { colorToken, initial, type AvatarColor } from '../lib/avatar'
+import { inBounds } from '../lib/mapArea'
 import { MAP_SOURCE, OSM_ATTRIBUTION, accuracyRadius, apiAbsolute, buildStyle, initialZoom, rewriteFontUrl } from '../lib/mapStyle'
 
 // Carte de la position d'un enfant (NAR-205) : fond OpenStreetMap auto-hébergé, pastille de
@@ -13,7 +14,8 @@ import { MAP_SOURCE, OSM_ATTRIBUTION, accuracyRadius, apiAbsolute, buildStyle, i
 // `unavailable`, l'écran garde la position en texte.
 // attribution : coin de la mention OpenStreetMap (en haut quand une carte la recouvre en bas, SOS).
 const props = withDefaults(defineProps<{ lat: number, lng: number, accuracyM: number, name: string, color: AvatarColor, label: string, attribution?: 'top-right' | 'bottom-right' }>(), { attribution: 'bottom-right' })
-const emit = defineEmits<{ unavailable: [] }>()
+// outside : la position est hors de la zone couverte par les tuiles ; l'écran montre la carte factice.
+const emit = defineEmits<{ unavailable: [], outside: [] }>()
 const box = ref<HTMLDivElement | null>(null)
 const LOAD_TIMEOUT_MS = 15_000
 const POINT = 'child'
@@ -50,6 +52,10 @@ onMounted(async () => {
   if (!box.value) return
   engine.prepareEngine()
   const api = apiAbsolute(Capacitor.isNativePlatform() ? API_BASE : '/api', window.location.href)
+  // Hors de la zone des tuiles : pas de fond vide, la carte factice (une requête Range sur l'en-tête).
+  const bounds = await engine.tilesBounds(`${api}/map/tiles.pmtiles`)
+  if (!box.value) return
+  if (!inBounds(props.lat, props.lng, bounds)) { failed = true; emit('outside'); return }
   timer = setTimeout(fail, LOAD_TIMEOUT_MS)
   try {
     map = new engine.Map({

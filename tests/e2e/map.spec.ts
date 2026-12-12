@@ -111,3 +111,11 @@ test('position hors de Madagascar : « Hors de Madagascar », position en texte,
   await expect(page.getByRole('status')).toContainText('Hors de Madagascar : pas de carte, la position est donnée en texte.')
   await expect(page.locator('.ripples')).toHaveCount(0)
 })
+
+// Décision du 12/12/2026 : hors de la zone couverte par le fichier de tuiles, la carte factice, jamais un fond vide.
+test('position à Madagascar mais hors de la zone des tuiles : carte factice et « pas de carte à cet endroit »', async ({ page }) => {
+  await locate(page, { ...POS, lat: -18.8792, lng: 47.5079, recordedAt: new Date(Date.now() - 600_000).toISOString() })
+  await page.goto(`/espace/enfant/${FY.id}/position`)
+  await expect(page.getByRole('status')).toContainText('Pas de carte à cet endroit : la position est donnée en texte.')
+  await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
+})
