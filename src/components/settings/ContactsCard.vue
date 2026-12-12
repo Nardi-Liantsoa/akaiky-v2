@@ -48,8 +48,9 @@ function lineOf(c: { id: string, memberRole: string | null }): string {
   return isParent(c) ? t.value.contacts.noCallYet : school.value ? t.value.contacts.notDuringSchool : t.value.contacts.notDuringSchedules
 }
 const childColor = computed(() => children.items.find((c) => c.id === props.childId)?.avatarColor ?? 'orange')
-// Cercle animé : l'ordre affiché (les parents d'abord).
-const circlePeople = computed(() => ordered.value.map((c) => ({ id: c.id, name: c.name, color: c.avatarColor, parent: isParent(c) })))
+// Cercle animé : l'ordre enregistré (les parents d'abord), jamais l'ordre provisoire d'un glisser en cours : l'animation
+// ne repart qu'une fois le nouvel ordre appliqué (retour du 12/12/2026).
+const circlePeople = computed(() => base.value.map((c) => ({ id: c.id, name: c.name, color: c.avatarColor, parent: isParent(c) })))
 const busy = ref(false)
 const error = ref('')
 // Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.
