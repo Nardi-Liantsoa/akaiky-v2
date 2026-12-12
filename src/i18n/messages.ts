@@ -1431,7 +1431,7 @@ const fr = {
       simBackCarrier: (carrier: string): string => `SIM remise · ${carrier}`, airplaneOn: 'Mode avion activé', airplaneOff: 'Mode avion désactivé',
       silentOn: 'Mis en silencieux', silentOff: 'Sonnerie remise', gap: (d: string): string => `Aucun signal pendant ${d}`
     },
-    legend: { reachable: 'joignable', gaps: 'quelques coupures', silent: 'muet', none: 'pas encore relié' },
+    legend: { reachable: 'joignable', gaps: 'quelques coupures', silent: 'muet', none: 'pas de données' },
     dayState: (day: string, state: string): string => `${day} : ${state}`,
     footer: { app: (v: string): string => `App v${v}`, android: (v: string): string => `Android ${v}`, updated: (ago: string): string => `mis à jour ${ago}` },
     duration: { min: (n: number): string => `${n} min`, h: (n: number): string => `${n} h`, hMin: (h: number, m: number): string => `${h} h ${m}` }
@@ -2767,7 +2767,7 @@ const mg: Messages = {
       simBackCarrier: (carrier: string): string => `Naverina ny SIM · ${carrier}`, airplaneOn: 'Nalefa ny mode fiaramanidina', airplaneOff: 'Novonoina ny mode fiaramanidina',
       silentOn: 'Nampanginina', silentOff: 'Naverina ny feo', gap: (d: string): string => `Tsy nisy famantarana nandritra ny ${d}`
     },
-    legend: { reachable: 'azo antsoina', gaps: 'tapaka indraindray', silent: 'mangina', none: 'mbola tsy mifandray' },
+    legend: { reachable: 'azo antsoina', gaps: 'tapaka indraindray', silent: 'mangina', none: 'tsy misy angona' },
     dayState: (day: string, state: string): string => `${day} : ${state}`,
     footer: { app: (v: string): string => `App v${v}`, android: (v: string): string => `Android ${v}`, updated: (ago: string): string => `nohavaozina ${ago}` },
     duration: { min: (n: number): string => `${n} min`, h: (n: number): string => `${n} o`, hMin: (h: number, m: number): string => `${h} o ${m}` }
@@ -4100,7 +4100,7 @@ const en: Messages = {
       simBackCarrier: (carrier: string): string => `SIM back · ${carrier}`, airplaneOn: 'Airplane mode on', airplaneOff: 'Airplane mode off',
       silentOn: 'Set to silent', silentOff: 'Ringer back on', gap: (d: string): string => `No signal for ${d}`
     },
-    legend: { reachable: 'reachable', gaps: 'a few gaps', silent: 'silent', none: 'not linked yet' },
+    legend: { reachable: 'reachable', gaps: 'a few gaps', silent: 'silent', none: 'no data' },
     dayState: (day: string, state: string): string => `${day}: ${state}`,
     footer: { app: (v: string): string => `App v${v}`, android: (v: string): string => `Android ${v}`, updated: (ago: string): string => `updated ${ago}` },
     duration: { min: (n: number): string => `${n} min`, h: (n: number): string => `${n} h`, hMin: (h: number, m: number): string => `${h} h ${m}` }
