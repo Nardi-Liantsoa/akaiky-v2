@@ -24,6 +24,9 @@ async function setup(page: Page, { family = FAMILY, alert = details(), handle }:
     [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [{ id: 'd1', model: 'Pixel', batteryPct: 61, charging: false, network: 'mobile', simState: 'ready', statusAt: new Date().toISOString(), alerts: [] }] } }),
     [`POST /api/sos/${SOS_ID}/seen`]: () => ({ body: current }),
     [`POST /api/sos/${SOS_ID}/coming`]: () => { current = { ...current, events: [{ kind: 'coming', at: new Date().toISOString(), name: USER.name, isMe: true }] }; return { body: current } },
+    [`POST /api/sos/${SOS_ID}/resolve`]: () => { current = { ...current, status: 'resolved', resolvedAt: new Date().toISOString(), resolvedBy: { name: USER.name, isMe: true }, note: null, canReopen: true }; return { body: current } },
+    [`POST /api/sos/${SOS_ID}/reopen`]: () => { current = { ...current, status: 'handled', resolvedAt: null, resolvedBy: null, note: null, canReopen: false }; return { body: current } },
+    [`PUT /api/sos/${SOS_ID}/note`]: () => { current = { ...current, note: 'Téléphone tombé' }; return { body: current } },
     [`POST /api/sos/${SOS_ID}/handle`]: () => {
       if (handle) return handle()
       current = { ...current, status: 'handled', handledAt: new Date().toISOString(), handledBy: { name: USER.name, isMe: true }, events: [{ kind: 'handled', at: new Date().toISOString(), name: USER.name, isMe: true }] }
@@ -205,4 +208,23 @@ test('déroulé sur le téléphone : SMS, appels, contact retiré, prise en char
     /11:56\s*Appels arrêtés : un parent s’en occupe/
   ])
   await expect(run).not.toContainText('+261')
+})
+
+// Revue « SOS pris en charge », page 3 : « Fy est en sécurité », récapitulatif, un mot, rouvrir.
+test('« Fy est en sécurité » : écran Terminé, mot enregistré, rouvrir ramène à l’alerte', async ({ page }) => {
+  const { calls } = await setup(page)
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  await page.getByRole('button', { name: 'Je m’en occupe' }).click()
+  await page.getByRole('button', { name: 'Fy est en sécurité' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Fy est en sécurité' })).toBeVisible()
+  await expect(page.getByText(/^Confirmé par vous · .+ d’alerte$/)).toBeVisible()
+  await expect(page.getByText('La famille est prévenue')).toBeVisible()
+  await expect(page.getByText('Alerte terminée : Fy en sécurité')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Un mot pour les autres (facultatif)' }).fill('Téléphone tombé')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/done.png`, fullPage: true })
+  expect(calls.filter((r) => r.method() === 'PUT' && r.url().endsWith('/note'))).toHaveLength(1)
+  await page.getByRole('button', { name: 'Rouvrir l’alerte' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Vous allez vers Fy' })).toBeVisible()
 })
