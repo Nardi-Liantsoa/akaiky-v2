@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import shared from '../../tests/fixtures/schedule-cases.json'
-import { activeWindow, daysSummary, safeTimeZone, visibleContacts, fromTimeInput, toTimeInput, weekMinute, type ScheduleRule } from './schedule'
+import { activeWindow, daysSummary, slideHandle, safeTimeZone, visibleContacts, fromTimeInput, toTimeInput, weekMinute, type ScheduleRule } from './schedule'
 
 const TZ = 'Indian/Antananarivo' // UTC+3, sans changement d'heure
 // Heure locale de Madagascar → Date. 2026-11-16 est un lundi.
@@ -106,4 +106,24 @@ describe('cas partagés avec le natif', () => {
       expect(activeWindow(new Date(c.at), list, c.tz) !== null).toBe(c.active)
     })
   }
+})
+
+describe('slideHandle', () => {
+  it('plage de jour : le début s’arrête 15 min avant la fin, la fin 15 min après le début ; tout à droite = minuit', () => {
+    expect(slideHandle('start', 1020, 480, 960)).toBe(945)
+    expect(slideHandle('start', 300, 480, 960)).toBe(300)
+    expect(slideHandle('end', 300, 480, 960)).toBe(495)
+    expect(slideHandle('end', 1440, 480, 960)).toBe(0)
+  })
+  it('fin à minuit (00:00) : la fin de la journée ; la fin ne repasse jamais avant le début', () => {
+    expect(slideHandle('end', 990, 1125, 0)).toBe(1140)
+    expect(slideHandle('end', 1440, 1125, 0)).toBe(0)
+    expect(slideHandle('start', 1440, 1125, 0)).toBe(1425)
+    expect(slideHandle('start', 300, 1125, 0)).toBe(300)
+  })
+  it('plage de nuit (21:00 → 06:30) : garde sa forme', () => {
+    expect(slideHandle('start', 300, 1260, 390)).toBe(405)
+    expect(slideHandle('end', 1300, 1260, 390)).toBe(1245)
+    expect(slideHandle('end', 420, 1260, 390)).toBe(420)
+  })
 })
