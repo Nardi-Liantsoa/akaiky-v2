@@ -76,10 +76,10 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
       <!-- Canvas (NAR-310, animation 21) : prise en charge = couche verte en fondu (400 ms). -->
       <span class="ok-layer" aria-hidden="true" />
       <div class="b-head">
-        <span class="b-av" aria-hidden="true"><span v-if="a.status === 'active'" class="ring" /><span v-if="a.status === 'active'" class="ring late" /><ChildAvatar :name="nameOf(a.childId)" :color="childOf(a.childId)?.avatarColor ?? 'yellow'" :size="44" /></span>
+        <span class="b-av" aria-hidden="true"><span v-if="a.status === 'active'" class="ring" /><span v-if="a.status === 'active'" class="ring late" /><ChildAvatar :name="nameOf(a.childId)" :color="childOf(a.childId)?.avatarColor ?? 'yellow'" :size="40" /></span>
         <span class="b-text">
           <strong class="title">{{ t.sosAlert.title(nameOf(a.childId)) }}</strong>
-          <span class="sub">{{ t.sosAlert.agoShort(shortDuration(now - Date.parse(a.startedAt), t)) }} · {{ a.status === 'handled' ? t.sosAlert.handledShort : t.sosAlert.nobodyYet }}</span>
+          <span class="sub">{{ t.sosAlert.agoShort(shortDuration(now - Date.parse(a.startedAt), t)) }} · {{ a.status === 'handled' ? t.sosAlert.handledShort : a.coming ? (a.coming.isMe ? t.sosAlert.meComingShort : t.sosAlert.comingShort(a.coming.name)) : t.sosAlert.nobodyYet }}</span>
         </span>
       </div>
       <div class="b-acts">
@@ -135,9 +135,8 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   color: var(--k-sos-ink, #c7342b);
 }
 .b-btn.see {
-  background: rgb(255 255 255 / 0.18);
+  background: rgb(0 0 0 / 0.16);
   color: #fff;
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.6);
 }
 .sos-banners {
   display: grid;
@@ -178,8 +177,9 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
   text-transform: uppercase;
 }
 .title {
-  font-size: 1.45rem;
-  line-height: 1.2;
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1.25;
 }
 .sub {
   font-size: var(--fs-small);

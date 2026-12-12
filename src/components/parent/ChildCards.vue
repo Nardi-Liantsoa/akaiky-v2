@@ -42,6 +42,11 @@ const level = (c: Child) => statusLevel(c.phoneLastSeenAt, alertsFor[c.id] ?? nu
 // SOS en cours non pris en charge (refonte NAR-265, maquette page 13) : pastille et anneau rouges,
 // « Appeler Fy » et « Où est Fy ? » à la place des actions habituelles.
 const sosOf = (c: Child) => activeSosFor(c.id)
+// Canvas « Après » (accueil en SOS) : l'enfant en alerte reste en tête, réduit à son nom et « SOS en cours »
+// (le bandeau porte Appeler et Voir l'alerte) ; les autres passent en retrait ; batterie, actualiser, relier
+// et « Ajouter un enfant » disparaissent tant que l'alerte dure.
+const anySos = computed(() => children.items.some((c) => !!sosOf(c)))
+const retreatOf = (c: Child) => anySos.value && !sosOf(c)
 // Maquette « Carte Rasoa » (NAR-289) : hors ligne = le téléphone ne répond plus (alerte « silence ») ;
 // en ligne = tout va bien et un passage il y a moins de 20 minutes.
 function silentOf(c: Child) { return !!alertsFor[c.id]?.includes('silent') }
@@ -115,7 +120,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 
 <template>
   <ul class="cards" @focusin="onFocusIn" @focusout="onFocusOut">
-    <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId, unlinked: !c.phoneLastSeenAt }, sosOf(c) ? 'level-sos' : level(c) && `level-${level(c)}`]">
+    <li v-for="c in cards" :key="c.id" class="card child" :class="[{ open: c.id === children.selectedId, unlinked: !c.phoneLastSeenAt, retreat: retreatOf(c) }, sosOf(c) ? 'level-sos' : level(c) && `level-${level(c)}`]">
       <!-- Canvas, board 01 (NAR-293) : anneau à sa couleur, l'état en une ligne, la batterie en petite pile. -->
       <div class="head">
         <!-- Avatar : même lien que le prénom, hors de l'ordre de tabulation (un seul arrêt par carte). -->
@@ -139,7 +144,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
             >{{ c.firstName }}</component>
           </h2>
           <template v-if="!c.phoneLastSeenAt">
-            <span class="segs" aria-hidden="true"><span class="on" /><span /><span /></span>
+            <span v-if="!anySos" class="segs" aria-hidden="true"><span class="on" /><span /><span /></span>
             <span class="status">{{ t.children.card.toLink }}</span>
           </template>
           <!-- État du téléphone : ouvre « Son téléphone » (décision utilisateur du 11/12/2026, seul accès sur téléphone). -->
@@ -152,14 +157,14 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
           <span v-else class="status">{{ lastSeen(c.phoneLastSeenAt, t, locale, now) }}</span>
           </RouterLink>
         </div>
-        <RouterLink v-if="c.phoneLastSeenAt && batteryFor[c.id]?.pct != null" class="pile" :class="{ low: (batteryFor[c.id]?.pct ?? 100) < 20, stale: offline }" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="`${t.children.card.battery(batteryFor[c.id]!.pct!)} · ${t.children.card.phoneOf(c.firstName)}`">
+        <RouterLink v-if="!anySos && c.phoneLastSeenAt && batteryFor[c.id]?.pct != null" class="pile" :class="{ low: (batteryFor[c.id]?.pct ?? 100) < 20, stale: offline }" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="`${t.children.card.battery(batteryFor[c.id]!.pct!)} · ${t.children.card.phoneOf(c.firstName)}`">
           <span class="cell" aria-hidden="true"><span :style="{ width: `${batteryFor[c.id]!.pct}%` }" /></span>
           <span aria-hidden="true">{{ batteryFor[c.id]!.pct }} %</span>
         </RouterLink>
-        <RouterLink v-if="!c.phoneLastSeenAt && canManage()" class="link-btn" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="t.children.card.pairOf(c.firstName)">{{ t.children.card.link }}</RouterLink>
+        <RouterLink v-if="!anySos && !c.phoneLastSeenAt && canManage()" class="link-btn" :to="{ name: 'telephone', params: { id: c.id } }" :aria-label="t.children.card.pairOf(c.firstName)">{{ t.children.card.link }}</RouterLink>
       </div>
       <PhoneStatus
-        v-if="c.phoneLastSeenAt" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : 'none'"
+        v-if="c.phoneLastSeenAt && !anySos" :child-id="c.id" :name="c.firstName" :boxed="!!sosOf(c)" :layout="sosOf(c) ? 'line' : 'none'"
         :skip-silent="!sosOf(c) && silentOf(c)" skip-battery @alerts="alertsFor[c.id] = $event" @battery="batteryFor[c.id] = $event" @reading="readingFor[c.id] = $event"
       >
         <template #actions>
@@ -185,7 +190,7 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
         </template>
       </PhoneStatus>
     </li>
-    <li v-if="canManage()">
+    <li v-if="canManage() && !anySos">
       <RouterLink class="add" :to="{ name: 'enfant-nouveau' }"><AppIcon name="plus" :size="20" />{{ t.children.add }}</RouterLink>
     </li>
   </ul>
@@ -465,7 +470,32 @@ onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visi
 /* Bordure rouge pour un SOS en cours seulement ; un téléphone qui ne répond plus garde sa pastille et
    son anneau rouges, sans bordure (demande utilisateur du 11/12/2026). */
 .child.level-sos {
-  box-shadow: 0 0 0 2px var(--sos);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sos) 35%, transparent);
+}
+/* Canvas « Après » : « SOS en cours · position en direct » en texte rouge, sans fond. */
+.child.level-sos .pill.alert {
+  padding: 0;
+  background: none;
+  color: var(--sos-deep);
+  font-size: var(--fs-small);
+  white-space: normal;
+}
+.child.level-sos .pill.alert .dot {
+  background: var(--sos);
+}
+/* Les autres enfants en retrait pendant l'alerte. */
+.cards > li.card.child.retreat {
+  padding: 12px 16px;
+  background: color-mix(in srgb, var(--surface-card) 55%, transparent);
+  box-shadow: none;
+  opacity: 0.75;
+}
+.retreat .avatar {
+  transform: scale(0.75);
+  margin: -8px;
+}
+.retreat .name {
+  color: var(--ink-soft);
 }
 /* Anneau autour de l'avatar (refonte NAR-265) : la couleur de l'état, détachée par un liseré blanc. */
 .avatar {

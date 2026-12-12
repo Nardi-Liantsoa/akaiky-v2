@@ -10,6 +10,8 @@ export interface SosSummary {
   cancelledAt: string | null
   handledAt: string | null
   status: SosStatus
+  // Premier membre qui a dit « J'arrive » (GET /families/me/sos seulement ; serveur antérieur : absent).
+  coming?: { name: string, isMe: boolean } | null
 }
 export interface SosEvent { kind: 'seen' | 'coming' | 'handled', at: string, name: string, isMe: boolean }
 // Déroulé du SOS natif sur le téléphone de l'enfant (NAR-255) : jamais de numéro ni de position ;

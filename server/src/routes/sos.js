@@ -345,11 +345,17 @@ export async function sosRoutes(app) {
   app.get('/families/me/sos', async (req) => {
     const own = await requireOwnFamily(db, req, ROLES)
     const { rows } = await db.query(
-      `SELECT a.*, ${STATUS_SQL} FROM sos_alerts a
+      `SELECT a.*, ${STATUS_SQL},
+              (SELECT json_build_object('name', u.name, 'isMe', e.user_id = $2) FROM sos_events e
+                 JOIN memberships m ON m.user_id = e.user_id AND m.family_id = a.family_id
+                 JOIN users u ON u.id = e.user_id
+                WHERE e.sos_id = a.id AND e.kind = 'coming' ORDER BY e.at, e.user_id LIMIT 1) AS coming
+         FROM sos_alerts a
         WHERE a.family_id = $1 AND a.cancelled_at IS NULL AND a.ends_at > now()
-        ORDER BY a.started_at DESC, a.id DESC LIMIT 20`, [own.familyId])
-    // Champ par champ, sans position ni nom : l'écran de l'alerte les relit.
-    return { alerts: rows.map(shape) }
+        ORDER BY a.started_at DESC, a.id DESC LIMIT 20`, [own.familyId, req.user.id])
+    // Champ par champ, sans position : l'écran de l'alerte la relit. `coming` (canvas « Après ») : le premier
+    // membre actuel qui a dit « J'arrive », pour « Papa arrive » dans le bandeau ; null sinon.
+    return { alerts: rows.map((a) => ({ ...shape(a), coming: a.coming ?? null })) }
   })
 
   app.get('/sos/:id', async (req) => details(db, req, await alertOf(db, req)))
