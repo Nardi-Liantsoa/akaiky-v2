@@ -114,7 +114,7 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}`).join('|'), (
 
 <template>
   <div class="family-circle" aria-hidden="true">
-    <svg viewBox="-85 -85 770 770">
+    <svg viewBox="-12 -12 624 624">
       <defs>
         <radialGradient id="family-glow"><stop offset="0" stop-color="#d9875a" stop-opacity=".35" /><stop offset="1" stop-color="#d9875a" stop-opacity="0" /></radialGradient>
       </defs>
@@ -163,7 +163,7 @@ watch(() => props.people.map((p) => `${p.id}:${p.name}:${p.color}`).join('|'), (
 <style scoped>
 .family-circle {
   margin-bottom: 12px;
-  padding: 8px 8px 12px;
+  padding: 6px;
   border-radius: 24px;
   background: var(--surface);
 }
@@ -171,6 +171,8 @@ svg {
   display: block;
   width: 100%;
   height: auto;
+  /* Cadre serré sur le cercle (retour du 12/12/2026) : les ondes d'appel peuvent en déborder un peu. */
+  overflow: visible;
 }
 .ini {
   fill: #fff;
