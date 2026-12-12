@@ -152,8 +152,10 @@ watch(() => props.replay, () => { void nextTick(start) })
 }
 svg {
   display: block;
-  width: 100%;
+  /* Carte plus petite (retour du 12/12/2026). */
+  width: min(100%, 250px);
   height: auto;
+  margin: 0 auto;
   /* Cadre serré sur le cercle (retour du 12/12/2026) : les ondes d'appel peuvent en déborder un peu. */
   overflow: visible;
 }
