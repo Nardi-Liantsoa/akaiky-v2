@@ -17,10 +17,13 @@ class AkaikyDeviceAdminReceiver : DeviceAdminReceiver() {
     /**
      * Mode simple (NAR-317) : administrateur d'appareil « ancien mode », activé par l'assistant
      * « Protéger ce téléphone ». Tant qu'il est actif, Android refuse la désinstallation directe ; sa
-     * désactivation (Réglages, refermés pendant le verrou) montre d'abord cet avertissement.
+     * désactivation (Réglages, refermés pendant le verrou) montre d'abord cet avertissement. La famille
+     * est prévenue dès la demande (NAR-319), une fois en 5 min même si la demande aboutit.
      */
-    override fun onDisableRequested(context: Context, intent: Intent): CharSequence =
-        context.getString(R.string.device_admin_disable_warning)
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
+        if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)
+        return context.getString(R.string.device_admin_disable_warning)
+    }
 
     override fun onDisabled(context: Context, intent: Intent) {
         if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)

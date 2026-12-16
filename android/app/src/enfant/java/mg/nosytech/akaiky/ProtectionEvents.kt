@@ -7,8 +7,8 @@ import android.util.Log
  * Contournements vus par le téléphone en mode simple (NAR-317), un seul point de passage. Les noms
  * sont ceux de la liste fermée du serveur (`ESCAPE_KINDS`, `POST /api/device/escape`, NAR-316).
  *
- * Cette coque les note seulement dans le journal du téléphone (type seul, rien de l'écran) ; leur
- * envoi au serveur est le travail de NAR-319, qui s'abonne par [listener] sans toucher aux appelants.
+ * Notés dans le journal du téléphone (type seul, rien de l'écran) et envoyés au serveur par
+ * [listener] (NAR-319).
  */
 object ProtectionEvents {
     enum class Kind(val wire: String) {
@@ -19,8 +19,12 @@ object ProtectionEvents {
         SAFE_MODE_ATTEMPT("safe_mode_attempt"),
     }
 
-    /** Abonné unique (NAR-319) ; appelé sur le fil de l'appelant, ne doit jamais bloquer. */
-    @Volatile var listener: ((Context, Kind) -> Unit)? = null
+    /**
+     * Abonné unique, appelé sur le fil de l'appelant, ne doit jamais bloquer. Par défaut (NAR-319) :
+     * envoi au serveur par [EscapeReporter] (fil à part, filtré par mode, armement et sortie du parent),
+     * posé dès le chargement de l'objet, donc dans tout processus (garde, récepteurs, app).
+     */
+    @Volatile var listener: ((Context, Kind) -> Unit)? = { ctx, kind -> EscapeReporter.report(ctx, kind.wire) }
 
     fun report(context: Context, kind: Kind) {
         Log.i("AkaikyProtection", "Contournement vu : ${kind.wire}")

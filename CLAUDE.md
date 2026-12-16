@@ -702,8 +702,37 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   l'administrateur d'appareil) ; épinglage coupé ou en échec :
   message, `openPinningSettings`, guide manuel. Accueil : badge « Protection partielle », carte « Protection en pause »
   pendant la sortie (maquettes 03, 04). Pas d'applications autorisées en mode simple. Contournements (`unpinned`,
-  `guard_off`, `admin_off`, `power_menu`, `safe_mode_attempt`) passés à `ProtectionEvents.report` (journal seulement ;
-  envoi au serveur par NAR-319 via `ProtectionEvents.listener`). Limites : `HANDOFF.md`. Nouvelle coque enfant.
+  `guard_off`, `admin_off`, `power_menu`, `safe_mode_attempt`) passés à `ProtectionEvents.report` (journal, et envoi au
+  serveur par NAR-319 via `ProtectionEvents.listener`). Limites : `HANDOFF.md`. Nouvelle coque enfant.
+- **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
+  `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
+  `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
+  changement part tout de suite ; coque antérieure : absent. **Protection partielle seulement** (en Device Owner, rien ne
+  change : ni service ni ping) : service au premier plan `ProtectionService` (type `specialUse`, notification fixe
+  « Akaiky protège ce téléphone · Appels à tes parents et SOS toujours disponibles. », canal « protection » importance
+  basse, textes MG/FR/EN donnés par l'écran `AkaikyBackground.setProtectionNotice`, malgache par défaut ; ni prénom, ni
+  numéro, ni position ; touchée : ouvre l'app ; balayée (Android 14+) : remise), lancé avec la surveillance
+  (`BackgroundStatus.start`, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, ouverture de l'app), arrêté avec elle,
+  `START_STICKY`, verrou de veille partiel. Toutes les 30 s (`BackgroundStatusPolicy.pingEveryMs`), réseau présent :
+  `POST /api/device/ping` (corps `{}`, jeton « signal de vie », une requête, aucune file ; connexion TLS réutilisée).
+  **Alertes de contournement** (`EscapeReporter.kt`, règles pures `EscapePolicy`, cœur `EscapeCore`) :
+  `POST /api/device/escape` `{ kind }` aussitôt sur un fil à part (jamais celui de l'appelant), délais de 4 s ; seulement
+  si surveillé, protection partielle, verrou armé et aucune sortie ouverte par le parent ; même type pas renvoyé moins de
+  5 min après un envoi accepté ; échec réseau : repris au ping suivant, 10 min au plus ; 4xx (dont 429) abandonné.
+  Déclencheurs : garde coupée (`onUnbind`), administrateur retiré (`onDisableRequested`, `onDisabled`), `ACTION_SHUTDOWN`
+  (récepteur à l'exécution du service, envoi attendu 4 s ; jamais sur batterie vide, ≤ 3 % hors charge), **démarrage non vu** (`Settings.Global.BOOT_COUNT` noté à
+  chaque démarrage vu, `BOOT_COMPLETED` et création du service ; un trou = `unseen_boot`, retour du mode sans échec),
+  et au tour de 30 s, ce qui a été perdu depuis le relevé précédent : permission d'exécution (`permission_lost`), rôle
+  d'appel (`role_lost`), écran d'accueil (`launcher_changed`), garde (réglage d'accessibilité seul, jamais la liaison, absente au démarrage), administrateur ; relevé oublié à l'arrêt de la surveillance ; inconnu jamais comparé, un gain
+  jamais signalé. Désépinglage, garde coupée, administrateur retiré, menu d'arrêt, boîte du mode sans échec : vus par la
+  garde et le receveur de NAR-317 (`ProtectionEvents.report`), envoyés par l'abonné par défaut
+  `ProtectionEvents.listener` → `EscapeReporter.report` (posé au chargement de l'objet, tout processus) ; mode lu sur
+  `Kiosk.mode` (NAR-317). Mesuré sur
+  l'émulateur API 27 sans Device Owner, serveur local : `guard_off` en file 0,07 s, `admin_off` 0,9 s (toucher compris),
+  `shutdown` 0,2 s après le début de l'arrêt, « injoignable » 140 s après le dernier ping, `unseen_boot` au retour d'un
+  vrai mode sans échec ; émulateur Android 14 épinglé : `unpinned` accepté 0,35 s après la sortie, `power_menu` 1,6 s
+  après le début de l'appui long, `guard_off` 0,2 s. Tests : `EscapeReporterTest.kt`, `BackgroundStatusPolicyTest.kt`,
+  `src/lib/heartbeat.test.ts`. Limites : `HANDOFF.md`. **Nouvelle coque enfant**, après le serveur (NAR-316).
 - **Signal en arrière-plan (NAR-180, 19/11/2026)** : natif (`BackgroundStatus.kt`), écran éteint et WebView
   endormie : WorkManager périodique de 15 min (minimum Android, réseau exigé, survit au redémarrage) ; tâche
   unique immédiate quand la batterie passe sous 15 % ou que la carte SIM change (règles de

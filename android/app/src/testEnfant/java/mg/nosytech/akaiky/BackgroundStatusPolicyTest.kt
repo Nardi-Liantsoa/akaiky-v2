@@ -198,6 +198,32 @@ class BackgroundStatusPolicyTest {
         assertEquals(StateMemory(), BackgroundStatusPolicy.decodeState(null))
     }
 
+    @Test fun pingDeTrenteSecondesSeulementEnProtectionPartielle() {
+        assertEquals(30_000L, BackgroundStatusPolicy.pingEveryMs("partial"))
+        assertNull("Device Owner : ni ping ni service permanent", BackgroundStatusPolicy.pingEveryMs("full"))
+        assertNull("inconnu", BackgroundStatusPolicy.pingEveryMs(null))
+        assertNull(BackgroundStatusPolicy.pingEveryMs("autre"))
+        // Le signal complet garde son rythme de 15 min dans les deux modes.
+        assertEquals(15 * min, BackgroundStatusPolicy.EVERY_MS)
+    }
+
+    @Test fun protectionEnvoyeeDansLeSignalEtGardee() {
+        val partial = BackgroundStatusPolicy.snapshot(80, false, "wifi", "ready", protection = "partial")
+        assertEquals("partial", BackgroundStatusPolicy.payload(partial).getString("protection"))
+        assertEquals("full", BackgroundStatusPolicy.payload(partial.copy(protection = "full")).getString("protection"))
+        assertFalse("inconnue : absente (le serveur garde la sienne)", BackgroundStatusPolicy.payload(ok).has("protection"))
+        assertNull("hors vocabulaire", BackgroundStatusPolicy.snapshot(80, false, "wifi", "ready", protection = "x").protection)
+        assertEquals(partial, BackgroundStatusPolicy.decode(BackgroundStatusPolicy.encode(partial)))
+        assertNull("relevé gardé avant NAR-319", BackgroundStatusPolicy.decode(BackgroundStatusPolicy.encode(ok))!!.protection)
+    }
+
+    @Test fun changementDeProtectionPartToutDeSuite() {
+        val states = { s: StatusSnapshot -> BackgroundStatusPolicy.watchedStates(s) }
+        val (_, known) = BackgroundStatusPolicy.stateEvent(StateMemory(), states(ok.copy(protection = "full")), 0)
+        assertTrue(BackgroundStatusPolicy.stateEvent(known, states(ok.copy(protection = "partial")), 10_000).first)
+        assertFalse("inconnue : jamais un changement", BackgroundStatusPolicy.stateEvent(known, states(ok), 10_000).first)
+    }
+
     private companion object {
         val DETAIL_KEYS = setOf("chargingSource", "batteryFull", "wifiQuality", "carrier", "mobileGen", "signalBars", "ringerMode",
             "airplaneMode", "storageFreeBytes", "storageTotalBytes", "powerSaver", "locationEnabled", "appVersion", "osVersion")

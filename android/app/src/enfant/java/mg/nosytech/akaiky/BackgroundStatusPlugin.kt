@@ -18,9 +18,21 @@ class BackgroundStatusPlugin : Plugin() {
     override fun load() {
         try {
             BackgroundStatus.ensureReceivers(context)
+            // Mode simple (NAR-319) : service permanent relancé à l'ouverture de l'app (s'il a été arrêté).
+            ProtectionService.sync(context)
         } catch (e: Exception) {
             Logger.error("AkaikyBackground", "Écoute non posée", e)
         }
+    }
+
+    /**
+     * Textes de la notification permanente du mode simple (NAR-319), dans la langue de l'enfant :
+     * { title, text, channel }. Vide ou trop long : ignoré (texte précédent ou malgache).
+     */
+    @PluginMethod
+    fun setProtectionNotice(call: PluginCall) {
+        ProtectionService.saveNotice(context, call.getString("title"), call.getString("text"), call.getString("channel"))
+        call.resolve()
     }
 
     /** { apiBase, token } : adresse https de l'API et jeton « signal de vie » (POST /api/device/heartbeat-token). */
@@ -55,9 +67,14 @@ class BackgroundStatusPlugin : Plugin() {
         }
     }
 
-    /** { enabled, needsToken } : `needsToken` vrai si le jeton a été refusé (401) ou est illisible. */
+    /**
+     * { enabled, needsToken, protection } : `needsToken` vrai si le jeton a été refusé (401) ou est
+     * illisible ; `protection` (NAR-319) : `full` en Device Owner, `partial` sinon (ping de 30 s en route),
+     * envoyé par l'écran dans son signal.
+     */
     @PluginMethod
     fun status(call: PluginCall) {
-        call.resolve(JSObject().put("enabled", BackgroundStatus.isEnabled(context)).put("needsToken", BackgroundStatus.needsToken(context)))
+        call.resolve(JSObject().put("enabled", BackgroundStatus.isEnabled(context)).put("needsToken", BackgroundStatus.needsToken(context))
+            .put("protection", Protection.mode(context)))
     }
 }

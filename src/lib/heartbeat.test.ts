@@ -191,3 +191,26 @@ describe('relevés détaillés (NAR-313)', () => {
     expect(await hb.tick(full({ ringerMode: null, airplaneMode: null }))).toBe(false)
   })
 })
+
+describe('protection (NAR-319)', () => {
+  const s: DeviceStatus = { battery: 80, charging: false, network: 'wifi', simState: 'ready' }
+
+  it('donnée par la coque : envoyée ; absente ou hors vocabulaire : jamais envoyée', () => {
+    expect(heartbeatBody(s, undefined, 'partial').protection).toBe('partial')
+    expect(heartbeatBody(null, false, 'full').protection).toBe('full')
+    expect('protection' in heartbeatBody(s)).toBe(false)
+    expect('protection' in heartbeatBody(s, undefined, 'autre')).toBe(false)
+  })
+
+  it('un changement de mode part tout de suite ; inconnu n’en est jamais un', async () => {
+    let clock = 0
+    const post = vi.fn(async () => ({}))
+    const hb = createHeartbeat({ post, now: () => clock, online: () => true })
+    expect(await hb.tick(s, { protection: 'full' })).toBe(true)
+    clock += 60_000
+    expect(await hb.tick(s)).toBe(false)
+    expect(await hb.tick(s, { protection: 'full' })).toBe(false)
+    expect(await hb.tick(s, { protection: 'partial' })).toBe(true)
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ protection: 'partial' }))
+  })
+})

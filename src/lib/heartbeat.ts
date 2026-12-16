@@ -12,6 +12,9 @@ import type { DeviceDetails, DeviceStatus } from '../native/akaikyDevice'
 // si le navigateur se sait hors ligne) : le téléphone est vivant, c'est l'essentiel.
 // `background` n'est jamais envoyé ici (le serveur garde la valeur déjà posée) : seule la surveillance native
 // en arrière-plan (NAR-180) l'envoie à vrai et active l'alerte « silence ».
+// `protection` (NAR-319) : `full` (Device Owner) ou `partial` (mode simple, ping de 30 s), donné par la coque
+// (AkaikyBackground.status) ; coque antérieure : absent (le serveur garde la valeur connue). Un changement
+// part tout de suite.
 export const HEARTBEAT_EVERY_MS = 15 * 60_000
 // Envoi sans réponse au-delà : abandonné (compté comme un échec), pour qu'un envoi bloqué
 // ne fige jamais le verrou « un envoi à la fois ».
@@ -19,12 +22,15 @@ export const HEARTBEAT_TIMEOUT_MS = 20_000
 export const BATTERY_LOW = 15
 
 export type SimState = 'ready' | 'absent' | 'locked' | 'unknown'
+export type Protection = 'full' | 'partial'
 export interface HeartbeatBody extends DeviceDetails {
   batteryPct: number | null
   charging: boolean | null
   network: 'wifi' | 'mobile' | 'none' | 'unknown'
   simState: SimState
+  protection?: Protection
 }
+const PROTECTIONS: readonly unknown[] = ['full', 'partial']
 
 // Relevés détaillés (NAR-313) : seulement ceux que la coque donne (clé absente = coque antérieure :
 // le serveur garde la valeur connue), chacun vérifié ; une valeur hors vocabulaire part à null
@@ -72,15 +78,17 @@ const SIM_STATES: SimState[] = ['ready', 'absent', 'locked', 'unknown']
 // Relevé natif → corps attendu par le serveur. « other » (Ethernet, VPN…) : une connexion
 // qui n'est pas celle de l'opérateur, comptée avec le Wi-Fi. Pas de relevé (natif en
 // échec) : tout inconnu ; `online` (navigator.onLine) donne seulement « aucun réseau ».
-export function heartbeatBody(s: DeviceStatus | null, online?: boolean): HeartbeatBody {
-  if (!s) return { batteryPct: null, charging: null, network: online === false ? 'none' : 'unknown', simState: 'unknown' }
+export function heartbeatBody(s: DeviceStatus | null, online?: boolean, protection?: unknown): HeartbeatBody {
+  const mode = PROTECTIONS.includes(protection) ? { protection: protection as Protection } : {}
+  if (!s) return { batteryPct: null, charging: null, network: online === false ? 'none' : 'unknown', simState: 'unknown', ...mode }
   const pct = typeof s.battery === 'number' && Number.isFinite(s.battery) && s.battery >= 0 && s.battery <= 100 ? Math.round(s.battery) : null
   return {
     batteryPct: pct,
     charging: typeof s.charging === 'boolean' ? s.charging : null,
     network: s.network === 'cellular' ? 'mobile' : s.network === 'none' ? 'none' : 'wifi',
     simState: s.simState && SIM_STATES.includes(s.simState) ? s.simState : 'unknown',
-    ...detailsOf(s)
+    ...detailsOf(s),
+    ...mode
   }
 }
 
@@ -97,6 +105,7 @@ export function heartbeatDue(last: LastBeat | null, next: HeartbeatBody, now: nu
   if (changed(last.body.network === 'wifi' ? 'wifi' : last.body.network === 'unknown' ? 'unknown' : 'off', next.network === 'wifi' ? 'wifi' : next.network === 'unknown' ? 'unknown' : 'off')) return true
   if (changed(last.body.charging, next.charging)) return true
   if (WATCHED.some((k) => changed(last.body[k], next[k]))) return true
+  if (changed(last.body.protection, next.protection)) return true
   const wasLow = last.body.batteryPct !== null && last.body.batteryPct < BATTERY_LOW
   const isLow = next.batteryPct !== null && next.batteryPct < BATTERY_LOW
   return isLow && !wasLow
@@ -117,9 +126,10 @@ export function createHeartbeat({ post, now, online = browserOnline, timeoutMs =
     // Renvoie vrai si un signal est parti. `status` null : relevé natif en échec. `force` :
     // état demandé par un parent (push `status`, 02/12/2026), envoyé même s'il n'est pas dû. Un
     // envoi déjà en vol l'emporte (même relevé, à quelques secondes près) : rien n'est rejoué.
-    async tick(status: DeviceStatus | null, { force = false }: { force?: boolean } = {}): Promise<boolean> {
+    // `protection` : mode lu sur la coque (NAR-319), absent si elle ne le donne pas.
+    async tick(status: DeviceStatus | null, { force = false, protection }: { force?: boolean, protection?: unknown } = {}): Promise<boolean> {
       if (inflight) return false
-      const body = heartbeatBody(status, status ? undefined : online())
+      const body = heartbeatBody(status, status ? undefined : online(), protection)
       const at = now()
       if (!force && !heartbeatDue(last, body, at)) return false
       inflight = true

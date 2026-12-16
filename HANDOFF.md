@@ -405,7 +405,7 @@ Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une
   - Réglage « Épinglage d'application » coupé : sur certaines surcouches `startLockTask()` ne fait rien. L'écran le dit
     après 10 s sans épinglage (ou d'emblée si le réglage se lit coupé) et ouvre le réglage, sinon guide manuel.
   - Sans la garde (accessibilité coupée) : ni confirmation automatique, ni ré-épinglage, ni fermeture du menu d'arrêt ;
-    seule la reprise de l'app ré-épingle (boîte à toucher à la main). Coupure notée `guard_off` (envoi : NAR-319).
+    seule la reprise de l'app ré-épingle (boîte à toucher à la main). Coupure notée `guard_off`, envoyée au serveur (NAR-319).
   - Appel entrant pendant l'épinglage : l'app se désépingle à la sonnerie (écoute des appels et garde). Android 12+
     sans `READ_PHONE_STATE` (étape « Permissions » non faite) : l'état des appels est illisible, l'écran de sonnerie
     ne s'affiche pas tant que l'app reste épinglée. L'assistant exige cette étape avant d'épingler.
@@ -422,6 +422,36 @@ Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une
   - Émulateur : juste après `adb install -r`, la garde réactivée par `settings put` peut rester liée sans accès aux
     fenêtres (rien n'est confirmé) ; la couper puis la réactiver règle le cas. Par les Réglages, jamais vu.
   - Retour d'appel : réépinglage 3 à 15 s après le raccrochage (essais espacés de 4 s, boîte d'épinglage à confirmer).
+- **Mode simple, téléphone (NAR-319)** : ping de 30 s et alertes de contournement, protection partielle seulement
+  (téléphone sans Device Owner). Limites :
+  - **Batterie** : le service permanent tient un verrou de veille partiel (renouvelé à chaque tour) ; sans lui, en
+    veille profonde (Doze), le minuteur s'arrête et le serveur alerterait « injoignable » chaque nuit. Coût en batterie
+    **non mesuré** (émulateur seulement) : à relever sur un vrai téléphone sur 24 h.
+  - **Données** : ~3,7 Mo par jour **estimés** (pas mesurés) : 2 880 pings, ~1,3 Ko chacun avec la connexion TLS
+    réutilisée (requête ~280 o, réponse 204 ~730 o dont ~500 o d'en-têtes de sécurité, TCP et TLS). Une connexion
+    coupée entre deux pings (NAT d'opérateur, proxy de NosyHost à `keepAlive` court) refait la poignée de main TLS
+    (~5 Ko) : jusqu'à ~15 Mo par jour dans le pire cas. Piste : en-têtes de sécurité réduits sur les réponses 204.
+  - **Redémarrage forcé** (appui très long) : aucune diffusion, donc aucune alerte `shutdown` ; seule l'alerte
+    « injoignable » du serveur (2 min sans ping, 30 s de veille), et aucune si le téléphone revient en moins de 2 min.
+    Arrêt normal : `shutdown` envoyé pendant l'arrêt (4 s au plus).
+    Arrêt sur batterie vide (≤ 3 %, hors charge) : jamais signalé (le serveur dit « batterie vide probable »). L'envoi
+    de `shutdown` attend son tour derrière un envoi en cours sur le même fil : un réseau lent pendant une reprise d'alertes
+    en attente peut lui faire manquer ses 4 s.
+  - **Téléphone chiffré, jamais déverrouillé après démarrage** : l'app ne tourne pas avant le premier déverrouillage
+    (pas « direct boot aware ») : « injoignable » au bout de 2 min ; éteint avant tout déverrouillage, ce démarrage
+    compte comme non vu (`unseen_boot` au suivant).
+  - **Anti-doublon local** : un même type n'est pas renvoyé moins de 5 min après un envoi accepté (le serveur ne
+    notifie qu'une fois par 5 min) ; les répétitions dans ces 5 min ne sont pas notées au serveur.
+  - **Pertes vues au relevé** (permission, rôle d'appel, écran d'accueil, garde, administrateur) : vues au tour de
+    30 s ; garde et administrateur aussi aussitôt (`onUnbind`, `onDisableRequested`/`onDisabled`).
+  - **Jeton refusé (401)** : le ping s'arrête de passer et l'écran en réémet un au tour d'une minute suivant
+    (`needsToken`) ; téléphone sans l'app devant ni reprise : « injoignable » jusqu'à la prochaine ouverture.
+  - **Mode de protection dans le signal de l'écran** : un signal parti sans lui (relevé natif en échec) masque le
+    changement suivant jusqu'au signal périodique (15 min au plus) ; le natif, lui, l'envoie aussitôt.
+  - **Notification permanente** : Android 14+ permet de la balayer ; elle est remise aussitôt (`setDeleteIntent`).
+  - **Android 14 (type `specialUse`)** : service au premier plan vérifié sur l'émulateur API 34 (lancé, notification
+    présente, pings) ; non vérifiés : démarrage au `BOOT_COMPLETED` et notification balayée puis remise (volet fermé
+    pendant l'épinglage), à voir sur un vrai téléphone.
 - **Limiteurs en mémoire** (par IP, par adresse) : valables pour une seule instance.
   Ce qui protège un compte (garde de connexion, budgets MFA, quotas) est en base et
   tient à plusieurs instances.
