@@ -670,6 +670,40 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   lancement des tâches (pas après la construction de l'app). Écarts avec le ticket : pas de `presence_alerted_at`
   (l'alerte ouverte de `device_alerts` en tient lieu) ; pas d'ajout à `NATIVE_EVENTS`/`VISIBLE`. Limite multi-instances : `HANDOFF.md`. Serveur d'abord, puis
   coque enfant (NAR-319) et OTA parent (NAR-318).
+- **Mode simple, téléphone (NAR-317, tranche C de NAR-314, 16/12/2026)** : verrou sans Device Owner, règles de l'essai
+  NAR-315 (`docs/MODE-SIMPLE.md`). `KioskPolicy.Mode` : `FULL` (Device Owner, règles inchangées) ou `PARTIAL` ; écran :
+  `mode` de `AkaikyKiosk.status`. **Épinglage** : `startLockTask()` sans liste ni restriction `UserManager` ; la garde touche
+  elle-même « OK » de la boîte « Épingler l'application ? » (`com.android.systemui:id/screen_pinning_ok_button`, repli sur
+  le texte dans une boîte qui parle d'épinglage, seulement dans les 5 s qui suivent un épinglage demandé par l'app ;
+  `canRetrieveWindowContent` et `flagRetrieveInteractiveWindows`). Règle pure `KioskPolicy.partialPin` : sortie du parent,
+  appel (sonnerie comprise) ou sortie pour appel → désépinglée ; SOS en cours → rien d'imposé ni de ré-épinglage ; sinon,
+  verrou voulu → épinglée. Relue toutes les 200 ms par la garde (essais espacés de 4 s : chaque essai recrée la boîte de confirmation), à chaque reprise de l'app et à
+  chaque changement d'état des appels (`KioskPlugin`, sans la garde). **Appels** : jamais `ACTION_CALL` épinglée ;
+  `Kiosk.exitForCall` note une sortie (`CALL` 30 s, `EMERGENCY` 2 min, horloge monotone et démarrage ; un appel vu en
+  cours consomme la sortie `CALL`, celle des secours tient ses 2 min), désépingle par l'activité (un service n'a pas `stopLockTask`, `SosService` passe par elle), puis
+  appel par `TelecomManager.placeCall` (filtre des sorties compris) ou composeur des secours 300 ms après. **Garde**
+  (`GuardPolicy.partialAction`) : jamais l'app, l'écran d'appel, le composeur d'urgence ni le rappel d'urgence (noms
+  exacts) ; referme (retour arrière) menu d'arrêt (classe « globalactions »), « mode sans échec » (`android.app.AlertDialog`
+  du paquet `android`, 5 s après un menu d'arrêt ou par son texte), Réglages, Play Store, installateurs et désinstallation,
+  réglages d'appel ; désépinglée, tout autre écran ramène l'app (accueil d'un autre lanceur, composeur ordinaire,
+  « Ajouter un appel ») sauf le composeur pendant la sortie des secours et, pendant un appel, toute fenêtre du composeur
+  qui n'est pas une activité (sonnerie en surimpression) ; interface système, Android et téléphonie laissés. Boîte
+  d'épinglage trouvée en parcourant l'arbre de la fenêtre (`findAccessibilityNodeInfosBy*` n'y trouve rien sur Android 14).
+  Vérifié sur l'émulateur Android 14 sans Device Owner : épinglé en ~3 s sans toucher, réépinglé ~1,3 s après une sortie,
+  menu d'arrêt refermé, appel sortant et entrant désépinglés puis réépinglés après raccrochage. Rien pendant la sortie du parent (15 min, code parent, refermée par l'alarme et la règle). **Administrateur
+  d'appareil** (ancien mode, même receveur) : activé par l'assistant, désinstallation directe refusée,
+  `onDisableRequested` avertit. **Assistant « Protéger ce téléphone »** (`ProtectPhone.vue`, `src/lib/lockGuard.ts`,
+  maquette 02) : accueil par défaut (rôle `HOME` sur 10+), accessibilité, administrateur, permissions (appels, SMS, position
+  « toujours », notifications), « Paramètres restreints » (13+, mis en avant avant la garde), batterie, rôles d'appel ;
+  chaque étape relue sur le téléphone (`AkaikyKiosk.protection`) et ouverte par `openProtectionStep`, téléphone ouvert
+  seulement ; épinglage en un appui (`AkaikyKiosk.pin`, armé seulement s'il tient dans les 10 s ; exige les étapes
+  exigées et le code parent connu ; en mode simple le verrou ne s'arme jamais seul, `arm` n'y fait rien ; depuis la
+  sortie du parent, il la referme ; « OK » touché après les 10 s : défait par la garde ; « Libérer » retire aussi
+  l'administrateur d'appareil) ; épinglage coupé ou en échec :
+  message, `openPinningSettings`, guide manuel. Accueil : badge « Protection partielle », carte « Protection en pause »
+  pendant la sortie (maquettes 03, 04). Pas d'applications autorisées en mode simple. Contournements (`unpinned`,
+  `guard_off`, `admin_off`, `power_menu`, `safe_mode_attempt`) passés à `ProtectionEvents.report` (journal seulement ;
+  envoi au serveur par NAR-319 via `ProtectionEvents.listener`). Limites : `HANDOFF.md`. Nouvelle coque enfant.
 - **Signal en arrière-plan (NAR-180, 19/11/2026)** : natif (`BackgroundStatus.kt`), écran éteint et WebView
   endormie : WorkManager périodique de 15 min (minimum Android, réseau exigé, survit au redémarrage) ; tâche
   unique immédiate quand la batterie passe sous 15 % ou que la carte SIM change (règles de

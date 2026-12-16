@@ -19,7 +19,31 @@ export interface KioskStatus {
   closedAt?: number
   // Garde du verrou activée dans les réglages d'accessibilité (NAR-261) ; coque antérieure : absente.
   guardEnabled?: boolean
+  // Mode simple (NAR-317) : `partial` sans Device Owner (épinglage, garde étendue) ; coque antérieure : absent (= full).
+  mode?: 'full' | 'partial'
+  // Réglage « Épinglage d'application » du téléphone ; absent si illisible.
+  pinningEnabled?: boolean
 }
+
+// État réel des étapes de l'assistant « Protéger ce téléphone » (NAR-317), relu par le natif.
+export interface ProtectionState extends KioskStatus {
+  sdk: number
+  // Akaiky est l'écran d'accueil par défaut.
+  home: boolean
+  // Garde (service d'accessibilité) en marche.
+  guard: boolean
+  // Administrateur d'appareil actif (désinstallation directe refusée).
+  admin: boolean
+  // Permissions d'exécution (appels, SMS, position « toujours », notifications).
+  permissions: boolean
+  // « Paramètres restreints » levés (Android 13+) ; absent si sans objet ou illisible.
+  restricted?: boolean
+  // Batterie sans restriction.
+  battery: boolean
+}
+
+export type ProtectionStepId = 'home' | 'guard' | 'admin' | 'permissions' | 'restricted' | 'battery'
+
 
 // Application lançable du téléphone (NAR-143) : icône PNG 48 px en base64, absente si trop lourde.
 // Ni l'app elle-même ni une application jamais cachée (appels, SMS, système…). Navigateur
@@ -48,6 +72,15 @@ export interface AkaikyKioskPlugin {
   bringToFront(): Promise<{ brought: boolean }>
   // Début ou fin de plage : état du verrou réappliqué (liste du lock task), sortie intacte.
   refresh(): Promise<KioskStatus>
+  // Mode simple (NAR-317) : verrou actif (voulu et épinglé), relu au démarrage.
+  isActive(): Promise<KioskStatus & { active: boolean }>
+  // Épinglage en un appui : `pinned` vrai si épinglée dans les 10 s (le verrou devient voulu).
+  pin(): Promise<KioskStatus & { pinned: boolean }>
+  // Réglage « Épinglage d'application » ; refusé verrou posé.
+  openPinningSettings(): Promise<void>
+  protection(): Promise<ProtectionState>
+  // Ouvre le réglage d'une étape (refusé verrou posé) ; rend l'état relu au retour.
+  openProtectionStep(options: { step: ProtectionStepId }): Promise<ProtectionState>
 }
 
 export const AkaikyKiosk = registerPlugin<AkaikyKioskPlugin>('AkaikyKiosk')

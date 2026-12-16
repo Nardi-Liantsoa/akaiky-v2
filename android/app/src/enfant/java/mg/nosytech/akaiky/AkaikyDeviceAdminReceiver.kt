@@ -14,6 +14,18 @@ import android.os.PersistableBundle
  */
 class AkaikyDeviceAdminReceiver : DeviceAdminReceiver() {
 
+    /**
+     * Mode simple (NAR-317) : administrateur d'appareil « ancien mode », activé par l'assistant
+     * « Protéger ce téléphone ». Tant qu'il est actif, Android refuse la désinstallation directe ; sa
+     * désactivation (Réglages, refermés pendant le verrou) montre d'abord cet avertissement.
+     */
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence =
+        context.getString(R.string.device_admin_disable_warning)
+
+    override fun onDisabled(context: Context, intent: Intent) {
+        if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)
+    }
+
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
         @Suppress("DEPRECATION")
         val extras = intent.getParcelableExtra<PersistableBundle>(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)

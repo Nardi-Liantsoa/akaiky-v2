@@ -641,6 +641,9 @@ class SosService : Service() {
         lastCall = call
         // Sans état des appels, aucun « en ligne » ne viendra : sirène en pause jusqu'à la fin connue.
         if (!callStateKnown) siren?.pause()
+        // Mode simple (NAR-317) : l'app se désépingle pour que l'écran d'appel s'affiche ; placeCall
+        // part même épinglée (essai NAR-315), sans attendre. Rien ne ré-épingle avant la fin du SOS.
+        if (Kiosk.needsCallExit(this)) Kiosk.exitForCall(this, KioskPolicy.Exit.CALL) {}
         try {
             getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", target.number, null), Bundle())
             Log.i(TAG, "Appel ${index + 1}/${plan.calls.size} lancé${if (timeout) "" else " (rappel sans coupure)"}${if (callStateKnown) "" else ", créneau fixe"}")
@@ -672,12 +675,24 @@ class SosService : Service() {
         Log.i(TAG, "Composeur des secours")
         if (!CallPolicy.isEmergency(number)) return
         // Android interdit l'appel direct d'un numéro d'urgence à une app : composeur prérempli.
-        try {
-            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            // Déroulé : seulement un composeur réellement ouvert.
-            note(SosJournal.Kind.EMERGENCY)
-        } catch (e: Exception) {
-            Log.w(TAG, "Composeur indisponible", e)
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!Kiosk.needsCallExit(this)) {
+            try {
+                startActivity(intent)
+                // Déroulé : seulement un composeur réellement ouvert.
+                note(SosJournal.Kind.EMERGENCY)
+            } catch (e: Exception) {
+                Log.w(TAG, "Composeur indisponible", e)
+            }
+            return
+        }
+        // Mode simple (NAR-317) : refusé tant que l'app est épinglée ; elle se désépingle d'abord, le
+        // composeur s'ouvre 300 ms plus tard, peut-être après la fin du service (liste épuisée, sirène
+        // coupée) : noté à la demande, et ouvert par le contexte de l'application.
+        note(SosJournal.Kind.EMERGENCY)
+        val app = applicationContext
+        Kiosk.exitForCall(app, KioskPolicy.Exit.EMERGENCY) {
+            try { app.startActivity(intent) } catch (e: Exception) { Log.w(TAG, "Composeur indisponible", e) }
         }
     }
 
