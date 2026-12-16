@@ -390,6 +390,14 @@ Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une
   (`API_RATE_LIMIT`, 300 requêtes/min/IP, pré-vols exclus) et celles de la connexion
   (`RATE_LIMIT_IP`, 20 essais/15 min/IP ; deux hachages simultanés par IP) restent :
   à relever si l'app a beaucoup d'utilisateurs sur le même opérateur.
+- **Présence du mode simple en mémoire (NAR-316)** : le ping de 30 s (`POST /api/device/ping`) n'écrit rien en
+  base ; chaque instance garde ses pings et les écrit par lots toutes les 60 s (`server/src/presence.js`). La base fait
+  foi et la veille « injoignable » ne lit qu'elle : à plusieurs instances, chacune n'écrit que ses pings et le délai
+  d'alerte peut s'allonger d'un lot (60 s). Un arrêt propre écrit le dernier lot ; un arrêt brutal perd au plus 60 s
+  de pings, et la veille de l'instance redémarrée attend un lot complet. Limite : à plusieurs instances, l'arrêt brutal
+  de l'une peut faire voir à une autre un téléphone muet depuis plus de 2 min (60 s de pings perdus + 30 s + un lot) :
+  fausse alerte « injoignable » possible, refermée au lot suivant. Le ping lit encore la
+  base pour s'authentifier (une lecture par ping, sans écriture ni verrou de ligne).
 - **Limiteurs en mémoire** (par IP, par adresse) : valables pour une seule instance.
   Ce qui protège un compte (garde de connexion, budgets MFA, quotas) est en base et
   tient à plusieurs instances.

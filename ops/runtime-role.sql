@@ -121,5 +121,8 @@ GRANT UPDATE (charging_source, battery_full, wifi_quality, carrier, mobile_gen, 
               airplane_mode, airplane_since, storage_free_bytes, storage_total_bytes, power_saver,
               location_enabled, app_version, os_version) ON child_devices TO app_runtime;
 GRANT INSERT ON device_status_events TO app_runtime;
+-- Mode simple (046_simple_mode.sql) : mode du verrou et présence écrite par lots ; contournements en ajout seul.
+GRANT UPDATE (protection, presence_at) ON child_devices TO app_runtime;
+GRANT INSERT ON device_escape_events TO app_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
 COMMIT;

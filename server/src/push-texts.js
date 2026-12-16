@@ -64,6 +64,67 @@ const TEXTS = {
     fr: (n) => ({ title: `SOS annulé par ${n}`, body: 'Annulé dans les premières secondes.' }),
     en: (n) => ({ title: `${n} cancelled the SOS`, body: 'Cancelled within the first seconds.' })
   },
+  // Mode simple (NAR-316) : `id` = l'enfant ; l'app ouvre sa carte. Prénom seul, jamais de pourcentage.
+  unreachable: {
+    mg: (n) => ({ title: `Tsy mamaly intsony ny findain’i ${n}`, body: 'Tsy nisy famantarana nandritra ny 2 minitra.' }),
+    fr: (n) => ({ title: `Le téléphone de ${n} ne répond plus`, body: 'Aucun signal depuis 2 minutes.' }),
+    en: (n) => ({ title: `${n}’s phone is not responding`, body: 'No signal for 2 minutes.' })
+  },
+  unreachable_battery: {
+    mg: (n) => ({ title: `Tsy mamaly intsony ny findain’i ${n}`, body: 'Mety lany ny bateria.' }),
+    fr: (n) => ({ title: `Le téléphone de ${n} ne répond plus`, body: 'Batterie vide probable.' }),
+    en: (n) => ({ title: `${n}’s phone is not responding`, body: 'The battery is probably empty.' })
+  },
+  escape_unpinned: {
+    mg: (n) => ({ title: `Nivoaka ny efijery Akaiky i ${n}`, body: 'Nesorina ny fanidiana ny efijery.' }),
+    fr: (n) => ({ title: `${n} a quitté l’écran Akaiky`, body: 'L’épinglage a été levé.' }),
+    en: (n) => ({ title: `${n} left the Akaiky screen`, body: 'Screen pinning was turned off.' })
+  },
+  escape_launcher_changed: {
+    mg: (n) => ({ title: `Niova ny efijery fandraisana an’i ${n}`, body: 'Tsy Akaiky intsony no efijery fandraisana.' }),
+    fr: (n) => ({ title: `Écran d’accueil changé chez ${n}`, body: 'Akaiky n’est plus l’écran d’accueil.' }),
+    en: (n) => ({ title: `Home screen changed on ${n}’s phone`, body: 'Akaiky is no longer the home screen.' })
+  },
+  escape_guard_off: {
+    mg: (n) => ({ title: `Maty ny fiarovana ao amin’ny findain’i ${n}`, body: 'Natsahatra ny fiarovana ny fikirakirana.' }),
+    fr: (n) => ({ title: `Protection coupée chez ${n}`, body: 'La protection des réglages est désactivée.' }),
+    en: (n) => ({ title: `Protection off on ${n}’s phone`, body: 'Settings protection was turned off.' })
+  },
+  escape_admin_off: {
+    mg: (n) => ({ title: `Maty ny fiarovana ao amin’ny findain’i ${n}`, body: 'Misy manandrana manala an’Akaiky.' }),
+    fr: (n) => ({ title: `Protection coupée chez ${n}`, body: 'Quelqu’un essaie de désinstaller Akaiky.' }),
+    en: (n) => ({ title: `Protection off on ${n}’s phone`, body: 'Someone is trying to uninstall Akaiky.' })
+  },
+  escape_power_menu: {
+    mg: (n) => ({ title: `Manandrana mamono ny findainy i ${n}`, body: 'Nosokafana ny lisitra famonoana.' }),
+    fr: (n) => ({ title: `${n} essaie d’éteindre son téléphone`, body: 'Le menu d’arrêt a été ouvert.' }),
+    en: (n) => ({ title: `${n} is trying to switch off the phone`, body: 'The power menu was opened.' })
+  },
+  escape_safe_mode_attempt: {
+    mg: (n) => ({ title: `Manandrana ny mode sans échec i ${n}`, body: 'Nosokafana ny fanombohana tsy misy Akaiky.' }),
+    fr: (n) => ({ title: `${n} essaie le mode sans échec`, body: 'Un redémarrage sans Akaiky a été demandé.' }),
+    en: (n) => ({ title: `${n} is trying safe mode`, body: 'A restart without Akaiky was requested.' })
+  },
+  escape_shutdown: {
+    mg: (n) => ({ title: `Maty ny findain’i ${n}`, body: 'Vonoina na averina alefa ny finday.' }),
+    fr: (n) => ({ title: `Le téléphone de ${n} s’éteint`, body: 'Arrêt ou redémarrage en cours.' }),
+    en: (n) => ({ title: `${n}’s phone is switching off`, body: 'It is shutting down or restarting.' })
+  },
+  escape_unseen_boot: {
+    mg: (n) => ({ title: `Nanomboka tsy nisy Akaiky ny findain’i ${n}`, body: 'Mety ho mode sans échec.' }),
+    fr: (n) => ({ title: `Le téléphone de ${n} a démarré sans Akaiky`, body: 'Probablement en mode sans échec.' }),
+    en: (n) => ({ title: `${n}’s phone started without Akaiky`, body: 'Probably in safe mode.' })
+  },
+  escape_permission_lost: {
+    mg: (n) => ({ title: `Nesorina ny fahazoan-dàlana an’Akaiky ao amin’ny findain’i ${n}`, body: 'Sokafy ny Akaiky hijerena ny toetry ny findainy.' }),
+    fr: (n) => ({ title: `Une autorisation d’Akaiky a été retirée chez ${n}`, body: 'Ouvrez Akaiky pour voir son état.' }),
+    en: (n) => ({ title: `An Akaiky permission was removed on ${n}’s phone`, body: 'Open Akaiky to check it.' })
+  },
+  escape_role_lost: {
+    mg: (n) => ({ title: `Maty ny fanivanana antso ao amin’ny findain’i ${n}`, body: 'Sokafy ny Akaiky hijerena ny toetry ny findainy.' }),
+    fr: (n) => ({ title: `Filtrage des appels coupé chez ${n}`, body: 'Ouvrez Akaiky pour voir son état.' }),
+    en: (n) => ({ title: `Call filtering off on ${n}’s phone`, body: 'Open Akaiky to check it.' })
+  },
   test: {
     mg: () => ({ title: 'Fampandrenesana andrana', body: 'Mandeha amin’ity finday ity ny fampandrenesana.' }),
     fr: () => ({ title: 'Notification de test', body: 'Les notifications fonctionnent sur ce téléphone.' }),
@@ -105,11 +166,17 @@ export const IOS_DEFAULT_CATEGORY = 'AKAIKY_ALERT'
 // `status` (02/12/2026) : un membre demande l'état du téléphone ; `id` = l'enfant.
 const DATA_EVENTS = new Set(['config', 'locate', 'status'])
 // Événements dont `ref` est l'enfant (prénom lu sur l'enfant, NAR-147).
-export const CHILD_EVENTS = new Set(['battery_low', 'sim_absent', 'silent', 'back_online'])
+// Mode simple (NAR-316) : « injoignable » et contournements.
+export const ESCAPE_EVENTS = new Set(['unpinned', 'launcher_changed', 'guard_off', 'admin_off', 'power_menu', 'safe_mode_attempt',
+  'shutdown', 'unseen_boot', 'permission_lost', 'role_lost'].map((k) => `escape_${k}`))
+export const SIMPLE_MODE_EVENTS = new Set(['unreachable', 'unreachable_battery', ...ESCAPE_EVENTS])
+export const CHILD_EVENTS = new Set(['battery_low', 'sim_absent', 'silent', 'back_online', ...SIMPLE_MODE_EVENTS])
 // Événements dont `ref` est une alerte SOS (prénom lu sur son enfant, NAR-248).
 export const SOS_EVENTS = new Set(['sos', 'sos_cancelled', 'sos_resolved', 'sos_released'])
 // Types que la coque parent Android sait construire (ParentNotification.kt, VISIBLE) : les autres partent en
 // notification ordinaire, sinon la coque les ignore (cas de `back_online` avant le 12/12/2026).
+// Mode simple (NAR-316) : pas encore construits par la coque (une coque installée qui ne les connaît pas les
+// jetterait) ; ils partent en notification ordinaire, privée sur l'écran verrouillé.
 export const NATIVE_EVENTS = new Set(['message', 'battery_low', 'sim_absent', 'silent', 'sos', 'sos_cancelled', 'test'])
 export const EVENTS = new Set([...Object.keys(TEXTS), ...DATA_EVENTS])
 export const kindOf = (event) => DATA_EVENTS.has(event) ? 'data' : 'notification'

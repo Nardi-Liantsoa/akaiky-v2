@@ -19,7 +19,7 @@ const beatWith = (token, { origin, body = OK } = {}) => ctx.app.inject({
   method: 'POST', url: '/api/device/heartbeat', payload: body,
   headers: { authorization: `Heartbeat ${token}`, ...(origin ? { origin } : {}) }
 })
-const OPENED = ['GET /api/device/sos/:id', 'GET /api/device/config', 'GET /api/device/lock', 'PUT /api/device/lock', 'GET /api/device/locate', 'POST /api/device/positions']
+const OPENED = ['GET /api/device/sos/:id', 'GET /api/device/config', 'GET /api/device/lock', 'PUT /api/device/lock', 'GET /api/device/locate', 'POST /api/device/positions', 'POST /api/device/ping', 'POST /api/device/escape']
 const statusOf = async (id) => (await ctx.db.query('SELECT battery_pct, status_at, heartbeat_token_hash, heartbeat_token_expires_at FROM child_devices WHERE id = $1', [id])).rows[0]
 
 // Arbre de printRoutes() remis à plat : un nœud enfant prolonge le chemin de son parent.

@@ -14,6 +14,10 @@
 //                    Rend { unlockStartedAt } (heure du serveur), comparée par le téléphone à
 //                    relockRequestedAt de sa configuration. Verrouillé après une sortie à
 //                    distance : la demande appliquée est effacée (elle ne se réapplique pas).
+//   POST /ping       aucun corps (NAR-316, mode simple) : signe de vie de 30 s, gardé en mémoire et écrit
+//                    par lots (presence.js) ; jeton « signal de vie » ou session d'appareil ; 204.
+//   POST /escape     { kind } (NAR-316) : contournement vu par CE téléphone (liste fermée ESCAPE_KINDS),
+//                    noté et notifié aussitôt à la famille, une fois par type et par téléphone en 5 min.
 //   POST /heartbeat-token  session d'appareil seule : nouveau jeton « signal de vie »
 //                    (256 bits), rendu une fois ; l'empreinte remplace la précédente (l'ancien
 //                    jeton est refusé aussitôt). Pour le natif en arrière-plan, qui ne touche
@@ -35,7 +39,7 @@ import { HttpError, audit, isUuid } from '../lib.js'
 import { withTransaction } from '../db.js'
 import { ROLES, requireOwnFamily } from '../families.js'
 import { createLimiter, newToken } from '../security.js'
-import { applyHeartbeat, parseHeartbeat } from '../device-status.js'
+import { ESCAPE_KINDS, applyHeartbeat, parseHeartbeat, recordEscape } from '../device-status.js'
 import { notifyDevice } from '../push.js'
 
 // Un signal toutes les 15 minutes, plus un tout de suite à chaque changement (batterie qui
@@ -74,8 +78,37 @@ const LOCK = {
   }
 }
 
+// Mode simple (NAR-316) : ping de 30 s, 4 par minute (une marge pour un ping retenté) ; contournements,
+// 30 par heure et par téléphone.
+export const PING_MAX = 4
+export const PING_WINDOW_MS = 60_000
+export const ESCAPE_MAX = 30
+export const ESCAPE_WINDOW_MS = 60 * 60_000
+const ESCAPE = { type: 'object', additionalProperties: false, required: ['kind'], properties: { kind: { type: 'string', enum: ESCAPE_KINDS } } }
+
 export async function deviceStatusRoutes(app) {
   const { db } = app
+  // Ping du mode simple (NAR-316) : aucun corps, aucune écriture en base (presence.js, écrit par lots ;
+  // `presence: true` : app.js authentifie sans rien écrire). 204.
+  const pingLimit = createLimiter({ max: PING_MAX, windowMs: PING_WINDOW_MS })
+  app.post('/ping', { config: { device: true, heartbeat: true, presence: true } }, async (req, reply) => {
+    if (req.body != null && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) throw new HttpError(400, 'Requête invalide.')
+    if (Object.keys(req.query ?? {}).length) throw new HttpError(400, 'Requête invalide.')
+    if (!pingLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez dans une minute.')
+    app.presence.touch(req.device.id)
+    return reply.code(204).send()
+  })
+  // Contournement vu par le téléphone (NAR-316) : noté, famille prévenue aussitôt (une fois par type et par
+  // téléphone en 5 min). Rend { ok, notified }.
+  const escapeLimit = createLimiter({ max: ESCAPE_MAX, windowMs: ESCAPE_WINDOW_MS })
+  app.post('/escape', { config: { device: true, heartbeat: true }, schema: { body: ESCAPE } }, async (req) => {
+    if (Object.keys(req.query ?? {}).length) throw new HttpError(400, 'Requête invalide.')
+    if (!escapeLimit(`device:${req.device.id}`)) throw new HttpError(429, 'Trop d’envois. Réessayez plus tard.')
+    const { notified } = await recordEscape(db, req.device, req.body.kind)
+    // Un contournement est aussi un signe de vie.
+    app.presence.touch(req.device.id)
+    return { ok: true, notified }
+  })
   const limit = createLimiter({ max: HEARTBEAT_MAX, windowMs: HEARTBEAT_WINDOW_MS })
   const tokenLimit = createLimiter({ max: HEARTBEAT_TOKEN_MAX, windowMs: HEARTBEAT_TOKEN_WINDOW_MS })
   // `heartbeat: true` : seule route où app.js accepte le jeton « signal de vie ».

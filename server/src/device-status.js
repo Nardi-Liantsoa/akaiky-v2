@@ -49,7 +49,14 @@ const EXTRA = {
   storageFreeBytes: 'storage_free_bytes', storageTotalBytes: 'storage_total_bytes', powerSaver: 'power_saver',
   locationEnabled: 'location_enabled'
 }
-const FIELDS = ['batteryPct', 'charging', 'network', 'simState', 'background', ...Object.keys(EXTRA), 'appVersion', 'osVersion']
+const FIELDS = ['batteryPct', 'charging', 'network', 'simState', 'background', 'protection', ...Object.keys(EXTRA), 'appVersion', 'osVersion']
+// Mode du verrou (NAR-316) : 'full' (Device Owner) ou 'partial' (mode simple). Absent : inchangé.
+export const PROTECTIONS = ['full', 'partial']
+// Mode simple : un téléphone muet depuis 2 minutes est « injoignable » (veille de jobs.js, toutes les 30 s).
+export const UNREACHABLE_SECONDS = 120
+export const PRESENCE_WATCH_EVERY_MS = 30_000
+// Batterie au dernier relevé à 3 % ou moins : « batterie vide probable » dans la notification.
+export const UNREACHABLE_BATTERY_PCT = 3
 // Même nettoyage que les versions de l'appairage (routes/devices.js) ; l'opérateur garde aussi « & ».
 const cleanText = (v, max) => v.replace(/[^\p{L}\p{N} ._()+&'/-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max) || null
 
@@ -68,6 +75,7 @@ export function parseHeartbeat(b) {
   if (!NETWORKS.includes(network)) throw invalid('network')
   if (!SIM_STATES.includes(simState)) throw invalid('simState')
   if (typeof background !== 'boolean') throw invalid('background')
+  if ('protection' in b && !PROTECTIONS.includes(b.protection)) throw invalid('protection')
   const extra = {}
   const oneOf = (k, list) => { if (b[k] !== null && !list.includes(b[k])) throw invalid(k) }
   const bool = (k) => { if (b[k] !== null && typeof b[k] !== 'boolean') throw invalid(k) }
@@ -93,7 +101,7 @@ export function parseHeartbeat(b) {
       extra.storageFreeBytes > extra.storageTotalBytes) throw invalid('storageFreeBytes')
   // Versions : jamais effacées (posées à l'appairage), seulement remplacées.
   for (const k of ['appVersion', 'osVersion']) if (extra[k] === null) delete extra[k]
-  return { batteryPct, charging, network, simState, background, extra }
+  return { batteryPct, charging, network, simState, background, protection: b.protection, extra }
 }
 
 // Ouvre l'alerte si aucune n'est ouverte pour ce téléphone et ce type ; renvoie vrai si
@@ -142,6 +150,9 @@ export function applyHeartbeat(db, device, s) {
       params.push(extra[k])
       sets.push(`${col} = $${params.length}`)
     }
+    // Mode du verrou (NAR-316) : absent, inchangé. Tout relevé est aussi un signe de vie (présence).
+    if (s.protection) { params.push(s.protection); sets.push(`protection = $${params.length}`) }
+    sets.push('presence_at = GREATEST(presence_at, now())')
     // Mode avion : depuis la première fois qu'il est vu actif (heure du serveur), effacé dès qu'il est vu coupé.
     if ('airplaneMode' in extra) {
       sets.push(extra.airplaneMode === true ? 'airplane_since = COALESCE(CASE WHEN airplane_mode THEN airplane_since END, now())'
@@ -152,7 +163,7 @@ export function applyHeartbeat(db, device, s) {
         WHERE id = $1`, params)
     await recordEvents(conn, device, prev, s)
     const opened = []
-    const close = ['silent']
+    const close = ['silent', 'unreachable']
     if (s.batteryPct !== null && s.batteryPct < BATTERY_LOW && s.charging !== true) {
       if (!await recentlyClosed(conn, device.id, 'battery_low') && await openAlert(conn, device, 'battery_low')) opened.push('battery_low')
     } else if (s.batteryPct !== null && s.batteryPct >= BATTERY_OK) close.push('battery_low')
@@ -214,7 +225,7 @@ async function recordEvents(conn, device, prev, s) {
 // s'il est encore membre (notifyMember). Une demande de plus de BACK_ONLINE_MAX_DAYS jours est
 // effacée sans notification.
 export const BACK_ONLINE_MAX_DAYS = 7
-async function consumeBackOnline(conn, device) {
+export async function consumeBackOnline(conn, device) {
   const { rows } = await conn.query(
     `DELETE FROM back_online_watches WHERE child_id = $1 AND family_id = $2
       RETURNING user_id, created_at > now() - make_interval(days => $3) AS fresh`,
@@ -272,5 +283,66 @@ export function runSilentWatch(db) {
        RETURNING family_id, child_id`, [SILENT_MINUTES])
     for (const r of rows) await notifyFamily(conn, r.family_id, 'silent', r.child_id)
     return rows.length
+  })
+}
+
+// Veille « injoignable » (NAR-316, jobs.js, toutes les 30 s) : une alerte par téléphone actif en mode
+// simple ('partial') dont le dernier signe de vie (presence_at, écrit par lots) date de plus de 2 minutes,
+// sans alerte ouverte. Jamais un téléphone 'full' (Device Owner) ni un téléphone qui n'a jamais donné
+// signe de vie. Batterie à 3 % ou moins au dernier relevé : « batterie vide probable ». Une instance à
+// la fois (verrou consultatif) ; renvoie les téléphones alertés, ou null si le tour est passé.
+export function runPresenceWatch(db) {
+  return withTransaction(db, async (conn) => {
+    const { rows: [lock] } = await conn.query("SELECT pg_try_advisory_xact_lock(hashtext('akaiky:presence')) AS ok")
+    if (!lock.ok) return null
+    const { rows } = await conn.query(
+      `WITH due AS (
+         SELECT d.id, d.family_id, d.child_id, d.battery_pct FROM child_devices d
+          WHERE d.revoked_at IS NULL AND d.protection = 'partial' AND d.presence_at IS NOT NULL
+            AND d.presence_at < now() - make_interval(secs => $1)
+            AND NOT EXISTS (SELECT 1 FROM device_alerts a WHERE a.device_id = d.id AND a.kind = 'unreachable' AND a.closed_at IS NULL)
+          ORDER BY d.id
+          -- Relevé en cours d'écriture : passé (il ferme l'alerte de toute façon).
+          FOR UPDATE OF d SKIP LOCKED
+       ), ins AS (
+         INSERT INTO device_alerts(family_id, child_id, device_id, kind)
+         SELECT family_id, child_id, id, 'unreachable' FROM due
+         ON CONFLICT (device_id, kind) WHERE closed_at IS NULL DO NOTHING
+         RETURNING device_id
+       )
+       SELECT due.* FROM due JOIN ins ON ins.device_id = due.id`, [UNREACHABLE_SECONDS])
+    for (const r of rows) {
+      const event = r.battery_pct !== null && r.battery_pct <= UNREACHABLE_BATTERY_PCT ? 'unreachable_battery' : 'unreachable'
+      await notifyFamily(conn, r.family_id, event, r.child_id)
+    }
+    return rows.map((r) => r.id)
+  })
+}
+
+// Contournements vus par le téléphone en mode simple (NAR-316), liste fermée.
+export const ESCAPE_KINDS = ['unpinned', 'launcher_changed', 'guard_off', 'admin_off', 'power_menu',
+  'safe_mode_attempt', 'shutdown', 'unseen_boot', 'permission_lost', 'role_lost']
+// Une notification par type et par téléphone en 5 minutes ; chaque contournement reste noté.
+export const ESCAPE_NOTIFY_GAP_S = 5 * 60
+
+// Note le contournement (heure du serveur) et prévient la famille aussitôt, sauf si le même type a déjà
+// été notifié pour ce téléphone dans les 5 minutes. `device` : la session d'appareil (jamais un
+// identifiant envoyé). Ligne du téléphone verrouillée : deux envois simultanés du même type ne
+// préviennent qu'une fois. Renvoie { notified }.
+export function recordEscape(db, device, kind) {
+  return withTransaction(db, async (conn) => {
+    const { rows: [d] } = await conn.query(
+      'SELECT id FROM child_devices WHERE id = $1 AND family_id = $2 AND child_id = $3 AND revoked_at IS NULL FOR UPDATE',
+      [device.id, device.familyId, device.childId])
+    if (!d) throw new HttpError(401, 'Session de l’appareil expirée.')
+    const { rowCount: recent } = await conn.query(
+      `SELECT 1 FROM device_escape_events WHERE device_id = $1 AND kind = $2 AND notified
+          AND at > now() - make_interval(secs => $3) LIMIT 1`, [device.id, kind, ESCAPE_NOTIFY_GAP_S])
+    const notified = recent === 0
+    await conn.query(
+      `INSERT INTO device_escape_events(family_id, child_id, device_id, kind, notified) VALUES ($1, $2, $3, $4, $5)`,
+      [device.familyId, device.childId, device.id, kind, notified])
+    if (notified) await notifyFamily(conn, device.familyId, `escape_${kind}`, device.childId)
+    return { notified }
   })
 }

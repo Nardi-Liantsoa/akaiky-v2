@@ -20,6 +20,7 @@ import { schedulesRoutes } from './routes/schedules.js'
 import { devicesRoutes, deviceSessionRoutes } from './routes/devices.js'
 import { devicePushRoutes, pushRoutes } from './routes/push.js'
 import { childStatusRoutes, deviceStatusRoutes } from './routes/device-status.js'
+import { createPresence } from './presence.js'
 import { appsRoutes, deviceAppsRoutes } from './routes/apps.js'
 import otaRoutes from './routes/ota.js'
 import { deviceLocationRoutes, locationRoutes } from './routes/location.js'
@@ -98,14 +99,17 @@ const bearerOf = (req) => {
 // 01/12/2026), la configuration de son téléphone en lecture, l'ordre de reverrouillage en lecture
 // et le rapport « verrouillé » (jamais l'ouverture d'une sortie), puis, pour le réveil natif
 // `locate` (NAR-258, même décision), la demande de position en lecture et l'envoi du relevé
-// (refusé sans demande ouverte d'un membre). Ailleurs, il n'ouvre rien (routes marquées `config.heartbeat`).
+// (refusé sans demande ouverte d'un membre), puis le ping et les contournements du mode simple (NAR-316).
+// Ailleurs, il n'ouvre rien (routes marquées `config.heartbeat`).
 const HEARTBEAT_PATH = /^\/api\/device\/heartbeat(?:\?|$)/
 const HEARTBEAT_SOS_PATH = /^\/api\/device\/sos\/[0-9a-f-]{36}(?:\?|$)/i
 const HEARTBEAT_CONFIG_PATH = /^\/api\/device\/config(?:\?|$)/
 const HEARTBEAT_LOCK_PATH = /^\/api\/device\/lock(?:\?|$)/
 const HEARTBEAT_LOCATE_PATH = /^\/api\/device\/locate(?:\?|$)/
 const HEARTBEAT_POSITIONS_PATH = /^\/api\/device\/positions(?:\?|$)/
-const heartbeatPath = (req) => (req.method === 'POST' && (HEARTBEAT_PATH.test(req.url) || HEARTBEAT_POSITIONS_PATH.test(req.url)))
+// Mode simple (NAR-316) : ping de 30 s et contournements, envoyés par le natif.
+const HEARTBEAT_SIMPLE_PATH = /^\/api\/device\/(?:ping|escape)(?:\?|$)/
+const heartbeatPath = (req) => (req.method === 'POST' && (HEARTBEAT_PATH.test(req.url) || HEARTBEAT_POSITIONS_PATH.test(req.url) || HEARTBEAT_SIMPLE_PATH.test(req.url)))
   || (req.method === 'GET' && (HEARTBEAT_SOS_PATH.test(req.url) || HEARTBEAT_CONFIG_PATH.test(req.url) || HEARTBEAT_LOCK_PATH.test(req.url) || HEARTBEAT_LOCATE_PATH.test(req.url)))
   || (req.method === 'PUT' && HEARTBEAT_LOCK_PATH.test(req.url))
 // Serveur OTA (NAR-189, routes/ota.js) : appelé par le greffon natif, sans session ni origine.
@@ -133,6 +137,8 @@ export async function buildApp({ config, db, mailer, sms, logger = true, dbReady
   })
   app.decorate('config', config)
   app.decorate('db', db)
+  // Présence du mode simple (NAR-316) : pings gardés en mémoire, écrits par lots (jobs.js, arrêt).
+  app.decorate('presence', createPresence(db, { log: app.log }))
   // Vrai une fois les migrations appliquées (ou vérifiées). Avant, l'API répond
   // 503 ; /health répond toujours (il ne doit jamais dépendre de la base).
   app.decorate('dbReady', dbReady)
@@ -267,7 +273,21 @@ export async function buildApp({ config, db, mailer, sms, logger = true, dbReady
       const route = req.routeOptions
       const token = bearerOf(req)
       const beat = heartbeatOf(req)
-      if (beat && route.config?.heartbeat) {
+      if (route.config?.presence && (beat || token)) {
+        // Ping du mode simple (NAR-316) : authentifié SANS rien écrire (ni « vu à », ni verrou de ligne) :
+        // 10 000 téléphones pinguent toutes les 30 s. Téléphone révoqué : refusé (lu à chaque ping).
+        const { rows: [row] } = beat
+          ? await db.query(
+            `SELECT id, family_id, child_id, heartbeat_token_hash FROM child_devices
+              WHERE heartbeat_token_hash = $1 AND heartbeat_token_expires_at > now() AND revoked_at IS NULL`, [tokenHash(beat)])
+          : await db.query(
+            `SELECT d.id, d.family_id, d.child_id FROM device_sessions s JOIN child_devices d ON d.id = s.device_id
+              WHERE s.token_hash = $1 AND s.expires_at > now() AND d.revoked_at IS NULL`, [tokenHash(token)])
+        const hash = beat ? tokenHash(beat) : null
+        if (row && (!beat || (row.heartbeat_token_hash.length === hash.length && timingSafeEqual(row.heartbeat_token_hash, hash)))) {
+          req.device = { id: row.id, familyId: row.family_id, childId: row.child_id, viaHeartbeatToken: !!beat }
+        }
+      } else if (beat && route.config?.heartbeat) {
         // Jeton « signal de vie » : téléphone non révoqué dont l'empreinte est celle-là, non échu. La
         // recherche porte sur l'empreinte d'un secret de 256 bits (comme les sessions) ;
         // comparaison finale à temps constant. Même « vu à » que la session d'appareil.

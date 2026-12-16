@@ -44,7 +44,7 @@ let stopJobs = async () => {}
 let stopping = false
 waitForDb(app.log).then(() => {
   if (stopping) return
-  app.dbReady = true; app.log.info('base prête'); stopJobs = startJobs(db, app.log, { push: { provider: createPushProvider(config.push), config }, databaseUrl: config.databaseUrl })
+  app.dbReady = true; app.log.info('base prête'); stopJobs = startJobs(db, app.log, { push: { provider: createPushProvider(config.push), config }, databaseUrl: config.databaseUrl, presence: app.presence })
 })
   .catch((e) => { app.log.fatal({ err: e.message }, 'base injoignable'); process.exit(1) })
 
@@ -55,6 +55,11 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     app.log.info({ sig }, 'arrêt')
     // HTTP cesse d'accepter tout de suite, même pendant une purge (jusqu'à 10 min) ;
     // le pool ne ferme qu'une fois le tour de purge en cours fini.
-    try { await Promise.all([app.close(), stopJobs()]); await db.end() } finally { process.exit(0) }
+    try {
+      await Promise.all([app.close(), stopJobs()])
+      // Pings reçus pendant la fermeture (NAR-316) : écrits avant de fermer le pool.
+      await app.presence.flush().catch(() => {})
+      await db.end()
+    } finally { process.exit(0) }
   })
 }
