@@ -44,3 +44,22 @@ export function leastUsedColor(used: readonly (string | null | undefined)[]): Av
   const count = (c: AvatarColor) => used.filter((u) => u === c).length
   return AVATAR_COLORS.reduce((best, c) => (count(c) < count(best) ? c : best))
 }
+
+// Deux premiers caractères visibles, le premier en majuscule, le second en minuscule (« Li », « Ra ») :
+// portrait de la famille (NAR-320), où plusieurs prénoms commencent par la même lettre. Nom vide : rien.
+export function initials2(name: string): string {
+  const text = name.trim()
+  if (!text) return ''
+  const chars = graphemes ? Array.from(graphemes.segment(text), (g) => g.segment) : [...text]
+  const [a = '', b = ''] = chars.filter((c) => c.trim())
+  return a.toLocaleUpperCase() + b.toLocaleLowerCase()
+}
+
+// Couleur d'un compte (le parent connecté, un membre de la famille) : tirée de son identifiant, la même sur
+// tous les écrans (accueil, barre latérale, Famille, Inviter, Mon compte, SOS ; NAR-321). Jamais du rôle ni
+// du rang dans une liste, qui changent d'un écran à l'autre. Identifiant vide : la première couleur.
+export function memberColor(userId: string): AvatarColor {
+  let h = 0x811c9dc5
+  for (let i = 0; i < userId.length; i++) h = Math.imul(h ^ userId.charCodeAt(i), 0x01000193)
+  return AVATAR_COLORS[(h >>> 0) % AVATAR_COLORS.length]
+}

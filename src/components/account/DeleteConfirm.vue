@@ -11,11 +11,11 @@ import SectionCard from '../ui/SectionCard.vue'
 // feuille en quittant l'écran (succès).
 // quiet : carte grise et lien rouge « Supprimer … » (ordinateur, maquette web pages 3 et 5) au lieu du bouton rouge.
 // sheetOnly : pas de carte, seulement la feuille, ouverte par le parent (`ask`) depuis sa propre ligne (canvas, board 10).
-defineProps<{ id: string, title: string, lead: string, items?: string[], action: string, confirm: string, busy: boolean, error: string, quiet?: boolean, sheetOnly?: boolean }>()
+defineProps<{ id: string, title: string, lead: string, items?: string[], action: string, confirm: string, busy: boolean, error: string, quiet?: boolean, sheetOnly?: boolean, itemsTitle?: string, passwordLabel?: string }>()
 const emit = defineEmits<{ confirm: [password: string], cancel: [] }>()
 const { target, opener, ask, close } = useConfirm<true>()
 
-defineExpose({ ask })
+defineExpose({ ask, close })
 function cancel() {
   close()
   emit('cancel')
@@ -25,7 +25,7 @@ function cancel() {
 <template>
   <ConfirmSheet
     v-if="sheetOnly && target" :id="id" :title="title" :items="items" :confirm="confirm" :busy="busy" :error="error"
-    :opener="opener" require-password @close="cancel" @confirm="emit('confirm', $event)"
+    :items-title="itemsTitle" :password-label="passwordLabel" :opener="opener" require-password @close="cancel" @confirm="emit('confirm', $event)"
   >
     <slot />
   </ConfirmSheet>
@@ -34,7 +34,7 @@ function cancel() {
     <AppButton v-else variant="danger" @click="ask(true, $event)"><AppIcon name="trash" :size="20" />{{ action }}</AppButton>
     <ConfirmSheet
       v-if="target" :id="id" :title="title" :items="items" :confirm="confirm" :busy="busy" :error="error"
-      :opener="opener" require-password @close="cancel" @confirm="emit('confirm', $event)"
+      :items-title="itemsTitle" :password-label="passwordLabel" :opener="opener" require-password @close="cancel" @confirm="emit('confirm', $event)"
     >
       <slot />
     </ConfirmSheet>

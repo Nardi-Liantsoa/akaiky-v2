@@ -671,8 +671,8 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   (l'alerte ouverte de `device_alerts` en tient lieu) ; pas d'ajout à `NATIVE_EVENTS`/`VISIBLE`. Limite multi-instances : `HANDOFF.md`. Serveur d'abord, puis
   coque enfant (NAR-319) et OTA parent (NAR-318).
 - **Mode simple, parent (NAR-318, tranche E de NAR-314, 16/12/2026)** : canvas boards 5, 6, 7, 8 et D. Serveur :
-  `GET /api/children/:id/status` rend par téléphone `protection` (`full`/`partial`) et `escapesToday` (contournements du
-  jour de Madagascar) ; `GET /api/children/:id/phone-events` rend en plus `escapes` (`[{ kind, at }]`, même jour, plus
+  `GET /api/children/:id/status` rend par téléphone `protection` (`full`/`partial`) et `escapesToday` (sorties du jour de
+  Madagascar : contournements hors `power_menu`, tentative que la garde referme) ; `GET /api/children/:id/phone-events` rend en plus `escapes` (`[{ kind, at }]`, même jour, plus
   récents d'abord, 50 au plus, type et heure seuls ; tableau à part pour qu'un écran antérieur les ignore ; tout membre,
   autre famille 404). Aucune migration. App : bande ambre « Protection partielle » (+ « N sorties » s'il y en a) sur la
   carte de l'accueil et l'accueil ordinateur (`PhoneStatus.vue`, lien vers « Son téléphone » pour les gestionnaires,
@@ -682,8 +682,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   désinstallation) et « Passer en protection complète » (« Réinitialise le téléphone · environ 15 min ») qui ouvre le
   parcours existant réinitialisation + QR à l'étape 1 ; sur l'écran de réussite, encadré secondaire « Pour tout bloquer ».
   « Aujourd'hui » (`PhoneToday.vue`) mêle les contournements aux événements à leur heure, rouge une sortie, orange le
-  menu d'arrêt (`escapeTone`), et leur nombre en tête. Alerte `unreachable` = « ne répond plus » partout
-  (`hasSilentAlert` : pastille, ordre des cartes, `phoneState`, bandeau de `PhoneStatus`). Toucher `unreachable`,
+  menu d'arrêt (`escapeTone`), et le nombre de sorties (rouges) en tête. Alerte `unreachable` = « ne répond plus » partout
+  (`hasSilentAlert` : pastille, ordre des cartes, `phoneState`, bandeau de `PhoneStatus` ; `phone-days` : « quelques
+  coupures » comme `silent`). Toucher `unreachable`,
   `unreachable_battery` ou `escape_<type>` (liste fermée `ESCAPE_PUSH_KINDS` de `src/lib/pushRoute.ts`, = `ESCAPE_KINDS`)
   ouvre « Son téléphone » de l'enfant (`id` uuid, sinon l'accueil ; un contact y est renvoyé à l'accueil). Écarts : pas de
   durée des sorties (« 3 sorties · 9 min ») ni de « réépinglée à » (le téléphone n'envoie pas le retour), pas de tuile

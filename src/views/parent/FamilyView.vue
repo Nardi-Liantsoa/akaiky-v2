@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { deleteFamily, renameFamily } from '../../api/families'
 import DeleteConfirm from '../../components/account/DeleteConfirm.vue'
@@ -13,7 +13,7 @@ import { useT } from '../../composables/useT'
 import { FAMILY_NAME_MAX, familyNameValid } from '../../lib/familyName'
 import { focusFirstInvalid, length } from '../../lib/formErrors'
 import { errorText } from '../../lib/errors'
-import { canManage, family, loadFamily, setFamilyName, setNoFamily } from '../../store/family'
+import { canManage, family, isLastOwner, loadFamily, setFamilyName, setNoFamily } from '../../store/family'
 import { notice } from '../../store/notice'
 import AppButton from '../../components/ui/AppButton.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -22,9 +22,12 @@ import FamilyExport from '../../components/family/FamilyExport.vue'
 import DisclosureCard from '../../components/ui/DisclosureCard.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
 import { children, loadChildren } from '../../store/children'
 import { formatLongDate } from '../../lib/format'
 import { locale } from '../../composables/useT'
+import DangerZone from '../../components/ui/DangerZone.vue'
+import { auth } from '../../store/auth'
 
 const t = useT()
 const router = useRouter()
@@ -33,7 +36,7 @@ const todayLine = (() => { const d = formatLongDate(new Date(), locale.value); r
 onMounted(() => { void loadChildren() })
 const exporting = ref(false)
 const exportOpener = ref<HTMLElement | null>(null)
-function openExport(e: Event) { exportOpener.value = e.currentTarget as HTMLElement; exporting.value = true }
+function openExport(e: Event | HTMLElement | null) { exportOpener.value = e instanceof Event ? e.currentTarget as HTMLElement : e; exporting.value = true }
 const editing = ref(false)
 const name = ref('')
 const busy = ref(false)
@@ -66,7 +69,18 @@ function edit(e?: MouseEvent) {
 // Zone sensible (owner) : suppression de la famille, mot de passe redemandé.
 const deleting = ref(false)
 const deleteError = ref('')
-const deleteSheet = ref<{ ask: (v: true, e?: Event) => void } | null>(null)
+const deleteSheet = ref<{ ask: (v: true, e?: Event) => void, close: () => void } | null>(null)
+const membersList = ref<{ askLeave: (e?: Event) => void } | null>(null)
+// Seul parent principal : le serveur refuse son départ (last_owner) ; « Quitter » est grisé et dit pourquoi.
+const lastOwner = computed(isLastOwner)
+const deleteButton = ref<HTMLElement | null>(null)
+// « Exporter les données d'abord » (feuille de suppression) : la feuille se ferme, l'export s'ouvre ; à sa
+// fermeture, le focus revient à « Supprimer la famille… » (le lien, dans la feuille, n'existe plus).
+function exportFirst() {
+  deleteSheet.value?.close()
+  deleteError.value = ''
+  openExport(deleteButton.value)
+}
 async function removeFamily(password: string) {
   if (deleting.value) return
   deleting.value = true
@@ -129,7 +143,11 @@ async function save() {
       <RouterLink v-if="canManage()" class="btn" :to="{ name: 'famille-inviter' }"><AppIcon name="plus" :size="20" />{{ t.family.inviteButton }}</RouterLink>
     </header>
     <!-- Canvas, board 10 (NAR-303) : la date au-dessus du titre. -->
-    <div v-else class="m-head"><span class="m-over">{{ todayLine }}</span><h1>{{ t.parent.family.title }}</h1></div>
+    <!-- NAR-320 : l'avatar du compte, en haut à droite, ouvre Mon compte (la ligne « Mon compte » est retirée). -->
+    <div v-else class="m-head">
+      <span class="m-titles"><span class="m-over">{{ todayLine }}</span><h1>{{ t.parent.family.title }}</h1></span>
+      <RouterLink v-if="auth.user" class="me-link" :to="{ name: 'securite' }" :aria-label="t.parent.account.title"><ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="52" /></RouterLink>
+    </div>
     <p class="done" role="status">{{ sentNote }}</p>
     <LoadError v-if="family.status === 'error'" />
     <div v-else-if="family.data" class="fam-cols">
@@ -137,18 +155,28 @@ async function save() {
         <!-- Portrait de famille (board 10) : adultes grands, enfants plus petits ; un enfant ouvre son profil (gestionnaires). -->
         <div v-if="!desktop" class="card portrait">
           <span class="faces">
-            <span v-for="m in family.data.members" :key="m.userId" class="face adult"><ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="58" /></span>
+            <span v-for="m in family.data.members" :key="m.userId" class="face adult"><ChildAvatar :name="m.name" :color="memberColor(m.userId)" :size="58" :letters="2" /></span>
             <template v-for="c in children.items" :key="c.id">
-              <RouterLink v-if="canManage()" class="face kid" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" /></RouterLink>
-              <span v-else class="face kid"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" /></span>
+              <RouterLink v-if="canManage()" class="face kid" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" :letters="2" /></RouterLink>
+              <span v-else class="face kid"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" :letters="2" /></span>
             </template>
           </span>
-          <span class="p-name"><h2 class="name">{{ family.data.name }}</h2><button v-if="canManage()" type="button" class="p-pen" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="16" /></button></span>
+          <span class="p-name"><h2 class="name">{{ family.data.name }}</h2><button v-if="canManage()" type="button" class="p-pen" :aria-label="t.family.rename" aria-haspopup="dialog" @click="edit($event)"><AppIcon name="edit" :size="18" /></button></span>
           <span class="p-count">{{ t.family.adultsKids(family.data.members.length, children.items.length) }}</span>
         </div>
         <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
-        <h2 v-if="!desktop" class="visually-hidden">{{ t.family.membersKicker(family.data.members.length) }}</h2>
-        <MembersList v-if="!desktop" describe @changed="sent++" />
+        <!-- NAR-320 : « MEMBRES », puis « Inviter un proche » collé sous la carte des membres. -->
+        <template v-if="!desktop">
+          <h2 class="m-kicker">{{ t.family.membersHead }}</h2>
+          <div class="members-group" :class="{ 'with-invite': canManage() }">
+            <MembersList ref="membersList" describe zoned @changed="sent++" />
+            <RouterLink v-if="canManage()" class="invite-card" :to="{ name: 'famille-inviter' }">
+              <span class="ic-plus" aria-hidden="true">+</span>
+              <span class="ic-text"><strong>{{ t.family.inviteButton }}</strong><span>{{ t.family.inviteHint }}</span></span>
+              <span class="chev" aria-hidden="true">›</span>
+            </RouterLink>
+          </div>
+        </template>
         <!-- Ordinateur : titre « MEMBRES · N » dans la carte, ce que permet chaque rôle sous le nom. -->
         <section v-else class="card members-box" aria-labelledby="members-title">
           <h2 id="members-title" class="kicker">{{ t.family.membersKicker(family.data.members.length) }}</h2>
@@ -164,19 +192,26 @@ async function save() {
         </section>
         <template v-if="canManage()">
           <PendingInvitations :refresh="sent" @changed="sent++" />
-          <RouterLink v-if="!desktop" class="invite-card" :to="{ name: 'famille-inviter' }">
-            <span class="ic-plus" aria-hidden="true">+</span>
-            <span class="ic-text"><strong>{{ t.family.inviteButton }}</strong><span>{{ t.family.inviteHint }}</span></span>
-            <span class="chev" aria-hidden="true">›</span>
-          </RouterLink>
         </template>
         <!-- Export de la famille (NAR-178) : absent du PDF mobile, gardé (droit d'accès aux données). -->
         <!-- Board 10 : Mon compte, l'export et la suppression en lignes ; la confirmation s'ouvre à part. -->
-        <nav v-if="!desktop" class="card links" :aria-label="t.parent.family.title">
-          <RouterLink class="link-row" :to="{ name: 'securite' }"><span class="lr-label">{{ t.parent.account.title }}</span><span class="lr-sub">{{ t.family.accountSub }}</span><span class="chev" aria-hidden="true">›</span></RouterLink>
-          <button v-if="canManage()" type="button" class="link-row" aria-haspopup="dialog" @click="openExport($event)"><span class="lr-label">{{ t.family.exportRow }}</span><span class="chev" aria-hidden="true">›</span></button>
-          <button v-if="family.data.role === 'owner'" type="button" class="link-row" aria-haspopup="dialog" @click="deleteSheet?.ask(true, $event)"><span class="lr-label">{{ t.deletion.familyAction }}</span><span class="chev" aria-hidden="true">›</span></button>
-        </nav>
+        <!-- NAR-320 : « RÉGLAGES DE LA FAMILLE » (export), puis la zone sensible (départ, suppression). -->
+        <template v-if="!desktop && canManage()">
+          <h2 class="m-kicker">{{ t.family.settingsSection }}</h2>
+          <div class="card links">
+            <button type="button" class="link-row" aria-haspopup="dialog" @click="openExport($event)"><span class="lr-label">{{ t.family.exportRow }}</span><span class="chev" aria-hidden="true">›</span></button>
+          </div>
+        </template>
+        <DangerZone v-if="!desktop" :title="t.deletion.zone">
+          <div class="dz-block">
+            <button type="button" class="dz-leave" aria-haspopup="dialog" :disabled="lastOwner" @click="membersList?.askLeave($event)">{{ t.family.leave }}</button>
+            <p class="dz-text">{{ lastOwner ? t.deletion.leaveSoleOwner : t.deletion.leaveHint }}</p>
+          </div>
+          <div v-if="family.data.role === 'owner'" class="dz-block">
+            <p class="dz-text">{{ t.deletion.familyZoneLead(children.items.length) }}</p>
+            <button ref="deleteButton" type="button" class="dz-btn" aria-haspopup="dialog" @click="deleteSheet?.ask(true, $event)">{{ t.deletion.familyAction }}…</button>
+          </div>
+        </DangerZone>
         <ChildSheet v-if="exporting" :title="t.dataExport.title" :opener="exportOpener" @close="exporting = false"><FamilyExport /></ChildSheet>
         <!-- Suppression sous les invitations (retour utilisateur du 11/12/2026). -->
         <DeleteConfirm v-if="desktop && family.data.role === 'owner'" id="delete-family" class="delete" quiet :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
@@ -207,19 +242,27 @@ async function save() {
         <AppIcon name="chevron-right" :size="20" />
       </RouterLink>
       <template v-if="!desktop && family.status !== 'error' && family.data?.role === 'owner'">
-        <DeleteConfirm ref="deleteSheet" id="delete-family" sheet-only :title="t.deletion.familyAction" :lead="t.deletion.familyLead"
-          :items="t.deletion.familyItems" :action="t.deletion.familyAction" :confirm="t.deletion.familyConfirm"
-          :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily" />
+        <!-- Page 3 de la maquette NAR-320. -->
+        <DeleteConfirm ref="deleteSheet" id="delete-family" sheet-only :title="t.deletion.sheet.familyTitle(family.data.name)" :lead="t.deletion.familyLead"
+          :items="t.deletion.sheet.familyItems(children.items.length)" :items-title="t.deletion.sheet.definitive" :password-label="t.deletion.sheet.passwordLabel"
+          :action="t.deletion.familyAction" :confirm="t.deletion.sheet.confirm"
+          :busy="deleting" :error="deleteError" @cancel="deleteError = ''" @confirm="removeFamily">
+          <p class="note-box">{{ t.deletion.sheet.familyNote }}<template v-if="canManage()">{{ ' ' }}<button type="button" class="note-link" @click="exportFirst">{{ t.deletion.sheet.exportFirst }}</button></template></p>
+        </DeleteConfirm>
       </template>
     </template>
-    <!-- Renommer (PDF page 40) : boîte centrée, champ, aide, Enregistrer / Annuler. -->
-    <ChildSheet v-if="editing && family.data" centered :title="t.family.renameTitle" :opener="renameOpener" :close-disabled="busy" @close="editing = false">
+    <!-- Renommer (PDF page 40 ; NAR-320, page 6 : feuille du bas, compteur, Enregistrer grisé tant que rien ne change ;
+         boîte centrée sur ordinateur). -->
+    <ChildSheet v-if="editing && family.data" :centered="desktop" :title="t.family.renameTitle" :opener="renameOpener" :close-disabled="busy" @close="editing = false">
       <form ref="renameForm" class="rename" novalidate @submit.prevent="save">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <FormField id="family-rename" :label="t.family.nameLabel" :help="t.family.renameHelp" :error="nameError" v-slot="{ control }">
-          <input v-bind="control" v-model="name" class="input" autocomplete="off" data-selectable />
-        </FormField>
-        <AppButton type="submit" block :disabled="busy"><AppIcon name="check" :size="20" />{{ t.family.save }}</AppButton>
+        <div class="rename-field">
+          <FormField id="family-rename" :label="t.family.nameLabel" :help="desktop ? t.family.renameHelp : t.family.renameVisible" :error="nameError" v-slot="{ control }">
+            <input v-bind="control" v-model="name" class="input" autocomplete="off" data-selectable />
+          </FormField>
+          <span v-if="!desktop" class="count" aria-hidden="true">{{ length(name) }}/{{ FAMILY_NAME_MAX }}</span>
+        </div>
+        <AppButton type="submit" block :disabled="busy || (!desktop && name.trim() === family.data.name)"><AppIcon name="check" :size="20" />{{ t.family.save }}</AppButton>
         <AppButton variant="ghost" block :disabled="busy" @click="editing = false">{{ t.family.cancel }}</AppButton>
       </form>
     </ChildSheet>
@@ -230,8 +273,100 @@ async function save() {
 /* Canvas, board 10 (NAR-303). */
 .m-head {
   display: flex;
-  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 12px;
+}
+.m-titles {
+  display: flex;
+  flex-direction: column;
+}
+/* NAR-320 : avatar du compte, anneau blanc, ouvre Mon compte. */
+.me-link {
+  display: inline-flex;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--surface), 0 2px 8px rgb(0 0 0 / 0.12);
+}
+.me-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+.m-kicker {
+  margin: 20px 0 8px 6px;
+  color: var(--k-mute, #5b5f6b);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* La carte des membres et « Inviter un proche » ne forment qu'un bloc. */
+.members-group {
+  overflow: hidden;
+  border-radius: 22px;
+}
+.members-group.with-invite :deep(.members) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.members-group .invite-card {
+  margin: 0;
+  border-radius: 0 0 22px 22px;
+}
+.dz-leave {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-ink, #1f2330);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  text-align: left;
+  cursor: pointer;
+}
+.dz-leave:disabled {
+  color: var(--text-soft);
+  opacity: 0.7;
+  cursor: default;
+}
+.dz-leave:focus-visible {
+  outline: var(--focus-ring);
+}
+/* Feuille de suppression (page 3) : encadré gris, lien vert vers l'export. */
+.note-box {
+  margin: 4px 0 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface-muted);
+  color: var(--text);
+  line-height: 1.45;
+}
+.note-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-green-ink, #206b4a);
+  font: inherit;
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.rename-field {
+  position: relative;
+}
+.rename-field :deep(.field-help) {
+  padding-right: 64px;
+}
+/* Sur la ligne de l'aide (le champ garde sa marge du bas de 16 px). */
+.rename-field .count {
+  position: absolute;
+  right: 2px;
+  bottom: 16px;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
 }
 .m-over {
   color: var(--k-mute, #5b5f6b);
@@ -265,7 +400,7 @@ async function save() {
   margin-left: -12px;
 }
 .face + .kid {
-  margin-left: -10px;
+  margin-left: -6px;
 }
 .p-name {
   display: flex;
@@ -282,10 +417,11 @@ async function save() {
   place-items: center;
   width: 44px;
   height: 44px;
+  margin-left: -6px;
   border: 0;
   border-radius: 50%;
-  background: var(--k-bg, #f6f3ee);
-  color: var(--k-green-ink, #206b4a);
+  background: none;
+  color: var(--k-mute, #5b5f6b);
   cursor: pointer;
 }
 .p-pen :deep(svg) {

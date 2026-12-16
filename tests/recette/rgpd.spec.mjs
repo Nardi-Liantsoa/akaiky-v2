@@ -20,10 +20,10 @@ test('le parent principal supprime sa famille : le téléphone est déconnecté 
   expect((await device(page, 'GET', '/me', { token: accessToken })).status()).toBe(200)
 
   await page.goto('/espace/famille')
-  // Plus de titre « Zone sensible » (PDF page 30).
-  await page.getByRole('button', { name: 'Supprimer la famille' }).click()
-  await page.getByLabel('Votre mot de passe').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Supprimer définitivement la famille' }).click()
+  // Zone sensible en bas de Famille (NAR-320).
+  await page.getByRole('region', { name: 'Zone sensible' }).getByRole('button', { name: 'Supprimer la famille…' }).click()
+  await page.getByLabel('Mot de passe pour confirmer').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Supprimer définitivement' }).click()
   await expect(page.getByText('La famille a été supprimée. Vous pouvez en créer une nouvelle.')).toBeVisible()
   await expect(page.getByRole('heading', { name: /^Bienvenue/ })).toBeVisible()
 

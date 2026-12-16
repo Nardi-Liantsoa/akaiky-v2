@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppIcon from '../components/ui/AppIcon.vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import DangerZone from '../components/ui/DangerZone.vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, ApiError } from '../api/http'
 import DeleteConfirm from '../components/account/DeleteConfirm.vue'
@@ -9,8 +10,9 @@ import { notice } from '../store/notice'
 import { LOCALE_LIST, useT, locale } from '../composables/useT'
 import { errorText } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
-import { family, loadFamily } from '../store/family'
+import { family, isLastOwner, loadFamily } from '../store/family'
 import ChildAvatar from '../components/parent/ChildAvatar.vue'
+import { colorToken, memberColor } from '../lib/avatar'
 import NotificationsCard from '../components/parent/NotificationsCard.vue'
 import { pushState } from '../lib/parentPush'
 import AppButton from '../components/ui/AppButton.vue'
@@ -64,6 +66,12 @@ const router = useRouter()
 const deleting = ref(false)
 const deleteError = ref('')
 const mustTransfer = ref(false)
+const deleteSheet = ref<{ ask: (v: true, e?: Event) => void } | null>(null)
+// Parent principal (NAR-320) : le serveur refuse la suppression du compte (owner_must_transfer_or_delete) ;
+// le bouton est grisé et l'encadré dit quoi faire.
+// Tout parent principal (pas seulement le seul) : le serveur refuse (routes/auth.js, DELETE /me).
+const isOwner = computed(() => family.data?.role === 'owner')
+const soleOwner = computed(isLastOwner)
 async function removeAccount(password: string) {
   if (deleting.value) return
   deleting.value = true
@@ -107,7 +115,7 @@ onMounted(() => { load(); void loadFamily() })
     <div v-if="desktop" class="acc-cols">
       <div class="acc-main">
         <div v-if="auth.user" class="card identity">
-          <ChildAvatar :name="auth.user.name" color="blue" :size="52" />
+          <ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="52" />
           <span class="id-text"><strong>{{ auth.user.name }}</strong><span>{{ [auth.user.email ?? auth.user.phone, family.data ? t.security.roleIn(t.family.roles[family.data.role], family.data.name) : ''].filter(Boolean).join(' · ') }}</span></span>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -199,7 +207,7 @@ onMounted(() => { load(); void loadFamily() })
     <!-- Carte d'identité, puis la liste (PDF page 12). -->
     <!-- Canvas, board 23 (NAR-303) : l'identité, les notifications, la langue en trois boutons, puis les lignes. -->
     <div v-if="auth.user" class="card identity big">
-      <span class="id-av"><ChildAvatar :name="auth.user.name" color="blue" :size="64" /></span>
+      <span class="id-av" :style="{ '--av': colorToken(memberColor(auth.user.id)) }"><ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="64" /></span>
       <span class="id-text">
         <strong>{{ auth.user.name }}</strong>
         <span>{{ auth.user.email ?? auth.user.phone }}</span>
@@ -207,13 +215,15 @@ onMounted(() => { load(); void loadFamily() })
       </span>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <NotificationsCard v-if="pushState !== 'off'" />
+    <!-- NAR-320 : titres de section hors des cartes (« LANGUE DE L'APP », « SÉCURITÉ ET APPAREILS »), « Se déconnecter »
+         en bouton à part, suppression du compte dans la zone de danger. -->
+    <h2 id="lang-title" class="m-kicker">{{ t.security.appLang }}</h2>
     <section class="card lang-card" aria-labelledby="lang-title">
-      <h2 id="lang-title" class="lang-title">{{ t.security.appLang }}</h2>
       <div class="seg" role="radiogroup" :aria-labelledby="'lang-title'">
         <button v-for="l in LOCALE_LIST" :key="l" type="button" role="radio" class="seg-btn" :aria-checked="locale === l" @click="locale = l">{{ t.lang[l] }}</button>
       </div>
     </section>
+    <h2 class="m-kicker">{{ t.security.securitySection }}</h2>
     <ul class="card rows">
       <li v-if="state">
         <button type="button" class="row" :aria-expanded="open === 'mfa'" aria-controls="acc-mfa" @click="toggle('mfa')">
@@ -280,17 +290,22 @@ onMounted(() => { load(); void loadFamily() })
           <AppIcon class="chevron" name="chevron-right" :size="20" />
         </RouterLink>
       </li>
-      <li>
-        <button type="button" class="row" @click="onLogout">
-          <span class="icon icon-chip" aria-hidden="true"><AppIcon name="logout" :size="20" /></span>
-          <span class="text"><span class="title">{{ t.security.logout }}</span></span>
-          <AppIcon class="chevron" name="chevron-right" :size="20" />
-        </button>
-      </li>
     </ul>
-    <DeleteConfirm v-if="state" id="delete-account" class="delete" quiet :title="t.deletion.accountTitle" :lead="t.deletion.accountLead"
-      :items="t.deletion.accountItems" :action="t.deletion.accountAction" :confirm="t.deletion.accountConfirm" :busy="deleting" :error="deleteError"
+    <NotificationsCard v-if="pushState !== 'off'" />
+    <button type="button" class="logout-btn" @click="onLogout"><AppIcon name="logout" :size="20" />{{ t.security.logout }}</button>
+    <DangerZone v-if="state" :title="t.deletion.zoneAccount">
+      <div class="dz-block">
+        <p class="dz-text">{{ t.deletion.accountZoneLead }}</p>
+        <p v-if="isOwner && family.data" class="dz-warn">{{ soleOwner ? t.deletion.accountSoleOwner(family.data.name) : t.deletion.accountOwner(family.data.name) }}</p>
+        <button type="button" class="dz-btn" aria-haspopup="dialog" :disabled="isOwner" @click="deleteSheet?.ask(true, $event)">{{ t.deletion.accountAction }}…</button>
+      </div>
+    </DangerZone>
+    <!-- Page 4 de la maquette NAR-320. -->
+    <DeleteConfirm v-if="state" ref="deleteSheet" id="delete-account" sheet-only :title="t.deletion.sheet.accountTitle" :lead="t.deletion.accountLead"
+      :items="t.deletion.sheet.accountItems(family.data?.name ?? null)" :items-title="t.deletion.sheet.definitive" :password-label="t.deletion.sheet.passwordLabel"
+      :action="t.deletion.accountAction" :confirm="t.deletion.sheet.confirm" :busy="deleting" :error="deleteError"
       @cancel="resetDelete" @confirm="removeAccount">
+      <p v-if="family.data" class="note-box">{{ t.deletion.sheet.accountNote }}</p>
       <div v-if="mustTransfer" class="error" role="alert">
         <p>{{ t.deletion.ownerMustTransfer }}</p>
         <RouterLink :to="{ name: 'famille' }">{{ t.deletion.toFamily }}</RouterLink>
@@ -312,7 +327,8 @@ onMounted(() => { load(); void loadFamily() })
 .id-av {
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--k-ring-blue, #c9d9f3);
+  /* Anneau pâle de la couleur du compte (NAR-321), jamais un bleu fixe. */
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px color-mix(in srgb, var(--av) 30%, var(--surface));
 }
 .identity.big .id-text {
   display: flex;
@@ -332,14 +348,48 @@ onMounted(() => { load(); void loadFamily() })
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 12px 0;
-  padding: 16px;
+  margin: 0 0 12px;
+  padding: 8px;
   border-radius: 22px;
 }
-.lang-title {
-  margin: 0;
-  font-size: 16px;
+/* NAR-320 : titres de section en capitales, hors des cartes. */
+.m-kicker {
+  margin: 20px 0 8px 6px;
+  color: var(--k-mute, #5b5f6b);
+  font-size: 13px;
   font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.logout-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 16px;
+  border: 1.5px solid var(--border-strong, var(--border));
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.logout-btn :deep(svg) {
+  color: inherit !important;
+}
+.logout-btn:focus-visible {
+  outline: var(--focus-ring);
+}
+.note-box {
+  margin: 4px 0 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface-muted);
+  line-height: 1.45;
 }
 .seg {
   display: grid;

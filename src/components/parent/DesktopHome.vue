@@ -7,7 +7,7 @@ import { locale, useT } from '../../composables/useT'
 import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, statusLevel } from '../../lib/childStatus'
 import { formatClock } from '../../lib/format'
-import { initial, tintToken, colorToken, AVATAR_COLORS } from '../../lib/avatar'
+import { initial, tintToken, colorToken, memberColor } from '../../lib/avatar'
 import { shortDuration } from '../../lib/sosTime'
 import { children, loadChildren, selectChild } from '../../store/children'
 import { canManage, family } from '../../store/family'
@@ -204,7 +204,7 @@ watch(() => children.items, (items) => { if (menuFor.value && !items.some((c) =>
       </section>
       <RouterLink v-else-if="members.length" class="card receivers" :to="{ name: 'famille' }">
         <span class="stack" aria-hidden="true">
-          <ChildAvatar v-for="(m, i) in members.slice(0, 3)" :key="m.userId" :name="m.name" :color="AVATAR_COLORS[i % AVATAR_COLORS.length]" :size="36" />
+          <ChildAvatar v-for="m in members.slice(0, 3)" :key="m.userId" :name="m.name" :color="memberColor(m.userId)" :size="36" />
         </span>
         <span class="pair-text"><strong>{{ d.sosReceivers(members.length) }}</strong><span>{{ family.data?.name }}</span></span>
       </RouterLink>

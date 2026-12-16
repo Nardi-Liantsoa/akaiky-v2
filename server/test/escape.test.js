@@ -135,7 +135,20 @@ test('status : mode de protection et nombre de contournements du jour par télé
   await ctx.db.query(`UPDATE child_devices SET protection = 'partial' WHERE id = $1`, [f.id])
   await escape(f.device, { kind: 'unpinned' })
   await escape(f.device, { kind: 'unpinned' })
+  await escape(f.device, { kind: 'power_menu' })
   d = (await status(f.owner, f.kid.id)).json().devices[0]
   assert.equal(d.protection, 'partial')
-  assert.equal(d.escapesToday, 2)
+  assert.equal(d.escapesToday, 2, 'le menu d\'arrêt refermé n\'est pas une sortie')
+})
+
+test('phone-days : une alerte « injoignable » du jour compte comme coupure', async () => {
+  const f = await familyWithDevice()
+  const beat = await native(ctx.app, 'POST', '/api/device/heartbeat', { token: f.device.accessToken, body: { batteryPct: 80, charging: false, network: 'wifi', simState: 'ready' } })
+  assert.equal(beat.statusCode, 200, beat.body)
+  const last = async () => (await call(ctx.app, 'GET', `/api/children/${f.kid.id}/phone-days`, { cookie: f.owner.cookie })).json().days.at(-1).state
+  assert.equal(await last(), 'reachable')
+  await ctx.db.query(
+    `INSERT INTO device_alerts(family_id, child_id, device_id, kind, opened_at, closed_at)
+     SELECT family_id, child_id, id, 'unreachable', now() - interval '10 minutes', now() FROM child_devices WHERE id = $1`, [f.id])
+  assert.equal(await last(), 'gaps')
 })

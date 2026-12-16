@@ -5,15 +5,18 @@ import { removeMember, setMemberRole, type FamilyMember, type FamilyRole } from 
 import { useConfirm } from '../../composables/useConfirm'
 import { useT } from '../../composables/useT'
 import { familyErrorText } from '../../lib/familyErrors'
-import { family, loadFamily } from '../../store/family'
+import { family, isLastOwner, loadFamily } from '../../store/family'
 import AppButton from '../ui/AppButton.vue'
 import ConfirmSheet from '../ui/ConfirmSheet.vue'
 import ChildAvatar from '../parent/ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
 import ChildSheet from '../parent/ChildSheet.vue'
 
 const emit = defineEmits<{ changed: [] }>()
 // describe : ce que permet le rôle, sous le nom (ordinateur, maquette web page 3).
-defineProps<{ describe?: boolean }>()
+// zoned : la zone sensible de la page porte « Quitter la famille » et son explication (NAR-320) :
+// pas de note « Seul parent principal » sous la liste.
+defineProps<{ describe?: boolean, zoned?: boolean }>()
 const t = useT()
 const busy = ref(false)
 const error = ref('')
@@ -26,7 +29,7 @@ const myRole = computed(() => family.data?.role)
 const canEdit = (m: FamilyMember) => !m.isMe && (myRole.value === 'owner' || (myRole.value === 'manager' && m.role !== 'owner'))
 // Le serveur refuse le départ du dernier owner (last_owner) : « Quitter » n'est pas proposé,
 // un texte dit quoi faire à la place (NAR-209).
-const lastOwner = computed(() => myRole.value === 'owner' && (family.data?.members.filter((m) => m.role === 'owner').length ?? 0) <= 1)
+const lastOwner = computed(isLastOwner)
 const canLeave = (m: FamilyMember) => m.isMe && !lastOwner.value
 const roleChoices = computed<FamilyRole[]>(() => myRole.value === 'owner' ? ['owner', 'manager', 'member'] : ['manager', 'member'])
 
@@ -69,6 +72,12 @@ function askRemove() {
   if (m) confirming.ask(m, row ? ({ currentTarget: row } as unknown as Event) : undefined)
 }
 const opens = (m: FamilyMember) => canEdit(m) || canLeave(m)
+// « Quitter la famille » de la zone sensible (NAR-320) : même confirmation que depuis la feuille du membre.
+function askLeave(e?: Event) {
+  const me = family.data?.members.find((m) => m.isMe)
+  if (me && canLeave(me)) confirming.ask(me, e)
+}
+defineExpose({ askLeave })
 function remove() {
   const m = confirming.target.value
   if (m) void run(() => removeMember(m.userId))
@@ -82,13 +91,13 @@ function remove() {
     <ul v-if="family.data" class="card members">
       <li v-for="m in family.data.members" :key="m.userId">
         <button v-if="opens(m)" type="button" class="row" aria-haspopup="dialog" :disabled="busy" @click="openSheet(m, $event)">
-          <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
+          <ChildAvatar :name="m.name" :color="memberColor(m.userId)" :size="40" />
           <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ `${t.family.roles[m.role]} · ${t.family.roleShort[m.role]}` }}</span></span>
           <span v-if="!describe" class="role">{{ t.family.roles[m.role] }}</span>
           <AppIcon class="chevron" name="chevron-right" :size="20" />
         </button>
         <span v-else class="row">
-          <ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="40" />
+          <ChildAvatar :name="m.name" :color="memberColor(m.userId)" :size="40" />
           <span class="who"><span class="name">{{ m.name }}</span><span v-if="m.isMe" class="me"> ({{ t.family.you }})</span><span v-if="describe" class="hint">{{ `${t.family.roles[m.role]} · ${t.family.roleShort[m.role]}` }}</span></span>
           <span v-if="!describe" class="role">{{ t.family.roles[m.role] }}</span>
         </span>
@@ -107,7 +116,7 @@ function remove() {
         <button type="button" class="remove-link" :disabled="busy" @click="askRemove"><AppIcon name="trash" :size="18" />{{ sheetFor.isMe ? t.family.leave : t.family.removeFrom(sheetFor.name) }}</button>
       </form>
     </ChildSheet>
-    <p v-if="family.data && lastOwner" class="help last-owner">{{ t.family.lastOwnerLeave }}</p>
+    <p v-if="family.data && lastOwner && !zoned" class="help last-owner">{{ t.family.lastOwnerLeave }}</p>
     <ConfirmSheet
       v-if="confirming.target.value" id="member-remove"
       :title="confirming.target.value.isMe ? t.family.leaveTitle : t.family.removeTitle(confirming.target.value.name)"

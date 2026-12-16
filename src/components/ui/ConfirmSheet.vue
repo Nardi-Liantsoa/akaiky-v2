@@ -32,6 +32,10 @@ const props = withDefaults(defineProps<{
   // Ton de l'action (NAR-263, maquette) : `danger` (retirer, supprimer) en rouge, `primary`
   // (reverrouiller) en vert, pastille de la même couleur.
   tone?: 'danger' | 'primary'
+  // Maquette « Famille et Mon compte réorganisés » (NAR-320) : « Action définitive. Seront effacés : » en
+  // rouge au-dessus de la liste (puces rouges), libellé du mot de passe sans phrase d'introduction.
+  itemsTitle?: string
+  passwordLabel?: string
 }>(), { items: () => [], lead: '', busy: false, error: '', requirePassword: false, opener: null, id: 'confirm-sheet', confirmIcon: undefined, tone: 'danger' })
 const emit = defineEmits<{ confirm: [password: string], close: [] }>()
 const t = useT()
@@ -62,14 +66,15 @@ watch(() => props.busy, (now, before) => {
     </template>
     <form :id="`${id}-form`" class="confirm" :aria-busy="busy" @submit.prevent="submit">
       <p v-if="lead" class="lead">{{ lead }}</p>
-      <ul v-if="items.length" class="items">
+      <p v-if="itemsTitle" class="items-title">{{ itemsTitle }}</p>
+      <ul v-if="items.length" class="items" :class="{ dots: itemsTitle }">
         <li v-for="item in items" :key="item">{{ item }}</li>
       </ul>
       <slot />
       <template v-if="requirePassword">
-        <p class="lead">{{ t.deletion.passwordLead }}</p>
+        <p v-if="!passwordLabel" class="lead">{{ t.deletion.passwordLead }}</p>
         <div ref="field" class="field">
-          <label :for="`${id}-password`">{{ t.deletion.passwordLabel }}</label>
+          <label :for="`${id}-password`">{{ passwordLabel ?? t.deletion.passwordLabel }}</label>
           <PasswordInput :id="`${id}-password`" v-model="password" autocomplete="current-password" />
         </div>
       </template>
@@ -118,6 +123,22 @@ watch(() => props.busy, (now, before) => {
 }
 .error {
   margin: 0 0 12px;
+}
+.items-title {
+  margin: 0 0 10px;
+  color: var(--danger);
+  font-weight: 900;
+}
+.items.dots {
+  padding-left: 22px;
+  line-height: 1.45;
+}
+.items.dots li {
+  margin-bottom: 8px;
+}
+.items.dots li::marker {
+  color: var(--danger);
+  font-size: 1.1em;
 }
 .actions {
   display: flex;
