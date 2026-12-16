@@ -14,6 +14,18 @@ import android.os.PersistableBundle
  */
 class AkaikyDeviceAdminReceiver : DeviceAdminReceiver() {
 
+    // Mode simple (NAR-319) : l'administrateur d'appareil (sans Device Owner) peut être retiré dans les
+    // réglages. Dès la demande, la famille est prévenue (une fois en 5 min, même si la demande aboutit).
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence? {
+        try { EscapeReporter.report(context, "admin_off") } catch (e: Exception) { android.util.Log.w("AkaikyEscape", "alerte non envoyée", e) }
+        return super.onDisableRequested(context, intent)
+    }
+
+    override fun onDisabled(context: Context, intent: Intent) {
+        try { EscapeReporter.report(context, "admin_off") } catch (e: Exception) { android.util.Log.w("AkaikyEscape", "alerte non envoyée", e) }
+        super.onDisabled(context, intent)
+    }
+
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
         @Suppress("DEPRECATION")
         val extras = intent.getParcelableExtra<PersistableBundle>(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)

@@ -27,11 +27,20 @@ class BackgroundStatusReceiver : BroadcastReceiver() {
                 Intent.ACTION_MY_PACKAGE_REPLACED -> ApkUpdate.onPackageReplaced(context)
             }
         } catch (e: Exception) { Log.w("AkaikyUpdate", "restriction non vérifiée", e) }
+        // Mode simple (NAR-319) : ce démarrage est vu (noté même téléphone non surveillé) ; un trou depuis
+        // le précédent noté = démarrage sans Akaiky (mode sans échec), signalé `unseen_boot`.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            try { EscapeReporter.checkBoots(context) } catch (e: Exception) { Log.w("AkaikyEscape", "démarrage non noté", e) }
+        }
         try {
             if (!BackgroundStatus.isEnabled(context)) return
             BackgroundStatus.ensureReceivers(context)
             when (intent.action) {
-                Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> BackgroundStatus.schedulePeriodic(context)
+                Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                    BackgroundStatus.schedulePeriodic(context)
+                    // Service permanent et ping de 30 s relancés (protection partielle seulement).
+                    ProtectionService.sync(context)
+                }
                 else -> BackgroundStatus.onSignal(context)
             }
         } catch (e: Exception) {

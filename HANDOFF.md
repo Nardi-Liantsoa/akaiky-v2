@@ -398,6 +398,35 @@ Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une
   de l'une peut faire voir à une autre un téléphone muet depuis plus de 2 min (60 s de pings perdus + 30 s + un lot) :
   fausse alerte « injoignable » possible, refermée au lot suivant. Le ping lit encore la
   base pour s'authentifier (une lecture par ping, sans écriture ni verrou de ligne).
+- **Mode simple, téléphone (NAR-319)** : ping de 30 s et alertes de contournement, protection partielle seulement
+  (téléphone sans Device Owner). Limites :
+  - **Batterie** : le service permanent tient un verrou de veille partiel (renouvelé à chaque tour) ; sans lui, en
+    veille profonde (Doze), le minuteur s'arrête et le serveur alerterait « injoignable » chaque nuit. Coût en batterie
+    **non mesuré** (émulateur seulement) : à relever sur un vrai téléphone sur 24 h.
+  - **Données** : ~3,7 Mo par jour **estimés** (pas mesurés) : 2 880 pings, ~1,3 Ko chacun avec la connexion TLS
+    réutilisée (requête ~280 o, réponse 204 ~730 o dont ~500 o d'en-têtes de sécurité, TCP et TLS). Une connexion
+    coupée entre deux pings (NAT d'opérateur, proxy de NosyHost à `keepAlive` court) refait la poignée de main TLS
+    (~5 Ko) : jusqu'à ~15 Mo par jour dans le pire cas. Piste : en-têtes de sécurité réduits sur les réponses 204.
+  - **Redémarrage forcé** (appui très long) : aucune diffusion, donc aucune alerte `shutdown` ; seule l'alerte
+    « injoignable » du serveur (2 min sans ping, 30 s de veille), et aucune si le téléphone revient en moins de 2 min.
+    Arrêt normal : `shutdown` envoyé pendant l'arrêt (4 s au plus).
+    Arrêt sur batterie vide (≤ 3 %, hors charge) : jamais signalé (le serveur dit « batterie vide probable »). L'envoi
+    de `shutdown` attend son tour derrière un envoi en cours sur le même fil : un réseau lent pendant une reprise d'alertes
+    en attente peut lui faire manquer ses 4 s.
+  - **Téléphone chiffré, jamais déverrouillé après démarrage** : l'app ne tourne pas avant le premier déverrouillage
+    (pas « direct boot aware ») : « injoignable » au bout de 2 min ; éteint avant tout déverrouillage, ce démarrage
+    compte comme non vu (`unseen_boot` au suivant).
+  - **Anti-doublon local** : un même type n'est pas renvoyé moins de 5 min après un envoi accepté (le serveur ne
+    notifie qu'une fois par 5 min) ; les répétitions dans ces 5 min ne sont pas notées au serveur.
+  - **Pertes vues au relevé** (permission, rôle d'appel, écran d'accueil, garde, administrateur) : vues au tour de
+    30 s ; garde et administrateur aussi aussitôt (`onUnbind`, `onDisableRequested`/`onDisabled`).
+  - **Jeton refusé (401)** : le ping s'arrête de passer et l'écran en réémet un au tour d'une minute suivant
+    (`needsToken`) ; téléphone sans l'app devant ni reprise : « injoignable » jusqu'à la prochaine ouverture.
+  - **Mode de protection dans le signal de l'écran** : un signal parti sans lui (relevé natif en échec) masque le
+    changement suivant jusqu'au signal périodique (15 min au plus) ; le natif, lui, l'envoie aussitôt.
+  - **Notification permanente** : Android 14+ permet de la balayer ; elle est remise aussitôt (`setDeleteIntent`).
+  - **Android 14 (type `specialUse`)** : vérifié sur l'émulateur API 27 seulement (kiosk34 occupé) ; à vérifier sur
+    Android 14+ (démarrage au `BOOT_COMPLETED`, notification balayée).
 - **Limiteurs en mémoire** (par IP, par adresse) : valables pour une seule instance.
   Ce qui protège un compte (garde de connexion, budgets MFA, quotas) est en base et
   tient à plusieurs instances.

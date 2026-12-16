@@ -36,6 +36,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Mode simple (NAR-319) : service permanent du ping de 30 s (type specialUse, APK hors Play Store). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -196,6 +198,18 @@
             android:name="mg.nosytech.akaiky.LocateService"
             android:exported="false"
             android:foregroundServiceType="location" />
+        <!-- Mode simple (NAR-319) : protection partielle seulement (jamais en Device Owner). Notification
+             fixe « Akaiky protège ce téléphone », ping de 30 s, arrêt du téléphone signalé. -->
+        <service
+            android:name="mg.nosytech.akaiky.ProtectionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Child safety: keeps the parental protection active and reports reachability every 30 seconds." />
+        </service>
+        <!-- Notification permanente balayée (Android 14+) : remise. Explicite, non exporté. -->
+        <receiver android:name="mg.nosytech.akaiky.ProtectionService$RenotifyReceiver" android:exported="false" />
         <!-- Garde du verrou (NAR-261) : activée une fois par le parent (Réglages → Accessibilité). -->
         <service
             android:name="mg.nosytech.akaiky.AkaikyGuardService"

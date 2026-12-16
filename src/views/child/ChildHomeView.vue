@@ -174,6 +174,10 @@ watch(() => [deviceConfig.config?.contacts, deviceConfig.config?.country, device
 watch(() => [t.value.child.locateNotice, t.value.child.locateChannel] as const, ([text, channel]) => {
   if (Capacitor.isNativePlatform()) void AkaikyLocation.setLocateNotice({ title: 'Akaiky', text, channel }).catch(() => {})
 }, { immediate: true })
+// Notification permanente du mode simple (NAR-319, protection partielle), même règle.
+watch(() => [t.value.child.protectionNoticeTitle, t.value.child.protectionNoticeText, t.value.child.protectionChannel] as const, ([title, text, channel]) => {
+  if (Capacitor.isNativePlatform()) void AkaikyBackground.setProtectionNotice({ title, text, channel }).catch(() => {})
+}, { immediate: true })
 
 // Applications autorisées (NAR-143). Inventaire du téléphone relu au passage à « appairé » et
 // à chaque reprise, envoyé au serveur seulement s'il a changé (empreinte). Liste du parent
@@ -208,8 +212,12 @@ async function launch(pkg: string) {
 const status = ref<DeviceStatus | null>(null)
 let statusTimer: ReturnType<typeof setInterval> | undefined
 async function readStatus(force = false) {
-  status.value = await AkaikyDevice.getStatus().catch(() => null)
-  if (state.value.kind === 'paired') void heartbeat.tick(status.value, { force })
+  // Mode de protection (NAR-319) lu sur la coque : coque antérieure, absent du signal.
+  const [s, bg] = await Promise.all([AkaikyDevice.getStatus().catch(() => null), AkaikyBackground.status().catch(() => null)])
+  status.value = s
+  if (state.value.kind === 'paired') void heartbeat.tick(status.value, { force, protection: bg?.protection })
+  // Jeton du natif refusé (ping en 401) : l'app reste épinglée devant, aucune reprise ne le réémettrait.
+  if (state.value.kind === 'paired' && bg?.needsToken) void backgroundStatus.ensure()
 }
 function stopStatus() { clearInterval(statusTimer); statusTimer = undefined }
 function startStatus() {

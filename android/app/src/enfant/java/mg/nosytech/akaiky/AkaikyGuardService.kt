@@ -44,6 +44,12 @@ class AkaikyGuardService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    // Garde coupée dans les réglages d'accessibilité (NAR-319) : famille prévenue aussitôt en mode simple.
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        try { EscapeReporter.report(applicationContext, "guard_off") } catch (e: Exception) { Log.w(TAG, "alerte non envoyée", e) }
+        return super.onUnbind(intent)
+    }
+
     companion object {
         private const val TAG = "AkaikyGuard"
 
@@ -54,10 +60,16 @@ class AkaikyGuardService : AccessibilityService() {
         }
 
         /** Garde activée dans les réglages d'accessibilité ET liée par le système (en marche). */
-        fun isEnabled(context: Context): Boolean {
+        /** Garde activée dans les réglages d'accessibilité, liée ou non par le système. */
+        fun isSwitchedOn(context: Context): Boolean {
             val me = ComponentName(context, AkaikyGuardService::class.java)
             val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            if (enabled.split(':').none { it.equals(me.flattenToString(), ignoreCase = true) }) return false
+            return enabled.split(':').any { it.equals(me.flattenToString(), ignoreCase = true) }
+        }
+
+        fun isEnabled(context: Context): Boolean {
+            val me = ComponentName(context, AkaikyGuardService::class.java)
+            if (!isSwitchedOn(context)) return false
             val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
             return am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
                 .any { it.resolveInfo?.serviceInfo?.let { s -> ComponentName(s.packageName, s.name) } == me }
