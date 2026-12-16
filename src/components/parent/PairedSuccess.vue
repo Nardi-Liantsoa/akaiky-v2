@@ -239,7 +239,7 @@ function start() {
   margin-top: 10px;
   padding: 16px;
   border-radius: 20px;
-  background: #fff;
+  background: var(--k-card, #fff);
 }
 .full h3 {
   margin: 0;
@@ -248,7 +248,7 @@ function start() {
 }
 .full p {
   margin: 0;
-  color: #464a55;
+  color: var(--k-soft, #464a55);
   font-size: 15px;
   line-height: 1.45;
 }
@@ -257,8 +257,8 @@ function start() {
   margin-top: 4px;
   border: 0;
   border-radius: 999px;
-  background: #ece6dc;
-  color: #1f2330;
+  background: var(--k-soft-fill, #ece6dc);
+  color: var(--k-ink, #1f2330);
   font: inherit;
   font-size: 16px;
   font-weight: 900;

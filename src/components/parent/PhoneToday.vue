@@ -41,7 +41,8 @@ const rows = computed(() => [
   ...props.events.map((e, i) => ({ key: `e-${e.at}-${e.kind}-${i}`, at: Date.parse(e.at), tone: eventTone(e.kind), text: sentence(e) })),
   ...(props.escapes ?? []).map((e, i) => ({ key: `x-${e.at}-${e.kind}-${i}`, at: Date.parse(e.at), tone: escapeTone(e.kind), text: Object.hasOwn(d.value.escapes, e.kind) ? d.value.escapes[e.kind] : '' }))
 ].filter((r) => r.text).sort((a, b) => b.at - a.at).map((r) => ({ ...r, time: formatClock(new Date(r.at)) })))
-const escapeCount = computed(() => (props.escapes ?? []).filter((e) => Object.hasOwn(d.value.escapes, e.kind)).length)
+// « N sorties » : les sorties réelles seules (rouge), jamais le menu d'arrêt refermé par la garde (même règle que `escapesToday`).
+const escapeCount = computed(() => (props.escapes ?? []).filter((e) => Object.hasOwn(d.value.escapes, e.kind) && escapeTone(e.kind) === 'bad').length)
 </script>
 
 <template>

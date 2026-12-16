@@ -1506,7 +1506,7 @@ const fr = {
       location: 'Localisation désactivée : sa position est indisponible.'
     },
     partial: {
-      badge: 'Protection partielle · mode simple', title: 'Ce que ce mode ne bloque pas',
+      badge: 'Protection partielle · mode simple', title: 'Ce que ce mode ne bloque pas', sep: '\u00a0: ',
       apps: 'Applications cachées', appsText: (name: string): string => `visibles si ${name} désépingle`,
       settings: 'Réglages', settingsText: 'refermés, mais un passage rapide reste possible',
       safeMode: 'Mode sans échec', safeModeText: 'Akaiky ne démarre pas, vous êtes prévenu',
@@ -2938,7 +2938,7 @@ const mg: Messages = {
       location: 'Maty ny fitadiavana toerana : tsy fantatra ny toerana misy azy.'
     },
     partial: {
-      badge: 'Fiarovana tsy feno · fomba tsotra', title: 'Izay tsy sakanan’ity fomba ity',
+      badge: 'Fiarovana tsy feno · fomba tsotra', title: 'Izay tsy sakanan’ity fomba ity', sep: '\u00a0: ',
       apps: 'Rindranasa miafina', appsText: (name: string): string => `hita raha manala ny fanindronana i ${name}`,
       settings: 'Fikirana', settingsText: 'hidiana indray, saingy mbola azo idirana vetivety',
       safeMode: 'Mode sans échec', safeModeText: 'tsy mandeha i Akaiky, ampahafantarina ianao',
@@ -4367,7 +4367,7 @@ const en: Messages = {
       location: 'Location off: their position is unavailable.'
     },
     partial: {
-      badge: 'Partial protection · simple mode', title: 'What this mode does not block',
+      badge: 'Partial protection · simple mode', title: 'What this mode does not block', sep: ': ',
       apps: 'Hidden apps', appsText: (name: string): string => `visible if ${name} unpins`,
       settings: 'Settings', settingsText: 'closed again, but a quick visit is still possible',
       safeMode: 'Safe mode', safeModeText: 'Akaiky does not start, you are alerted',

@@ -165,7 +165,8 @@ const events = ref<PhoneEvent[] | null>(null)
 // Contournements du mode simple (NAR-318) : absents d'un serveur antérieur (liste vide).
 const escapes = ref<EscapeEvent[]>([])
 const phoneDays = ref<{ day: string, state: PhoneDayState }[] | null>(null)
-watch(() => [props.childId, props.status?.statusAt] as const, async ([id]) => {
+// Un contournement (NAR-318) ne change pas `statusAt` : relu aussi quand leur nombre du jour change.
+watch(() => [props.childId, props.status?.statusAt, props.status?.escapesToday] as const, async ([id]) => {
   const [ev, days] = await Promise.all([getPhoneEvents(id).catch(() => null), getPhoneDays(id).catch(() => null)])
   if (id !== props.childId) return
   events.value = ev ? ev.events : null
@@ -235,10 +236,10 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
   <section v-if="partial" class="card not-blocked" :aria-labelledby="`nb-${device.id}`">
     <h2 :id="`nb-${device.id}`">{{ pd.partial.title }}</h2>
     <ul>
-      <li><strong>{{ pd.partial.apps }}</strong> : {{ pd.partial.appsText(childName) }}</li>
-      <li><strong>{{ pd.partial.settings }}</strong> : {{ pd.partial.settingsText }}</li>
-      <li><strong>{{ pd.partial.safeMode }}</strong> : {{ pd.partial.safeModeText }}</li>
-      <li><strong>{{ pd.partial.uninstall }}</strong> : {{ pd.partial.uninstallText }}</li>
+      <li><strong>{{ pd.partial.apps }}</strong>{{ pd.partial.sep }}{{ pd.partial.appsText(childName) }}</li>
+      <li><strong>{{ pd.partial.settings }}</strong>{{ pd.partial.sep }}{{ pd.partial.settingsText }}</li>
+      <li><strong>{{ pd.partial.safeMode }}</strong>{{ pd.partial.sep }}{{ pd.partial.safeModeText }}</li>
+      <li><strong>{{ pd.partial.uninstall }}</strong>{{ pd.partial.sep }}{{ pd.partial.uninstallText }}</li>
     </ul>
   </section>
   <template v-if="partial">
@@ -321,7 +322,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
   min-height: 56px;
   border: 0;
   border-radius: 999px;
-  background: #206b4a;
+  background: var(--k-green, #206b4a);
   color: #fff;
   font: inherit;
   font-size: 17px;

@@ -67,6 +67,8 @@ async function refreshDevices(quiet = false) {
       // Le QR vient de servir : il n'est plus valable, on le retire.
       justPaired.value = true
       pairingMode.value = false
+      // Relevés de l'ancien téléphone (retiré par l'appairage) : jamais le mode du nouveau (NAR-318).
+      status.value = []
       void loadStatus()
       qr.value = ''
       expiresAt.value = ''
@@ -204,7 +206,7 @@ watch(childId, () => {
     <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
     <template v-else-if="linkedView && justPaired">
       <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
-      <PairedSuccess :child="child" :partial="status.some(isPartial)" @dismiss="justPaired = false" @full-protection="toFullProtection" />
+      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="toFullProtection" />
     </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>

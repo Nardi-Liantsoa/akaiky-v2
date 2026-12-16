@@ -88,7 +88,7 @@ test('« Son téléphone » : badge, ce que le mode ne bloque pas, contournement
     'Désinstallation : freinée, pas empêchée'
   ])
   const today = page.getByRole('region', { name: 'Aujourd’hui' })
-  await expect(today).toContainText('3 sorties')
+  await expect(today).toContainText('2 sorties')
   await expect(today.getByRole('listitem')).toHaveText([
     /16:10\s*Mode sans échec/, /16:02\s*App désépinglée/, /14:40\s*Menu d’arrêt ouvert/, /07:30\s*Débranché/
   ])
