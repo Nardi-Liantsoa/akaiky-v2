@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { intentForPush, pushActionOf, sosScreenAction } from './pushRoute'
+import { ESCAPE_PUSH_KINDS, intentForPush, pushActionOf, routeForPush, sosScreenAction } from './pushRoute'
+import { ESCAPE_KINDS } from '../api/devices'
 
 const SOS = '6f1c2b1e-0000-4000-8000-0000000005a1'
 const MSG = '6f1c2b1e-0000-4000-8000-0000000000aa'
@@ -41,5 +42,28 @@ describe('boutons des notifications (NAR-311)', () => {
     expect(sosScreenAction('call')).toBe('call')
     expect(sosScreenAction(['coming'])).toBe('coming')
     for (const bad of ['read', 'handle', undefined, null, ['x']]) expect(sosScreenAction(bad)).toBeNull()
+  })
+})
+
+describe('mode simple : injoignable et contournements (NAR-318)', () => {
+  const types = ['unreachable', 'unreachable_battery', ...ESCAPE_KINDS.map((k) => `escape_${k}`)]
+  it('ouvrent « Son téléphone » de l\'enfant de la notification', () => {
+    for (const type of types) expect(routeForPush({ type, id: KID }), type).toEqual({ name: 'telephone', params: { id: KID } })
+  })
+  it('identifiant absent ou mal formé : accueil, jamais une URL', () => {
+    for (const type of types) {
+      expect(routeForPush({ type }), type).toEqual({ name: 'espace' })
+      expect(routeForPush({ type, id: '../../admin' }), type).toEqual({ name: 'espace' })
+    }
+  })
+  it('liste fermée : un type voisin inconnu va à l\'accueil', () => {
+    expect(routeForPush({ type: 'escape_jailbreak', id: KID })).toEqual({ name: 'espace' })
+    expect(routeForPush({ type: 'escape_', id: KID })).toEqual({ name: 'espace' })
+  })
+  it('aucun bouton pour ces types', () => {
+    expect(pushActionOf({ type: 'escape_unpinned', id: KID }, 'call')).toBeNull()
+  })
+  it('même liste que l\'API (ESCAPE_KINDS)', () => {
+    expect([...ESCAPE_PUSH_KINDS]).toEqual([...ESCAPE_KINDS])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { airplaneState, batteryState, eventTone, formatBytes, netTile, storageLevel, storageUsed, toFix } from './phoneState'
+import { airplaneState, batteryState, escapeTone, eventTone, formatBytes, netTile, storageLevel, storageUsed, toFix } from './phoneState'
 import type { PhoneEvent } from '../api/devices'
 
 const ev = (kind: PhoneEvent['kind']): PhoneEvent => ({ kind, at: '2026-12-11T10:00:00Z', pct: null, minutes: null, carrier: null, source: null })
@@ -65,5 +65,13 @@ describe('phoneState (NAR-313)', () => {
     expect(toFix({ powerSaver: true, locationEnabled: false })).toEqual(['powerSaver', 'location'])
     expect(toFix({ powerSaver: false, locationEnabled: true })).toEqual([])
     expect(toFix({ powerSaver: null, locationEnabled: null })).toEqual([])
+  })
+})
+
+describe('contournements (NAR-318)', () => {
+  it('rouge une sortie réelle, orange une tentative refermée', () => {
+    expect(escapeTone('unpinned')).toBe('bad')
+    expect(escapeTone('safe_mode_attempt')).toBe('bad')
+    expect(escapeTone('power_menu')).toBe('warn')
   })
 })

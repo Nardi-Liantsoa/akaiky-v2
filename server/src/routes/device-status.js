@@ -275,7 +275,9 @@ export async function childStatusRoutes(app) {
     const { rows: devices } = await db.query(
       `SELECT id, model, battery_pct, charging, network, sim_state, status_at, charging_source, battery_full, wifi_quality,
               carrier, mobile_gen, signal_bars, ringer_mode, airplane_mode, airplane_since, storage_free_bytes,
-              storage_total_bytes, power_saver, location_enabled, app_version, os_version FROM child_devices
+              storage_total_bytes, power_saver, location_enabled, app_version, os_version, protection,
+              (SELECT count(*)::int FROM device_escape_events e WHERE e.device_id = child_devices.id
+                 AND e.day = (now() AT TIME ZONE 'Indian/Antananarivo')::date) AS escapes_today FROM child_devices
         WHERE child_id = $1 AND family_id = $2 AND revoked_at IS NULL ORDER BY created_at, id`, [child.id, own.familyId])
     const { rows: alerts } = devices.length ? await db.query(
       `SELECT device_id, kind, opened_at FROM device_alerts
@@ -312,6 +314,9 @@ export async function childStatusRoutes(app) {
         locationEnabled: d.location_enabled,
         appVersion: d.app_version,
         osVersion: d.os_version,
+        // Mode simple (NAR-318) : 'partial' = protégé sans Device Owner ; contournements du jour de Madagascar.
+        protection: d.protection,
+        escapesToday: d.escapes_today,
         alerts: alerts.filter((a) => a.device_id === d.id).map((a) => ({ kind: a.kind, openedAt: a.opened_at }))
       }))
     }
@@ -320,6 +325,7 @@ export async function childStatusRoutes(app) {
   // `day`, « today » (défaut) ou une date AAAA-MM-JJ des 30 derniers jours (rétention), jour de
   // Madagascar. Tous les téléphones de l'enfant (un téléphone remplacé dans la journée compris), les
   // plus récents d'abord, 50 au plus ; jamais le repère `seen`. Champ par champ : ni famille ni téléphone.
+  // `escapes` (NAR-318) : contournements du mode simple du même jour (`device_escape_events`).
   app.get('/children/:id/phone-events', async (req) => {
     const q = req.query ?? {}
     const keys = Object.keys(q)
@@ -341,7 +347,17 @@ export async function childStatusRoutes(app) {
       `SELECT kind, at, pct, minutes, carrier, source FROM device_status_events
         WHERE child_id = $1 AND family_id = $2 AND kind <> 'seen' AND day = $3::date
         ORDER BY at DESC, id LIMIT 50`, [child.id, own.familyId, span.day])
-    return { day: span.day, events: rows.map((r) => ({ kind: r.kind, at: r.at, pct: r.pct, minutes: r.minutes, carrier: r.carrier, source: r.source })) }
+    // Contournements du mode simple (NAR-318), à part : un écran antérieur les ignore au lieu d'afficher
+    // une ligne sans texte. Même jour, plus récents d'abord, 50 au plus ; type et heure seulement.
+    const { rows: escapes } = await db.query(
+      `SELECT kind, at FROM device_escape_events
+        WHERE child_id = $1 AND family_id = $2 AND day = $3::date
+        ORDER BY at DESC, id LIMIT 50`, [child.id, own.familyId, span.day])
+    return {
+      day: span.day,
+      events: rows.map((r) => ({ kind: r.kind, at: r.at, pct: r.pct, minutes: r.minutes, carrier: r.carrier, source: r.source })),
+      escapes: escapes.map((r) => ({ kind: r.kind, at: r.at }))
+    }
   })
 
   // « Toujours joignable ? » (NAR-313) : les 12 derniers jours de Madagascar, du plus ancien à

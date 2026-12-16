@@ -49,7 +49,7 @@ test('signal détaillé : relevés gardés et rendus champ par champ ; coque ant
   assert.equal((await beat(device, { ...OK, ...FULL })).statusCode, 200)
   const d = (await status(member, kid.id)).json().devices[0]
   assert.deepEqual({ ...d, id: undefined, statusAt: undefined, alerts: undefined },
-    { id: undefined, statusAt: undefined, alerts: undefined, model: 'Pixel 3a', ...OK, ...FULL, airplaneSince: null })
+    { id: undefined, statusAt: undefined, alerts: undefined, model: 'Pixel 3a', ...OK, ...FULL, airplaneSince: null, protection: 'full', escapesToday: 0 })
   // Coque antérieure (les quatre champs seuls) : les relevés détaillés restent.
   assert.equal((await beat(device, OK)).statusCode, 200)
   const again = (await status(owner, kid.id)).json().devices[0]
@@ -152,7 +152,7 @@ test('phone-events : paramètres, isolation, jour choisi', async () => {
   const today = (await events(owner, kid.id, '?day=today')).json()
   assert.deepEqual(today.events.map((e) => e.kind), ['plugged'])
   const yesterday = new Date(Date.parse(`${today.day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
-  assert.deepEqual((await events(owner, kid.id, `?day=${yesterday}`)).json(), { day: yesterday, events: [] })
+  assert.deepEqual((await events(owner, kid.id, `?day=${yesterday}`)).json(), { day: yesterday, events: [], escapes: [] })
   assert.equal((await events(owner, kid.id, `?day=${today.day}`)).json().events.length, 1)
   // Le repère « seen » n'est jamais rendu.
   const { rows } = await ctx.db.query(`SELECT count(*)::int AS n FROM device_status_events WHERE device_id = $1 AND kind = 'seen'`, [device.device.id])

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
-import { getChildStatus, type AlertKind } from '../../api/devices'
+import { getChildStatus, hasSilentAlert, type AlertKind } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
 import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, statusLevel } from '../../lib/childStatus'
@@ -72,7 +72,7 @@ const sosFor = (c: Child) => activeSosFor(c.id)
 watch(() => children.items.map((c) => c.id).join(','), () => { void loadAlerts() }, { immediate: true })
 function pick(id: string) { picked.value = id; selectChild(id) }
 const unlinked = computed(() => sorted.value.filter((c) => !c.phoneLastSeenAt))
-const silent = (c: Child) => !!alertsFor[c.id]?.includes('silent')
+const silent = (c: Child) => hasSilentAlert(alertsFor[c.id])
 // Durée depuis le dernier passage : en jours au-delà d'un jour (« depuis 8 jours »).
 function since(c: Child): string {
   const ms = now.value.getTime() - Date.parse(c.phoneLastSeenAt ?? '')

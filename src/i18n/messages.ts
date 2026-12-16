@@ -359,14 +359,16 @@ const fr = {
     faulty: 'en défaut',
     simChip: { ready: 'SIM OK', absent: 'Sans SIM', locked: 'SIM verrouillée', unknown: 'SIM ?' },
     // Conseil après « Signalé il y a … » dans le bandeau d'alerte (maquette 01).
-    hints: { battery_low: 'Pensez à lui rappeler de charger.', sim_absent: 'Vérifiez la carte SIM du téléphone.', silent: 'Le téléphone est peut-être éteint ou sans réseau.' },
+    hints: { battery_low: 'Pensez à lui rappeler de charger.', sim_absent: 'Vérifiez la carte SIM du téléphone.', silent: 'Le téléphone est peut-être éteint ou sans réseau.', unreachable: 'Aucun signal depuis 2 minutes : éteint, sans réseau ou batterie vide.' },
     noSignal: 'Pas encore de nouvelles du téléphone',
     alerts: {
       // Sans le prénom, déjà en tête de la carte (NAR-192).
       battery_low: 'Batterie faible',
       sim_absent: 'Pas de carte SIM',
-      silent: 'Le téléphone ne répond plus'
+      silent: 'Le téléphone ne répond plus',
+      unreachable: 'Le téléphone ne répond plus'
     },
+    partial: { badge: 'Protection partielle', escapes: (n: number): string => `${n} sortie${n > 1 ? 's' : ''}` },
     since: (when: string) => `Signalé ${when}`,
     // « +N » d'un bandeau d'alertes regroupées (NAR-193), lu après « +N ».
     moreAlerts: (n: number): string => (n === 1 ? 'autre alerte' : 'autres alertes'),
@@ -1410,7 +1412,11 @@ const fr = {
       schedules: 'Ses horaires d’école',
       done: 'fait',
       start: 'Commencer',
-      seePhone: 'Voir son téléphone'
+      seePhone: 'Voir son téléphone',
+      partialBadge: 'Protection partielle · mode simple',
+      partialTitle: 'Pour tout bloquer',
+      partialText: 'Mode sans échec, désinstallation, autres applications : seule la protection complète les ferme. Elle réinitialise le téléphone.',
+      fullButton: 'Passer en protection complète'
     },
     contactsEmpty: {
       title: 'Personne ne peut encore l’appeler',
@@ -1477,6 +1483,20 @@ const fr = {
     fix: {
       title: 'À régler sur son téléphone', powerSaver: 'Économie de batterie active : les signaux peuvent arriver en retard.',
       location: 'Localisation désactivée : sa position est indisponible.'
+    },
+    partial: {
+      badge: 'Protection partielle · mode simple', title: 'Ce que ce mode ne bloque pas',
+      apps: 'Applications cachées', appsText: (name: string): string => `visibles si ${name} désépingle`,
+      settings: 'Réglages', settingsText: 'refermés, mais un passage rapide reste possible',
+      safeMode: 'Mode sans échec', safeModeText: 'Akaiky ne démarre pas, vous êtes prévenu',
+      uninstall: 'Désinstallation', uninstallText: 'freinée, pas empêchée',
+      full: 'Passer en protection complète', fullSub: 'Réinitialise le téléphone · environ 15 min'
+    },
+    escapes: {
+      unpinned: 'App désépinglée', launcher_changed: 'Écran d’accueil changé', guard_off: 'Protection des réglages coupée',
+      admin_off: 'Administrateur de l’appareil retiré', power_menu: 'Menu d’arrêt ouvert', safe_mode_attempt: 'Mode sans échec',
+      shutdown: 'Téléphone éteint', unseen_boot: 'Redémarrage non vu', permission_lost: 'Autorisation retirée à Akaiky',
+      role_lost: 'Filtrage des appels retiré'
     },
     today: 'Aujourd’hui', nothingToday: 'Rien à signaler aujourd’hui.',
     events: {
@@ -1819,13 +1839,15 @@ const mg: Messages = {
     sims: { ready: 'Misy', absent: 'Tsy misy', locked: 'Mihidy', unknown: 'Tsy fantatra' },
     faulty: 'misy olana',
     simChip: { ready: 'SIM OK', absent: 'Tsy misy SIM', locked: 'SIM mihidy', unknown: 'SIM ?' },
-    hints: { battery_low: 'Ampahatsiahivo azy ny hameno ny bateria.', sim_absent: 'Jereo ny karatra SIM ao amin’ny finday.', silent: 'Mety maty na tsy misy tambajotra ny finday.' },
+    hints: { battery_low: 'Ampahatsiahivo azy ny hameno ny bateria.', sim_absent: 'Jereo ny karatra SIM ao amin’ny finday.', silent: 'Mety maty na tsy misy tambajotra ny finday.', unreachable: 'Tsy nisy famantarana nandritra ny 2 minitra : maty, tsy misy tambajotra na lany ny bateria.' },
     noSignal: 'Mbola tsy nisy vaovao avy amin’ny finday',
     alerts: {
       battery_low: 'Efa ho lany ny bateria',
       sim_absent: 'Tsy misy karatra SIM',
-      silent: 'Tsy mamaly intsony ny finday'
+      silent: 'Tsy mamaly intsony ny finday',
+      unreachable: 'Tsy mamaly intsony ny finday'
     },
+    partial: { badge: 'Fiarovana tsy feno', escapes: (n: number): string => `fivoahana ${n}` },
     since: (when: string) => `Voamarika ${when}`,
     moreAlerts: (_n: number) => 'fampitandremana hafa', // Tsy misy endrika maro amin'ny teny malagasy.
     loadError: 'Tsy azo jerena amin’izao ny toetry ny finday.',
@@ -2803,7 +2825,11 @@ const mg: Messages = {
       schedules: 'Ny ora fianarany',
       done: 'vita',
       start: 'Hanomboka',
-      seePhone: 'Jereo ny findainy'
+      seePhone: 'Jereo ny findainy',
+      partialBadge: 'Fiarovana tsy feno · fomba tsotra',
+      partialTitle: 'Hanakanana ny zava-drehetra',
+      partialText: 'Mode sans échec, famafana, rindranasa hafa : ny fiarovana feno ihany no manakana azy ireo. Averiny amin’ny toetrany tany am-boalohany ny finday.',
+      fullButton: 'Hampiasa ny fiarovana feno'
     },
     contactsEmpty: {
       title: 'Mbola tsy misy afaka miantso azy',
@@ -2868,6 +2894,20 @@ const mg: Messages = {
     fix: {
       title: 'Amboary ao amin’ny findainy', powerSaver: 'Mandeha ny fitsitsiana bateria : mety ho tara ny famantarana.',
       location: 'Maty ny fitadiavana toerana : tsy fantatra ny toerana misy azy.'
+    },
+    partial: {
+      badge: 'Fiarovana tsy feno · fomba tsotra', title: 'Izay tsy sakanan’ity fomba ity',
+      apps: 'Rindranasa miafina', appsText: (name: string): string => `hita raha manala ny fanindronana i ${name}`,
+      settings: 'Fikirana', settingsText: 'hidiana indray, saingy mbola azo idirana vetivety',
+      safeMode: 'Mode sans échec', safeModeText: 'tsy mandeha i Akaiky, ampahafantarina ianao',
+      uninstall: 'Famafana', uninstallText: 'sakanana kely, tsy voasakana tanteraka',
+      full: 'Hampiasa ny fiarovana feno', fullSub: 'Averina amin’ny toetrany voalohany ny finday · 15 min eo ho eo'
+    },
+    escapes: {
+      unpinned: 'Nesorina ny fanindronana ny app', launcher_changed: 'Novaina ny efijery fandraisana', guard_off: 'Novonoina ny fiarovana ny fikirana',
+      admin_off: 'Nesorina ny mpitantana ny fitaovana', power_menu: 'Nosokafana ny menu famonoana', safe_mode_attempt: 'Mode sans échec',
+      shutdown: 'Novonoina ny finday', unseen_boot: 'Nisokatra indray tsy hita', permission_lost: 'Nesorina ny alalan’i Akaiky',
+      role_lost: 'Nesorina ny sivana antso'
     },
     today: 'Androany', nothingToday: 'Tsy nisy zava-nitranga androany.',
     events: {
@@ -3208,13 +3248,15 @@ const en: Messages = {
     sims: { ready: 'Inserted', absent: 'Missing', locked: 'Locked', unknown: 'Unknown' },
     faulty: 'problem',
     simChip: { ready: 'SIM OK', absent: 'No SIM', locked: 'SIM locked', unknown: 'SIM ?' },
-    hints: { battery_low: 'Remind them to charge it.', sim_absent: 'Check the phone’s SIM card.', silent: 'The phone may be off or out of signal.' },
+    hints: { battery_low: 'Remind them to charge it.', sim_absent: 'Check the phone’s SIM card.', silent: 'The phone may be off or out of signal.', unreachable: 'No signal for 2 minutes: off, no network or flat battery.' },
     noSignal: 'No news from the phone yet',
     alerts: {
       battery_low: 'Low battery',
       sim_absent: 'No SIM card',
-      silent: 'Phone not responding'
+      silent: 'Phone not responding',
+      unreachable: 'Phone not responding'
     },
+    partial: { badge: 'Partial protection', escapes: (n: number): string => `${n} exit${n > 1 ? 's' : ''}` },
     since: (when: string) => `Reported ${when}`,
     moreAlerts: (n: number) => (n === 1 ? 'more alert' : 'more alerts'),
     loadError: 'Phone status unavailable right now.',
@@ -4191,7 +4233,11 @@ const en: Messages = {
       schedules: 'School hours',
       done: 'done',
       start: 'Start',
-      seePhone: 'See the phone'
+      seePhone: 'See the phone',
+      partialBadge: 'Partial protection · simple mode',
+      partialTitle: 'To block everything',
+      partialText: 'Safe mode, uninstalling, other apps: only full protection closes them. It resets the phone.',
+      fullButton: 'Switch to full protection'
     },
     contactsEmpty: {
       title: 'No one can call yet',
@@ -4256,6 +4302,20 @@ const en: Messages = {
     fix: {
       title: 'To change on their phone', powerSaver: 'Battery saver on: signals may arrive late.',
       location: 'Location off: their position is unavailable.'
+    },
+    partial: {
+      badge: 'Partial protection · simple mode', title: 'What this mode does not block',
+      apps: 'Hidden apps', appsText: (name: string): string => `visible if ${name} unpins`,
+      settings: 'Settings', settingsText: 'closed again, but a quick visit is still possible',
+      safeMode: 'Safe mode', safeModeText: 'Akaiky does not start, you are alerted',
+      uninstall: 'Uninstalling', uninstallText: 'slowed down, not prevented',
+      full: 'Switch to full protection', fullSub: 'Resets the phone · about 15 min'
+    },
+    escapes: {
+      unpinned: 'App unpinned', launcher_changed: 'Home screen changed', guard_off: 'Settings protection turned off',
+      admin_off: 'Device admin removed', power_menu: 'Power menu opened', safe_mode_attempt: 'Safe mode',
+      shutdown: 'Phone turned off', unseen_boot: 'Restart not seen', permission_lost: 'Permission removed from Akaiky',
+      role_lost: 'Call filtering removed'
     },
     today: 'Today', nothingToday: 'Nothing to report today.',
     events: {

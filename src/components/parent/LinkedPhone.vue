@@ -3,7 +3,7 @@ import ChildAvatar from './ChildAvatar.vue'
 import { RouterLink } from 'vue-router'
 import { children } from '../../store/children'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { getPhoneDays, getPhoneEvents, refreshChildStatus, type ChildDevice, type DeviceStatusInfo, type PhoneDayState, type PhoneEvent } from '../../api/devices'
+import { getPhoneDays, getPhoneEvents, isPartial, refreshChildStatus, type ChildDevice, type DeviceStatusInfo, type EscapeEvent, type PhoneDayState, type PhoneEvent } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
 import { formatClock, formatShortDay } from '../../lib/format'
 import AppIcon from '../ui/AppIcon.vue'
@@ -162,11 +162,14 @@ const footer = computed(() => {
 // « Aujourd'hui » et « Toujours joignable ? » (NAR-313), relus à chaque nouveau signal. Serveur antérieur
 // (route absente) : « Aujourd'hui » caché, la bande des jours actifs comme avant.
 const events = ref<PhoneEvent[] | null>(null)
+// Contournements du mode simple (NAR-318) : absents d'un serveur antérieur (liste vide).
+const escapes = ref<EscapeEvent[]>([])
 const phoneDays = ref<{ day: string, state: PhoneDayState }[] | null>(null)
 watch(() => [props.childId, props.status?.statusAt] as const, async ([id]) => {
   const [ev, days] = await Promise.all([getPhoneEvents(id).catch(() => null), getPhoneDays(id).catch(() => null)])
   if (id !== props.childId) return
   events.value = ev ? ev.events : null
+  escapes.value = ev?.escapes ?? []
   phoneDays.value = days ? days.days : null
 }, { immediate: true })
 const dayLabel = (day: string) => formatShortDay(`${day}T12:00:00Z`, locale.value)
@@ -177,6 +180,9 @@ watch(() => props.childId, async (id) => {
   const usage = await getUsage(id).catch(() => null)
   if (usage && id === props.childId) activeDays.value = usage.activeDays
 }, { immediate: true })
+// Mode simple (NAR-318, maquette 5 « Proposé · Son téléphone ») : le mode est toujours dit, avec la liste honnête de
+// ce qu'il ne bloque pas et le chemin vers la protection complète (réinitialisation + QR, le parcours existant).
+const partial = computed(() => isPartial(props.status))
 const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'online' ? 'amber' : 'warn') : `st-${shown.value}`))
 </script>
 
@@ -198,6 +204,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
       <span class="v-sub">{{ verdictSub }}</span>
       <span v-if="verdictNote" class="v-note">{{ verdictNote }}</span>
       <span v-if="st.extra.includes('sim') && !showAirplane" class="v-chip">{{ s2.plusSim }}</span>
+      <span v-if="partial" class="v-partial" data-testid="partial-badge"><AppIcon name="shield" :size="16" />{{ pd.partial.badge }}</span>
       <span v-if="st.state === 'sos'" class="v-actions">
         <a v-if="childPhone" class="v-btn solid" :href="`tel:${childPhone}`">{{ s2.call }}</a>
         <RouterLink class="v-btn ghost" :to="{ name: 'position', params: { id: childId } }">{{ s2.seePosition }}</RouterLink>
@@ -225,7 +232,20 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
     <p class="fix-head"><AppIcon name="storage-full" :size="20" />{{ pd.storage.infoTitle(storageFull) }}</p>
     <p>{{ pd.storage.infoText }}</p>
   </section>
-  <PhoneToday v-if="events" :events="events" />
+  <section v-if="partial" class="card not-blocked" :aria-labelledby="`nb-${device.id}`">
+    <h2 :id="`nb-${device.id}`">{{ pd.partial.title }}</h2>
+    <ul>
+      <li><strong>{{ pd.partial.apps }}</strong> : {{ pd.partial.appsText(childName) }}</li>
+      <li><strong>{{ pd.partial.settings }}</strong> : {{ pd.partial.settingsText }}</li>
+      <li><strong>{{ pd.partial.safeMode }}</strong> : {{ pd.partial.safeModeText }}</li>
+      <li><strong>{{ pd.partial.uninstall }}</strong> : {{ pd.partial.uninstallText }}</li>
+    </ul>
+  </section>
+  <template v-if="partial">
+    <button type="button" class="full-btn" @click="emit('pairOther')">{{ pd.partial.full }}</button>
+    <p class="full-sub">{{ pd.partial.fullSub }}</p>
+  </template>
+  <PhoneToday v-if="events" :events="events" :escapes="escapes" />
   <section class="card days" :aria-label="p.alwaysReachable">
     <p class="d-head"><strong>{{ p.alwaysReachable }}</strong><span>{{ t.children.card.lastDays(12) }}</span></p>
     <template v-if="phoneDays">
@@ -257,6 +277,64 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
 </template>
 
 <style scoped>
+/* Mode simple (NAR-318, maquette 5). */
+.v-partial {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--k-butter, #fbf1dc);
+  color: var(--k-gold-ink, #6b4300);
+  font-size: 14px;
+  font-weight: 800;
+}
+.v-partial :deep(svg) {
+  color: inherit !important;
+}
+.not-blocked {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 22px;
+}
+.not-blocked h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+.not-blocked ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.not-blocked li::marker {
+  color: var(--k-red-ink, #c2412c);
+}
+.full-btn {
+  min-height: 56px;
+  border: 0;
+  border-radius: 999px;
+  background: #206b4a;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.full-sub {
+  margin: -4px 0 0;
+  color: var(--k-soft, #464a55);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
 /* Canvas, board 26 (NAR-304). */
 /* NAR-313 : mode avion, carte du haut en pêche (sans Wi-Fi) ou en beurre (avec Wi-Fi). */
 .verdict.amber {

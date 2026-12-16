@@ -1,4 +1,4 @@
-import type { AlertKind } from '../api/devices'
+import { hasSilentAlert, type AlertKind } from '../api/devices'
 
 // État du téléphone de l'enfant, une seule règle pour la carte de l'accueil et « Son téléphone » (décision
 // utilisateur du 12/12/2026), et ses pastilles (PDF « Pastille de statut – propositions », 12/12/2026).
@@ -25,10 +25,12 @@ export function phoneState(o: PhoneInput): { state: PhoneState, extra: ('sim')[]
   if (o.parentOffline) return { state: 'parentOffline', extra: [] }
   if (!o.alerts || !o.lastSeenAt) return { state: 'unknown', extra: [] }
   const quietMs = o.now - o.lastSeenAt
-  if (o.alerts.includes('silent') || quietMs >= ONLINE_MS) {
+  // `unreachable` (protection partielle, 2 min sans ping) : même sens que le silence.
+  const silent = hasSilentAlert(o.alerts)
+  if (silent || quietMs >= ONLINE_MS) {
     // Silence après une batterie presque vide : cause probable, bien moins inquiétante.
     if (o.batteryPct != null && o.batteryPct < 5 && !o.charging) return { state: 'dead', extra: [] }
-    return { state: o.alerts.includes('silent') || quietMs >= LOST_MS ? 'lost' : 'quiet', extra: [] }
+    return { state: silent || quietMs >= LOST_MS ? 'lost' : 'quiet', extra: [] }
   }
   const sim = o.alerts.includes('sim_absent')
   if (o.alerts.includes('battery_low')) {

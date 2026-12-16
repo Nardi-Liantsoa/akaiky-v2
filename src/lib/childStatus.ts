@@ -1,4 +1,4 @@
-import type { AlertKind } from '../api/devices'
+import { hasSilentAlert, type AlertKind } from '../api/devices'
 import type { Messages, Locale } from '../i18n/messages'
 import { dayKey, formatClock, formatDay } from './format'
 
@@ -6,7 +6,7 @@ import { dayKey, formatClock, formatDay } from './format'
 // quatre niveaux (couleur, icône et texte), puis l'heure du dernier passage du téléphone.
 //   ok    : téléphone relié, aucune alerte ouverte (« Tout va bien ») ;
 //   warn  : batterie faible ou carte SIM absente ;
-//   alert : le téléphone ne répond plus (silence) ;
+//   alert : le téléphone ne répond plus (silence, ou injoignable en protection partielle) ;
 //   none  : aucun téléphone relié.
 export type StatusLevel = 'ok' | 'warn' | 'alert' | 'none'
 
@@ -23,7 +23,7 @@ const seenDate = (lastSeenAt: string | null): Date | null => {
 export function statusLevel(lastSeenAt: string | null, alerts: readonly AlertKind[] | null): StatusLevel | null {
   if (!seenDate(lastSeenAt)) return 'none'
   if (!alerts) return null
-  if (alerts.includes('silent')) return 'alert'
+  if (hasSilentAlert(alerts)) return 'alert'
   if (alerts.includes('battery_low') || alerts.includes('sim_absent')) return 'warn'
   return 'ok'
 }

@@ -22,7 +22,11 @@ export const listDevices = (childId: string) => api.get<ChildDevice[]>(`${child(
 export const revokeDevice = (id: string) => api.post<{ ok: true }>(`/devices/${encodeURIComponent(id)}/revoke`, {})
 
 // État du téléphone de l'enfant (NAR-147) : derniers relevés et alertes ouvertes.
-export type AlertKind = 'battery_low' | 'sim_absent' | 'silent'
+// `unreachable` (NAR-316) : téléphone en protection partielle muet depuis 2 min, même sens que `silent`.
+export type AlertKind = 'battery_low' | 'sim_absent' | 'silent' | 'unreachable'
+// Ne répond plus : `silent` (60 min) ou, en protection partielle, `unreachable` (2 min).
+export const isSilentAlert = (kind: AlertKind) => kind === 'silent' || kind === 'unreachable'
+export const hasSilentAlert = (alerts: readonly AlertKind[] | null | undefined) => !!alerts?.some(isSilentAlert)
 export interface DeviceStatusInfo {
   id: string
   model: string | null
@@ -50,12 +54,23 @@ export interface DeviceStatusInfo {
   locationEnabled?: boolean | null
   appVersion?: string | null
   osVersion?: string | null
+  // Mode simple (NAR-318) : 'partial' = protégé sans Device Owner ; absent d'un serveur antérieur
+  // (= 'full'). Contournements notés aujourd'hui (jour de Madagascar).
+  protection?: 'full' | 'partial'
+  escapesToday?: number
 }
+export const isPartial = (s: Pick<DeviceStatusInfo, 'protection'> | null | undefined) => s?.protection === 'partial'
 // Ce qui a changé sur le téléphone aujourd'hui (NAR-313), déduit par le serveur ; les plus récents d'abord.
 export type PhoneEventKind = 'plugged' | 'unplugged' | 'battery_low' | 'wifi_lost' | 'wifi_back' | 'sim_removed' | 'sim_back'
   | 'airplane_on' | 'airplane_off' | 'silent_on' | 'silent_off' | 'gap'
 export interface PhoneEvent { kind: PhoneEventKind, at: string, pct: number | null, minutes: number | null, carrier: string | null, source: 'ac' | 'usb' | 'wireless' | null }
-export const getPhoneEvents = (childId: string) => api.get<{ day: string, events: PhoneEvent[] }>(`${child(childId)}/phone-events?day=today`)
+// Contournements du mode simple (NAR-318, `device_escape_events`) : type et heure seuls ; absents d'un serveur antérieur.
+export type EscapeKind = 'unpinned' | 'launcher_changed' | 'guard_off' | 'admin_off' | 'power_menu' | 'safe_mode_attempt'
+  | 'shutdown' | 'unseen_boot' | 'permission_lost' | 'role_lost'
+export const ESCAPE_KINDS: readonly EscapeKind[] = ['unpinned', 'launcher_changed', 'guard_off', 'admin_off', 'power_menu', 'safe_mode_attempt',
+  'shutdown', 'unseen_boot', 'permission_lost', 'role_lost']
+export interface EscapeEvent { kind: EscapeKind, at: string }
+export const getPhoneEvents = (childId: string) => api.get<{ day: string, events: PhoneEvent[], escapes?: EscapeEvent[] }>(`${child(childId)}/phone-events?day=today`)
 // « Toujours joignable ? » (NAR-313) : 12 derniers jours de Madagascar, du plus ancien à aujourd'hui.
 export type PhoneDayState = 'reachable' | 'gaps' | 'silent' | 'none'
 export const getPhoneDays = (childId: string) => api.get<{ days: { day: string, state: PhoneDayState }[] }>(`${child(childId)}/phone-days`)

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { PhoneEvent } from '../../api/devices'
+import type { EscapeEvent, PhoneEvent } from '../../api/devices'
 import { useT } from '../../composables/useT'
 import { formatClock } from '../../lib/format'
-import { eventTone } from '../../lib/phoneState'
+import { escapeTone, eventTone } from '../../lib/phoneState'
 
 // « Aujourd'hui » de « Son téléphone » (NAR-313) : ce qui a changé sur le téléphone depuis minuit
 // (heure de Madagascar), le plus récent en haut, une phrase et un point de couleur par événement.
-const props = defineProps<{ events: PhoneEvent[] }>()
+// Mode simple (NAR-318, maquette 7) : les contournements du jour s'y mêlent à leur heure, et leur nombre en tête.
+const props = defineProps<{ events: PhoneEvent[], escapes?: EscapeEvent[] }>()
 const t = useT()
 const d = computed(() => t.value.phoneDetail)
 
@@ -36,12 +37,19 @@ function sentence(e: PhoneEvent): string {
   }
   return ''
 }
-const rows = computed(() => props.events.map((e, i) => ({ key: `${e.at}-${e.kind}-${i}`, time: formatClock(new Date(e.at)), tone: eventTone(e.kind), text: sentence(e) })))
+const rows = computed(() => [
+  ...props.events.map((e, i) => ({ key: `e-${e.at}-${e.kind}-${i}`, at: Date.parse(e.at), tone: eventTone(e.kind), text: sentence(e) })),
+  ...(props.escapes ?? []).map((e, i) => ({ key: `x-${e.at}-${e.kind}-${i}`, at: Date.parse(e.at), tone: escapeTone(e.kind), text: Object.hasOwn(d.value.escapes, e.kind) ? d.value.escapes[e.kind] : '' }))
+].filter((r) => r.text).sort((a, b) => b.at - a.at).map((r) => ({ ...r, time: formatClock(new Date(r.at)) })))
+const escapeCount = computed(() => (props.escapes ?? []).filter((e) => Object.hasOwn(d.value.escapes, e.kind)).length)
 </script>
 
 <template>
   <section class="card today" :aria-label="d.today">
-    <h2>{{ d.today }}</h2>
+    <div class="head">
+      <h2>{{ d.today }}</h2>
+      <span v-if="escapeCount" class="count">{{ t.phoneState.partial.escapes(escapeCount) }}</span>
+    </div>
     <p v-if="!rows.length" class="empty">{{ d.nothingToday }}</p>
     <ol v-else>
       <li v-for="r in rows" :key="r.key">
@@ -61,8 +69,23 @@ const rows = computed(() => props.events.map((e, i) => ({ key: `${e.at}-${e.kind
   padding: 16px 18px;
   border-radius: 22px;
 }
-h2 {
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0 0 6px;
+}
+.count {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--k-red-soft, #fbe7e1);
+  color: var(--k-red-deep-ink, #a3261b);
+  font-size: 14px;
+  font-weight: 900;
+}
+h2 {
+  margin: 0;
   font-size: 17px;
   font-weight: 900;
 }

@@ -86,3 +86,56 @@ test('textes : prénom seul, trois langues, notification ordinaire privée (pas 
     }
   }
 })
+
+// Lecture côté parent (NAR-318) : « Aujourd'hui » de « Son téléphone » et badge du mode.
+const phoneEvents = (u, childId, qs = '') => call(ctx.app, 'GET', `/api/children/${childId}/phone-events${qs}`, { cookie: u.cookie })
+const status = (u, childId) => call(ctx.app, 'GET', `/api/children/${childId}/status`, { cookie: u.cookie })
+
+test('phone-events : contournements du jour, plus récents d\'abord, type et heure seuls ; autre famille 404', async () => {
+  const f = await familyWithDevice()
+  const other = await familyWithDevice('Rasoa')
+  await escape(f.device, { kind: 'unpinned' })
+  await escape(f.device, { kind: 'safe_mode_attempt' })
+  await escape(other.device, { kind: 'shutdown' })
+  // Un contournement d'hier n'apparaît pas dans « today ».
+  await ctx.db.query(
+    `INSERT INTO device_escape_events(family_id, child_id, device_id, kind, notified, at, day)
+     SELECT family_id, child_id, id, 'guard_off', true, now() - interval '1 day', ((now() - interval '1 day') AT TIME ZONE 'Indian/Antananarivo')::date
+       FROM child_devices WHERE id = $1`, [f.id])
+  const res = await phoneEvents(f.owner, f.kid.id)
+  assert.equal(res.statusCode, 200, res.body)
+  const { escapes, events: ev } = res.json()
+  assert.deepEqual(escapes.map((e) => e.kind), ['safe_mode_attempt', 'unpinned'])
+  for (const e of escapes) assert.deepEqual(Object.keys(e).sort(), ['at', 'kind'])
+  assert.ok(Array.isArray(ev))
+  // Le jour d'hier les rend.
+  const yesterday = new Date(Date.parse(`${res.json().day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  assert.deepEqual((await phoneEvents(f.owner, f.kid.id, `?day=${yesterday}`)).json().escapes.map((e) => e.kind), ['guard_off'])
+  // Un membre d'une autre famille ne les lit jamais.
+  assert.equal((await phoneEvents(other.owner, f.kid.id)).statusCode, 404)
+  assert.deepEqual((await phoneEvents(other.owner, other.kid.id)).json().escapes.map((e) => e.kind), ['shutdown'])
+})
+
+test('phone-events : lus par tout membre (contact compris)', async () => {
+  const f = await familyWithDevice()
+  await escape(f.device, { kind: 'power_menu' })
+  const member = await newUser(ctx)
+  const familyId = (await ctx.db.query('SELECT family_id FROM children WHERE id = $1', [f.kid.id])).rows[0].family_id
+  await ctx.db.query(`INSERT INTO memberships(family_id, user_id, role) VALUES ($1, $2, 'member')`, [familyId, member.id])
+  const res = await phoneEvents(member, f.kid.id)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().escapes.map((e) => e.kind), ['power_menu'])
+})
+
+test('status : mode de protection et nombre de contournements du jour par téléphone', async () => {
+  const f = await familyWithDevice()
+  let d = (await status(f.owner, f.kid.id)).json().devices[0]
+  assert.equal(d.protection, 'full')
+  assert.equal(d.escapesToday, 0)
+  await ctx.db.query(`UPDATE child_devices SET protection = 'partial' WHERE id = $1`, [f.id])
+  await escape(f.device, { kind: 'unpinned' })
+  await escape(f.device, { kind: 'unpinned' })
+  d = (await status(f.owner, f.kid.id)).json().devices[0]
+  assert.equal(d.protection, 'partial')
+  assert.equal(d.escapesToday, 2)
+})

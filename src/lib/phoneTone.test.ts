@@ -32,3 +32,11 @@ describe('phoneState', () => {
     expect(phoneState({ ...base, alerts: null }).state).toBe('unknown')
   })
 })
+
+describe('protection partielle : injoignable (NAR-318)', () => {
+  it('unreachable vaut le silence, même vu il y a une minute', () => {
+    expect(phoneState({ ...base, alerts: ['unreachable'] }).state).toBe('lost')
+    expect(phoneState({ ...base, alerts: ['unreachable'], batteryPct: 3 }).state).toBe('dead')
+    expect(phoneTone({ ...base, alerts: ['unreachable'] })).toBe('lost')
+  })
+})
