@@ -43,7 +43,7 @@ test('contact : ni invitation ni gestion des autres, seulement « Quitter »', a
   const asMember = { ...FAMILY, role: 'member', members: [{ ...FAMILY.members[0], isMe: false, name: 'Hanta' }, { userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
   await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: asMember }) })
   await page.goto('/espace/famille')
-  await expect(page.getByRole('heading', { name: 'Membres · 2' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Membres', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Inviter un proche' })).toHaveCount(0)
   // Seule sa propre ligne s'ouvre : « Quitter la famille », sans choix de rôle.
   await expect(page.locator('.members button.row')).toHaveCount(1)
@@ -74,9 +74,9 @@ test('owner : changer un rôle, retirer en deux temps ; devenu seul owner, « Qu
   await page.getByRole('dialog').getByRole('button', { name: 'Retirer Rivo de la famille' }).click()
   await page.getByRole('button', { name: 'Confirmer le retrait' }).click()
   await expect(page.getByText('Rivo')).toHaveCount(0)
-  // NAR-209 : le serveur refuserait ce départ (last_owner), il n'est plus proposé.
-  await expect(page.getByRole('button', { name: 'Quitter la famille' })).toHaveCount(0)
-  await expect(page.getByText('Seul parent principal : pour partir, cédez ce rôle ou supprimez la famille.')).toBeVisible()
+  // NAR-209 : le serveur refuserait ce départ (last_owner) ; NAR-320 : grisé dans la zone sensible, avec l'explication.
+  await expect(page.getByRole('button', { name: 'Quitter la famille' })).toBeDisabled()
+  await expect(page.getByText('Vous êtes le seul parent principal : cédez d’abord ce rôle à un autre adulte.')).toBeVisible()
 })
 
 test('owner qui n’est pas le seul : « Quitter » proposé, sans l’explication', async ({ page }) => {

@@ -81,3 +81,6 @@ export function setFamilyName(name: string) {
 }
 
 export const canManage = () => family.data?.role === 'owner' || family.data?.role === 'manager'
+// Seul parent principal : le serveur refuse son départ (last_owner). Une seule règle pour la liste
+// des membres et la zone sensible (NAR-320).
+export const isLastOwner = () => family.data?.role === 'owner' && family.data.members.filter((m) => m.role === 'owner').length <= 1

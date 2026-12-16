@@ -168,3 +168,67 @@ test('quitter la famille : titre et conséquences propres au départ', async ({ 
   await expect(own).toBeFocused()
   expect(calls.some((r) => r.method() === 'DELETE')).toBe(false)
 })
+
+// NAR-320 : Famille et Mon compte réorganisés (téléphone).
+test('seul parent principal : « Quitter » grisé et expliqué, suppression du compte grisée avec l’encadré', async ({ page }) => {
+  await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/families/me/invitations': () => ({ body: [] }), 'GET /api/auth/security': () => ({ body: { devices: [], mfaEnabled: false, recoveryCodesRemaining: 0 } }), 'GET /api/auth/app-sessions': () => ({ body: [] }) })
+  await page.goto('/espace/famille')
+  const zone = page.getByRole('region', { name: 'Zone sensible' })
+  await expect(zone.getByRole('button', { name: 'Quitter la famille' })).toBeDisabled()
+  await expect(zone).toContainText('Vous êtes le seul parent principal : cédez d’abord ce rôle à un autre adulte.')
+  await expect(page.getByText('Seul parent principal : pour partir')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Mon compte' }).click()
+  const danger = page.getByRole('region', { name: 'Zone de danger' })
+  await expect(danger).toContainText('Vous êtes le seul parent principal de Famille Rabe')
+  await expect(danger.getByRole('button', { name: 'Supprimer mon compte…' })).toBeDisabled()
+})
+
+test('contact : « Quitter la famille » de la zone sensible ouvre la confirmation du départ, sans suppression proposée', async ({ page }) => {
+  const asMember = { ...FAMILY, role: 'member', members: [{ ...FAMILY.members[0], isMe: false, name: 'Hanta' }, { userId: USER.id, name: USER.name, role: 'member', isMe: true }] }
+  const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: asMember }) })
+  await page.goto('/espace/famille')
+  const zone = page.getByRole('region', { name: 'Zone sensible' })
+  await expect(zone.getByRole('button', { name: /Supprimer la famille/ })).toHaveCount(0)
+  await zone.getByRole('button', { name: 'Quitter la famille' }).click()
+  await expect(confirmSheet(page, 'Quitter la famille ?')).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(calls.some((r) => r.method() === 'DELETE')).toBe(false)
+})
+
+test('supprimer la famille : feuille de la maquette, « Exporter les données d’abord » ouvre l’export', async ({ page }) => {
+  const calls = await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/families/me/invitations': () => ({ body: [] }) })
+  await page.goto('/espace/famille')
+  await page.getByRole('region', { name: 'Zone sensible' }).getByRole('button', { name: 'Supprimer la famille…' }).click()
+  const sheet = confirmSheet(page, 'Supprimer Famille Rabe ?')
+  await expect(sheet.getByText('Action définitive. Seront effacés :')).toBeVisible()
+  await expect(sheet.getByLabel('Mot de passe pour confirmer')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Supprimer définitivement' })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Exporter les données d’abord' }).click()
+  await expect(confirmSheet(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Données de la famille' })).toBeVisible()
+  expect(calls.some((r) => r.method() === 'DELETE')).toBe(false)
+})
+
+test('renommer : feuille du bas, compteur, « Enregistrer » grisé tant que le nom ne change pas', async ({ page }) => {
+  await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/families/me/invitations': () => ({ body: [] }) })
+  await page.goto('/espace/famille')
+  await page.getByRole('button', { name: 'Renommer' }).click()
+  const save = page.getByRole('button', { name: 'Enregistrer' })
+  await expect(page.getByText('Visible par tous les membres')).toBeVisible()
+  await expect(page.getByText('12/80')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await page.getByLabel('Nom de la famille').fill('Rabe')
+  await expect(page.getByText('4/80')).toBeVisible()
+  await expect(save).toBeEnabled()
+})
+
+test('parent principal avec un autre : suppression du compte grisée (le serveur la refuse), « Quitter » permis', async ({ page }) => {
+  const twoOwners = { ...FAMILY, members: [...FAMILY.members, { userId: '6f1c2b1e-0000-4000-8000-000000000002', name: 'Bob', role: 'owner', isMe: false }] }
+  await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: twoOwners }), 'GET /api/families/me/invitations': () => ({ body: [] }), 'GET /api/auth/security': () => ({ body: { devices: [], mfaEnabled: false, recoveryCodesRemaining: 0 } }), 'GET /api/auth/app-sessions': () => ({ body: [] }) })
+  await page.goto('/espace/famille')
+  await expect(page.getByRole('region', { name: 'Zone sensible' }).getByRole('button', { name: 'Quitter la famille' })).toBeEnabled()
+  await page.goto('/espace/compte/securite')
+  const danger = page.getByRole('region', { name: 'Zone de danger' })
+  await expect(danger).toContainText('Vous êtes parent principal de Famille Rabe : cédez ce rôle avant de supprimer votre compte.')
+  await expect(danger.getByRole('button', { name: 'Supprimer mon compte…' })).toBeDisabled()
+})
