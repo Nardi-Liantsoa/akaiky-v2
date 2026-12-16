@@ -587,9 +587,13 @@ async function sendTest() {
   font-weight: 800;
 }
 .icons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.icons .ic {
+  width: 100%;
+  height: 52px;
 }
 .ic {
   display: grid;
