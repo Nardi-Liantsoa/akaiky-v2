@@ -23,7 +23,7 @@ class AkaikyDeviceAdminReceiver : DeviceAdminReceiver() {
         context.getString(R.string.device_admin_disable_warning)
 
     override fun onDisabled(context: Context, intent: Intent) {
-        if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)
+        if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)
     }
 
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {

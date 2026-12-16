@@ -78,12 +78,19 @@ class AkaikyGuardService : AccessibilityService() {
         // Boîte d'épinglage : cherchée à chaque tour des 5 s qui suivent la demande (elle n'envoie pas
         // toujours d'événement de fenêtre).
         if (!pinned && GuardPolicy.shouldConfirmPin(GuardPolicy.SYSTEM_UI, pinAgo(now))) confirmPin()
-        if (!Kiosk.isArmed(app)) { wasPinned = false; return KioskPolicy.PIN_POLL_MS }
+        if (!Kiosk.isArmed(app)) {
+            wasPinned = false
+            // Épinglée sans verrou voulu (« OK » touché après le délai de l'assistant) : défait.
+            if (pinned && (pinAgo(now) ?: Long.MAX_VALUE) > LATE_PIN_MS) Kiosk.unpin(app)
+            // Pas encore protégé : lecture lente, sauf pendant une demande d'épinglage.
+            return if (GuardPolicy.shouldConfirmPin(GuardPolicy.SYSTEM_UI, pinAgo(now))) KioskPolicy.PIN_POLL_MS else IDLE_POLL_MS
+        }
         val inputs = Kiosk.pinInputs(app)
         if (wasPinned && !inputs.pinned && !inputs.parentWindow && inputs.inCall != true && inputs.exit == KioskPolicy.Exit.NONE && !inputs.sos) {
             ProtectionEvents.report(app, ProtectionEvents.Kind.UNPINNED)
         }
         wasPinned = inputs.pinned
+        if (inputs.pinned) Kiosk.notePinned()
         when (KioskPolicy.partialPin(inputs)) {
             KioskPolicy.PinAction.PIN -> Kiosk.repin(app)
             KioskPolicy.PinAction.UNPIN -> Kiosk.unpin(app)
@@ -123,6 +130,7 @@ class AkaikyGuardService : AccessibilityService() {
             dialers = dialers(app),
             sincePowerMenuMs = powerMenuAt.takeIf { it > 0 }?.let { now - it },
             inCall = Kiosk.inCall(app),
+            sos = Kiosk.sosActive(),
         )
         // Texte lu seulement pour une boîte générique du paquet `android` (« mode sans échec »).
         val text = if (pkg == "android") event.text.joinToString(" ") else null
@@ -202,6 +210,8 @@ class AkaikyGuardService : AccessibilityService() {
         private const val TAG = "AkaikyGuard"
         /** Hors mode simple, ou verrou non voulu : relecture lente. */
         private const val IDLE_POLL_MS = 2_000L
+        /** Épinglée sans verrou voulu plus de 12 s après la demande (au-delà des 10 s de KioskPlugin.pin) : défaite. */
+        private const val LATE_PIN_MS = 12_000L
         /** Bornes du parcours d'une fenêtre de l'interface système. */
         private const val MAX_DEPTH = 12
         private const val MAX_NODES = 200

@@ -680,7 +680,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   verrou voulu → épinglée. Relue toutes les 200 ms par la garde (essais espacés de 4 s : chaque essai recrée la boîte de confirmation), à chaque reprise de l'app et à
   chaque changement d'état des appels (`KioskPlugin`, sans la garde). **Appels** : jamais `ACTION_CALL` épinglée ;
   `Kiosk.exitForCall` note une sortie (`CALL` 30 s, `EMERGENCY` 2 min, horloge monotone et démarrage ; un appel vu en
-  cours la consomme), désépingle par l'activité (un service n'a pas `stopLockTask`, `SosService` passe par elle), puis
+  cours consomme la sortie `CALL`, celle des secours tient ses 2 min), désépingle par l'activité (un service n'a pas `stopLockTask`, `SosService` passe par elle), puis
   appel par `TelecomManager.placeCall` (filtre des sorties compris) ou composeur des secours 300 ms après. **Garde**
   (`GuardPolicy.partialAction`) : jamais l'app, l'écran d'appel, le composeur d'urgence ni le rappel d'urgence (noms
   exacts) ; referme (retour arrière) menu d'arrêt (classe « globalactions »), « mode sans échec » (`android.app.AlertDialog`
@@ -697,7 +697,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   « toujours », notifications), « Paramètres restreints » (13+, mis en avant avant la garde), batterie, rôles d'appel ;
   chaque étape relue sur le téléphone (`AkaikyKiosk.protection`) et ouverte par `openProtectionStep`, téléphone ouvert
   seulement ; épinglage en un appui (`AkaikyKiosk.pin`, armé seulement s'il tient dans les 10 s ; exige les étapes
-  exigées et le code parent connu ; en mode simple le verrou ne s'arme jamais seul) ; épinglage coupé ou en échec :
+  exigées et le code parent connu ; en mode simple le verrou ne s'arme jamais seul, `arm` n'y fait rien ; depuis la
+  sortie du parent, il la referme ; « OK » touché après les 10 s : défait par la garde ; « Libérer » retire aussi
+  l'administrateur d'appareil) ; épinglage coupé ou en échec :
   message, `openPinningSettings`, guide manuel. Accueil : badge « Protection partielle », carte « Protection en pause »
   pendant la sortie (maquettes 03, 04). Pas d'applications autorisées en mode simple. Contournements (`unpinned`,
   `guard_off`, `admin_off`, `power_menu`, `safe_mode_attempt`) passés à `ProtectionEvents.report` (journal seulement ;

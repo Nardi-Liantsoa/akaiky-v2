@@ -204,6 +204,8 @@ object Kiosk {
             // Mode simple : l'app se désépingle elle-même, rien d'autre n'a été posé.
             clearExit(context)
             if (activity != null && isInLockTask(context)) safely("fin de l'épinglage") { activity.stopLockTask() }
+            // Libéré : redevenu un téléphone ordinaire, l'administrateur d'appareil (désinstallation) est retiré.
+            safely("administrateur") { dpm(context).removeActiveAdmin(admin(context)) }
             return
         }
         val dpm = dpm(context)
@@ -290,6 +292,14 @@ object Kiosk {
     /** Dernier épinglage demandé par l'app (horloge monotone) : la garde ne touche la boîte qu'après lui. */
     @Volatile var pinRequestedAt = 0L
         private set
+    /** Dernier essai d'épinglage encore sans réponse (0 : aucun, ou épinglage tenu depuis) : espace les essais. */
+    @Volatile private var pendingPinAt = 0L
+
+    /** Épinglage tenu (garde) : le prochain désépinglage est suivi d'un essai immédiat, sans attendre 4 s. */
+    fun notePinned() { pendingPinAt = 0L }
+
+    /** Dernière fois que la garde a ramené l'app pour l'épingler (sans `startLockTask`, donc sans boîte). */
+    @Volatile private var broughtAt = 0L
 
     /** Sortie pour appel du mode simple, gardée avec le démarrage (horloge monotone). */
     fun exit(context: Context): KioskPolicy.Exit {
@@ -349,14 +359,16 @@ object Kiosk {
     /** `startLockTask()` sans Device Owner : Android demande « Épingler l'application ? », la garde touche « OK ». */
     private fun startPin(activity: Activity) {
         val now = SystemClock.elapsedRealtime()
-        if (!KioskPolicy.mayRetryPin(pinRequestedAt, now)) return
+        if (!KioskPolicy.mayRetryPin(pendingPinAt, now)) return
         pinRequestedAt = now
+        pendingPinAt = now
         safely("épinglage") { activity.startLockTask() }
     }
 
     /** Épinglage demandé par l'assistant (un appui), avant que le verrou soit voulu. */
     fun pinNow(activity: Activity) {
         pinRequestedAt = SystemClock.elapsedRealtime()
+        pendingPinAt = pinRequestedAt
         activity.startLockTask()
     }
 
@@ -366,13 +378,15 @@ object Kiosk {
      */
     fun repin(context: Context) {
         val now = SystemClock.elapsedRealtime()
-        if (!KioskPolicy.mayRetryPin(pinRequestedAt, now)) return
+        if (!KioskPolicy.mayRetryPin(pendingPinAt, now)) return
         val activity = liveActivity()
         if (activity != null && activityResumed) {
             activity.runOnUiThread { if (KioskPolicy.partialPin(pinInputs(context)) == KioskPolicy.PinAction.PIN) startPin(activity) }
         } else {
-            // Ramenée devant : sa reprise épingle (enforce) ; l'essai suivant attend 4 s (boîte de confirmation).
-            pinRequestedAt = now
+            // Ramenée devant : sa reprise épingle aussitôt (enforce) ; pinRequestedAt n'est pas touché (aucune
+            // boîte demandée), la garde ne ramène l'app qu'une fois par seconde.
+            if (now - broughtAt in 0 until BRING_BACK_MS) return
+            broughtAt = now
             bringToFront(context)
         }
     }
@@ -387,6 +401,9 @@ object Kiosk {
     fun needsCallExit(context: Context): Boolean = isPartial(context) && isArmed(context) && !isUnlocked(context)
 
     private const val UNPIN_SETTLE_MS = 300L
+    private const val BRING_BACK_MS = 1_000L
+    /** Épinglée sans activité vivante (recréation) : l'app est ramenée, désépinglage réessayé. */
+    private const val UNPIN_TRIES = 5
 
     /**
      * Sortie pour appel (NAR-315, règles 2 et 4) : notée d'abord (rien ne ré-épingle pendant ce temps),
@@ -399,12 +416,22 @@ object Kiosk {
         if (!needsCallExit(context)) { then(); return }
         val main = Handler(Looper.getMainLooper())
         beginExit(context, exit)
-        main.post {
-            val pinned = isInLockTask(context)
+        fun attempt(left: Int) {
+            if (!isInLockTask(context)) { then(); return }
             val activity = liveActivity()
-            if (pinned && activity != null) safely("fin de l'épinglage") { activity.stopLockTask() }
-            if (pinned) main.postDelayed(then, UNPIN_SETTLE_MS) else then()
+            if (activity != null) {
+                safely("fin de l'épinglage") { activity.stopLockTask() }
+                main.postDelayed(then, UNPIN_SETTLE_MS)
+            } else if (left > 0) {
+                // Activité en recréation, tâche encore épinglée : le composeur serait refusé sans erreur.
+                bringToFront(context)
+                main.postDelayed({ attempt(left - 1) }, UNPIN_SETTLE_MS)
+            } else {
+                Log.w("AkaikyKiosk", "Désépinglage impossible : appel lancé quand même")
+                then()
+            }
         }
+        main.post { attempt(UNPIN_TRIES) }
     }
 
     /** Réglage « Épinglage d'application » ; null si illisible (clé cachée, propre au constructeur). */

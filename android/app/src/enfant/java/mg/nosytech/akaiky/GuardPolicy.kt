@@ -57,7 +57,8 @@ object GuardPolicy {
 
     /** Repli sur le texte du bouton, seulement dans une boîte de l'interface système qui parle d'épinglage. */
     private val PIN_BUTTON_TEXTS = setOf("got it", "ok", "compris", "j'ai compris")
-    private val PIN_BOX_HINTS = listOf("pin", "épingl", "epingl")
+    // Phrases entières (jamais « pin » seul : « SIM PIN », « spinner »).
+    private val PIN_BOX_HINTS = listOf("app is pinned", "screen is pinned", "pin app", "pin this app", "épingl", "epingl")
 
     /** Boîte touchée par la garde seulement dans les 5 s qui suivent un épinglage demandé par l'app. */
     const val PIN_CONFIRM_WINDOW_MS = 5_000L
@@ -117,6 +118,8 @@ object GuardPolicy {
         val sincePowerMenuMs: Long?,
         /** Appel en cours (sonnerie comprise) ; null si illisible. */
         val inCall: Boolean? = null,
+        /** SOS en cours : le composeur (secours prérempli, appels de la cascade) n'est jamais recouvert. */
+        val sos: Boolean = false,
     )
 
     /**
@@ -139,7 +142,7 @@ object GuardPolicy {
         // Telecom (choix de la carte SIM, codes MMI) : laissés, jamais ramenés par-dessus un appel.
         if (pkg == SYSTEM_UI || pkg == "android" || pkg in TELEPHONY) return Action.NONE
         if (ctx.pinned) return Action.NONE
-        if (ctx.exit == KioskPolicy.Exit.EMERGENCY && pkg in ctx.dialers) return Action.NONE
+        if ((ctx.exit == KioskPolicy.Exit.EMERGENCY || ctx.sos) && pkg in ctx.dialers) return Action.NONE
         // Appel en cours ou qui démarre (sortie pour appel) : seules les activités du composeur (clavier,
         // « Ajouter un appel ») ramènent l'app ; ses autres fenêtres (sonnerie en surimpression, boîtes,
         // vues sans activité) restent, jamais l'app ramenée par-dessus un appel (émulateur Android 14 :

@@ -168,7 +168,7 @@ object KioskPolicy {
         else Exit.NONE
 
     /** Appel vu en cours : la sortie pour appel a servi, l'appel la tient ; sa fin ré-épingle. */
-    fun nextExit(exit: Exit, inCall: Boolean?): Exit = if (inCall == true) Exit.NONE else exit
+    fun nextExit(exit: Exit, inCall: Boolean?): Exit = if (inCall == true && exit == Exit.CALL) Exit.NONE else exit
 
     /**
      * Lecture toutes les 200 ms (le désépinglage n'envoie pas toujours d'événement) ; essais espacés de

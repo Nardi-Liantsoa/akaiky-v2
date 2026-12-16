@@ -164,7 +164,8 @@ class KioskPolicyTest {
 
     @Test fun appelVuConsommeLaSortie() {
         assertEquals(KioskPolicy.Exit.NONE, KioskPolicy.nextExit(KioskPolicy.Exit.CALL, inCall = true))
-        assertEquals(KioskPolicy.Exit.NONE, KioskPolicy.nextExit(KioskPolicy.Exit.EMERGENCY, inCall = true))
+        // Secours : la sortie tient ses 2 min, même si un appel de la cascade est encore en ligne.
+        assertEquals(KioskPolicy.Exit.EMERGENCY, KioskPolicy.nextExit(KioskPolicy.Exit.EMERGENCY, inCall = true))
         assertEquals(KioskPolicy.Exit.CALL, KioskPolicy.nextExit(KioskPolicy.Exit.CALL, inCall = false))
         assertEquals("illisible : la sortie tient jusqu'à son échéance", KioskPolicy.Exit.EMERGENCY, KioskPolicy.nextExit(KioskPolicy.Exit.EMERGENCY, inCall = null))
     }

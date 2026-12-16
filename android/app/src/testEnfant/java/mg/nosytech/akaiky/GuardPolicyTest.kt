@@ -120,6 +120,12 @@ class GuardPolicyTest {
         assertEquals("autre app pendant l'appel", bring, partial("com.example.jeu", "android.widget.FrameLayout", pinned = false, inCall = true))
     }
 
+    @Test fun sosLaisseLeComposeur() {
+        val p = GuardPolicy.Partial(true, false, KioskPolicy.Exit.NONE, own, dialers, null, inCall = false, sos = true)
+        assertEquals("composeur des secours pendant un SOS", none, GuardPolicy.partialAction("com.google.android.dialer", "com.android.dialer.main.impl.MainActivity", null, p))
+        assertEquals("autre app pendant un SOS", bring, GuardPolicy.partialAction("com.example.jeu", "com.example.jeu.MainActivity", null, p))
+    }
+
     @Test fun sortieDuParentGardeEnPause() {
         assertEquals(none, partial("com.android.settings", "com.android.settings.Settings", locked = false))
         assertEquals(none, partial("com.android.systemui", "com.android.systemui.globalactions.GlobalActionsDialog\$ActionsDialog", locked = false))
@@ -143,5 +149,7 @@ class GuardPolicyTest {
         assertTrue(GuardPolicy.isPinBox(listOf("App is pinned")))
         assertTrue(GuardPolicy.isPinBox(listOf(null, "Application épinglée")))
         assertFalse(GuardPolicy.isPinBox(listOf("Battery low")))
+        assertFalse("code PIN de la carte SIM", GuardPolicy.isPinBox(listOf("Enter SIM PIN", "OK")))
+        assertFalse(GuardPolicy.isPinBox(listOf("Typing…", "spinner")))
     }
 }

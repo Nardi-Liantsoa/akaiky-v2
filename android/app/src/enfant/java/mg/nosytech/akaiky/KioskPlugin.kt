@@ -60,6 +60,8 @@ class KioskPlugin : Plugin() {
         super.handleOnResume()
         Kiosk.attach(activity)
         Kiosk.onActivityResumed(true)
+        // Écoute des appels refusée au chargement (Android 12+ avant l'étape « Permissions ») : réessayée.
+        if (callWatch == null) watchCalls()
         // Jamais de plantage ici : l'app est le lanceur, un plantage en boucle laisserait
         // le téléphone sans écran. Une politique refusée par le constructeur est ignorée.
         try {
@@ -157,6 +159,11 @@ class KioskPlugin : Plugin() {
     /** Téléphone appairé : le verrou s'applique, et à chaque reprise ensuite. */
     @PluginMethod
     fun arm(call: PluginCall) {
+        // Mode simple : seul l'épinglage de l'assistant (pin) arme le verrou, une fois les étapes faites.
+        if (Kiosk.isPartial(context)) {
+            call.resolve(status())
+            return
+        }
         Kiosk.arm(context)
         // Apps non autorisées cachées dès l'armement (NAR-143), sur le fil des applications
         // (jamais le fil partagé des plugins), puis verrou et réponse depuis le fil principal.
@@ -248,6 +255,10 @@ class KioskPlugin : Plugin() {
         }
         activity.runOnUiThread {
             try {
+                // Depuis la sortie du parent (« Protéger ce téléphone ») : épingler vaut reverrouiller,
+                // sinon la règle désépinglerait aussitôt (sortie encore ouverte).
+                if (Kiosk.isUnlocked(context)) Kiosk.closeWindow(context)
+                Kiosk.clearExit(context)
                 Kiosk.pinNow(activity)
             } catch (e: Exception) {
                 Logger.error("AkaikyKiosk", "Épinglage refusé", e)
@@ -262,6 +273,7 @@ class KioskPlugin : Plugin() {
                         Kiosk.arm(context)
                         call.resolve(status().put("pinned", true))
                     } else if (android.os.SystemClock.elapsedRealtime() - started >= PIN_WAIT_MS) {
+                        // Rien n'est armé ; un « OK » touché plus tard est défait par la garde (épinglée non voulue).
                         call.resolve(status().put("pinned", false))
                     } else handler.postDelayed(this, KioskPolicy.PIN_POLL_MS)
                 }
