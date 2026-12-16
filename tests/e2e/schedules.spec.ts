@@ -50,6 +50,12 @@ function schedulesApi(initial: S[] = []) {
   return { handlers, sent }
 }
 
+// Un samedi matin : aucune plage lun–ven ni du dimanche n'est « aujourd'hui » (sinon « En cours · … » remplace
+// « Lun–Ven · … » et les tests dépendent du jour où la CI tourne).
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-12T06:00:00Z'))
+})
+
 test('le gestionnaire ajoute « École » lun–ven 8:00–16:00, la désactive, puis la retire après confirmation', async ({ page }) => {
   const api = schedulesApi()
   await mockApi(page, api.handlers)
