@@ -31,7 +31,7 @@
     "@aparajita/capacitor-secure-storage": "^8.0.1",
     "@capacitor-firebase/messaging": "8.7.0",
     "@capacitor/app": "^8.1.0",
-    "@capacitor/core": "^8.5.3",
+    "@capacitor/core": "^8.6.3",
     "@capacitor/filesystem": "8.1.6",
     "@capacitor/share": "8.0.3",
     "@capacitor/status-bar": "^8.0.2",
