@@ -20,7 +20,7 @@ import pg from 'pg'
 import { blindIndex, openField, sealField } from './crypto-fields.js'
 import { withTransaction } from './db.js'
 import { SESSION_RULE } from './lib.js'
-import { CHILD_EVENTS, NATIVE_EVENTS, SOS_EVENTS, buildPayload, kindOf } from './push-texts.js'
+import { CHILD_EVENTS, NATIVE_EVENTS, SIMPLE_MODE_EVENTS, SOS_EVENTS, buildPayload, kindOf } from './push-texts.js'
 
 export const PUSH_EVERY_MS = 10_000
 export const MAX_ATTEMPTS = 5
@@ -280,7 +280,9 @@ async function enqueue(conn, targets, params, event, ref) {
 // Les SOS (NAR-248) ont leur propre plafond horaire par compte ('user:<id>:sos') : des
 // messages ou des alertes de batterie n'en privent jamais un parent.
 export function notifyFamily(conn, familyId, event, ref = null, { exceptUserId = null } = {}) {
-  const suffix = SOS_EVENTS.has(event) ? ':sos' : ''
+  // Mode simple (NAR-316) : contournements et « injoignable » sur leur propre plafond horaire, comme les
+  // SOS : un enfant qui s'acharne ne prive jamais le parent de ses autres alertes.
+  const suffix = SOS_EVENTS.has(event) ? ':sos' : SIMPLE_MODE_EVENTS.has(event) ? ':escape' : ''
   return enqueue(conn,
     `SELECT t.id, 'user:' || s.user_id || $3::text AS owner FROM push_tokens t
        JOIN sessions s ON s.id = t.session_id

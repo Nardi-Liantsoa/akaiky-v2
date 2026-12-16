@@ -1,7 +1,8 @@
 import pg from 'pg'
 import { PUSH_EVERY_MS, runPushWorker } from './push.js'
 import { runConfigWake } from './config-wake.js'
-import { SILENT_EVERY_MS, runBatteryWatch, runSilentWatch } from './device-status.js'
+import { PRESENCE_WATCH_EVERY_MS, SILENT_EVERY_MS, runBatteryWatch, runPresenceWatch, runSilentWatch } from './device-status.js'
+import { FLUSH_EVERY_MS } from './presence.js'
 
 // Tâches planifiées (NAR-153). La purge à échéance tourne au démarrage puis toutes les
 // heures ; la fonction SQL purge_expired() (016_retention.sql) décide si un tour est dû
@@ -79,6 +80,27 @@ export async function runBattery(db, log) {
     return opened
   } catch (e) {
     log.error({ err: e.message }, 'veille de la batterie en échec')
+    return null
+  }
+}
+
+// Mode simple (NAR-316) : pings écrits par lots toutes les 60 s ; veille « injoignable » toutes les 30 s,
+// seulement une fois un lot complet écrit depuis le démarrage (jamais de fausse alerte après un
+// redémarrage). Chacune n'échoue jamais l'autre.
+export async function runPresenceFlush(presence, log) {
+  try { await presence.flush() } catch (e) { log.error({ err: e.message }, 'écriture des présences en échec') }
+}
+export async function runPresence(db, presence, log) {
+  if (!presence.ready()) return null
+  try {
+    const ids = await runPresenceWatch(db)
+    if (ids?.length) {
+      presence.noteAlerted(ids)
+      log.info({ unreachable: ids.length }, 'téléphones injoignables')
+    }
+    return ids
+  } catch (e) {
+    log.error({ err: e.message }, 'veille de présence en échec')
     return null
   }
 }
@@ -184,9 +206,17 @@ export function listenPush(db, log, onKick, { retryMs = LISTEN_RETRY_MS, checkMs
 // la file n'est pas traitée. `watch` : veille des téléphones silencieux (NAR-147).
 // `push` : la file est traitée toutes les `pushEveryMs` et à chaque NOTIFY (réveils `config` d'abord,
 // puis envoi), `listen: false` coupe l'écoute ; `databaseUrl` : base écoutée (par défaut, celle du pool).
-export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, pushEveryMs = PUSH_EVERY_MS, silentEveryMs = SILENT_EVERY_MS, watch = true, listen = true, databaseUrl } = {}) {
+export function startJobs(db, log, { everyMs = RETENTION_EVERY_MS, push = null, pushEveryMs = PUSH_EVERY_MS, silentEveryMs = SILENT_EVERY_MS, watch = true, listen = true, databaseUrl, presence = null } = {}) {
   const stops = [every(everyMs, () => runRetention(db, log))]
   if (watch) stops.push(every(silentEveryMs, () => runSilent(db, log)))
+  if (presence) {
+    presence.start()
+    // Le premier tour du démarrage n'écrit rien (table vide) ; le dernier, à l'arrêt, écrit les pings reçus.
+    const flushJob = every(FLUSH_EVERY_MS, () => runPresenceFlush(presence, log))
+    presence.onKick(flushJob.kick)
+    stops.push(async () => { await flushJob(); await runPresenceFlush(presence, log) })
+    if (watch) stops.push(every(PRESENCE_WATCH_EVERY_MS, () => runPresence(db, presence, log)))
+  }
   if (push) {
     // La file d'abord (SOS, alertes et messages n'attendent jamais les réveils), puis les réveils
     // `config`, envoyés aussitôt s'il y en a.
