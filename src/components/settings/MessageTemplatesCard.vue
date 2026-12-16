@@ -269,8 +269,8 @@ async function sendTest() {
   background: #e8e2d8;
 }
 .preview .phone {
-  width: 230px;
-  max-width: 100%;
+  width: 100%;
+  max-width: none;
 }
 .week {
   display: flex;
@@ -547,9 +547,8 @@ async function sendTest() {
 }
 .icons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .ic {
   display: grid;
