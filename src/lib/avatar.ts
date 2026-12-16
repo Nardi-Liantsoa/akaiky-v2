@@ -44,3 +44,13 @@ export function leastUsedColor(used: readonly (string | null | undefined)[]): Av
   const count = (c: AvatarColor) => used.filter((u) => u === c).length
   return AVATAR_COLORS.reduce((best, c) => (count(c) < count(best) ? c : best))
 }
+
+// Deux premiers caractères visibles, le premier en majuscule, le second en minuscule (« Li », « Ra ») :
+// portrait de la famille (NAR-320), où plusieurs prénoms commencent par la même lettre. Nom vide : rien.
+export function initials2(name: string): string {
+  const text = name.trim()
+  if (!text) return ''
+  const chars = graphemes ? Array.from(graphemes.segment(text), (g) => g.segment) : [...text]
+  const [a = '', b = ''] = chars.filter((c) => c.trim())
+  return a.toLocaleUpperCase() + b.toLocaleLowerCase()
+}

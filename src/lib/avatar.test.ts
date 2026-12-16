@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AVATAR_COLORS, colorToken, initial, leastUsedColor } from './avatar'
+import { AVATAR_COLORS, colorToken, initial, initials2, leastUsedColor } from './avatar'
 
 describe('avatar', () => {
   it('initiale : premier caractère visible, en majuscule', () => {
@@ -22,5 +22,17 @@ describe('leastUsedColor', () => {
     expect(leastUsedColor(['orange'])).toBe('blue')
     expect(leastUsedColor(['orange', 'blue', 'violet', 'green', 'yellow', 'orange'])).toBe('blue')
     expect(leastUsedColor(['orange', 'orange', 'blue', null, 'inconnue'])).toBe('violet')
+  })
+})
+
+describe('initials2', () => {
+  it('deux lettres, majuscule puis minuscule', () => {
+    expect(initials2('LIANTSOA')).toBe('Li')
+    expect(initials2('rado')).toBe('Ra')
+  })
+  it('un seul caractère, espaces et nom vide', () => {
+    expect(initials2('A')).toBe('A')
+    expect(initials2('  r iv')).toBe('Ri')
+    expect(initials2('   ')).toBe('')
   })
 })

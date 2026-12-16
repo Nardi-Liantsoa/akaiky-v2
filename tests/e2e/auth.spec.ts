@@ -47,7 +47,8 @@ test('second facteur demandé puis vérifié', async ({ page }) => {
   await expect(page).toHaveURL(/\/espace$/)
   // Administrateur : le back-office s'ouvre depuis « Mon compte » (onglet Famille, NAR-209).
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Famille' }).click()
-  await page.getByRole('link', { name: /^Mon compte/ }).click()
+  await expect(page).toHaveURL(/\/espace\/famille$/)
+  await page.getByRole('main').getByRole('link', { name: /^Mon compte/ }).last().click()
   await expect(page.getByRole('link', { name: 'Administration' })).toBeVisible()
 })
 
