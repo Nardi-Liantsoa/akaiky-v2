@@ -34,3 +34,10 @@ export const disarmKiosk = () => run((p) => p.disarm())
 export const unlockKiosk = (minutes = UNLOCK_MINUTES) => run((p) => p.unlockFor({ minutes }))
 export const lockNow = () => run((p) => p.lockNow())
 export const isUnlocked = () => kiosk.status?.unlockedUntil !== undefined
+// Mode simple (NAR-317) : épinglage en un appui ; vrai si épinglée (le verrou devient voulu).
+export async function pinPhone(): Promise<boolean> {
+  if (!plugin) return false
+  const res = await plugin.pin()
+  apply(res)
+  return res.pinned
+}

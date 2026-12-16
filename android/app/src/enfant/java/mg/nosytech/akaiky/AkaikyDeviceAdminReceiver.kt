@@ -14,16 +14,19 @@ import android.os.PersistableBundle
  */
 class AkaikyDeviceAdminReceiver : DeviceAdminReceiver() {
 
-    // Mode simple (NAR-319) : l'administrateur d'appareil (sans Device Owner) peut être retiré dans les
-    // réglages. Dès la demande, la famille est prévenue (une fois en 5 min, même si la demande aboutit).
-    override fun onDisableRequested(context: Context, intent: Intent): CharSequence? {
-        try { EscapeReporter.report(context, "admin_off") } catch (e: Exception) { android.util.Log.w("AkaikyEscape", "alerte non envoyée", e) }
-        return super.onDisableRequested(context, intent)
+    /**
+     * Mode simple (NAR-317) : administrateur d'appareil « ancien mode », activé par l'assistant
+     * « Protéger ce téléphone ». Tant qu'il est actif, Android refuse la désinstallation directe ; sa
+     * désactivation (Réglages, refermés pendant le verrou) montre d'abord cet avertissement. La famille
+     * est prévenue dès la demande (NAR-319), une fois en 5 min même si la demande aboutit.
+     */
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
+        if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)
+        return context.getString(R.string.device_admin_disable_warning)
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
-        try { EscapeReporter.report(context, "admin_off") } catch (e: Exception) { android.util.Log.w("AkaikyEscape", "alerte non envoyée", e) }
-        super.onDisabled(context, intent)
+        if (!Kiosk.isDeviceOwner(context) && Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) ProtectionEvents.report(context, ProtectionEvents.Kind.ADMIN_OFF)
     }
 
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {

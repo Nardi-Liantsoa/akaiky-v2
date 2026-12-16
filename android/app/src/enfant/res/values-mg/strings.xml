@@ -1,5 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="device_admin_explanation">Manakana ny fanesorana an\'i Akaiky raha tsy misy ny ray aman-dreny.</string>
+    <string name="device_admin_disable_warning">Raha vonoinao ity, tsy miaro ity finday ity intsony i Akaiky ary ho fantatry ny ray aman-dreny izany.</string>
     <string name="guard_label">Akaiky : fiarovana ny fikirana</string>
-    <string name="guard_description">Rehefa mihidy ny finday, akatonan\'i Akaiky ny fikirana antso (fandefasana antso, laharana voasakana) nosokafana avy amin\'ny fitaovana fiantsoana. Tsy misy votoatin\'ny efijery vakiana.</string>
+    <string name="guard_description">Rehefa mihidy ny finday, akatonan\'i Akaiky ny fikirana, ny Play Store, ny menio famonoana ary ny fikirana antso nosokafana avy amin\'ny fitaovana fiantsoana, ary izy no manamafy ny fanindronana ny app. Ny anaran\'ny efijery misokatra sy ny soratry ny boaty fanindronana ihany no vakiany.</string>
 </resources>

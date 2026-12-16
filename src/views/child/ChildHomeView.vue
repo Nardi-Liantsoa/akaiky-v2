@@ -18,7 +18,8 @@ import { AkaikySos, type SosState } from '../../native/akaikySos'
 import SosSentView from './SosSentView.vue'
 import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import { canRequestRedirection, canRequestScreening, incomingFilterOff, outgoingFilterOff } from '../../lib/callScreening'
-import { canAskGuard, guardOff } from '../../lib/lockGuard'
+import { canAskGuard, guardOff, isPartial, partialBadge, showProtect } from '../../lib/lockGuard'
+import ProtectPhone from '../../components/child/ProtectPhone.vue'
 import { AkaikyDevice, type DeviceStatus } from '../../native/akaikyDevice'
 import ChildStatusBar from '../../components/child/ChildStatusBar.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -349,7 +350,8 @@ const shown = computed(() => visibleContacts(contacts.value, school.value))
 // Contacts masqués pendant une plage (planche 04, NAR-238) : montrés en fantôme, jamais appelables.
 const hidden = computed(() => contacts.value.filter((c) => !shown.value.includes(c)))
 // Pendant une plage « école » : pas de rangée d'applications (seuls les parents et le SOS).
-const tiles = computed(() => appsRow(deviceConfig.config?.allowedApps, localApps.value, !!school.value))
+// Mode simple (NAR-317) : épinglée sans liste d'applications autorisées, aucune ne s'ouvre.
+const tiles = computed(() => (isPartial(kiosk.status) ? [] : appsRow(deviceConfig.config?.allowedApps, localApps.value, !!school.value)))
 watch(() => !!school.value, (on) => { if (on) messaging.value = false })
 // Plage « école » et applications autorisées (NAR-143) : au début et à la fin de la plage,
 // verrou réappliqué (lock task sans, puis avec, les applications autorisées) ; pendant la
@@ -632,12 +634,15 @@ watch(() => deviceConfig.config, async (config) => {
   if (config.country && config.country !== lastCountry.value) { lastCountry.value = config.country; void countryStore.set(config.country) }
   const hash = typeof config.parentCode === 'string' ? config.parentCode : null
   // Rien de neuf : ni écriture, ni politique réappliquée (chaque relevé passe ici).
-  if (!hash || (hash === parentHash.value && kiosk.status?.armed)) return
+  if (!hash || (hash === parentHash.value && (kiosk.status?.armed || isPartial(kiosk.status)))) return
   // Armé seulement si le hachage est bien gardé : sinon, après un redémarrage hors
   // ligne, le téléphone serait verrouillé sans code pour en sortir.
   const saved = await parentCodeStore.set(hash).then(() => true, () => false)
   if (!saved) return
   parentHash.value = hash
+  // Mode simple (NAR-317) : le verrou ne s'arme que par l'épinglage de l'assistant « Protéger ce
+  // téléphone » (les Réglages doivent rester ouverts pendant les étapes).
+  if (isPartial(kiosk.status) && !kiosk.status?.armed) return
   await armKiosk().catch(() => refreshKiosk().catch(() => {}))
 })
 // Déverrouillage demandé à distance (NAR-168) : appliqué une seule fois par demande
@@ -737,7 +742,7 @@ watch(() => deviceConfig.config?.relockRequestedAt, () => { void reportLock() })
 const unlocking = ref(false)
 // « Dire à mes parents » (NAR-150).
 const messaging = ref(false)
-const canUnlock = computed(() => !!kiosk.status?.deviceOwner && !!kiosk.status.armed && !isUnlocked())
+const canUnlock = computed(() => (!!kiosk.status?.deviceOwner || isPartial(kiosk.status)) && !!kiosk.status?.armed && !isUnlocked())
 // Téléphone retiré, ou jamais relié : pendant une sortie, le parent peut le libérer
 // (plus de verrou ni de restriction, réinitialisable et réappairable).
 const canRelease = computed(() => isUnlocked() && state.value.kind !== 'paired')
@@ -769,6 +774,22 @@ const guardInactive = computed(() => guardOff(kiosk.status, state.value.kind ===
 const askGuard = computed(() => canAskGuard(guardInactive.value, !!kiosk.status?.armed, isUnlocked()))
 async function openGuardSettings() {
   await AkaikyKiosk.openGuardSettings().catch(() => {})
+}
+
+// Mode simple (NAR-317) : sans Device Owner, l'assistant « Protéger ce téléphone » remplace les
+// boutons isolés (garde, rôles d'appel) ; proposé téléphone ouvert (avant la protection ou pendant
+// la sortie du parent). Verrou posé : badge « Protection partielle » près du cadenas.
+const partial = computed(() => isPartial(kiosk.status))
+const protectOpen = ref(false)
+const canProtect = computed(() => showProtect(kiosk.status, state.value.kind === 'paired'))
+const showPartialBadge = computed(() => partialBadge(kiosk.status))
+// Sortie du parent en mode simple : minutes restantes et part écoulée des 15 minutes.
+const pauseLeftMin = computed(() => (unlockedUntil.value === undefined ? 0 : Math.max(0, Math.ceil((unlockedUntil.value - now.value) / 60_000))))
+const pauseDone = computed(() => (unlockedUntil.value === undefined ? 0 : Math.min(1, Math.max(0, 1 - (unlockedUntil.value - now.value) / (UNLOCK_MINUTES * 60_000)))))
+watch(canProtect, (can) => { if (!can) protectOpen.value = false })
+function closeProtect() {
+  protectOpen.value = false
+  void refreshKiosk().catch(() => {})
 }
 
 // Mise à jour de l'app (NAR-170) : version annoncée par la configuration, installée par le natif
@@ -827,15 +848,35 @@ const text = computed(() => {
         </button>
       </ChildStatusBar>
       <!-- Pastilles d'une ligne (planches 02 à 04) : école, localisation, filtrage. -->
-      <div v-if="school || watchers.length || screeningOff || guardInactive" class="chips">
+      <div v-if="school || watchers.length || screeningOff || guardInactive || showPartialBadge" class="chips">
+        <!-- Mode simple (maquette 03) : badge seulement visible, jamais bloquant ; sous l'heure (à 360 px, il ne tient pas à côté du cadenas). -->
+        <p v-if="showPartialBadge" class="chip partial-badge" role="status"><AppIcon name="shield" :size="16" />{{ t.child.protect.partial }}</p>
         <p v-if="school" class="chip chip-school" role="status"><AppIcon name="cap" :size="16" />{{ t.child.school.pill(school.label, schoolEnd) }}</p>
         <WatchingBadge v-if="watchers.length" :names="watchers" />
-        <p v-if="screeningOff" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.screening.pill }}</p>
-        <p v-if="guardInactive" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.guard.pill }}</p>
+        <p v-if="screeningOff && !canProtect" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.screening.pill }}</p>
+        <p v-if="guardInactive && !canProtect" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.guard.pill }}</p>
       </div>
       <!-- Filtrage inactif, téléphone ouvert (avant l'armement ou en mode parent) : le détail et
            « Activer », derrière le cadenas pour l'enfant. -->
-      <section v-if="askScreening" class="unlocked" role="status">
+      <!-- Mode simple (maquette 04) : sortie du parent, garde en pause, réépinglage à l'échéance. -->
+      <section v-if="partial && unlockedUntil !== undefined" class="pause-card" role="status">
+        <p class="pause-title"><span class="pause-mark" aria-hidden="true"><i /><i /></span>{{ t.child.protect.pauseTitle(pauseLeftMin) }}</p>
+        <p>{{ t.child.protect.pauseText(formatClock(new Date(unlockedUntil))) }}</p>
+        <span class="pause-bar" aria-hidden="true"><span :style="{ width: `${pauseDone * 100}%` }" /></span>
+        <p class="pause-journal">{{ t.child.protect.pauseJournal }}</p>
+      </section>
+      <!-- Mode simple, pas encore protégé : l'assistant (étapes puis épinglage). -->
+      <section v-if="canProtect" class="protect-card">
+        <template v-if="unlockedUntil !== undefined">
+          <p class="protect-title">{{ t.child.protect.phoneSettings }}</p>
+        </template>
+        <template v-else>
+          <p class="protect-title">{{ t.child.protect.cardTitle }}</p>
+          <p>{{ t.child.protect.cardText }}</p>
+        </template>
+        <AppButton block :variant="unlockedUntil !== undefined ? 'ghost' : 'primary'" @click="protectOpen = true">{{ t.child.protect.title }}</AppButton>
+      </section>
+      <section v-if="askScreening && !partial" class="unlocked" role="status">
         <p v-if="incomingOff">{{ t.child.screening.off }}</p>
         <p v-if="outgoingOff">{{ t.child.screening.outgoingOff }}</p>
         <AppButton v-if="canEnableScreening" @click="enableScreening">{{ t.child.screening.enable }}</AppButton>
@@ -882,6 +923,7 @@ const text = computed(() => {
       <SosButton @trigger="sos" />
     </footer>
     <UnlockPanel v-if="unlocking" :hash="parentHash" @close="unlocking = false" @unlocked="onUnlocked" />
+    <ProtectPhone v-if="protectOpen && canProtect" :parent-code-known="!!parentHash" @close="closeProtect" />
     <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
   </main>
   <!-- Écrans sans famille (attente, erreur, téléphone retiré ; planche 09, NAR-241) : le message
@@ -1245,6 +1287,65 @@ h1 {
 .emergency:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+/* Mode simple (NAR-317, maquettes 03 et 04). */
+.partial-badge {
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+.pause-card,
+.protect-card {
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.pause-card p,
+.protect-card p {
+  margin: 0 0 10px;
+}
+.pause-title,
+.protect-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+/* Pictogramme « pause » : deux barres dans un rond beurre. */
+.pause-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--warning-bg);
+}
+.pause-mark i {
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--warning-ink);
+}
+.pause-bar {
+  display: block;
+  height: 8px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.pause-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-orange-deep);
+}
+.pause-journal {
+  color: var(--text-soft);
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 .unlocked {
   padding: 12px 16px;

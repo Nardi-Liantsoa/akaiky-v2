@@ -39,7 +39,8 @@ object Protection {
 
     fun mode(deviceOwner: Boolean): String = if (deviceOwner) FULL else PARTIAL
 
-    fun mode(context: Context): String = mode(Kiosk.isDeviceOwner(context))
+    /** Mode de NAR-317 (`Kiosk.mode`), en nom du serveur. */
+    fun mode(context: Context): String = if (Kiosk.isPartial(context)) PARTIAL else FULL
 
     fun isPartial(context: Context): Boolean = try { mode(context) == PARTIAL } catch (e: Exception) { false }
 }
