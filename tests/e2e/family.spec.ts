@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { closeSheet, confirmSheet } from './confirm'
 import { FAMILY, mockApi, USER } from './mock'
 
@@ -231,4 +231,17 @@ test('parent principal avec un autre : suppression du compte grisée (le serveur
   const danger = page.getByRole('region', { name: 'Zone de danger' })
   await expect(danger).toContainText('Vous êtes parent principal de Famille Rabe : cédez ce rôle avant de supprimer votre compte.')
   await expect(danger.getByRole('button', { name: 'Supprimer mon compte…' })).toBeDisabled()
+})
+
+test('avatar du compte : la même couleur en haut de Famille, dans la liste des membres et sur Mon compte (NAR-321)', async ({ page }) => {
+  const asManager = { ...FAMILY, role: 'manager', members: [{ userId: '6f1c2b1e-0000-4000-8000-000000000002', name: 'Bob', role: 'owner', isMe: false }, { userId: USER.id, name: USER.name, role: 'manager', isMe: true }] }
+  await mockApi(page, { ...me, 'GET /api/families/me': () => ({ body: asManager }), 'GET /api/families/me/invitations': () => ({ body: [] }), 'GET /api/auth/security': () => ({ body: { devices: [], mfaEnabled: false, recoveryCodesRemaining: 0 } }), 'GET /api/auth/app-sessions': () => ({ body: [] }) })
+  const bg = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor)
+  await page.goto('/espace/famille')
+  const top = await bg(page.locator('.me-link .avatar'))
+  // Gestionnaire : l'ancienne règle par rôle le mettait en bleu dans la liste, en orange en haut.
+  expect(await bg(page.getByRole('listitem').filter({ hasText: 'Alice (vous)' }).locator('.avatar'))).toBe(top)
+  await page.goto('/espace/compte/securite')
+  await expect(page.locator('.identity .avatar >> visible=true')).toBeVisible()
+  expect(await bg(page.locator('.identity .avatar >> visible=true'))).toBe(top)
 })

@@ -8,6 +8,7 @@ import { toHandle } from '../../store/toHandle'
 import AppIcon from '../ui/AppIcon.vue'
 import type { IconName } from '../ui/icons'
 import ChildAvatar from './ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
 
 const t = useT()
 // Nom de l'app, le même dans les trois langues.
@@ -77,7 +78,7 @@ watch(active, async () => {
     </RouterLink>
     <RouterLink v-if="auth.user" v-slot="{ href, navigate }" :to="{ name: 'securite' }" custom>
       <a :href="href" class="account" @click="navigate">
-        <ChildAvatar :name="auth.user.name" color="blue" :size="40" />
+        <ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="40" />
         <span class="who">
           <span class="name">{{ auth.user.name }}</span>
           <span v-if="family.data" class="family">{{ family.data.name }}</span>

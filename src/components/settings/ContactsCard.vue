@@ -18,7 +18,7 @@ import { formatPhone } from '../../lib/phone'
 import { children } from '../../store/children'
 import { contacts, loadContacts } from '../../store/contacts'
 import { canManage, family } from '../../store/family'
-import { AVATAR_COLORS } from '../../lib/avatar'
+import { memberColor } from '../../lib/avatar'
 import { hasSchoolPlage } from '../../lib/schoolPlage'
 
 const props = defineProps<{ childId: string }>()
@@ -74,8 +74,8 @@ const editTo = computed(() => (canManage() ? (id: string) => ({ name: 'contact',
 const addTo = computed(() => (canManage() ? { name: 'contact-nouveau', params: { childId: props.childId } } : null))
 const busy = ref(false)
 const error = ref('')
-// Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), couleurs en rotation.
-const familyMembers = computed(() => (family.data?.members ?? []).map((m, i) => ({ ...m, color: AVATAR_COLORS[(i + 1) % AVATAR_COLORS.length] })))
+// Membres de la famille proposés quand personne ne peut encore appeler l'enfant (NAR-311), chacun dans sa couleur (NAR-321).
+const familyMembers = computed(() => (family.data?.members ?? []).map((m) => ({ ...m, color: memberColor(m.userId) })))
 
 // Changement d'enfant : la liste précédente reste affichée, estompée et inactive, le
 // temps que celle du nouvel enfant arrive (pas de carte qui disparaît puis revient).
