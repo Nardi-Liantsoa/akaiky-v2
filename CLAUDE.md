@@ -729,7 +729,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   `ProtectionEvents.listener` → `EscapeReporter.report` (posé au chargement de l'objet, tout processus) ; mode lu sur
   `Kiosk.mode` (NAR-317). Mesuré sur
   l'émulateur API 27 sans Device Owner, serveur local : `guard_off` en file 0,07 s, `admin_off` 0,9 s (toucher compris),
-  `shutdown` 0,2 s après le début de l'arrêt. Tests : `EscapeReporterTest.kt`, `BackgroundStatusPolicyTest.kt`,
+  `shutdown` 0,2 s après le début de l'arrêt, « injoignable » 140 s après le dernier ping, `unseen_boot` au retour d'un
+  vrai mode sans échec ; émulateur Android 14 épinglé : `unpinned` accepté 0,35 s après la sortie, `power_menu` 1,6 s
+  après le début de l'appui long, `guard_off` 0,2 s. Tests : `EscapeReporterTest.kt`, `BackgroundStatusPolicyTest.kt`,
   `src/lib/heartbeat.test.ts`. Limites : `HANDOFF.md`. **Nouvelle coque enfant**, après le serveur (NAR-316).
 - **Signal en arrière-plan (NAR-180, 19/11/2026)** : natif (`BackgroundStatus.kt`), écran éteint et WebView
   endormie : WorkManager périodique de 15 min (minimum Android, réseau exigé, survit au redémarrage) ; tâche

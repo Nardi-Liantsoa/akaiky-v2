@@ -449,8 +449,9 @@ Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une
   - **Mode de protection dans le signal de l'écran** : un signal parti sans lui (relevé natif en échec) masque le
     changement suivant jusqu'au signal périodique (15 min au plus) ; le natif, lui, l'envoie aussitôt.
   - **Notification permanente** : Android 14+ permet de la balayer ; elle est remise aussitôt (`setDeleteIntent`).
-  - **Android 14 (type `specialUse`)** : vérifié sur l'émulateur API 27 seulement (kiosk34 occupé) ; à vérifier sur
-    Android 14+ (démarrage au `BOOT_COMPLETED`, notification balayée).
+  - **Android 14 (type `specialUse`)** : service au premier plan vérifié sur l'émulateur API 34 (lancé, notification
+    présente, pings) ; non vérifiés : démarrage au `BOOT_COMPLETED` et notification balayée puis remise (volet fermé
+    pendant l'épinglage), à voir sur un vrai téléphone.
 - **Limiteurs en mémoire** (par IP, par adresse) : valables pour une seule instance.
   Ce qui protège un compte (garde de connexion, budgets MFA, quotas) est en base et
   tient à plusieurs instances.
