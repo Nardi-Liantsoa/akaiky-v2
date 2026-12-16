@@ -657,6 +657,7 @@ async function sendTest() {
   font-weight: 900;
 }
 .save-btn {
+  margin-top: 20px;
   border-radius: 16px;
   background: var(--journal-green);
   font-weight: 900;
