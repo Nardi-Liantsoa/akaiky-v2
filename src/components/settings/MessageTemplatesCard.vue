@@ -188,7 +188,7 @@ async function sendTest() {
               :aria-pressed="canManage() ? undefined : selected === slot" :aria-haspopup="canManage() ? 'dialog' : undefined"
               :aria-label="t.templates.editSlot(slot, shown(slot))" @click="pick(slot, $event)"
             >
-              <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="22" /></span>
+              <span class="tile-icon" aria-hidden="true"><QuickIcon :kind="slot" :icon="draft[slot].icon" :size="24" /></span>
               <span class="tile-text" aria-hidden="true">{{ shown(slot) }}</span>
             </button>
           </div>
@@ -215,7 +215,7 @@ async function sendTest() {
         <form ref="form" class="editor" novalidate :aria-busy="status === 'loading'" :class="{ refreshing: status === 'loading' }" @submit.prevent="save">
           <div class="big-wrap" aria-hidden="true">
             <span class="big" :style="{ background: COLOR_STYLE[cur.color].bg, color: COLOR_STYLE[cur.color].ink }">
-              <QuickIcon :kind="selected" :icon="cur.icon" :size="30" />
+              <span class="big-icon"><QuickIcon :kind="selected" :icon="cur.icon" :size="30" /></span>
               <span class="big-text">{{ shown(selected) }}</span>
             </span>
           </div>
@@ -345,17 +345,24 @@ async function sendTest() {
   background: none;
 }
 .phone .tile {
-  min-height: 104px;
+  min-height: 128px;
+  padding: 14px;
+  border-radius: 22px;
+}
+.phone .tile-text {
+  font-size: 15px;
 }
 .sos-bar {
   display: grid;
   place-items: center;
-  height: 34px;
-  border-radius: 12px;
+  height: 44px;
+  border-radius: 16px;
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.25);
   background: var(--settings-sos, var(--k-sos, #c7342b));
   color: #fff;
-  font-size: 0.85rem;
+  font-size: 1rem;
   font-weight: 900;
+  letter-spacing: 0.08em;
 }
 .big-wrap {
   display: flex;
@@ -365,15 +372,18 @@ async function sendTest() {
   background: #1f2330;
 }
 .big {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  width: 150px;
-  min-height: 140px;
+  width: 180px;
+  min-height: 170px;
   box-sizing: border-box;
-  padding: 14px;
-  border-radius: 20px;
-  font-size: 1.1rem;
+  padding: 16px;
+  border-radius: 26px;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 10px 24px rgb(0 0 0 / 0.3);
+  font-size: 1.2rem;
   font-weight: 900;
   line-height: 1.15;
 }
@@ -456,10 +466,12 @@ async function sendTest() {
   gap: 8px;
 }
 .tile {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 4px;
+  gap: 8px;
   min-height: 86px;
   padding: 10px;
   border: 0;
@@ -467,6 +479,20 @@ async function sendTest() {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 6px 14px rgb(0 0 0 / 0.25);
+  transition: transform 0.12s ease;
+}
+/* Reflet doux en haut à gauche : la couleur vient du style en ligne, le reflet par-dessus. */
+.tile::before,
+.big::before {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 80% at 0% 0%, rgb(255 255 255 / 0.45), transparent 60%);
+  content: '';
+  pointer-events: none;
+}
+.tile:active {
+  transform: scale(0.97);
 }
 .tile.on {
   outline: 3px solid #24232b;
@@ -477,8 +503,23 @@ async function sendTest() {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
-.tile-icon {
-  display: block;
+.tile-icon,
+.big-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.65);
+}
+.big-icon {
+  width: 52px;
+  height: 52px;
+}
+.tile-text,
+.big-text {
+  position: relative;
 }
 .tile-icon :deep(svg),
 .ic :deep(svg),
