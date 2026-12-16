@@ -12,6 +12,7 @@ import { errorText } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
 import { family, isLastOwner, loadFamily } from '../store/family'
 import ChildAvatar from '../components/parent/ChildAvatar.vue'
+import { colorToken, memberColor } from '../lib/avatar'
 import NotificationsCard from '../components/parent/NotificationsCard.vue'
 import { pushState } from '../lib/parentPush'
 import AppButton from '../components/ui/AppButton.vue'
@@ -114,7 +115,7 @@ onMounted(() => { load(); void loadFamily() })
     <div v-if="desktop" class="acc-cols">
       <div class="acc-main">
         <div v-if="auth.user" class="card identity">
-          <ChildAvatar :name="auth.user.name" color="blue" :size="52" />
+          <ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="52" />
           <span class="id-text"><strong>{{ auth.user.name }}</strong><span>{{ [auth.user.email ?? auth.user.phone, family.data ? t.security.roleIn(t.family.roles[family.data.role], family.data.name) : ''].filter(Boolean).join(' · ') }}</span></span>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -206,7 +207,7 @@ onMounted(() => { load(); void loadFamily() })
     <!-- Carte d'identité, puis la liste (PDF page 12). -->
     <!-- Canvas, board 23 (NAR-303) : l'identité, les notifications, la langue en trois boutons, puis les lignes. -->
     <div v-if="auth.user" class="card identity big">
-      <span class="id-av"><ChildAvatar :name="auth.user.name" color="blue" :size="64" /></span>
+      <span class="id-av" :style="{ '--av': colorToken(memberColor(auth.user.id)) }"><ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="64" /></span>
       <span class="id-text">
         <strong>{{ auth.user.name }}</strong>
         <span>{{ auth.user.email ?? auth.user.phone }}</span>
@@ -326,7 +327,8 @@ onMounted(() => { load(); void loadFamily() })
 .id-av {
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--k-ring-blue, #c9d9f3);
+  /* Anneau pâle de la couleur du compte (NAR-321), jamais un bleu fixe. */
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px color-mix(in srgb, var(--av) 30%, var(--surface));
 }
 .identity.big .id-text {
   display: flex;

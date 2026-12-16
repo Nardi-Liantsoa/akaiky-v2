@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AVATAR_COLORS, colorToken, initial, initials2, leastUsedColor } from './avatar'
+import { AVATAR_COLORS, colorToken, initial, initials2, leastUsedColor, memberColor } from './avatar'
 
 describe('avatar', () => {
   it('initiale : premier caractère visible, en majuscule', () => {
@@ -34,5 +34,23 @@ describe('initials2', () => {
     expect(initials2('A')).toBe('A')
     expect(initials2('  r iv')).toBe('Ri')
     expect(initials2('   ')).toBe('')
+  })
+})
+
+describe('memberColor', () => {
+  // Identifiants de compte des tests e2e (tests/e2e/mock.ts) ; attendus calculés hors du code (FNV-1a 32 bits, modulo 5).
+  it('une couleur fixe par compte, tirée de son identifiant', () => {
+    expect(memberColor('6f1c2b1e-0000-4000-8000-000000000001')).toBe('orange')
+    expect(memberColor('6f1c2b1e-0000-4000-8000-000000000002')).toBe('violet')
+    expect(memberColor('6f1c2b1e-0000-4000-8000-000000000003')).toBe('green')
+  })
+  it('stable d’un appel à l’autre et toujours un jeton d’avatar', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`)
+    for (const id of ids) {
+      expect(memberColor(id)).toBe(memberColor(id))
+      expect(AVATAR_COLORS).toContain(memberColor(id))
+    }
+    // Les cinq couleurs servent : la règle ne retombe pas toujours sur la même.
+    expect(new Set(ids.map(memberColor)).size).toBe(AVATAR_COLORS.length)
   })
 })

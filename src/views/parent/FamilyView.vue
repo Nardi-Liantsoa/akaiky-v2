@@ -22,6 +22,7 @@ import FamilyExport from '../../components/family/FamilyExport.vue'
 import DisclosureCard from '../../components/ui/DisclosureCard.vue'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
 import { children, loadChildren } from '../../store/children'
 import { formatLongDate } from '../../lib/format'
 import { locale } from '../../composables/useT'
@@ -145,7 +146,7 @@ async function save() {
     <!-- NAR-320 : l'avatar du compte, en haut à droite, ouvre Mon compte (la ligne « Mon compte » est retirée). -->
     <div v-else class="m-head">
       <span class="m-titles"><span class="m-over">{{ todayLine }}</span><h1>{{ t.parent.family.title }}</h1></span>
-      <RouterLink v-if="auth.user" class="me-link" :to="{ name: 'securite' }" :aria-label="t.parent.account.title"><ChildAvatar :name="auth.user.name" color="orange" :size="52" /></RouterLink>
+      <RouterLink v-if="auth.user" class="me-link" :to="{ name: 'securite' }" :aria-label="t.parent.account.title"><ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="52" /></RouterLink>
     </div>
     <p class="done" role="status">{{ sentNote }}</p>
     <LoadError v-if="family.status === 'error'" />
@@ -154,7 +155,7 @@ async function save() {
         <!-- Portrait de famille (board 10) : adultes grands, enfants plus petits ; un enfant ouvre son profil (gestionnaires). -->
         <div v-if="!desktop" class="card portrait">
           <span class="faces">
-            <span v-for="m in family.data.members" :key="m.userId" class="face adult"><ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="58" :letters="2" /></span>
+            <span v-for="m in family.data.members" :key="m.userId" class="face adult"><ChildAvatar :name="m.name" :color="memberColor(m.userId)" :size="58" :letters="2" /></span>
             <template v-for="c in children.items" :key="c.id">
               <RouterLink v-if="canManage()" class="face kid" :to="{ name: 'enfant', params: { id: c.id } }" :aria-label="t.children.card.editOf(c.firstName)"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" :letters="2" /></RouterLink>
               <span v-else class="face kid"><ChildAvatar :name="c.firstName" :color="c.avatarColor" :size="46" :letters="2" /></span>

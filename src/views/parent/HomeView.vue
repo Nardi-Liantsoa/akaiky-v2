@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
 import { formatClock, formatDay, minuteOfDay, TZ } from '../../lib/format'
 import { weekMinute } from '../../lib/schedule'
 import { auth } from '../../store/auth'
@@ -74,7 +75,7 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         </select>
       </label>
       <RouterLink v-if="auth.user" class="me" :to="{ name: 'securite' }" :aria-label="t.parent.account.title">
-        <ChildAvatar :name="auth.user.name" color="blue" :size="40" />
+        <ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="40" />
       </RouterLink>
     </div>
     <CreateFamily />
@@ -101,7 +102,7 @@ const todo = computed(() => (sosAlerts.items.some((a) => a.status === 'active') 
         </RouterLink>
       </div>
       <RouterLink v-else-if="!desktop && auth.user" class="me" :to="{ name: 'securite' }" :aria-label="t.parent.account.title">
-        <ChildAvatar :name="auth.user.name" color="blue" :size="48" />
+        <ChildAvatar :name="auth.user.name" :color="memberColor(auth.user.id)" :size="48" />
       </RouterLink>
     </header>
     <StatusBlock

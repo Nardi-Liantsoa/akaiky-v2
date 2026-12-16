@@ -9,6 +9,8 @@ import { ApiError } from '../../api/http'
 import { getChildStatus } from '../../api/devices'
 import { getSos, markSos, setSosNote, type SosDetails } from '../../api/sos'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
+import { auth } from '../../store/auth'
 import SosRunSteps from '../../components/sos/SosRunSteps.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import StatusBlock from '../../components/ui/StatusBlock.vue'
@@ -32,6 +34,8 @@ const MapView = defineAsyncComponent(() => import('../../components/MapView.vue'
 const POLL_MS = 3000
 // Pastilles des membres (maquette 08 : une couleur par personne).
 const PEOPLE_COLORS = ['blue', 'violet', 'green', 'orange'] as const
+// Ma pastille : la couleur de mon compte, la même sur tous les écrans (NAR-321). Les autres n'ont que leur nom.
+const meColor = computed(() => memberColor(auth.user?.id ?? ''))
 // Batterie relue chaque minute ; un relevé de plus de 30 min n'est pas montré (il tromperait).
 const BATTERY_MS = 60_000
 const BATTERY_MAX_AGE_MS = 30 * 60_000
@@ -330,7 +334,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
         <section v-if="enRoute" class="card" aria-labelledby="sos-who">
           <h2 id="sos-who" class="who-title">{{ t.sosAlert.whoTitle }}</h2>
           <ul class="people">
-            <li class="me-row"><ChildAvatar :name="t.sosAlert.meInitial" color="blue" :size="40" /><strong>{{ t.sosAlert.enRouteSince(routeSince) }}</strong></li>
+            <li class="me-row"><ChildAvatar :name="t.sosAlert.meInitial" :color="meColor" :size="40" /><strong>{{ t.sosAlert.enRouteSince(routeSince) }}</strong></li>
             <li v-for="(p, i) in others" :key="p.name"><ChildAvatar :name="p.name || '?'" :color="PEOPLE_COLORS[(i + 1) % PEOPLE_COLORS.length]" :size="28" /><span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span></li>
           </ul>
         </section>
@@ -345,7 +349,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
         <h2 id="sos-who" class="who-title">{{ t.sosAlert.whoTitle }}</h2>
         <ul class="people">
           <li v-for="(p, i) in people" :key="p.isMe ? 'me' : p.name">
-            <ChildAvatar :name="p.isMe ? t.sosAlert.meInitial : p.name || '?'" :color="PEOPLE_COLORS[i % PEOPLE_COLORS.length]" :size="28" />
+            <ChildAvatar :name="p.isMe ? t.sosAlert.meInitial : p.name || '?'" :color="p.isMe ? meColor : PEOPLE_COLORS[i % PEOPLE_COLORS.length]" :size="28" />
             <span :class="{ strong: p.kind !== 'seen' }">{{ personText(p) }}</span>
           </li>
         </ul>

@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { listInvitations, type Invitation } from '../../api/families'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
+import { memberColor } from '../../lib/avatar'
 import { DESKTOP, useMediaQuery } from '../../composables/useMediaQuery'
 import { formatDay } from '../../lib/format'
 import InviteForm from '../../components/family/InviteForm.vue'
@@ -40,7 +41,7 @@ async function sent(email: string) {
     <div v-else :class="{ 'inv-cols': desktop }">
       <!-- Canvas, board 22 : la famille, et la place du proche en pointillés. -->
       <div v-if="!desktop && family.data" class="faces" aria-hidden="true">
-        <span v-for="m in family.data.members" :key="m.userId" class="face"><ChildAvatar :name="m.name" :color="m.role === 'owner' ? 'orange' : m.role === 'manager' ? 'blue' : 'violet'" :size="54" /></span>
+        <span v-for="m in family.data.members" :key="m.userId" class="face"><ChildAvatar :name="m.name" :color="memberColor(m.userId)" :size="54" /></span>
         <span class="face plus">+</span>
       </div>
       <div :class="{ 'card inv-card': desktop }"><InviteForm @sent="sent" /></div>
