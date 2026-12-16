@@ -536,12 +536,16 @@ const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  margin: 0 calc(-1 * var(--space-4, 16px)) 16px;
+  /* Collé au bord du haut : annule le haut de .page (même clamp), et à ses côtés. */
+  margin: 0 calc(-1 * var(--gutter)) 16px;
   padding: 26px 16px 22px;
   border-radius: 0 0 28px 28px;
   background: var(--k-green, #206b4a);
   color: #fff;
   text-align: center;
+}
+.brand-head:first-child {
+  margin-top: calc(-1 * clamp(28px, 6vw, 64px));
 }
 .brand-head strong {
   font-size: 26px;
