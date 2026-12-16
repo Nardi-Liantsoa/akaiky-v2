@@ -398,6 +398,30 @@ Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une
   de l'une peut faire voir à une autre un téléphone muet depuis plus de 2 min (60 s de pings perdus + 30 s + un lot) :
   fausse alerte « injoignable » possible, refermée au lot suivant. Le ping lit encore la
   base pour s'authentifier (une lecture par ping, sans écriture ni verrou de ligne).
+- **Verrou du mode simple (NAR-317, sans Device Owner)** : un verrou **partiel**, contournable par qui sait faire.
+  - Samsung (One UI), Xiaomi (MIUI / HyperOS), Tecno, Itel : **non testés** (appareils absents). Boîte d'épinglage,
+    identifiant du bouton « OK », menu d'arrêt (Samsung a son propre paquet), « mode sans échec » et écran d'appel
+    restent à relever ; la garde se replie sur le texte du bouton et sur toute classe « globalactions ».
+  - Réglage « Épinglage d'application » coupé : sur certaines surcouches `startLockTask()` ne fait rien. L'écran le dit
+    après 10 s sans épinglage (ou d'emblée si le réglage se lit coupé) et ouvre le réglage, sinon guide manuel.
+  - Sans la garde (accessibilité coupée) : ni confirmation automatique, ni ré-épinglage, ni fermeture du menu d'arrêt ;
+    seule la reprise de l'app ré-épingle (boîte à toucher à la main). Coupure notée `guard_off` (envoi : NAR-319).
+  - Appel entrant pendant l'épinglage : l'app se désépingle à la sonnerie (écoute des appels et garde). Android 12+
+    sans `READ_PHONE_STATE` (étape « Permissions » non faite) : l'état des appels est illisible, l'écran de sonnerie
+    ne s'affiche pas tant que l'app reste épinglée. L'assistant exige cette étape avant d'épingler.
+  - « Demander le code avant de désépingler » activé : `stopLockTask()` de l'app peut verrouiller l'écran ; l'écran
+    d'appel passe au-dessus (à vérifier sur un vrai téléphone).
+  - L'appui très long sur Marche force toujours le redémarrage ; au retour, Akaiky (accueil par défaut) se ré-épingle.
+    Le menu d'arrêt est refermé : l'enfant ne peut plus éteindre le téléphone par lui.
+  - Pendant la sortie des secours (composeur prérempli, 2 min) le composeur reste ouvert : l'enfant peut y composer
+    un autre numéro, que le filtre des appels sortants refuse s'il n'est pas dans la liste.
+  - Désinstallation : refusée tant que l'administrateur d'appareil est actif ; le désactiver passe par les Réglages
+    (refermés pendant le verrou) et montre un avertissement. `adb` reste possible (débogage USB non coupé sans
+    Device Owner).
+  - Pas d'applications autorisées en mode simple (épinglée seule, sans liste) : la rangée n'apparaît pas.
+  - Émulateur : juste après `adb install -r`, la garde réactivée par `settings put` peut rester liée sans accès aux
+    fenêtres (rien n'est confirmé) ; la couper puis la réactiver règle le cas. Par les Réglages, jamais vu.
+  - Retour d'appel : réépinglage 3 à 15 s après le raccrochage (essais espacés de 4 s, boîte d'épinglage à confirmer).
 - **Limiteurs en mémoire** (par IP, par adresse) : valables pour une seule instance.
   Ce qui protège un compte (garde de connexion, budgets MFA, quotas) est en base et
   tient à plusieurs instances.

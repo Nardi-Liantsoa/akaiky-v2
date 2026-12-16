@@ -1,7 +1,24 @@
 package mg.nosytech.akaiky
 
+import android.Manifest
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
+import androidx.activity.result.ActivityResult
+import androidx.core.content.ContextCompat
+import com.getcapacitor.annotation.ActivityCallback
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Logger
@@ -15,13 +32,34 @@ import com.getcapacitor.annotation.CapacitorPlugin
  * Le code parent est vérifié par l'écran (WebCrypto, hors ligne) ; le natif ne fait
  * qu'ouvrir une fenêtre bornée à 15 minutes et la refermer.
  */
-@CapacitorPlugin(name = "AkaikyKiosk")
+@CapacitorPlugin(
+    name = "AkaikyKiosk",
+    // Étape « Permissions » de l'assistant du mode simple (NAR-317) : en Device Owner, elles sont
+    // accordées d'office et rien n'est demandé.
+    permissions = [
+        Permission(alias = "phone", strings = [Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG]),
+        Permission(alias = "sms", strings = [Manifest.permission.SEND_SMS]),
+        Permission(alias = "location", strings = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION]),
+        Permission(alias = "background", strings = [Manifest.permission.ACCESS_BACKGROUND_LOCATION]),
+        Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+        Permission(alias = "outgoing", strings = [Manifest.permission.PROCESS_OUTGOING_CALLS]),
+    ]
+)
 class KioskPlugin : Plugin() {
+    /** Écoute des appels du mode simple : sonnerie → désépinglée, fin → ré-épinglée (sans la garde). */
+    private var callWatch: Any? = null
+
+    override fun load() {
+        Kiosk.attach(activity)
+        watchCalls()
+    }
 
     // Chaque reprise de l'app (retour d'un appel, bouton d'accueil, fin de sortie,
     // démarrage) remet l'état voulu : verrou, ou sortie encore ouverte.
     override fun handleOnResume() {
         super.handleOnResume()
+        Kiosk.attach(activity)
+        Kiosk.onActivityResumed(true)
         // Jamais de plantage ici : l'app est le lanceur, un plantage en boucle laisserait
         // le téléphone sans écran. Une politique refusée par le constructeur est ignorée.
         try {
@@ -31,8 +69,66 @@ class KioskPlugin : Plugin() {
         }
     }
 
+    override fun handleOnPause() {
+        super.handleOnPause()
+        Kiosk.onActivityResumed(false)
+    }
+
+    override fun handleOnDestroy() {
+        Kiosk.onActivityResumed(false)
+        Kiosk.attach(null)
+        unwatchCalls()
+        super.handleOnDestroy()
+    }
+
+    /**
+     * Mode simple (NAR-317, essai NAR-315 règles 3 et 5) : dès qu'un appel sonne, l'app se désépingle
+     * (sinon l'écran de sonnerie est refusé) ; à la fin, elle se ré-épingle. Même règle que la garde
+     * (KioskPolicy.partialPin), qui relit aussi toutes les 200 ms ; ici sans attendre et sans elle.
+     */
+    private fun watchCalls() {
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return
+        val onChange = {
+            if (Kiosk.isPartial(context) && Kiosk.isArmed(context)) Kiosk.enforceOnMain(context, activity)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                    override fun onCallStateChanged(state: Int) = onChange()
+                }
+                tm.registerTelephonyCallback(ContextCompat.getMainExecutor(context), cb)
+                callWatch = cb
+            } else {
+                @Suppress("DEPRECATION")
+                val l = object : PhoneStateListener() {
+                    @Deprecated("API 31") override fun onCallStateChanged(state: Int, phoneNumber: String?) = onChange()
+                }
+                @Suppress("DEPRECATION") tm.listen(l, PhoneStateListener.LISTEN_CALL_STATE)
+                callWatch = l
+            }
+        } catch (e: SecurityException) {
+            // Android 12+ sans READ_PHONE_STATE : la garde relit l'état des appels toutes les 200 ms.
+            callWatch = null
+        }
+    }
+
+    private fun unwatchCalls() {
+        val w = callWatch ?: return
+        callWatch = null
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && w is TelephonyCallback) tm.unregisterTelephonyCallback(w)
+            else if (w is PhoneStateListener) @Suppress("DEPRECATION") tm.listen(w, PhoneStateListener.LISTEN_NONE)
+        } catch (e: Exception) {
+            Logger.error("AkaikyKiosk", "Écoute des appels non retirée", e)
+        }
+    }
+
     private fun status(): JSObject = JSObject().apply {
         put("deviceOwner", Kiosk.isDeviceOwner(context))
+        // Mode simple (NAR-317) : `partial` sans Device Owner ; réglage d'épinglage, null si illisible.
+        put("mode", if (Kiosk.isPartial(context)) "partial" else "full")
+        Kiosk.pinningEnabled(context)?.let { put("pinningEnabled", it) }
         put("armed", Kiosk.isArmed(context))
         put("locked", Kiosk.isInLockTask(context))
         // Garde du verrou (NAR-261) : activée par le parent dans les réglages d'accessibilité.
@@ -131,6 +227,194 @@ class KioskPlugin : Plugin() {
         }
     }
 
+    // --- Mode simple (NAR-317) ------------------------------------------------------------------
+
+    /** Verrou actif (voulu et épinglé) relu au démarrage : il survit au redémarrage de l'app. */
+    @PluginMethod
+    fun isActive(call: PluginCall) = call.resolve(status().apply {
+        put("active", Kiosk.isArmed(context) && Kiosk.isInLockTask(context))
+    })
+
+    /**
+     * Épinglage en un appui (dernière étape de l'assistant) : `startLockTask()`, la garde touche « OK »
+     * dans la boîte d'Android (sinon l'enfant ou le parent). Épinglée dans les 10 s : le verrou devient
+     * voulu (armé) ; sinon `pinned: false`, rien n'est armé et l'écran propose le réglage et le guide.
+     */
+    @PluginMethod
+    fun pin(call: PluginCall) {
+        if (!Kiosk.isPartial(context)) {
+            call.reject("Réservé au mode simple.", "not_partial")
+            return
+        }
+        activity.runOnUiThread {
+            try {
+                Kiosk.pinNow(activity)
+            } catch (e: Exception) {
+                Logger.error("AkaikyKiosk", "Épinglage refusé", e)
+                call.resolve(status().put("pinned", false))
+                return@runOnUiThread
+            }
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            val started = android.os.SystemClock.elapsedRealtime()
+            val check = object : Runnable {
+                override fun run() {
+                    if (Kiosk.isInLockTask(context)) {
+                        Kiosk.arm(context)
+                        call.resolve(status().put("pinned", true))
+                    } else if (android.os.SystemClock.elapsedRealtime() - started >= PIN_WAIT_MS) {
+                        call.resolve(status().put("pinned", false))
+                    } else handler.postDelayed(this, KioskPolicy.PIN_POLL_MS)
+                }
+            }
+            handler.postDelayed(check, KioskPolicy.PIN_POLL_MS)
+        }
+    }
+
+    /** Réglage « Épinglage d'application » (sinon Sécurité, sinon Réglages) : téléphone ouvert seulement. */
+    @PluginMethod
+    fun openPinningSettings(call: PluginCall) {
+        if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) {
+            call.reject("Téléphone verrouillé.", "locked")
+            return
+        }
+        val tries = listOf(
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$ScreenPinningSettingsActivity"),
+            Intent(Settings.ACTION_SECURITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in tries) {
+            try {
+                activity.startActivity(intent)
+                call.resolve()
+                return
+            } catch (e: Exception) {
+                // Écran absent chez ce constructeur : essai suivant.
+            }
+        }
+        call.reject("Réglages indisponibles.", "no_settings")
+    }
+
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+
+    /** Permissions d'exécution du mode simple, par alias, selon la version d'Android. */
+    private fun permissionAliases(): List<Pair<String, List<String>>> = buildList {
+        add("phone" to listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG))
+        add("sms" to listOf(Manifest.permission.SEND_SMS))
+        add("location" to listOf(Manifest.permission.ACCESS_FINE_LOCATION))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add("notifications" to listOf(Manifest.permission.POST_NOTIFICATIONS))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) add("outgoing" to listOf(Manifest.permission.PROCESS_OUTGOING_CALLS))
+    }
+
+    private fun backgroundLocationNeeded() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    private fun isDefaultHome(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roles = context.getSystemService(RoleManager::class.java)
+            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME)) return roles.isRoleHeld(RoleManager.ROLE_HOME)
+        }
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == context.packageName
+    }
+
+    /** Android 10+ : confirmation système « Akaiky comme appli d'accueil » (rôle HOME), un appui. */
+    private fun homeRoleIntent(): Intent? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val roles = context.getSystemService(RoleManager::class.java) ?: return null
+        if (!roles.isRoleAvailable(RoleManager.ROLE_HOME) || roles.isRoleHeld(RoleManager.ROLE_HOME)) return null
+        return roles.createRequestRoleIntent(RoleManager.ROLE_HOME)
+    }
+
+    private fun adminActive(): Boolean {
+        val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
+        return dpm.isAdminActive(ComponentName(context, AkaikyDeviceAdminReceiver::class.java))
+    }
+
+    /**
+     * « Paramètres restreints » (Android 13+, app installée hors store) : levés si la garde a pu être
+     * activée, ou si l'opération d'Android les autorise ; null si illisible ou sans objet.
+     */
+    private fun restrictedAllowed(guard: Boolean): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        if (guard) return true
+        return try {
+            val ops = context.getSystemService(AppOpsManager::class.java) ?: return null
+            ops.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) { null }
+    }
+
+    private fun batteryExempt(): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+    /** État réel de chaque étape de l'assistant « Protéger ce téléphone », relu à chaque appel. */
+    private fun protectionState(): JSObject {
+        val guard = AkaikyGuardService.isEnabled(context)
+        val permissions = permissionAliases().all { (_, list) -> list.all { granted(it) } } &&
+            (!backgroundLocationNeeded() || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+        return status().apply {
+            put("sdk", Build.VERSION.SDK_INT)
+            put("home", isDefaultHome())
+            put("guard", guard)
+            put("admin", adminActive())
+            put("permissions", permissions)
+            restrictedAllowed(guard)?.let { put("restricted", it) }
+            put("battery", batteryExempt())
+        }
+    }
+
+    @PluginMethod
+    fun protection(call: PluginCall) = call.resolve(protectionState())
+
+    /**
+     * Ouvre le réglage d'une étape (téléphone ouvert seulement : pendant le verrou, la garde referme les
+     * Réglages). Rend l'état relu au retour. `permissions` : demande système des permissions manquantes,
+     * puis la page de l'app pour la position « toujours » (Android 11+ ne la demande plus en boîte).
+     */
+    @PluginMethod
+    fun openProtectionStep(call: PluginCall) {
+        if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) {
+            call.reject("Téléphone verrouillé.", "locked")
+            return
+        }
+        val step = call.getString("step")
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        val intent: Intent = when (step) {
+            "home" -> homeRoleIntent() ?: Intent(Settings.ACTION_HOME_SETTINGS)
+            "guard" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "admin" -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, AkaikyDeviceAdminReceiver::class.java))
+                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.device_admin_explanation))
+            "restricted" -> appDetails
+            "battery" -> @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
+            "permissions" -> {
+                val missing = permissionAliases().filter { (_, list) -> list.any { !granted(it) } }.map { it.first }
+                when {
+                    missing.isNotEmpty() -> { requestPermissionForAliases(missing.toTypedArray(), call, "onProtectionPermissions"); return }
+                    backgroundLocationNeeded() && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) && Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+                        requestPermissionForAliases(arrayOf("background"), call, "onProtectionPermissions"); return
+                    }
+                    else -> appDetails
+                }
+            }
+            else -> {
+                call.reject("Étape inconnue.", "invalid")
+                return
+            }
+        }
+        try {
+            startActivityForResult(call, intent, "onProtectionStep")
+        } catch (e: Exception) {
+            // Écran absent chez ce constructeur : page de l'app, puis Réglages.
+            try { startActivityForResult(call, if (step == "battery") Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) else appDetails, "onProtectionStep") }
+            catch (e2: Exception) { call.reject("Réglages indisponibles.", "no_settings") }
+        }
+    }
+
+    @ActivityCallback
+    private fun onProtectionStep(call: PluginCall, result: ActivityResult) = call.resolve(protectionState())
+
+    @PermissionCallback
+    private fun onProtectionPermissions(call: PluginCall) = call.resolve(protectionState())
+
 
     // Applications autorisées (NAR-143). Lecture des paquets et des icônes sur le fil des
     // applications (AllowedApps.onWorker), réponse donnée depuis ce fil : le fil partagé des
@@ -198,6 +482,11 @@ class KioskPlugin : Plugin() {
     @PluginMethod
     fun launchApp(call: PluginCall) {
         val pkg = call.getString("package")
+        // Mode simple (NAR-317) : épinglée sans liste d'applications autorisées, aucune ne s'ouvre.
+        if (Kiosk.isPartial(context) && Kiosk.isArmed(context)) {
+            call.reject("Pas d'application en mode simple.", "partial")
+            return
+        }
         if (pkg != null && IncomingCalls.inSchool(context)) {
             // Plage vue ici avant l'écran : liste du lock task relue (apps autorisées retirées).
             Kiosk.enforceOnMain(context, activity)
@@ -240,5 +529,10 @@ class KioskPlugin : Plugin() {
             if (bring) Kiosk.bringToFront(context)
             call.resolve(JSObject().apply { put("brought", bring) })
         }
+    }
+
+    private companion object {
+        /** Attente de l'épinglage après l'appui (boîte d'Android touchée par la garde, sinon à la main). */
+        const val PIN_WAIT_MS = 10_000L
     }
 }

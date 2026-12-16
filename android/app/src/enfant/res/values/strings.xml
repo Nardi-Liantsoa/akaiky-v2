@@ -3,7 +3,11 @@
     <string name="app_name">Akaiky Enfant</string>
     <string name="title_activity_main">Akaiky Enfant</string>
     <string name="device_admin_description">Akaiky gère ce téléphone pour la famille : appels, contacts autorisés et SOS.</string>
+    <!-- Administrateur d'appareil du mode simple (NAR-317) : écran d'activation, puis avertissement
+         montré par Android quand quelqu'un veut le désactiver. -->
+    <string name="device_admin_explanation">Empêche la désinstallation d\'Akaiky sans les parents.</string>
+    <string name="device_admin_disable_warning">Si vous désactivez ceci, Akaiky ne protège plus ce téléphone et les parents en seront prévenus.</string>
     <!-- Garde du verrou (NAR-261), lue par le parent dans Réglages → Accessibilité. -->
     <string name="guard_label">Akaiky : protection des réglages</string>
-    <string name="guard_description">Pendant le verrou, Akaiky referme les réglages d\'appel (transfert d\'appel, numéros bloqués) ouverts depuis le composeur. Aucun contenu de l\'écran n\'est lu.</string>
+    <string name="guard_description">Pendant le verrou, Akaiky referme les réglages, le Play Store, le menu d\'arrêt et les réglages d\'appel ouverts depuis le composeur, et confirme lui-même l\'épinglage de l\'app. Il ne lit que le nom de l\'écran qui s\'ouvre, et le texte de la seule boîte d\'épinglage.</string>
 </resources>

@@ -130,4 +130,88 @@ object KioskPolicy {
         (listOf(own) + callPackages.filterNotNull().map { it.trim() }.filter { it.isNotEmpty() && it != own })
             .distinct()
             .toTypedArray()
+
+    // --- Mode simple (NAR-317) : verrou sans Device Owner ---------------------------------------
+
+    /**
+     * `FULL` : Device Owner (lock task, restrictions, lanceur imposé) ; `PARTIAL` : app installée à la
+     * main, épinglée par `startLockTask()` (confirmation touchée par la garde), aucune restriction
+     * `UserManager`, aucune liste d'applications autorisées. Les règles de `FULL` ne changent pas.
+     */
+    enum class Mode { FULL, PARTIAL }
+
+    fun mode(deviceOwner: Boolean): Mode = if (deviceOwner) Mode.FULL else Mode.PARTIAL
+
+    /**
+     * Sortie de l'épinglage demandée par l'app elle-même pour un appel (essai NAR-315 : épinglée,
+     * elle ne montre ni l'écran d'appel ni le composeur). `CALL` : appel sortant vers un contact, le
+     * temps qu'il démarre ; `EMERGENCY` : composeur des secours prérempli, le temps que l'enfant
+     * appuie sur « Appeler ». Un appel vu en cours prend le relais ([nextExit]).
+     */
+    enum class Exit { NONE, CALL, EMERGENCY }
+
+    const val CALL_EXIT_MS = 30_000L
+    const val EMERGENCY_EXIT_MS = 120_000L
+
+    fun exitDuration(exit: Exit): Long = when (exit) {
+        Exit.NONE -> 0L
+        Exit.CALL -> CALL_EXIT_MS
+        Exit.EMERGENCY -> EMERGENCY_EXIT_MS
+    }
+
+    /**
+     * Sortie pour appel encore valable : même démarrage, horloge monotone, durée de sa raison au
+     * plus (une échéance plus lointaine, préférences modifiées, ne vaut rien).
+     */
+    fun activeExit(exit: Exit, startElapsed: Long, boot: Int, nowElapsed: Long, nowBoot: Int): Exit =
+        if (exit != Exit.NONE && boot == nowBoot && nowElapsed >= startElapsed && nowElapsed - startElapsed < exitDuration(exit)) exit
+        else Exit.NONE
+
+    /** Appel vu en cours : la sortie pour appel a servi, l'appel la tient ; sa fin ré-épingle. */
+    fun nextExit(exit: Exit, inCall: Boolean?): Exit = if (inCall == true) Exit.NONE else exit
+
+    /**
+     * Lecture toutes les 200 ms (le désépinglage n'envoie pas toujours d'événement) ; essais espacés de
+     * 4 s : chaque `startLockTask()` recrée la boîte « Épingler l'application ? », qui met 1 à 3 s à
+     * s'afficher (émulateur Android 14) ; un essai plus tôt la remplace avant que la garde la touche.
+     * Moins que la fenêtre de confirmation de la garde (GuardPolicy.PIN_CONFIRM_WINDOW_MS, 5 s).
+     */
+    const val PIN_POLL_MS = 200L
+    const val PIN_RETRY_MS = 4_000L
+
+    data class PinInputs(
+        /** Verrou voulu (téléphone protégé par l'assistant). */
+        val armed: Boolean,
+        /** Sortie du parent ouverte (code parent, 15 min). */
+        val parentWindow: Boolean,
+        /** Épinglée en ce moment (`lockTaskModeState` différent de NONE). */
+        val pinned: Boolean,
+        /** Appel en cours (sonnerie comprise) ; null si illisible. */
+        val inCall: Boolean?,
+        /** SOS natif en cours (cascade d'appels, composeur des secours). */
+        val sos: Boolean,
+        /** Sortie pour appel en cours ([activeExit]). */
+        val exit: Exit,
+    )
+
+    enum class PinAction { NONE, PIN, UNPIN }
+
+    /**
+     * Décision du mode simple. Sortie du parent ou appel (sonnerie comprise) : désépinglée. SOS : rien
+     * n'est imposé, le service demande lui-même le désépinglage avant chaque appel et le composeur des
+     * secours ; jamais ré-épinglée avant sa fin. Sinon, verrou voulu : épinglée. Un appel illisible
+     * (permission manquante) ne bloque pas le ré-épinglage : seules les sorties demandées par l'app le
+     * retiennent.
+     */
+    fun partialPin(i: PinInputs): PinAction = when {
+        !i.armed -> PinAction.NONE
+        i.parentWindow || i.inCall == true || i.exit != Exit.NONE -> if (i.pinned) PinAction.UNPIN else PinAction.NONE
+        i.sos -> PinAction.NONE
+        i.pinned -> PinAction.NONE
+        else -> PinAction.PIN
+    }
+
+    /** Nouvel essai d'épinglage permis : le premier, ou 4 s après le précédent (boîte de confirmation). */
+    fun mayRetryPin(lastAttemptElapsed: Long, nowElapsed: Long): Boolean =
+        lastAttemptElapsed <= 0L || nowElapsed < lastAttemptElapsed || nowElapsed - lastAttemptElapsed >= PIN_RETRY_MS
 }

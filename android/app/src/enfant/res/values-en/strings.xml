@@ -1,5 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="device_admin_explanation">Prevents Akaiky from being uninstalled without the parents.</string>
+    <string name="device_admin_disable_warning">If you turn this off, Akaiky no longer protects this phone and the parents will be told.</string>
     <string name="guard_label">Akaiky: settings protection</string>
-    <string name="guard_description">While the phone is locked, Akaiky closes call settings (call forwarding, blocked numbers) opened from the dialer. No screen content is read.</string>
+    <string name="guard_description">While the phone is locked, Akaiky closes Settings, the Play Store, the power menu and call settings opened from the dialer, and confirms app pinning itself. It only reads the name of the screen that opens, and the text of the pinning box alone.</string>
 </resources>

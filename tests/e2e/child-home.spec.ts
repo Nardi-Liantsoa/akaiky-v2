@@ -11,7 +11,11 @@ const TAP_CHILD = 64
 const SHOTS = process.env.NAR187_SHOTS
 
 interface Scenario {
-  kiosk: { deviceOwner: boolean, armed: boolean, locked: boolean, unlockedUntil?: number, guardEnabled?: boolean }
+  kiosk: { deviceOwner: boolean, armed: boolean, locked: boolean, unlockedUntil?: number, guardEnabled?: boolean, mode?: 'full' | 'partial', pinningEnabled?: boolean }
+  // Mode simple (NAR-317) : état des étapes de l'assistant « Protéger ce téléphone ».
+  protection?: Record<string, unknown>
+  // Résultat de l'épinglage en un appui.
+  pinned?: boolean
   screening: { available: boolean, held: boolean }
   // Applications lançables et autorisées (rangée d'icônes, NAR-238).
   apps?: { package: string, label: string }[]
@@ -62,6 +66,11 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
           case 'AkaikyKiosk.listLaunchableApps': return { apps: (s.apps ?? []).map((a) => ({ ...a, icon: null })) }
           case 'AkaikyKiosk.applyAllowedApps': return { deviceOwner: true, armed: s.kiosk.armed, allowed: [], hidden: 0 }
           case 'AkaikyKiosk.bringToFront': return { brought: false }
+          case 'AkaikyKiosk.protection': return { ...s.kiosk, ...s.protection }
+          case 'AkaikyKiosk.pin': {
+            ;(window as unknown as { pins: number }).pins = ((window as unknown as { pins?: number }).pins ?? 0) + 1
+            return { ...s.kiosk, armed: !!s.pinned, locked: !!s.pinned, pinned: !!s.pinned }
+          }
           case 'AkaikyCall.screeningRole': return s.screening
           case 'AkaikyCall.peekIncoming': return { events: [] }
           case 'AkaikyCall.lastOutgoing': return { found: false }
@@ -493,4 +502,75 @@ test('garde du verrou active : rien n’est affiché', async ({ page }) => {
   await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true, guardEnabled: true }, screening: { available: true, held: true } })
   await expect(page.locator('.grid .tile').first()).toBeVisible()
   await expect(page.getByText('Réglages pas encore protégés')).toHaveCount(0)
+})
+
+// Mode simple (NAR-317, maquettes 02 à 04) : sans Device Owner.
+const PARTIAL = { deviceOwner: false, armed: false, locked: false, mode: 'partial' as const, guardEnabled: false }
+const STEPS_ALL = { sdk: 34, home: true, guard: true, admin: true, permissions: true, restricted: true, battery: true }
+
+test('mode simple, pas encore protégé : carte, assistant 5 sur 7, prochaine étape mise en avant, épinglage grisé', async ({ page }) => {
+  await openChild(page, {
+    kiosk: PARTIAL,
+    screening: { available: true, held: true },
+    protection: { sdk: 34, home: true, guard: false, admin: true, permissions: true, restricted: false, battery: true }
+  })
+  // Pas d'auto-armement, ni des pastilles isolées : la carte de l'assistant.
+  await expect(page.locator('.protect-card')).toContainText('pas encore protégé')
+  await expect(page.locator('.chip-warn')).toHaveCount(0)
+  await expect(page.locator('.status .parent-code')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  await expect(page.locator('.protect .progress-label')).toHaveText('Mode simple · 5 sur 7 prêts')
+  await expect(page.locator('.protect .step')).toHaveCount(7)
+  // Android 13+ : « Paramètres restreints » avant l'accessibilité.
+  await expect(page.locator('.protect .step.next')).toContainText('Paramètres restreints')
+  await expect(page.locator('.protect .open')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Épingler en un appui' })).toBeDisabled()
+  await expect(page.locator('.protect .foot-hint')).toHaveText('Encore 1 étape avant d’épingler')
+  for (const h of await heights(page, '.protect .step, .protect .back, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-proteger-liste.png` })
+  await page.locator('.protect .back').click()
+  await expect(page.locator('.protect')).toHaveCount(0)
+})
+
+test('mode simple, tout est prêt, épinglage coupé : réglage, guide, un appui qui épingle', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, pinningEnabled: false },
+    screening: { available: true, held: true },
+    protection: STEPS_ALL,
+    pinned: true
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  await expect(page.locator('.protect h2')).toHaveText('Tout est prêt')
+  await expect(page.locator('.protect .card.warn')).toContainText('désactivé')
+  await expect(page.getByRole('button', { name: 'Ouvrir le réglage' })).toBeVisible()
+  await expect(page.locator('.protect .guide li')).toHaveCount(3)
+  for (const h of await heights(page, '.protect .see-list, .protect .card .btn, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p2-proteger-epingler.png` })
+  await page.getByRole('button', { name: 'Épingler en un appui' }).click()
+  await expect(page.locator('.protect')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { pins?: number }).pins)).toBe(1)
+})
+
+test('mode simple, épinglé : badge « Protection partielle » et cadenas, sans carte ni applications', async ({ page }) => {
+  await openChild(page, { kiosk: { ...PARTIAL, armed: true, locked: true, guardEnabled: true }, screening: { available: true, held: true }, apps: [{ package: 'org.example.a', label: 'A' }] })
+  await expect(page.locator('.partial-badge')).toHaveText('Protection partielle')
+  await expect(page.locator('.status .parent-code')).toBeVisible()
+  await expect(page.locator('.protect-card')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Mes applications' })).toHaveCount(0)
+  await expectSosVisible(page)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-accueil-epingle.png` })
+})
+
+test('mode simple, sortie du parent : protection en pause, « Protéger ce téléphone » proposé', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: STEPS_ALL
+  })
+  await expect(page.locator('.parent-bar')).toContainText('Mode parent')
+  await expect(page.locator('.pause-card')).toContainText(/Protection en pause · 1[45] min/)
+  await expect(page.locator('.pause-card')).toContainText('journal')
+  await expect(page.locator('.protect-card')).toContainText('Réglages du téléphone')
+  await expect(page.locator('.partial-badge')).toHaveCount(0)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-sortie-pause.png` })
 })
