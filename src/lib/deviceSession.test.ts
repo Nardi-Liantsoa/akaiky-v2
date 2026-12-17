@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDeviceSession, DeviceError, REFRESH_KEY } from './deviceSession'
+import { createDeviceSession, DeviceError, REFRESH_KEY, REQUEST_TIMEOUT_MS } from './deviceSession'
 
 // Frontières simulées : stockage sécurisé (Keystore) et réseau.
 function memoryStore() {
@@ -148,6 +148,32 @@ describe('createDeviceSession', () => {
     expect(err).toBeInstanceOf(Error)
     expect(err).not.toBeInstanceOf(DeviceError)
     expect(store.data.get(REFRESH_KEY)).toBe('r0')
+    vi.useRealTimers()
+  })
+
+  it('requête bloquée (tunnel qui ne répond plus) : abandonnée après le délai, la suivante repart', async () => {
+    vi.useFakeTimers()
+    const store = memoryStore()
+    let stall = false
+    const signals: AbortSignal[] = []
+    const fetch = vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.signal) signals.push(init.signal)
+      if (stall) return new Promise<Response>(() => {})
+      return Promise.resolve(json(200, TOKENS))
+    })
+    const s = createDeviceSession({ base: '', store, fetch: fetch as unknown as typeof globalThis.fetch, locks: null })
+    await s.pair('t', { model: 'm', osVersion: '14', appVersion: '1' })
+    stall = true
+    const pending = s.get('/device/config').catch((e) => e)
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1)
+    const err = await pending
+    expect(err).toBeInstanceOf(Error)
+    expect(err).not.toBeInstanceOf(DeviceError)
+    // La requête bloquée est annulée, la session gardée.
+    expect(signals.at(-1)?.aborted).toBe(true)
+    expect(store.data.get(REFRESH_KEY)).toBe('r1')
+    stall = false
+    await expect(s.get('/device/config')).resolves.toBeDefined()
     vi.useRealTimers()
   })
 })

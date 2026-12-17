@@ -32,6 +32,11 @@ export const ACCESS_KEY = 'device-access-token'
 const REFRESH_LOCK = 'akaiky-device-refresh'
 // Un renouvellement bloqué (réseau à moitié ouvert) ne garde jamais le verrou des autres écrans.
 export const REFRESH_TIMEOUT_MS = 20_000
+// Toute requête de l'écran au serveur : une connexion bloquée (tunnel, réseau qui ne répond plus)
+// ne doit jamais figer un relevé ni l'envoi d'un message. Sans délai, le relevé de configuration
+// en cours restait pendant (tous les suivants le réutilisent) et la file des messages attendait :
+// l'écran gardait d'anciennes plages, le natif les avait déjà (17/12/2026).
+export const REQUEST_TIMEOUT_MS = 20_000
 
 // Verrou entre écrans : navigator.locks (Chrome 69+), sinon aucun (WebView plus ancienne : la
 // sérialisation dans l'écran reste).
@@ -117,7 +122,19 @@ export function createDeviceSession({ base, store, fetch: doFetch, onReset, lock
   }
 
   async function authorized(path: string, extra: Record<string, string>, init: RequestInit = {}): Promise<Response> {
-    const call = () => doFetch(`${base}${path}`, { ...init, headers: { ...extra, ...(access ? { Authorization: `Bearer ${access}` } : {}) }, credentials: 'omit' })
+    const call = async () => {
+      const abort = new AbortController()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        return await Promise.race([
+          doFetch(`${base}${path}`, { ...init, headers: { ...extra, ...(access ? { Authorization: `Bearer ${access}` } : {}) }, credentials: 'omit', signal: abort.signal }),
+          // Course en plus de l'abandon : un transport qui ignorerait le signal ne bloque pas non plus.
+          new Promise<never>((_, reject) => { timer = setTimeout(() => { abort.abort(); reject(new Error('request_timeout')) }, REQUEST_TIMEOUT_MS) })
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
+    }
     let res = access ? await call() : null
     // Deux essais : un autre écran a pu tourner (et invalider ce jeton d'accès) juste après
     // notre renouvellement ; le second reprend son résultat. Toujours refusé : session perdue.
