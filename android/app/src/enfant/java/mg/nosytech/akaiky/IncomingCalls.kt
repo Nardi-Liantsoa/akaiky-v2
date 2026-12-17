@@ -35,13 +35,6 @@ object IncomingCalls {
     fun reachable(context: Context, allowed: Set<String> = allowed(context)): Set<String> =
         CallPolicy.reachable(allowed, parents(context), inSchool(context))
 
-    /** Forme E.164 d'un numéro reçu (national ou international), sinon chiffres bruts. */
-    fun toE164(number: String, country: String): String {
-        val n = CallPolicy.normalize(number) ?: return number
-        if (n.startsWith("+")) return n
-        return PhoneNumberUtils.formatNumberToE164(n, country) ?: n
-    }
-
     /** Pays possibles d'un numéro national : configuration du parent, carte SIM, réseau. */
     fun countries(context: Context): List<String> {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager

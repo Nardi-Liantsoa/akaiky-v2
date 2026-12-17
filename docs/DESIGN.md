@@ -95,7 +95,7 @@ la marge, ou la taille quand l'écran l'exige (écrans enfant, titres de jour du
   (absent pendant un chargement), emplacement `aside` à droite (sélecteur d'enfant). Ajout et
   modification d'un enfant ou d'un contact, appairage, Mon compte. Les sections de Réglages
   gardent `BackLink` jusqu'au maître/détail de NAR-223.
-- **`ColorPicker`** (NAR-207, NAR-222) — couleur d'avatar : vrais boutons radio (flèches du
+- **Couleur d'avatar** (NAR-207, NAR-222, dans `ChildFormView`) : vrais boutons radio (flèches du
   clavier), nom écrit sous chaque pastille, coche sur fond `--ink` sur la couleur choisie ;
   à l'ajout, la moins portée est choisie d'office (`leastUsedColor`, même règle que le serveur).
 - **Champs** (NAR-222) : `.input` blanc (`--surface`), bord `--border-strong` de 1,5 px, anneau
@@ -122,7 +122,7 @@ la marge, ou la taille quand l'écran l'exige (écrans enfant, titres de jour du
   icônes qui suivent le relevé (batterie remplie selon le pourcentage, éclair en charge ; Wi-Fi, mobile, aucun
   réseau ; carte SIM barrée), valeur en défaut en tête, en rouge et encadrée, « relevé il y a … » dessous
   (« ancien relevé » au-delà de 30 min) —, puis la ligne « Aujourd'hui · N
-  appels, N bloqués › » (`TodaySummary`). Sans téléphone : « Téléphone non relié », phrase en
+  appels, N bloqués › ». Sans téléphone : « Téléphone non relié », phrase en
   3 étapes, « Relier le téléphone » avec l'icône QR. « ⋯ » sans contour. Ordinateur : panneau
   « Derniers événements » à droite, « Voir tout le journal › » en bas ; actions teintées
   (« Autoriser ce numéro »).

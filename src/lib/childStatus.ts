@@ -10,8 +10,6 @@ import { dayKey, formatClock, formatDay } from './format'
 //   none  : aucun téléphone relié.
 export type StatusLevel = 'ok' | 'warn' | 'alert' | 'none'
 
-export const LEVEL_ICON = { ok: 'check', warn: 'warning', alert: 'cross', none: 'blocked' } as const satisfies Record<StatusLevel, string>
-
 const seenDate = (lastSeenAt: string | null): Date | null => {
   if (!lastSeenAt) return null
   const seen = new Date(lastSeenAt)

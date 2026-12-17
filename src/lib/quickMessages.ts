@@ -8,7 +8,6 @@ export const QUICK_TINT: Record<QuickSlot, string> = {
   3: 'var(--tint-butter)',
   4: 'var(--tint-sky)'
 }
-export const isQuickSlot = (v: unknown): v is QuickSlot => v === 1 || v === 2 || v === 3 || v === 4
 
 // Texte affiché d'un message : texte modifié par un gestionnaire, sinon le texte par
 // défaut dans la langue de l'app (NAR-173).
@@ -18,7 +17,6 @@ export function quickText(slot: QuickSlot, defaults: readonly string[], custom?:
 
 // Longueur en caractères (points de code), comme le serveur : un émoji compte pour un.
 export const textLength = (v: string) => [...v.replace(/\u0000/g, '').trim()].length
-export const QUICK_TEXT_MAX = 40
 
 // Icône et couleur d'un message rapide (NAR-291, maquette « Messages rapides — éditeur fusionné ») : listes fermées,
 // les mêmes que le serveur (038_message_styles.sql). Défauts par emplacement : maison, voiture, horloge, sourire ;
