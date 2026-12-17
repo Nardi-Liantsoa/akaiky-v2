@@ -69,15 +69,49 @@ class KioskPlugin : Plugin() {
         } catch (e: Exception) {
             Logger.error("AkaikyKiosk", "Verrou non appliqué", e)
         }
+        // Fenêtre recréée ou rendue par une autre app : état des barres réappliqué.
+        barsHidden = null
+        barsHandler.removeCallbacks(barsTick)
+        barsHandler.post(barsTick)
     }
 
     override fun handleOnPause() {
         super.handleOnPause()
         Kiosk.onActivityResumed(false)
+        barsHandler.removeCallbacks(barsTick)
+    }
+
+    // Barre d'état masquée tant que l'app est épinglée (mode simple) ou en lock task (Device Owner) :
+    // elle n'est d'aucune utilité à l'enfant (volet fermé par Android pendant l'épinglage) et prend de
+    // la place. Un glissement du haut la montre un instant. Android ne signale pas le début ni la fin
+    // de l'épinglage : relu toutes les 500 ms, app devant seulement.
+    private val barsHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var barsHidden: Boolean? = null
+    private val barsTick = object : Runnable {
+        override fun run() {
+            syncBars()
+            barsHandler.postDelayed(this, 500)
+        }
+    }
+
+    private fun syncBars() {
+        val act = activity ?: return
+        val hide = try { Kiosk.isInLockTask(context) } catch (e: Exception) { false }
+        if (hide == barsHidden) return
+        barsHidden = hide
+        try {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+            controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            val bars = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+            if (hide) controller.hide(bars) else controller.show(bars)
+        } catch (e: Exception) {
+            Logger.error("AkaikyKiosk", "Barre d'état non appliquée", e)
+        }
     }
 
     override fun handleOnDestroy() {
         Kiosk.onActivityResumed(false)
+        barsHandler.removeCallbacks(barsTick)
         Kiosk.attach(null)
         unwatchCalls()
         super.handleOnDestroy()
