@@ -3,6 +3,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Appel d'un contact en un appui (NAR-142) ; accordée d'office en Device Owner. -->
+    <!-- Code du parent scanné par la caméra de la WebView, sans réinitialisation (NAR-326). Demandée au
+         premier scan seulement ; un téléphone sans caméra reste installable. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Durée des appels sortants pour le journal parent (NAR-166) ; numéro de l'appelant sur
          Android 9 (filtre des appels entrants, NAR-172) ; accordée d'office en Device Owner. -->

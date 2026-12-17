@@ -6,7 +6,12 @@ const FY = { id: '6f1c2b1e-0000-4000-8000-000000000101', firstName: 'Fy', avatar
 const PHONE = { id: '6f1c2b1e-0000-4000-8000-0000000000d1', model: 'Pixel 3a', osVersion: '14', appVersion: '1.0', createdAt: '2026-11-18T10:00:00Z', lastSeenAt: '2026-11-18T10:00:00Z' }
 // Maquette NAR-327 : un écran par étape ; le QR code n'est proposé qu'à l'étape 4.
 const next = (page: Page) => page.getByRole('button', { name: /^(Continuer \(|Tout est prêt|J’ai l’écran de bienvenue|Le lecteur de QR est ouvert)/ })
+async function chooseFull(page: Page) {
+  await page.getByRole('radio', { name: /Avec réinitialisation/ }).click()
+  await page.getByRole('button', { name: 'Continuer', exact: true }).click()
+}
 async function toQrStep(page: Page) {
+  await chooseFull(page)
   for (let i = 0; i < 3; i++) await next(page).click()
 }
 const provisioning = {
@@ -124,6 +129,7 @@ test('360 px : quatre segments, un écran par étape, retour possible, sans déf
   await mockApi(page, pairingApi(() => { created++ }))
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
   await expect(page.getByRole('heading', { level: 1, name: 'Relier son téléphone' })).toBeVisible()
+  await chooseFull(page)
   await expect(page.getByText('Protection complète · environ 15 minutes')).toBeVisible()
   const segs = page.locator('ol.segs li')
   await expect(segs).toHaveText(['1 · Préparer', '2 · Remettre à zéro', '3 · Six touches', '4 · Scanner'])
@@ -175,8 +181,9 @@ test('ordinateur : QR au clic seulement, à l’étape 3 (un nouveau jeton annul
   let created = 0
   await mockApi(page, pairingApi(() => { created++ }))
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
+  await chooseFull(page)
   await expect(page.locator('ol.segs li')).toHaveCount(4)
-  await toQrStep(page)
+  for (let i = 0; i < 3; i++) await next(page).click()
   expect(created).toBe(0)
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: /QR/ })).toBeVisible()
@@ -186,6 +193,7 @@ test('ordinateur : QR au clic seulement, à l’étape 3 (un nouveau jeton annul
 test('préparer, marque, aide : points cochés comptés, chemin selon la marque, feuille « Ça ne marche pas ? »', async ({ page }) => {
   await mockApi(page, pairingApi())
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
+  await chooseFull(page)
   // Étape 1 : rien n'empêche de continuer, le bouton compte les points cochés.
   await expect(page.getByText('Tout ce qui est sur le téléphone de Fy sera effacé. Cochez au fur et à mesure.')).toBeVisible()
   const google = page.getByRole('checkbox', { name: /Compte Google retiré/ })

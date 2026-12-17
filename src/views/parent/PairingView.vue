@@ -2,7 +2,9 @@
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
 import PairedSuccess from '../../components/parent/PairedSuccess.vue'
+import PairingChoice, { type PairingMethod } from '../../components/parent/PairingChoice.vue'
 import PairingHelp from '../../components/parent/PairingHelp.vue'
+import PairingSimple from '../../components/parent/PairingSimple.vue'
 import PairingPrep from '../../components/parent/PairingPrep.vue'
 import ResetGuide, { type Brand } from '../../components/parent/ResetGuide.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -10,12 +12,13 @@ import DrawnCheck from '../../components/ui/DrawnCheck.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
-import { createPairing, getChildStatus, isPartial, listDevices, revokeDevice, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
+import { createPairing, getChildStatus, pairingApkUrl, pairingToken, type Pairing, isPartial, listDevices, revokeDevice, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
 import { useConfirm } from '../../composables/useConfirm'
 import { locale, useT } from '../../composables/useT'
 import { remaining } from '../../lib/countdown'
+import { encodePairCode } from '../../lib/pairCode'
 import { errorText } from '../../lib/errors'
 import { formatDay } from '../../lib/format'
 import { children, dropChild, loadChildren } from '../../store/children'
@@ -98,10 +101,21 @@ async function loadStatus() {
   if (res && target === childId.value) status.value = res.devices
 }
 const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
+// Protection du téléphone relié : celle qu'il rapporte dès qu'elle est connue, sinon le chemin choisi.
+const linkedPartial = computed(() => {
+  const known = devices.value.map((d) => statusOf(d.id)).filter((s) => s?.protection)
+  return known.length ? known.some(isPartial) : method.value === 'partial'
+})
 // « Passer en protection complète » (NAR-318) : le parcours existant, réinitialisation puis QR, depuis l'étape 1.
 // Aussi « Relier un autre téléphone » : chaque nouveau parcours repart de l'étape 1, rien de coché.
-function restartPairing() {
+function restartPairing(to: PairingMethod | 'choose' = 'choose') {
   justPaired.value = false
+  method.value = to
+  simpleStep.value = 'install'
+  apkUrl.value = ''
+  apkQr.value = ''
+  spare = null
+  error.value = ''
   setupStep.value = 1
   prepDone.value = []
   brand.value = 'samsung'
@@ -112,6 +126,45 @@ function restartPairing() {
 // part toutes les 15 min) ; « Vu » : l'heure aujourd'hui, sinon la date et l'heure. Relus chaque minute.
 const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
 onBeforeUnmount(() => clearInterval(statusTimer))
+
+// Choix du chemin (NAR-326) : sans réinitialisation (protection partielle, proposée d'emblée) ou avec.
+const method = ref<PairingMethod | 'choose'>('choose')
+const picked = ref<PairingMethod>('partial')
+// Sans réinitialisation : « installer » (QR de l'APK), puis « code » (QR d'appairage scanné par l'app enfant).
+const simpleStep = ref<'install' | 'code'>('install')
+const apkUrl = ref('')
+const apkQr = ref('')
+// Jeton obtenu pour lire l'adresse de l'APK : resservi au code s'il vaut encore 10 minutes (pas de
+// second jeton pour rien), oublié dès qu'il est montré ou dépassé.
+let spare: { childId: string, pairing: Pairing } | null = null
+function choose() {
+  method.value = picked.value
+  if (picked.value === 'partial') void loadApk()
+}
+async function loadApk() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  const target = childId.value
+  try {
+    const pairing = await createPairing(target)
+    const url = pairingApkUrl(pairing)
+    if (target !== childId.value) return
+    spare = { childId: target, pairing }
+    apkUrl.value = url
+    apkQr.value = await QRCode.toDataURL(url, { margin: 1, width: 180, errorCorrectionLevel: 'M' })
+  } catch (e) {
+    if (target !== childId.value) return
+    error.value = pairingError(e)
+    forgetIfGone(e)
+  } finally {
+    busy.value = false
+  }
+}
+function installed() {
+  simpleStep.value = 'code'
+  void show()
+}
 
 // Quatre étapes (maquette NAR-327) : préparer, remettre à zéro, six touches, scanner.
 // Étape en cours : la première à l'ouverture, la dernière (scanner) dès qu'un QR est affiché.
@@ -140,9 +193,14 @@ async function show() {
     // Liste de référence chargée avant le QR : le téléphone qui s'appaire s'y détecte.
     if (devicesStatus.value !== 'ready') await refreshDevices()
     if (target !== childId.value) return
-    const pairing = await createPairing(target)
-    // QR généré dans l'app : le jeton ne passe par aucun service d'image externe.
-    const image = await QRCode.toDataURL(JSON.stringify(pairing.provisioning), { margin: 1, width: 280, errorCorrectionLevel: 'M' })
+    const simple = method.value === 'partial'
+    const reuse = simple && spare?.childId === target && Date.parse(spare.pairing.expiresAt) - Date.now() > 10 * 60_000 ? spare.pairing : null
+    spare = null
+    const pairing = reuse ?? await createPairing(target)
+    // QR généré dans l'app : le jeton ne passe par aucun service d'image externe. Sans réinitialisation,
+    // le jeton seul (« akaiky-pair:1:… ») ; sinon la charge utile du provisionnement Android.
+    const content = simple ? encodePairCode(pairingToken(pairing)) : JSON.stringify(pairing.provisioning)
+    const image = await QRCode.toDataURL(content, { margin: 1, width: simple ? 240 : 280, errorCorrectionLevel: 'M' })
     // Écran passé à un autre enfant pendant la requête : ce QR n'est pas le sien.
     if (target !== childId.value) return
     qr.value = image
@@ -156,15 +214,19 @@ async function show() {
     poll = setInterval(() => { void refreshDevices(true) }, 5000)
   } catch (e) {
     if (target !== childId.value) return
-    error.value = e instanceof ApiError && e.code === 'pairing_unavailable' ? t.value.pairing.unavailable
-      : e instanceof ApiError && e.code === 'too_many_devices' ? t.value.pairing.tooMany
-      : errorText(e, t.value)
+    error.value = pairingError(e)
     // Un téléphone ajouté ailleurs explique le refus : la liste est relue.
     if (e instanceof ApiError && e.code === 'too_many_devices') void refreshDevices()
     forgetIfGone(e)
   } finally {
     busy.value = false
   }
+}
+
+function pairingError(e: unknown) {
+  return e instanceof ApiError && e.code === 'pairing_unavailable' ? t.value.pairing.unavailable
+    : e instanceof ApiError && e.code === 'too_many_devices' ? t.value.pairing.tooMany
+    : errorText(e, t.value)
 }
 
 async function revoke() {
@@ -206,6 +268,12 @@ watch(childId, () => {
   devicesStatus.value = 'loading'
   pairingMode.value = false
   status.value = []
+  method.value = 'choose'
+  picked.value = 'partial'
+  simpleStep.value = 'install'
+  apkUrl.value = ''
+  apkQr.value = ''
+  spare = null
   setupStep.value = 1
   prepDone.value = []
   helpOpen.value = false
@@ -217,7 +285,7 @@ watch(childId, () => {
   <section>
     <!-- Retour en tête (NAR-195) : on arrive ici depuis la carte de l'accueil. -->
     <PageHeader class="round-back" :back="{ name: 'espace' }" :back-label="t.parent.home.backLabel" :title="child && family.status === 'ready' && children.status === 'ready' ? (linkedView ? t.pairing.linkedTitle(child.firstName) : t.pairing.linkTitle) : undefined"
-      :subtitle="linkedView && devices[0] ? [devices[0].model, t.pairing.linkedOn(formatDay(devices[0].createdAt, locale))].filter(Boolean).join(' · ') : linkedView ? undefined : t.pairing.about5"
+      :subtitle="linkedView && devices[0] ? [devices[0].model, t.pairing.linkedOn(formatDay(devices[0].createdAt, locale))].filter(Boolean).join(' · ') : linkedView ? undefined : method === 'choose' ? t.pairing.method.ask : method === 'partial' ? t.pairing.simple.sub : t.pairing.about5"
       :class="{ 'phone-head': linkedView }"
     >
       <!-- Canvas, board 12 : l'avatar de l'enfant à droite de « Son téléphone ». -->
@@ -230,7 +298,7 @@ watch(childId, () => {
     <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
     <template v-else-if="linkedView && justPaired">
       <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
-      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="restartPairing" />
+      <PairedSuccess :child="child" :partial="linkedPartial" :simple-now="linkedPartial" @dismiss="justPaired = false" @full-protection="restartPairing('full')" />
     </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -238,10 +306,18 @@ watch(childId, () => {
       <LinkedPhone
         v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"
         :confirm-open="confirming.target.value?.id === d.id" @ask="confirming.ask(d, $event)" @cancel="confirming.close()"
-        @confirm="revoke" @pair-other="restartPairing" @reload="loadStatus"
+        @confirm="revoke" @pair-other="restartPairing()" @full-protection="restartPairing('full')" @reload="loadStatus"
       />
     </template>
     <template v-else>
+      <!-- Maquettes NAR-326 (2026-12-relier-qr) : d'abord le choix du chemin ; sans réinitialisation, installer
+           puis montrer le code que l'app enfant scanne ; avec, le parcours en quatre étapes (NAR-327). -->
+      <PairingChoice v-if="method === 'choose'" v-model="picked" @next="choose" />
+      <PairingSimple
+        v-else-if="method === 'partial'" :step="simpleStep" :name="child.firstName" :apk-qr="apkQr" :apk-url="apkUrl" :qr="qr"
+        :left="left" :expired="expired" :busy="busy" :error="error" @installed="installed" @renew="show" @retry="loadApk"
+      />
+      <template v-else>
       <!-- Étapes en pastilles numérotées avec icône, QR à côté sur ordinateur (NAR-229, design
            créé sans maquette d'après les cartes de l'accueil). Le QR s'affiche au clic partout :
            un nouveau jeton annule celui d'un QR déjà affiché ailleurs (autre onglet, téléphone). -->
@@ -329,6 +405,7 @@ watch(childId, () => {
         @close="confirming.close()" @confirm="revoke"
       />
       <p v-if="devices.length" class="help">{{ t.pairing.revokeHint }}</p>
+      </template>
       </template>
     </template>
   </section>

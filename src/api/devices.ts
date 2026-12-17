@@ -17,6 +17,21 @@ export interface ChildDevice {
 }
 
 const child = (id: string) => `/children/${encodeURIComponent(id)}`
+// Sans réinitialisation (NAR-326) : le jeton seul, lu dans les extras du provisionnement, et l'adresse
+// publique de l'APK enfant (montrée en QR pour son téléchargement). Réponse inattendue : erreur.
+const EXTRAS = 'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE'
+const APK_LOCATION = 'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION'
+export function pairingToken(p: Pairing): string {
+  const extras = p.provisioning[EXTRAS] as Record<string, unknown> | undefined
+  const token = extras?.['akaiky.pairing']
+  if (typeof token !== 'string') throw new Error('jeton d’appairage absent')
+  return token
+}
+export function pairingApkUrl(p: Pairing): string {
+  const url = p.provisioning[APK_LOCATION]
+  if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('adresse de l’APK absente')
+  return url
+}
 export const createPairing = (childId: string) => api.post<Pairing>(`${child(childId)}/pairing`, {})
 export const listDevices = (childId: string) => api.get<ChildDevice[]>(`${child(childId)}/devices`)
 export const revokeDevice = (id: string) => api.post<{ ok: true }>(`/devices/${encodeURIComponent(id)}/revoke`, {})

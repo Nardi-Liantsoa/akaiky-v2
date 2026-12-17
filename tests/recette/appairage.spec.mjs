@@ -25,6 +25,8 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
   // « Relier son téléphone » (board 28, NAR-305) : un écran par étape, le QR code à la quatrième (NAR-327).
   await expect(page.getByRole('heading', { name: 'Relier son téléphone' })).toBeVisible()
   // Quatre étapes (NAR-327) : préparer, remettre à zéro, six touches, puis le QR code.
+  await page.getByRole('radio', { name: /Avec réinitialisation/ }).click()
+  await page.getByRole('button', { name: 'Continuer', exact: true }).click()
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /^(Continuer \(|Tout est prêt|J’ai l’écran de bienvenue|Le lecteur de QR est ouvert)/ }).click()
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toBeVisible()

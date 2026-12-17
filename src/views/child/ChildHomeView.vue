@@ -4,7 +4,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { locale, useT } from '../../composables/useT'
 import { appKind } from '../../lib/appKind'
-import { startChild, type ChildState } from '../../lib/childStartup'
+import { pairScanned, startChild, type ChildDeps, type ChildState } from '../../lib/childStartup'
 import { appInventory, callJournal, childIdentity, configSync, deviceSession as session, parentCodeStore, countryStore, remoteUnlockSeen, messageOutbox, heartbeat, lockReporter } from '../../lib/deviceSessionInstance'
 import { lockBody, matchingWindow, relockDue } from '../../lib/lockReport'
 import { createSosOnline } from '../../lib/sosOnline'
@@ -20,6 +20,8 @@ import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import { canRequestRedirection, canRequestScreening, incomingFilterOff, outgoingFilterOff } from '../../lib/callScreening'
 import { canAskGuard, guardOff, isPartial, partialBadge, showProtect } from '../../lib/lockGuard'
 import ProtectPhone from '../../components/child/ProtectPhone.vue'
+import PairScan, { type PairResult } from '../../components/child/PairScan.vue'
+import PairLinked from '../../components/child/PairLinked.vue'
 import { AkaikyDevice, type DeviceStatus } from '../../native/akaikyDevice'
 import ChildStatusBar from '../../components/child/ChildStatusBar.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
@@ -73,23 +75,51 @@ async function start() {
     parentHash.value = await parentCodeStore.get()
     void readScreening()
     lastCountry.value = await countryStore.get()
-    state.value = await startChild({
-      session,
-      provisioning: {
-        token: async () => (await AkaikyDevice.getProvisioning()).pairingToken ?? null,
-        clear: () => AkaikyDevice.clearProvisioning()
-      },
-      info: async () => {
-        const i = await AkaikyDevice.getInfo()
-        return { model: i.model, osVersion: i.osVersion, appVersion: i.appVersion }
-      },
-      identity: childIdentity
-    })
+    state.value = await startChild(childDeps())
   } finally {
     busy.value = false
   }
 }
 onMounted(start)
+function childDeps(): ChildDeps {
+  return {
+    session,
+    provisioning: {
+      token: async () => (await AkaikyDevice.getProvisioning()).pairingToken ?? null,
+      clear: () => AkaikyDevice.clearProvisioning()
+    },
+    info: async () => {
+      const i = await AkaikyDevice.getInfo()
+      return { model: i.model, osVersion: i.osVersion, appVersion: i.appVersion }
+    },
+    identity: childIdentity
+  }
+}
+
+// Sans réinitialisation (NAR-326) : l'enfant scanne le code que montre le parent. Expiré, sans
+// réseau : l'écran du scan le dit et propose de recommencer ; relié : « Salut Fy ! » puis
+// l'assistant « Protéger ce téléphone » ; autre issue : l'état ordinaire de l'écran.
+const scanOpen = ref(false)
+const scanLinked = ref(false)
+const canScan = computed(() => Capacitor.isNativePlatform() && ['waiting', 'expired', 'revoked'].includes(state.value.kind))
+async function pairWithCode(token: string): Promise<PairResult> {
+  const next = await pairScanned(childDeps(), token)
+  if (next.kind === 'expired') return 'expired'
+  // Plus de place : le jeton reste valable, l'enfant rescanne le même code une fois un téléphone retiré.
+  if (next.kind === 'tooMany') return 'tooMany'
+  // Échec réseau avant l'échange : rien n'a changé, on rescanne. Après (session ouverte) : état ordinaire.
+  if (next.kind === 'offline' && !(await session.hasSession().catch(() => false))) return 'offline'
+  state.value = next
+  if (next.kind === 'paired') { scanLinked.value = true; return 'paired' }
+  return 'failed'
+}
+function closeScan() { scanOpen.value = false }
+// Refusé pendant le verrou (réglages fermés) : false, l'écran le dit.
+const openCameraSettings = () => AkaikyKiosk.openProtectionStep({ step: 'restricted' }).then(() => true, () => false)
+function protectAfterLink() {
+  scanLinked.value = false
+  protectOpen.value = true
+}
 
 // Appairé : configuration (contacts) relevée au premier plan, suspendue en arrière-plan.
 // Écouteur posé une fois au montage, retiré au démontage ; chaque passage à « appairé »
@@ -924,6 +954,7 @@ const text = computed(() => {
     </footer>
     <UnlockPanel v-if="unlocking" :hash="parentHash" @close="unlocking = false" @unlocked="onUnlocked" />
     <ProtectPhone v-if="protectOpen && canProtect" :parent-code-known="!!parentHash" @close="closeProtect" />
+    <PairLinked v-if="scanLinked" :name="state.firstName" :can-protect="canProtect" @close="scanLinked = false" @protect="protectAfterLink" />
     <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
   </main>
   <!-- Écrans sans famille (attente, erreur, téléphone retiré ; planche 09, NAR-241) : le message
@@ -935,7 +966,12 @@ const text = computed(() => {
       <p class="waiting" role="status">{{ text.title }}</p>
       <p v-if="text.hint" class="hint">{{ text.hint }}</p>
       <AppButton v-if="state.kind === 'offline' || state.kind === 'tooMany' || state.kind === 'failed'" class="retry" :disabled="busy" @click="start">{{ t.child.retry }}</AppButton>
+      <template v-if="canScan">
+        <AppButton class="scan-open" :disabled="busy" @click="scanOpen = true"><AppIcon name="qr" :size="24" />{{ t.child.scan.open }}</AppButton>
+        <p class="scan-only">{{ t.child.scan.onlyParent }}</p>
+      </template>
     </div>
+    <PairScan v-if="scanOpen" :pair="pairWithCode" :open-settings="openCameraSettings" @close="closeScan" @paired="closeScan" @failed="closeScan" />
     <!-- Verrouillé sur un écran d'attente ou d'erreur : secours et sortie parent restent là. -->
     <template v-if="kiosk.status?.armed">
       <section v-if="parentOpen" class="parent-card">
@@ -969,6 +1005,16 @@ h1 {
   margin: 0 0 8px;
   font-size: 3rem;
   font-weight: 900;
+}
+.scan-open {
+  min-height: 64px;
+  margin-top: 24px;
+  font-size: 18px;
+}
+.scan-only {
+  margin: 10px 0 0;
+  color: var(--text-soft);
+  font-size: 13px;
 }
 .waiting {
   margin: 0;

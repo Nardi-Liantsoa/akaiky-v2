@@ -286,6 +286,30 @@ const fr = {
       next: 'Le lecteur de QR est ouvert'
     },
     scanLead: (name: string): string => `Visez ce code avec le téléphone de ${name}, puis connectez-le au Wi-Fi s’il le demande.`,
+    // Choix du chemin et relier sans réinitialisation (NAR-326, maquettes 2026-12-relier-qr).
+    method: {
+      ask: 'Comment voulez-vous le protéger ?', group: 'Type de protection', next: 'Continuer',
+      partial: { title: 'Sans réinitialisation', pill: 'Protection partielle', lead: 'Installez l’app sur son téléphone tel qu’il est, puis scannez un code. Rien n’est effacé.', facts: ['≈ 5 min', 'Rien d’effacé', 'Appels, SOS, position'] },
+      full: { title: 'Avec réinitialisation', pill: 'Protection complète', lead: 'Le téléphone est remis à zéro puis configuré par un QR code : tout est bloqué sauf Akaiky.', facts: ['≈ 15 min', 'Téléphone effacé', 'Impossible à contourner'] },
+      warnStrong: 'Sans réinitialisation', warn: ', un enfant décidé peut sortir d’Akaiky (mode sans échec, désinstallation). Vous êtes prévenu à chaque fois, et vous pourrez passer en protection complète plus tard.'
+    },
+    simple: {
+      sub: 'Sans réinitialisation · protection partielle', steps: ['Installer', 'Ouvrir', 'Scanner'],
+      installTitle: 'Installez Akaiky Enfant sur son téléphone',
+      installLead: (name: string): string => `Avec l’appareil photo du téléphone de ${name}, visez ce code : il ouvre le téléchargement.`,
+      apkLabel: 'QR code du téléchargement d’Akaiky Enfant',
+      allowTitle: 'Android va demander une autorisation',
+      allow: ['Touchez le fichier téléchargé, puis « Paramètres ».', 'Activez « Autoriser cette source » pour le navigateur.', 'Revenez en arrière et touchez « Installer ».'],
+      installed: 'C’est installé',
+      onPhone: (name: string): string => `Sur le téléphone de ${name}`,
+      openBefore: 'Ouvrez Akaiky Enfant, touchez ', openButton: '« Scanner le code du parent »', openAfter: ', puis visez ce code.',
+      codeLabel: 'Code d’appairage à scanner avec Akaiky Enfant',
+      once: (name: string): string => `Une seule fois, pour ${name} seulement. Ne le montrez à personne d’autre.`,
+      waiting: (name: string): string => `En attente du téléphone de ${name}…`,
+      renew: 'Nouveau code', retry: 'Réessayer',
+      nowTitle: 'Sur son téléphone, maintenant',
+      now: (name: string): string => `${name} touche « Protéger ce téléphone » : écran d’accueil, protection des réglages, permissions. Restez à côté de ${name} pour le terminer.`
+    },
     track: {
       title: (name: string): string => `Ce qui va se passer sur le téléphone de ${name}`,
       stages: ['Code scanné, Wi-Fi connecté', 'Téléchargement d’Akaiky', 'Installation et verrouillage', 'Relié'],
@@ -797,7 +821,22 @@ const fr = {
       moreLabel: 'Voir les autres applications'
     },
     waiting: 'Ce téléphone sera bientôt prêt.',
-    hint: 'Un parent va le configurer depuis son application.',
+    hint: 'Demande à ton parent d’ouvrir Akaiky et de te montrer le code.',
+    // Code du parent scanné par l'app enfant, sans réinitialisation (NAR-326, maquettes 2026-12-relier-qr).
+    scan: {
+      open: 'Scanner le code du parent', onlyParent: 'Seul ton parent a ce code.',
+      title: 'Vise le code du parent', sub: 'Le code apparaît sur son téléphone.',
+      torch: 'Lampe', cancel: 'Annuler', pairing: 'Connexion du téléphone…', back: 'Retour',
+      wrong: { title: 'Ce n’est pas un code Akaiky', body: 'Vise le code que ton parent montre dans l’app Akaiky, sur l’écran « Relier le téléphone ».', action: 'Scanner à nouveau' },
+      expired: { title: 'Ce code ne marche plus', body: 'Il a expiré ou a déjà servi. Demande à ton parent de toucher « Nouveau code ».', action: 'Scanner à nouveau' },
+      offline: { title: 'Pas d’Internet', body: 'Le téléphone doit être connecté pour se relier. Allume le Wi-Fi ou les données mobiles, puis réessaie.', action: 'Réessayer' },
+      camera: { title: 'La caméra est bloquée', body: 'Pour scanner le code, Akaiky a besoin de la caméra. Ouvre les réglages et autorise « Caméra ».', action: 'Ouvrir les réglages' },
+      unavailable: { title: 'La caméra ne s’ouvre pas', body: 'Ferme les autres applications qui utilisent la caméra, puis réessaie.', action: 'Réessayer' },
+      tooMany: { title: 'Trop de téléphones reliés', body: 'Demande à ton parent de retirer un téléphone dans Akaiky, puis scanne à nouveau le même code (valable 15 minutes).', action: 'Scanner à nouveau' },
+      cameraLocked: 'Les réglages sont fermés pendant le verrou : demande à ton parent d’ouvrir le téléphone avec son code.',
+      linked: (name: string): string => `Salut ${name} !`, linkedSub: 'Ton téléphone est relié à ta famille.',
+      nextStep: 'Encore une étape avec ton parent :', nextStepSub: 'protéger ce téléphone.', protect: 'Protéger ce téléphone', close: 'Fermer'
+    },
     hello: (name: string) => `Bonjour ${name} !`,
     pairedHint: 'Ce téléphone est relié à ta famille.',
     // Indicateur de consultation de la position (NAR-204, maquette écran 1).
@@ -1778,6 +1817,29 @@ const mg: Messages = {
       next: 'Misokatra ny mpamaky QR'
     },
     scanLead: (name: string): string => `Tondroy amin’ity kaody ity ny findain’i ${name}, avy eo ampifandraiso amin’ny Wi-Fi raha mangataka izy.`,
+    method: {
+      ask: 'Ahoana no tianao hiarovana azy ?', group: 'Karazana fiarovana', next: 'Tohizo',
+      partial: { title: 'Tsy mamafa', pill: 'Fiarovana ampahany', lead: 'Apetraho ao amin’ny findainy ilay rindranasa, araka ny misy azy, avy eo scanneo ny kaody. Tsy misy voafafa.', facts: ['≈ 5 min', 'Tsy misy voafafa', 'Antso, SOS, toerana'] },
+      full: { title: 'Mamafa', pill: 'Fiarovana feno', lead: 'Averina ho toy ny vaovao ny finday ary amboarina amin’ny QR code : voasakana ny zava-drehetra afa-tsy Akaiky.', facts: ['≈ 15 min', 'Voafafa ny finday', 'Tsy azo hodinkina'] },
+      warnStrong: 'Raha tsy mamafa', warn: ', mety hivoaka an’i Akaiky ny zaza tapa-kevitra (mode sans échec, fanesorana). Ampahafantarina ianao isaky ny mitranga izany, ary afaka mivadika ho fiarovana feno ianao any aoriana.'
+    },
+    simple: {
+      sub: 'Tsy mamafa · fiarovana ampahany', steps: ['Apetraho', 'Sokafy', 'Scanneo'],
+      installTitle: 'Apetraho ao amin’ny findainy ny Akaiky Enfant',
+      installLead: (name: string): string => `Amin’ny fakantsarin’ny findain’i ${name}, tondroy ity kaody ity : manokatra ny fampidinana izy.`,
+      apkLabel: 'QR code fampidinana ny Akaiky Enfant',
+      allowTitle: 'Hangataka fahazoan-dalana i Android',
+      allow: ['Tsindrio ilay rakitra nalaina, avy eo « Paramètres ».', 'Alefaso ny « Autoriser cette source » ho an’ilay navigateur.', 'Miverena ary tsindrio « Installer ».'],
+      installed: 'Voapetraka',
+      onPhone: (name: string): string => `Ao amin’ny findain’i ${name}`,
+      openBefore: 'Sokafy ny Akaiky Enfant, tsindrio ', openButton: '« Scanneo ny kaodin’ny ray aman-dreny »', openAfter: ', avy eo tondroy ity kaody ity.',
+      codeLabel: 'Kaody fampifandraisana scannena amin’ny Akaiky Enfant',
+      once: (name: string): string => `Indray mandeha ihany, ho an’i ${name} ihany. Aza aseho olon-kafa.`,
+      waiting: (name: string): string => `Miandry ny findain’i ${name}…`,
+      renew: 'Kaody vaovao', retry: 'Andramo indray',
+      nowTitle: 'Ao amin’ny findainy, izao',
+      now: (name: string): string => `Manindry « Arovy ity finday ity » i ${name} : efijery fandraisana, fiarovana ny Paramètres, fahazoan-dalana. Mijanòna eo akaikin’i ${name} mba hamita azy.`
+    },
     track: {
       title: (name: string): string => `Izay hitranga ao amin’ny findain’i ${name}`,
       stages: ['Voaskanéo ny kaody, mifandray amin’ny Wi-Fi', 'Fampidinana an’i Akaiky', 'Fametrahana sy fanidiana', 'Mifandray'],
@@ -2251,7 +2313,21 @@ const mg: Messages = {
       moreLabel: 'Hijery ireo fampiharana hafa'
     },
     waiting: 'Ho vonona tsy ho ela ity finday ity.',
-    hint: 'Ray aman-dreny iray no handrindra azy avy amin’ny rindranasany.',
+    hint: 'Angataho amin’ny ray aman-dreninao mba hanokatra an’i Akaiky sy hampiseho aminao ny kaody.',
+    scan: {
+      open: 'Scanneo ny kaodin’ny ray aman-dreny', onlyParent: 'Ny ray aman-dreninao ihany no manana io kaody io.',
+      title: 'Tondroy ny kaodin’ny ray aman-dreny', sub: 'Miseho ao amin’ny findainy ny kaody.',
+      torch: 'Jiro', cancel: 'Hanafoana', pairing: 'Mampifandray ny finday…', back: 'Hiverina',
+      wrong: { title: 'Tsy kaody Akaiky io', body: 'Tondroy ilay kaody asehon’ny ray aman-dreninao ao amin’ny Akaiky, amin’ny efijery « Ampifandraiso ny finday ».', action: 'Scanneo indray' },
+      expired: { title: 'Tsy mandeha intsony io kaody io', body: 'Lany daty na efa nampiasaina. Angataho amin’ny ray aman-dreninao mba hanindry « Kaody vaovao ».', action: 'Scanneo indray' },
+      offline: { title: 'Tsy misy Internet', body: 'Tsy maintsy mifandray ny finday vao afaka mifandray. Alefaso ny Wi-Fi na ny data, dia andramo indray.', action: 'Andramo indray' },
+      camera: { title: 'Voasakana ny fakantsary', body: 'Mila ny fakantsary i Akaiky mba hanskanéo ny kaody. Sokafy ny Paramètres ary avelao ny « Caméra ».', action: 'Sokafy ny Paramètres' },
+      unavailable: { title: 'Tsy misokatra ny fakantsary', body: 'Akatony ireo rindranasa hafa mampiasa ny fakantsary, dia andramo indray.', action: 'Andramo indray' },
+      tooMany: { title: 'Be loatra ny finday mifandray', body: 'Angataho amin’ny ray aman-dreninao ny hanala finday iray ao amin’ny Akaiky, dia scanneo indray io kaody io ihany (manan-kery 15 minitra).', action: 'Scanneo indray' },
+      cameraLocked: 'Mihidy ny Paramètres mandritra ny fanidiana : angataho amin’ny ray aman-dreninao ny hanokatra ny finday amin’ny kaodiny.',
+      linked: (name: string): string => `Salama ${name} !`, linkedSub: 'Mifandray amin’ny fianakavianao ny findainao.',
+      nextStep: 'Dingana iray sisa miaraka amin’ny ray aman-dreninao :', nextStepSub: 'arovy ity finday ity.', protect: 'Arovy ity finday ity', close: 'Hidio'
+    },
     hello: (name: string) => `Salama ${name} !`,
     pairedHint: 'Mifandray amin’ny fianakavianao ity finday ity.',
     watching: (names: string[]) => names.length > 1
@@ -3187,6 +3263,29 @@ const en: Messages = {
       next: 'The QR reader is open'
     },
     scanLead: (name: string): string => `Point ${name}’s phone at this code, then connect it to Wi-Fi if it asks.`,
+    method: {
+      ask: 'How do you want to protect it?', group: 'Protection type', next: 'Continue',
+      partial: { title: 'Without reset', pill: 'Partial protection', lead: 'Install the app on their phone as it is, then scan a code. Nothing is erased.', facts: ['≈ 5 min', 'Nothing erased', 'Calls, SOS, location'] },
+      full: { title: 'With reset', pill: 'Full protection', lead: 'The phone is reset, then set up with a QR code: everything is blocked except Akaiky.', facts: ['≈ 15 min', 'Phone erased', 'Cannot be bypassed'] },
+      warnStrong: 'Without reset', warn: ', a determined child can get out of Akaiky (safe mode, uninstalling). You are told every time, and you can switch to full protection later.'
+    },
+    simple: {
+      sub: 'Without reset · partial protection', steps: ['Install', 'Open', 'Scan'],
+      installTitle: 'Install Akaiky Enfant on their phone',
+      installLead: (name: string): string => `With the camera of ${name}’s phone, point at this code: it opens the download.`,
+      apkLabel: 'QR code to download Akaiky Enfant',
+      allowTitle: 'Android will ask for permission',
+      allow: ['Tap the downloaded file, then “Settings”.', 'Turn on “Allow from this source” for the browser.', 'Go back and tap “Install”.'],
+      installed: 'It’s installed',
+      onPhone: (name: string): string => `On ${name}’s phone`,
+      openBefore: 'Open Akaiky Enfant, tap ', openButton: '“Scan the parent’s code”', openAfter: ', then point at this code.',
+      codeLabel: 'Pairing code to scan with Akaiky Enfant',
+      once: (name: string): string => `One time only, for ${name} only. Don’t show it to anyone else.`,
+      waiting: (name: string): string => `Waiting for ${name}’s phone…`,
+      renew: 'New code', retry: 'Try again',
+      nowTitle: 'On their phone, now',
+      now: (name: string): string => `${name} taps “Protect this phone”: home screen, settings protection, permissions. Stay with ${name} to finish it.`
+    },
     track: {
       title: (name: string): string => `What will happen on ${name}’s phone`,
       stages: ['Code scanned, Wi-Fi connected', 'Downloading Akaiky', 'Installing and locking', 'Linked'],
@@ -3659,7 +3758,21 @@ const en: Messages = {
       moreLabel: 'Show the other apps'
     },
     waiting: 'This phone will be ready soon.',
-    hint: 'A parent will set it up from their app.',
+    hint: 'Ask your parent to open Akaiky and show you the code.',
+    scan: {
+      open: 'Scan the parent’s code', onlyParent: 'Only your parent has this code.',
+      title: 'Point at the parent’s code', sub: 'The code is on their phone.',
+      torch: 'Light', cancel: 'Cancel', pairing: 'Connecting the phone…', back: 'Back',
+      wrong: { title: 'This isn’t an Akaiky code', body: 'Point at the code your parent shows in the Akaiky app, on the “Link the phone” screen.', action: 'Scan again' },
+      expired: { title: 'This code no longer works', body: 'It expired or was already used. Ask your parent to tap “New code”.', action: 'Scan again' },
+      offline: { title: 'No Internet', body: 'The phone must be connected to link. Turn on Wi-Fi or mobile data, then try again.', action: 'Try again' },
+      camera: { title: 'The camera is blocked', body: 'To scan the code, Akaiky needs the camera. Open settings and allow “Camera”.', action: 'Open settings' },
+      unavailable: { title: 'The camera won’t open', body: 'Close other apps using the camera, then try again.', action: 'Try again' },
+      tooMany: { title: 'Too many phones linked', body: 'Ask your parent to remove a phone in Akaiky, then scan the same code again (valid for 15 minutes).', action: 'Scan again' },
+      cameraLocked: 'Settings are closed while the phone is locked: ask your parent to open it with their code.',
+      linked: (name: string): string => `Hi ${name}!`, linkedSub: 'Your phone is linked to your family.',
+      nextStep: 'One more step with your parent:', nextStepSub: 'protect this phone.', protect: 'Protect this phone', close: 'Close'
+    },
     hello: (name: string) => `Hello ${name}!`,
     pairedHint: 'This phone is linked to your family.',
     watching: (names: string[]) => names.length > 1
