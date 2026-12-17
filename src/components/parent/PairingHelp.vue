@@ -21,7 +21,7 @@ const toggle = (i: number) => { open.value = open.value === i ? null : i }
         <button :id="`pairing-help-q${i}`" type="button" class="q" :aria-expanded="open === i" :aria-controls="`pairing-help-a${i}`" @click="toggle(i)">
           {{ it.q }}<AppIcon name="chevron-right" :size="18" class="chev" :class="{ up: open === i }" />
         </button>
-        <p v-if="open === i" :id="`pairing-help-a${i}`" class="a">{{ it.a }}</p>
+        <p v-show="open === i" :id="`pairing-help-a${i}`" class="a">{{ it.a }}</p>
       </li>
     </ul>
     <p class="stuck">{{ t.pairing.help.stuck }}</p>

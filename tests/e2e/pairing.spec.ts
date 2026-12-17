@@ -188,11 +188,11 @@ test('préparer, marque, aide : points cochés comptés, chemin selon la marque,
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
   // Étape 1 : rien n'empêche de continuer, le bouton compte les points cochés.
   await expect(page.getByText('Tout ce qui est sur le téléphone de Fy sera effacé. Cochez au fur et à mesure.')).toBeVisible()
-  const google = page.getByRole('button', { name: /Compte Google retiré/ })
+  const google = page.getByRole('checkbox', { name: /Compte Google retiré/ })
   await google.click()
-  await expect(google).toHaveAttribute('aria-pressed', 'true')
+  await expect(google).toBeChecked()
   await expect(page.getByRole('button', { name: 'Continuer (1 sur 4 cochés)' })).toBeVisible()
-  for (const name of [/Photos et contacts/, /Batterie à plus de 50/, /Nom et mot de passe du Wi-Fi/]) await page.getByRole('button', { name }).click()
+  for (const name of [/Photos et contacts/, /Batterie à plus de 50/, /Nom et mot de passe du Wi-Fi/]) await page.getByRole('checkbox', { name }).click()
   await page.getByRole('button', { name: 'Tout est prêt, continuer' }).click()
 
   // Étape 2 : chemin Samsung par défaut, Xiaomi au choix.
@@ -214,7 +214,7 @@ test('préparer, marque, aide : points cochés comptés, chemin selon la marque,
   await expect(sheet.getByText('Revenez au tout premier écran', { exact: false })).toBeVisible()
   await sheet.getByRole('button', { name: 'Le QR code a expiré' }).click()
   await expect(sheet.getByText('Il vaut 15 minutes.', { exact: false })).toBeVisible()
-  await expect(sheet.getByText('Revenez au tout premier écran', { exact: false })).toHaveCount(0)
+  await expect(sheet.getByText('Revenez au tout premier écran', { exact: false })).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
   await expect(open).toBeFocused()

@@ -19,7 +19,7 @@ function toggle(i: number) {
     <p class="lead">{{ t.pairing.prep.lead(name) }}</p>
     <ul class="items">
       <li v-for="(it, i) in t.pairing.prep.items" :key="i">
-        <button type="button" class="item" :aria-pressed="done.includes(i)" @click="toggle(i)">
+        <button type="button" role="checkbox" class="item" :aria-checked="done.includes(i)" @click="toggle(i)">
           <span class="box" :class="{ on: done.includes(i) }" aria-hidden="true"><AppIcon v-if="done.includes(i)" name="check" :size="16" /></span>
           <span class="text"><strong>{{ it.title }}</strong><span class="sub">{{ it.sub }}</span></span>
         </button>

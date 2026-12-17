@@ -70,6 +70,7 @@ async function refreshDevices(quiet = false) {
       // Le QR vient de servir : il n'est plus valable, on le retire.
       justPaired.value = true
       pairingMode.value = false
+      helpOpen.value = false
       // Relevés de l'ancien téléphone (retiré par l'appairage) : jamais le mode du nouveau (NAR-318).
       status.value = []
       void loadStatus()
@@ -98,9 +99,13 @@ async function loadStatus() {
 }
 const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
 // « Passer en protection complète » (NAR-318) : le parcours existant, réinitialisation puis QR, depuis l'étape 1.
-function toFullProtection() {
+// Aussi « Relier un autre téléphone » : chaque nouveau parcours repart de l'étape 1, rien de coché.
+function restartPairing() {
   justPaired.value = false
   setupStep.value = 1
+  prepDone.value = []
+  brand.value = 'samsung'
+  helpOpen.value = false
   pairingMode.value = true
 }
 // Dernier signe du téléphone : le plus récent du signal et de la requête. « En ligne » sous 20 minutes (le signal
@@ -225,7 +230,7 @@ watch(childId, () => {
     <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
     <template v-else-if="linkedView && justPaired">
       <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
-      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="toFullProtection" />
+      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="restartPairing" />
     </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -233,7 +238,7 @@ watch(childId, () => {
       <LinkedPhone
         v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"
         :confirm-open="confirming.target.value?.id === d.id" @ask="confirming.ask(d, $event)" @cancel="confirming.close()"
-        @confirm="revoke" @pair-other="pairingMode = true" @reload="loadStatus"
+        @confirm="revoke" @pair-other="restartPairing" @reload="loadStatus"
       />
     </template>
     <template v-else>
@@ -287,9 +292,9 @@ watch(childId, () => {
       </div>
       <!-- Choix utilisateur (NAR-327) : app seule. Le serveur ne voit ni le scan ni le téléchargement : les étapes sont
            décrites, jamais cochées ; seul « Relié » est constaté (le téléphone apparaît, écran de réussite). -->
-      <section v-if="qr && devicesStatus === 'ready' && !devices.length" class="card track" aria-live="polite">
+      <section v-if="qr && devicesStatus === 'ready'" class="card track">
         <h2 class="track-title">{{ t.pairing.track.title(child.firstName) }}</h2>
-        <p class="track-wait"><span class="spinner" aria-hidden="true" />{{ t.pairing.waiting }}</p>
+        <p class="track-wait" role="status"><span class="spinner" aria-hidden="true" />{{ t.pairing.waiting }}</p>
         <ol class="track-list">
           <li v-for="(s, i) in t.pairing.track.stages" :key="i">
             <span class="track-n" aria-hidden="true">{{ i + 1 }}</span>
