@@ -830,6 +830,8 @@ const protectSteps = computed(() => (protection.value
 const protectDone = computed(() => protectSteps.value.filter((s) => s.done).length)
 const protectNext = computed(() => nextStep(protectSteps.value))
 const fullyProtected = computed(() => protectSteps.value.length > 0 && protectNext.value === null)
+// Circonférence de l'anneau de la carte compacte (rayon 20).
+const RING_C = 2 * Math.PI * 20
 watch(partial, (p) => { if (p) void readProtection() })
 watch(canProtect, (can) => { if (!can) protectOpen.value = false })
 function closeProtect() {
@@ -905,20 +907,26 @@ const text = computed(() => {
            « Activer », derrière le cadenas pour l'enfant. -->
       <!-- Mode simple, sortie du parent (maquette NAR-330, page 8) : où en est la protection, puis la
            garde en pause. Pas encore protégé : l'assistant (étapes puis épinglage). -->
-      <section v-if="canProtect && unlockedUntil !== undefined && protectSteps.length" class="setup-card">
-        <p class="setup-head">
-          <span class="setup-mark" aria-hidden="true"><AppIcon name="shield" :size="22" /></span>
-          <span>
-            <strong>{{ t.child.protect.setupTitle }}</strong>
-            <span>{{ t.child.protect.setupCount(protectDone, protectSteps.length) }}<template v-if="protectNext"> · <b>{{ t.child.protect.setupLeft(protectSteps.length - protectDone) }}</b></template></span>
-          </span>
-        </p>
-        <span class="segments" aria-hidden="true">
-          <i v-for="s in protectSteps" :key="s.id" :class="{ ok: s.done, now: s.id === protectNext }" />
+      <!-- Carte compacte (NAR-334, maquettes D et B) : toute la carte ouvre l'assistant ; verte quand tout
+           est actif, orange-rouge sinon, avec l'anneau N/7 (N/6 sur Android 12 et avant). -->
+      <button
+        v-if="canProtect && unlockedUntil !== undefined && protectSteps.length" type="button" class="setup-card"
+        :class="protectNext ? 'reduced' : 'full'" @click="protectOpen = true"
+      >
+        <span class="setup-mark" aria-hidden="true"><AppIcon :name="protectNext ? 'shield-alert' : 'shield-check'" :size="26" /></span>
+        <span class="setup-text">
+          <strong>{{ protectNext ? t.child.protect.compactReduced : t.child.protect.compactFull }}</strong>
+          <span>{{ protectNext ? t.child.protect.compactOff(protectSteps.length - protectDone) : t.child.protect.compactAll }}</span>
         </span>
-        <p v-if="protectNext" class="setup-next">{{ t.child.protect.setupNext(t.child.protect.steps[protectNext].title) }}</p>
-        <AppButton block @click="protectOpen = true">{{ protectNext ? t.child.protect.setupContinue : t.child.protect.setupSee }}<AppIcon name="chevron-right" :size="20" /></AppButton>
-      </section>
+        <span class="setup-ring" aria-hidden="true">
+          <svg viewBox="0 0 48 48">
+            <circle cx="24" cy="24" r="20" class="ring-bg" />
+            <circle cx="24" cy="24" r="20" class="ring-fg" :stroke-dasharray="`${(protectDone / protectSteps.length) * RING_C} ${RING_C}`" />
+          </svg>
+          <span>{{ protectDone }}/{{ protectSteps.length }}</span>
+        </span>
+        <AppIcon name="chevron-right" :size="20" class="setup-chev" />
+      </button>
       <section v-else-if="canProtect" class="protect-card">
         <template v-if="unlockedUntil !== undefined">
           <p class="protect-title">{{ t.child.protect.phoneSettings }}</p>
@@ -1378,69 +1386,92 @@ h1 {
   color: var(--call);
 }
 /* Sortie du parent : avancement de la protection (7 segments : vert fait, jaune prochaine, gris à faire). */
+/* flex: none : sans lui, la colonne défilante la tasse à sa hauteur minimale (64 px). */
 .setup-card {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tap-child);
+  padding: 14px 8px 14px 14px;
+  border: 0;
   border-radius: var(--radius-sm);
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.setup-card p {
-  margin: 0;
-}
-.setup-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.setup-head > span:last-child {
-  display: flex;
-  flex-direction: column;
-}
-.setup-head strong {
-  font-size: 1.1rem;
-  font-weight: 900;
-}
-.setup-head > span:last-child > span {
-  color: var(--text-soft);
-  font-weight: 700;
-}
-.setup-head b {
-  color: var(--warning-ink);
+.setup-card:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 .setup-mark {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--tint-mint);
-  color: var(--call);
-}
-.segments {
-  display: flex;
-  gap: 4px;
-}
-.segments i {
-  flex: 1;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-}
-.segments i.ok {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   background: var(--call);
+  color: var(--on-color);
 }
-.segments i.now {
-  background: var(--accent-yellow);
+.reduced .setup-mark {
+  background: var(--accent-orange-deep);
 }
-.setup-next {
-  font-weight: 800;
+.setup-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
-.setup-card :deep(button) {
-  gap: 6px;
-  min-height: var(--tap-child);
+.setup-text strong {
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 900;
+}
+.setup-text span {
+  color: var(--text-soft);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.setup-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--call);
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+.reduced .setup-ring {
+  color: var(--accent-orange-deep);
+}
+.setup-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.setup-ring circle {
+  fill: none;
+  stroke-width: 5;
+}
+.setup-ring .ring-bg {
+  stroke: var(--tint-peach);
+}
+.setup-ring .ring-fg {
+  stroke: currentcolor;
+  stroke-linecap: round;
+}
+.full .setup-ring .ring-fg {
+  stroke-linecap: butt;
+}
+.setup-chev {
+  flex: none;
+  color: var(--text-soft);
 }
 .pause-card,
 .protect-card {

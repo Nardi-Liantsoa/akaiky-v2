@@ -117,6 +117,9 @@ export const ICONS = {
   // Flèche de navigation (« J'arrive », alerte SOS, NAR-249).
   navigate: { shapes: [path('M3 11 22 2l-9 19-2-8-8-2z')] },
   shield: { shapes: [path('M12 3l7 3v5c0 4.5-3 8.5-7 10c-4-1.5-7-5.5-7-10V6z')] },
+  // Carte compacte de protection (NAR-334) : bouclier coché (tout est actif) ou marqué « ! » (réduite).
+  'shield-check': { shapes: [path('M12 3l7 3v5c0 4.5-3 8.5-7 10c-4-1.5-7-5.5-7-10V6z'), path('M9 12l2.2 2.2L15.5 10')] },
+  'shield-alert': { shapes: [path('M12 3l7 3v5c0 4.5-3 8.5-7 10c-4-1.5-7-5.5-7-10V6z'), path('M12 8v4.5M12 15.5h.01')] },
   siren: { shapes: [path('M7 18v-6a5 5 0 0 1 10 0v6'), path('M5 21h14v-3H5z'), path('M12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4')] },
   // État du téléphone sur l'accueil parent (NAR-192) : pastille, bandeaux, tuiles en défaut.
   check: { shapes: [path('M5 12.5l4.5 4.5L19 7')] },

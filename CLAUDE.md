@@ -740,8 +740,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   groupe ; coque antérieure : « Tout autoriser » seul), plus « Filtrage des appels » (rôles, 10+). Aide de la position selon la
   version (8–9, 10, 11+) et de la batterie (12+ « Non restreinte », 11 et avant « Ne pas optimiser »). Accueil : badge
   « Protégé » (vert) quand tout est fait et le téléphone épinglé, sinon « Protection partielle » ; pendant la sortie du parent,
-  carte « Protection du téléphone · N sur 7 actives » (segments, « Prochaine : … », « Continuer la configuration ») et
-  « Garde des réglages en pause ». Nouvelle coque enfant (permissions par groupe), le reste en OTA.
+  carte compacte (NAR-334, maquettes « Version compacte ») : toute la carte ouvre l'assistant ; « Téléphone protégé · Tout
+  est actif » (vert, anneau plein « 7/7 ») ou « Protection réduite · N protections coupées » (orange, anneau « 5/7 ») ; total
+  6 sur Android 12 et avant ; puis « Garde des réglages en pause ». Nouvelle coque enfant (permissions par groupe), le reste en OTA.
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
