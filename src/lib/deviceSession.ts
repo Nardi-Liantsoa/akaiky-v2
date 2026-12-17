@@ -79,9 +79,20 @@ export function createDeviceSession({ base, store, fetch: doFetch, onReset, lock
   async function clearData() {
     await onReset?.().catch(() => {})
   }
-  const post = (path: string, body: unknown) => doFetch(`${base}${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit'
-  })
+  async function post(path: string, body: unknown, timeoutMs?: number): Promise<Response> {
+    const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit' }
+    if (!timeoutMs) return doFetch(`${base}${path}`, init)
+    const abort = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([
+        doFetch(`${base}${path}`, { ...init, signal: abort.signal }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => { abort.abort(); reject(new Error('request_timeout')) }, timeoutMs) })
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   async function failure(res: Response): Promise<DeviceError> {
     const body = await res.json().catch(() => null) as { code?: string } | null
     return new DeviceError(res.status, body?.code ?? null)
@@ -156,7 +167,9 @@ export function createDeviceSession({ base, store, fetch: doFetch, onReset, lock
     async pair(token: string, info: DeviceInfoBody): Promise<PairResult> {
       const body: Record<string, string> = { token }
       for (const k of ['model', 'osVersion', 'appVersion'] as const) if (info[k]) body[k] = info[k]!.slice(0, 200)
-      const res = await post('/device/pair', body)
+      // Abandonné comme toute requête (NAR-333) : sans délai, l'écran « Connexion du téléphone… »
+      // attendait sans fin un réseau bloqué.
+      const res = await post('/device/pair', body, REQUEST_TIMEOUT_MS)
       if (!res.ok) throw await failure(res)
       const json = await res.json()
       // Sous le verrou : un renouvellement d'un autre écran n'écrase jamais la nouvelle session.

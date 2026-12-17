@@ -5,13 +5,14 @@ import AppButton from '../ui/AppButton.vue'
 import { useT } from '../../composables/useT'
 import { pushSheet } from '../../composables/useSheetStack'
 import { readPairCode, ScanError, startScanner, type Scanner } from '../../lib/qrScan'
+import { PAIR_DEADLINE_MS, withDeadline } from '../../lib/pairDeadline'
 
 // Code du parent scanné par l'app enfant (NAR-326, maquettes 2026-12-relier-qr, écrans 2 et 3) :
 // viseur plein écran, lampe si le téléphone la pilote, puis l'échange du jeton (pair, fourni par
 // la vue). Un code refusé ouvre l'écran d'erreur ; « Scanner à nouveau » rouvre la caméra.
 // Le jeton n'est gardé nulle part et n'est jamais écrit dans un journal.
 export type PairResult = 'paired' | 'expired' | 'offline' | 'tooMany' | 'failed'
-type Problem = 'wrong' | 'expired' | 'offline' | 'tooMany' | 'camera' | 'unavailable'
+type Problem = 'wrong' | 'expired' | 'offline' | 'tooMany' | 'slow' | 'camera' | 'unavailable'
 
 const props = defineProps<{ pair: (token: string) => Promise<PairResult>, openSettings: () => Promise<boolean> }>()
 const emit = defineEmits<{ close: [], paired: [], failed: [] }>()
@@ -21,23 +22,29 @@ const video = ref<HTMLVideoElement | null>(null)
 const phase = ref<'scan' | 'pairing' | Problem>('scan')
 const torchOn = ref(false)
 const canTorch = ref(false)
+// Caméra qui filme : sans elle, la vidéo est cachée (la WebView Android montrerait son affiche « lecture »).
+const live = ref(false)
 // Réglages refusés (téléphone verrouillé) : le dire plutôt que ne rien faire.
 const settingsLocked = ref(false)
 let scanner: Scanner | null = null
 let busy = false
 let unmounted = false
+// Essai en cours : le résultat d'un essai abandonné (trop long) n'écrase jamais l'écran d'un nouveau.
+let attempt = 0
 
-function stopCamera() { scanner?.stop(); scanner = null; canTorch.value = false; torchOn.value = false }
+function stopCamera() { scanner?.stop(); scanner = null; live.value = false; canTorch.value = false; torchOn.value = false }
 
 async function scan() {
   phase.value = 'scan'
   busy = false
+  attempt++
   await nextTick()
   if (!video.value || unmounted) return
   try {
     const s = await startScanner(video.value, onText)
     if (unmounted || phase.value !== 'scan') { s.stop(); return }
     scanner = s
+    live.value = true
     canTorch.value = !!s.torch
   } catch (e) {
     if (!unmounted) phase.value = e instanceof ScanError ? e.reason : 'unavailable'
@@ -51,8 +58,11 @@ async function onText(text: string) {
   const read = readPairCode(text)
   if (!('token' in read)) { phase.value = 'wrong'; return }
   phase.value = 'pairing'
-  const result = await props.pair(read.token).catch((): PairResult => 'failed')
-  if (unmounted) return
+  const mine = ++attempt
+  // 30 s au plus (NAR-333) ; relié plus tard quand même : l'accueil s'ouvre (« Salut Fy ! »).
+  const result = await withDeadline(props.pair(read.token).catch((): PairResult => 'failed'), PAIR_DEADLINE_MS,
+    (late) => { if (!unmounted && late === 'paired') emit('paired') })
+  if (unmounted || mine !== attempt) return
   if (result === 'paired') emit('paired')
   else if (result === 'failed') emit('failed')
   else phase.value = result
@@ -83,7 +93,7 @@ onBeforeUnmount(() => { unmounted = true; stopCamera(); pop?.() })
       <h1>{{ t.child.scan.title }}</h1>
       <p class="sub">{{ t.child.scan.sub }}</p>
       <div class="finder">
-        <video ref="video" class="video" muted playsinline aria-hidden="true" />
+        <video ref="video" class="video" :class="{ off: !live }" muted playsinline aria-hidden="true" />
         <span class="corner tl" aria-hidden="true" /><span class="corner tr" aria-hidden="true" />
         <span class="corner bl" aria-hidden="true" /><span class="corner br" aria-hidden="true" />
         <span v-if="phase === 'scan'" class="line" aria-hidden="true" />
@@ -149,6 +159,9 @@ onBeforeUnmount(() => { unmounted = true; stopCamera(); pop?.() })
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.video.off {
+  visibility: hidden;
 }
 .corner {
   position: absolute;
