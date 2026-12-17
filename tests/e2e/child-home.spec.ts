@@ -24,7 +24,9 @@ interface Scenario {
   // État du service SOS une fois lancé (NAR-239) ; avant le lancement : aucun SOS.
   sos?: Record<string, unknown>
   // Son de la sirène (NAR-331) ; absent : coque antérieure (méthodes inconnues), pas de carte.
-  sirenSound?: { custom: boolean, title?: string | null }
+  sirenSound?: { custom: boolean, title?: string | null, id?: string | null }
+  // Sons d'alarme de la liste (NAR-336) ; absent : coque NAR-331 (sélecteur d'Android).
+  sirenSounds?: { id: string, title: string }[]
 }
 
 const CONTACTS = ['Maman', 'Papa', 'Mamie', 'Tonton'].map((name, i) => ({
@@ -105,8 +107,19 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
           }
           case 'AkaikySos.sirenSound': if (!s.sirenSound) throw new Error('not implemented'); return s.sirenSound
           // Sélecteur : « Argon » choisi ; retour : la sirène Akaiky.
-          case 'AkaikySos.pickSirenSound': return { custom: true, title: 'Argon' }
-          case 'AkaikySos.resetSirenSound': return { custom: false, title: null }
+          case 'AkaikySos.pickSirenSound': s.sirenSound = { custom: true, title: 'Argon' }; return s.sirenSound
+          case 'AkaikySos.resetSirenSound': s.sirenSound = { custom: false, title: null }; return s.sirenSound
+          case 'AkaikySos.sirenSounds': if (!s.sirenSounds || !s.sirenSound) throw new Error('not implemented'); return { ...s.sirenSound, sounds: s.sirenSounds }
+          case 'AkaikySos.selectSirenSound': {
+            const found = s.sirenSounds?.find((x) => x.id === o.id)
+            s.sirenSound = o.id === 'akaiky' || !found ? { custom: false, title: null, id: null } : { custom: true, title: found.title, id: found.id }
+            return s.sirenSound
+          }
+          case 'AkaikySos.previewSirenSound': {
+            ;(window as unknown as { previewIds: string[] }).previewIds = [...((window as unknown as { previewIds?: string[] }).previewIds ?? []), o.id]
+            return { source: 'sound' }
+          }
+          case 'AkaikySos.stopSirenPreview': return {}
           case 'AkaikySos.previewSiren': {
             ;(window as unknown as { previews: number }).previews = ((window as unknown as { previews?: number }).previews ?? 0) + 1
             return { source: 'synth' }
@@ -785,27 +798,61 @@ test('mode simple, sortie du parent, tout actif : carte compacte « Téléphone 
   await expect(page.locator('.protect')).toBeVisible()
 })
 
-test('son de la sirène (NAR-331) : téléphone ouvert, écouter, changer, revenir à la sirène Akaiky ; rien une fois verrouillé', async ({ page }) => {
+test('son de la sirène (NAR-336) : carte compacte, liste des sons, écouter, choisir, revenir à Akaiky', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: STEPS_ALL,
+    sirenSound: { custom: false, title: null, id: null },
+    sirenSounds: [{ id: '00000000000000a1', title: 'Argon' }, { id: '00000000000000b2', title: 'Jump-Start' }]
+  })
+  const card = page.getByTestId('siren-sound')
+  await expect(card.locator('.current')).toHaveText('Son de la sirène : Akaiky')
+  // Sirène coupée dans la configuration : la carte le dit.
+  await expect(card).toContainText('Coupée par les parents · pas de son en SOS')
+  expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/s1-carte-sirene.png` })
+  await card.click()
+  const screen = page.getByTestId('siren-screen')
+  await expect(screen.getByRole('heading', { name: 'Son de la sirène SOS' })).toBeVisible()
+  await expect(screen).toContainText('Sirène coupée par les parents pour l’instant.')
+  const radios = screen.getByRole('radio')
+  await expect(radios).toHaveCount(3)
+  await expect(screen.getByRole('radio', { name: /Akaiky/ })).toHaveAttribute('aria-checked', 'true')
+  await screen.getByRole('button', { name: 'Écouter Jump-Start' }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { previewIds?: string[] }).previewIds)).toEqual(['00000000000000b2'])
+  await expect(screen.getByRole('button', { name: 'Arrêter Jump-Start' })).toBeVisible()
+  await screen.getByRole('radio', { name: /Argon/ }).click()
+  await expect(screen.getByRole('radio', { name: /Argon/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(screen.getByRole('radio', { name: /Argon/ })).toContainText('Choisi')
+  for (const h of await heights(page, '[data-testid="siren-screen"] .play')) expect(h).toBeGreaterThanOrEqual(44)
+  for (const h of await heights(page, '[data-testid="siren-screen"] .pick')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/s2-ecran-sirene.png` })
+  await screen.getByRole('button', { name: 'Retour' }).click()
+  await expect(screen).toHaveCount(0)
+  await expect(card.locator('.current')).toHaveText('Son de la sirène : Argon')
+  await card.click()
+  await page.getByTestId('siren-screen').getByRole('radio', { name: /Akaiky/ }).click()
+  await expect(page.getByTestId('siren-screen').getByRole('radio', { name: /Akaiky/ })).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  await expect(card.locator('.current')).toHaveText('Son de la sirène : Akaiky')
+})
+
+test('son de la sirène : coque NAR-331 sans liste, ancien parcours dans l’écran', async ({ page }) => {
   await openChild(page, {
     kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
     screening: { available: true, held: true },
     protection: STEPS_ALL,
     sirenSound: { custom: false, title: null }
   })
-  const card = page.getByTestId('siren-sound')
-  await expect(card).toContainText('Son de la sirène SOS')
-  await expect(card.locator('.current')).toHaveText('Sirène Akaiky')
-  // Sirène coupée dans la configuration : la carte le dit.
-  await expect(card).toContainText('Sirène coupée par les parents')
-  await card.getByRole('button', { name: 'Écouter' }).click()
+  await page.getByTestId('siren-sound').click()
+  const screen = page.getByTestId('siren-screen')
+  await screen.getByRole('button', { name: 'Écouter' }).click()
   await expect.poll(() => page.evaluate(() => (window as unknown as { previews?: number }).previews)).toBe(1)
-  await card.getByRole('button', { name: 'Changer' }).click()
-  await expect(card.locator('.current')).toHaveText('Argon')
-  for (const h of await heights(page, '[data-testid="siren-sound"] .actions .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/s1-son-sirene.png`, fullPage: true })
-  await card.getByRole('button', { name: 'Revenir à la sirène Akaiky' }).click()
-  await expect(card.locator('.current')).toHaveText('Sirène Akaiky')
-  await expect(card.getByRole('button', { name: 'Revenir à la sirène Akaiky' })).toHaveCount(0)
+  await screen.getByRole('button', { name: 'Changer' }).click()
+  await expect(screen).toContainText('Argon')
+  await screen.getByRole('button', { name: 'Revenir à la sirène Akaiky' }).click()
+  await expect(screen.getByRole('button', { name: 'Revenir à la sirène Akaiky' })).toHaveCount(0)
 })
 
 test('son de la sirène : téléphone verrouillé ou coque antérieure, pas de carte', async ({ page }) => {

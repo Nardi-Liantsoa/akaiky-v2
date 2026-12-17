@@ -21,6 +21,7 @@ import { canRequestRedirection, canRequestScreening, incomingFilterOff, outgoing
 import { canAskGuard, guardOff, isPartial, nextStep, partialBadge, protectionSteps, showProtect } from '../../lib/lockGuard'
 import ProtectPhone from '../../components/child/ProtectPhone.vue'
 import SirenSoundCard from '../../components/child/SirenSoundCard.vue'
+import SirenSoundScreen from '../../components/child/SirenSoundScreen.vue'
 import PairScan, { type PairResult } from '../../components/child/PairScan.vue'
 import PairLinked from '../../components/child/PairLinked.vue'
 import { AkaikyDevice, type DeviceStatus } from '../../native/akaikyDevice'
@@ -833,6 +834,15 @@ const protectSteps = computed(() => (protection.value
 const protectDone = computed(() => protectSteps.value.filter((s) => s.done).length)
 const protectNext = computed(() => nextStep(protectSteps.value))
 const fullyProtected = computed(() => protectSteps.value.length > 0 && protectNext.value === null)
+// Son de la sirène (NAR-336) : écran à part ; la carte est relue (remontée) à sa fermeture.
+const sirenOpen = ref(false)
+const sirenRev = ref(0)
+const sirenOn = computed(() => deviceConfig.config ? deviceConfig.config.sosSiren === true : null)
+watch(phoneOpen, (open) => { if (!open && sirenOpen.value) closeSiren() })
+function closeSiren() {
+  sirenOpen.value = false
+  sirenRev.value++
+}
 // Circonférence de l'anneau de la carte compacte (rayon 20).
 const RING_C = 2 * Math.PI * 20
 watch(partial, (p) => { if (p) void readProtection() })
@@ -951,8 +961,9 @@ const text = computed(() => {
           <span>{{ t.child.protect.pausedTitle }}<span class="pause-journal">{{ t.child.protect.pausedText }}</span></span>
         </p>
       </section>
-      <!-- Son de la sirène SOS (NAR-331) : téléphone ouvert seulement (mode parent ou pas encore verrouillé). -->
-      <SirenSoundCard v-if="phoneOpen" :siren-on="deviceConfig.config ? deviceConfig.config.sosSiren === true : null" />
+      <!-- Son de la sirène SOS (NAR-331, carte compacte NAR-336) : téléphone ouvert seulement (mode parent
+           ou pas encore verrouillé) ; ouvre l'écran « Son de la sirène SOS », relue à sa fermeture. -->
+      <SirenSoundCard v-if="phoneOpen" :key="sirenRev" :siren-on="sirenOn" @open="sirenOpen = true" />
       <section v-if="askScreening && !partial" class="unlocked" role="status">
         <p v-if="incomingOff">{{ t.child.screening.off }}</p>
         <p v-if="outgoingOff">{{ t.child.screening.outgoingOff }}</p>
@@ -1000,6 +1011,7 @@ const text = computed(() => {
       <SosButton @trigger="sos" />
     </footer>
     <UnlockPanel v-if="unlocking" :hash="parentHash" @close="unlocking = false" @unlocked="onUnlocked" />
+    <SirenSoundScreen v-if="sirenOpen && phoneOpen" :siren-on="sirenOn" @close="closeSiren" />
     <ProtectPhone
       v-if="protectOpen && (canProtect || protectHold)" :parent-code-known="!!parentHash" :child-name="state.kind === 'paired' ? state.firstName : ''"
       @hold="protectHold = $event" @close="closeProtect"

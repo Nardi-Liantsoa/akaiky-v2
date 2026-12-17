@@ -33,7 +33,9 @@ export interface SosState {
   answeredBy?: string
 }
 
-export interface SirenSoundState { custom: boolean, title?: string | null }
+export interface SirenSoundState { custom: boolean, title?: string | null, id?: string | null }
+// Son d'alarme du téléphone (NAR-336) : identifiant opaque et nom, jamais l'adresse du son.
+export interface SirenSoundItem { id: string, title: string }
 
 export interface AkaikySosPlugin {
   // smsWith : modèle traduit, prénom posé ; {lat}, {lon}, {acc}, {time} remplis par le natif.
@@ -67,6 +69,13 @@ export interface AkaikySosPlugin {
   resetSirenSound(): Promise<SirenSoundState>
   // 3 s de la sirène comme pendant un SOS ; `source` : son choisi ou sirène Akaiky (repli).
   previewSiren(): Promise<{ source: 'sound' | 'synth' | null }>
+  // Liste de l'écran « Son de la sirène SOS » (NAR-336) ; absente d'une coque antérieure : sélecteur d'Android.
+  sirenSounds(): Promise<SirenSoundState & { sounds: SirenSoundItem[] }>
+  // `akaiky` : sirène d'origine ; sinon un identifiant de la liste. `rejected` : son illisible, rien n'a changé.
+  selectSirenSound(options: { id: string }): Promise<SirenSoundState & { rejected?: boolean }>
+  // 3 s d'un son de la liste, de la sirène Akaiky (`akaiky`) ou du son déjà choisi (`chosen`).
+  previewSirenSound(options: { id: string }): Promise<{ source: 'sound' | 'synth' | null }>
+  stopSirenPreview(): Promise<void>
   addListener(event: 'sosUpdate', listener: (state: SosState) => void): Promise<PluginListenerHandle>
 }
 
