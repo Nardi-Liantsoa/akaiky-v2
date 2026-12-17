@@ -105,6 +105,8 @@ const canScan = computed(() => Capacitor.isNativePlatform() && ['waiting', 'expi
 async function pairWithCode(token: string): Promise<PairResult> {
   const next = await pairScanned(childDeps(), token)
   if (next.kind === 'expired') return 'expired'
+  // Plus de place : le jeton reste valable, l'enfant rescanne le même code une fois un téléphone retiré.
+  if (next.kind === 'tooMany') return 'tooMany'
   // Échec réseau avant l'échange : rien n'a changé, on rescanne. Après (session ouverte) : état ordinaire.
   if (next.kind === 'offline' && !(await session.hasSession().catch(() => false))) return 'offline'
   state.value = next
@@ -112,7 +114,8 @@ async function pairWithCode(token: string): Promise<PairResult> {
   return 'failed'
 }
 function closeScan() { scanOpen.value = false }
-const openCameraSettings = async () => { await AkaikyKiosk.openProtectionStep({ step: 'restricted' }) }
+// Refusé pendant le verrou (réglages fermés) : false, l'écran le dit.
+const openCameraSettings = () => AkaikyKiosk.openProtectionStep({ step: 'restricted' }).then(() => true, () => false)
 function protectAfterLink() {
   scanLinked.value = false
   protectOpen.value = true

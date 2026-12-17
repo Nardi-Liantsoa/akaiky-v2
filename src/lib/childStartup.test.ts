@@ -95,6 +95,12 @@ describe('pairScanned (code du parent scanné, NAR-326)', () => {
     expect(d.cleared()).toBe(true)
   })
 
+  it('code scanné refusé : un jeton de provisionnement encore en attente n’est pas effacé', async () => {
+    const d = deps({ token: 'pending', pair: async () => { throw new DeviceError(401, 'pairing_invalid') } })
+    expect(await pairScanned(d, 's')).toEqual({ kind: 'expired' })
+    expect(d.cleared()).toBe(false)
+  })
+
   it('expiré ou déjà utilisé, plafond, réseau, autre refus', async () => {
     expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(401, 'pairing_invalid') } }), 's')).toEqual({ kind: 'expired' })
     expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(409, 'too_many_devices') } }), 's')).toEqual({ kind: 'tooMany' })

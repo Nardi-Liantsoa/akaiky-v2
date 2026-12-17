@@ -55,18 +55,20 @@ export async function startChild(deps: ChildDeps): Promise<ChildState> {
     const token = await deps.provisioning.token()
     // Session refusée et aucun jeton : le téléphone a été retiré par un parent.
     if (!token) return hadSession ? { kind: 'revoked' } : { kind: 'waiting' }
-    return await exchange(deps, token)
+    return await exchange(deps, token, true)
   } catch (e) {
     if (refused(e)) return { kind: 'revoked' }
     return transient(e) ? { kind: 'offline' } : { kind: 'failed' }
   }
 }
 
-async function exchange(deps: ChildDeps, token: string): Promise<ChildState> {
+// fromProvisioning : seul le jeton du provisionnement efface le stockage quand il est refusé ; un code
+// scanné refusé ne touche jamais un jeton de provisionnement encore en attente.
+async function exchange(deps: ChildDeps, token: string, fromProvisioning: boolean): Promise<ChildState> {
   try {
     await deps.session.pair(token, await deps.info())
   } catch (e) {
-    if (refused(e)) { await deps.provisioning.clear().catch(() => {}); return { kind: 'expired' } }
+    if (refused(e)) { if (fromProvisioning) await deps.provisioning.clear().catch(() => {}); return { kind: 'expired' } }
     // Refus de place : la transaction serveur est annulée, le jeton reste valable.
     if (e instanceof DeviceError && e.code === 'too_many_devices') return { kind: 'tooMany' }
     return transient(e) ? { kind: 'offline' } : { kind: 'failed' }
@@ -82,7 +84,7 @@ async function exchange(deps: ChildDeps, token: string): Promise<ChildState> {
 // provisionnement éventuel est effacé au succès, comme au démarrage.
 export async function pairScanned(deps: ChildDeps, token: string): Promise<ChildState> {
   try {
-    return await exchange(deps, token)
+    return await exchange(deps, token, false)
   } catch (e) {
     if (refused(e)) return { kind: 'revoked' }
     return transient(e) ? { kind: 'offline' } : { kind: 'failed' }

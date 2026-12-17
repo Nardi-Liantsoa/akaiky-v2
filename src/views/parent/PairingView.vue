@@ -101,12 +101,21 @@ async function loadStatus() {
   if (res && target === childId.value) status.value = res.devices
 }
 const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
+// Protection du téléphone relié : celle qu'il rapporte dès qu'elle est connue, sinon le chemin choisi.
+const linkedPartial = computed(() => {
+  const known = devices.value.map((d) => statusOf(d.id)).filter((s) => s?.protection)
+  return known.length ? known.some(isPartial) : method.value === 'partial'
+})
 // « Passer en protection complète » (NAR-318) : le parcours existant, réinitialisation puis QR, depuis l'étape 1.
 // Aussi « Relier un autre téléphone » : chaque nouveau parcours repart de l'étape 1, rien de coché.
 function restartPairing(to: PairingMethod | 'choose' = 'choose') {
   justPaired.value = false
   method.value = to
   simpleStep.value = 'install'
+  apkUrl.value = ''
+  apkQr.value = ''
+  spare = null
+  error.value = ''
   setupStep.value = 1
   prepDone.value = []
   brand.value = 'samsung'
@@ -289,7 +298,7 @@ watch(childId, () => {
     <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
     <template v-else-if="linkedView && justPaired">
       <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
-      <PairedSuccess :child="child" :partial="method === 'partial' || devices.some((d) => isPartial(statusOf(d.id)))" :simple-now="method === 'partial'" @dismiss="justPaired = false" @full-protection="restartPairing('full')" />
+      <PairedSuccess :child="child" :partial="linkedPartial" :simple-now="linkedPartial" @dismiss="justPaired = false" @full-protection="restartPairing('full')" />
     </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -306,7 +315,7 @@ watch(childId, () => {
       <PairingChoice v-if="method === 'choose'" v-model="picked" @next="choose" />
       <PairingSimple
         v-else-if="method === 'partial'" :step="simpleStep" :name="child.firstName" :apk-qr="apkQr" :apk-url="apkUrl" :qr="qr"
-        :left="left" :expired="expired" :busy="busy" :error="error" @installed="installed" @renew="show"
+        :left="left" :expired="expired" :busy="busy" :error="error" @installed="installed" @renew="show" @retry="loadApk"
       />
       <template v-else>
       <!-- Étapes en pastilles numérotées avec icône, QR à côté sur ordinateur (NAR-229, design

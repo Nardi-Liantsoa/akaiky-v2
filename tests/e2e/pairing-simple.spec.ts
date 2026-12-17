@@ -27,8 +27,9 @@ async function qrText(page: Page, alt: string) {
   return jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data ?? null
 }
 
-async function setup(page: Page) {
+async function setup(page: Page, failFirst = false) {
   let created = 0
+  let failed = !failFirst
   let phones: typeof PHONE[] = []
   await mockApi(page, {
     'GET /api/auth/me': () => ({ body: { user: USER } }),
@@ -39,7 +40,10 @@ async function setup(page: Page) {
     [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [] } }),
     [`GET /api/children/${FY.id}/contacts`]: () => ({ body: { contacts: [] } }),
     [`GET /api/children/${FY.id}/schedules`]: () => ({ body: [] }),
-    [`POST /api/children/${FY.id}/pairing`]: () => pairing(++created)
+    [`POST /api/children/${FY.id}/pairing`]: () => {
+      if (!failed) { failed = true; return { status: 503, body: { error: 'x', code: 'pairing_unavailable' } } }
+      return pairing(++created)
+    }
   })
   return { created: () => created, link: () => { phones = [PHONE] } }
 }
@@ -102,4 +106,14 @@ test('sans réinitialisation en malgache et en anglais : textes traduits', async
     await page.getByRole('button', { name: cont, exact: true }).click()
     await expect(page.locator('ol.segs li')).toHaveCount(3)
   }
+})
+
+test('QR de l’APK en échec : « Réessayer » le redemande', async ({ page }) => {
+  await setup(page, true)
+  await page.goto(`/espace/enfant/${FY.id}/telephone`)
+  await page.getByRole('button', { name: 'Continuer', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await expect.poll(() => qrText(page, 'QR code du téléchargement d’Akaiky Enfant')).toBe(APK)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

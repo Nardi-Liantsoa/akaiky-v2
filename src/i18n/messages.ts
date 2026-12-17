@@ -306,7 +306,7 @@ const fr = {
       codeLabel: 'Code d’appairage à scanner avec Akaiky Enfant',
       once: (name: string): string => `Une seule fois, pour ${name} seulement. Ne le montrez à personne d’autre.`,
       waiting: (name: string): string => `En attente du téléphone de ${name}…`,
-      renew: 'Nouveau code',
+      renew: 'Nouveau code', retry: 'Réessayer',
       nowTitle: 'Sur son téléphone, maintenant',
       now: (name: string): string => `${name} touche « Protéger ce téléphone » : écran d’accueil, protection des réglages, permissions. Restez à côté de ${name} pour le terminer.`
     },
@@ -832,6 +832,8 @@ const fr = {
       offline: { title: 'Pas d’Internet', body: 'Le téléphone doit être connecté pour se relier. Allume le Wi-Fi ou les données mobiles, puis réessaie.', action: 'Réessayer' },
       camera: { title: 'La caméra est bloquée', body: 'Pour scanner le code, Akaiky a besoin de la caméra. Ouvre les réglages et autorise « Caméra ».', action: 'Ouvrir les réglages' },
       unavailable: { title: 'La caméra ne s’ouvre pas', body: 'Ferme les autres applications qui utilisent la caméra, puis réessaie.', action: 'Réessayer' },
+      tooMany: { title: 'Trop de téléphones reliés', body: 'Demande à ton parent de retirer un téléphone dans Akaiky, puis scanne à nouveau le même code (valable 15 minutes).', action: 'Scanner à nouveau' },
+      cameraLocked: 'Les réglages sont fermés pendant le verrou : demande à ton parent d’ouvrir le téléphone avec son code.',
       linked: (name: string): string => `Salut ${name} !`, linkedSub: 'Ton téléphone est relié à ta famille.',
       nextStep: 'Encore une étape avec ton parent :', nextStepSub: 'protéger ce téléphone.', protect: 'Protéger ce téléphone', close: 'Fermer'
     },
@@ -1834,7 +1836,7 @@ const mg: Messages = {
       codeLabel: 'Kaody fampifandraisana scannena amin’ny Akaiky Enfant',
       once: (name: string): string => `Indray mandeha ihany, ho an’i ${name} ihany. Aza aseho olon-kafa.`,
       waiting: (name: string): string => `Miandry ny findain’i ${name}…`,
-      renew: 'Kaody vaovao',
+      renew: 'Kaody vaovao', retry: 'Andramo indray',
       nowTitle: 'Ao amin’ny findainy, izao',
       now: (name: string): string => `Manindry « Arovy ity finday ity » i ${name} : efijery fandraisana, fiarovana ny Paramètres, fahazoan-dalana. Mijanòna eo akaikin’i ${name} mba hamita azy.`
     },
@@ -2321,6 +2323,8 @@ const mg: Messages = {
       offline: { title: 'Tsy misy Internet', body: 'Tsy maintsy mifandray ny finday vao afaka mifandray. Alefaso ny Wi-Fi na ny data, dia andramo indray.', action: 'Andramo indray' },
       camera: { title: 'Voasakana ny fakantsary', body: 'Mila ny fakantsary i Akaiky mba hanskanéo ny kaody. Sokafy ny Paramètres ary avelao ny « Caméra ».', action: 'Sokafy ny Paramètres' },
       unavailable: { title: 'Tsy misokatra ny fakantsary', body: 'Akatony ireo rindranasa hafa mampiasa ny fakantsary, dia andramo indray.', action: 'Andramo indray' },
+      tooMany: { title: 'Be loatra ny finday mifandray', body: 'Angataho amin’ny ray aman-dreninao ny hanala finday iray ao amin’ny Akaiky, dia scanneo indray io kaody io ihany (manan-kery 15 minitra).', action: 'Scanneo indray' },
+      cameraLocked: 'Mihidy ny Paramètres mandritra ny fanidiana : angataho amin’ny ray aman-dreninao ny hanokatra ny finday amin’ny kaodiny.',
       linked: (name: string): string => `Salama ${name} !`, linkedSub: 'Mifandray amin’ny fianakavianao ny findainao.',
       nextStep: 'Dingana iray sisa miaraka amin’ny ray aman-dreninao :', nextStepSub: 'arovy ity finday ity.', protect: 'Arovy ity finday ity', close: 'Hidio'
     },
@@ -3278,7 +3282,7 @@ const en: Messages = {
       codeLabel: 'Pairing code to scan with Akaiky Enfant',
       once: (name: string): string => `One time only, for ${name} only. Don’t show it to anyone else.`,
       waiting: (name: string): string => `Waiting for ${name}’s phone…`,
-      renew: 'New code',
+      renew: 'New code', retry: 'Try again',
       nowTitle: 'On their phone, now',
       now: (name: string): string => `${name} taps “Protect this phone”: home screen, settings protection, permissions. Stay with ${name} to finish it.`
     },
@@ -3764,6 +3768,8 @@ const en: Messages = {
       offline: { title: 'No Internet', body: 'The phone must be connected to link. Turn on Wi-Fi or mobile data, then try again.', action: 'Try again' },
       camera: { title: 'The camera is blocked', body: 'To scan the code, Akaiky needs the camera. Open settings and allow “Camera”.', action: 'Open settings' },
       unavailable: { title: 'The camera won’t open', body: 'Close other apps using the camera, then try again.', action: 'Try again' },
+      tooMany: { title: 'Too many phones linked', body: 'Ask your parent to remove a phone in Akaiky, then scan the same code again (valid for 15 minutes).', action: 'Scan again' },
+      cameraLocked: 'Settings are closed while the phone is locked: ask your parent to open it with their code.',
       linked: (name: string): string => `Hi ${name}!`, linkedSub: 'Your phone is linked to your family.',
       nextStep: 'One more step with your parent:', nextStepSub: 'protect this phone.', protect: 'Protect this phone', close: 'Close'
     },

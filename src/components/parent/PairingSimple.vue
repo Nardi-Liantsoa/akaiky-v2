@@ -11,7 +11,7 @@ defineProps<{
   step: 'install' | 'code', name: string, apkQr: string, apkUrl: string, qr: string, left: string | null,
   expired: boolean, busy: boolean, error: string
 }>()
-const emit = defineEmits<{ installed: [], renew: [] }>()
+const emit = defineEmits<{ installed: [], renew: [], retry: [] }>()
 const t = useT()
 // Adresse raccourcie sous le QR (hôte … /chemin), pour reconnaître le bon fichier.
 const shortUrl = (u: string) => {
@@ -35,6 +35,7 @@ const shortUrl = (u: string) => {
         <p class="url">{{ shortUrl(apkUrl) }}</p>
       </template>
       <p v-else-if="busy" class="sub" role="status">{{ t.pairing.waiting }}</p>
+      <AppButton v-else block variant="ghost" class="renew" @click="emit('retry')"><AppIcon name="refresh" :size="20" />{{ t.pairing.simple.retry }}</AppButton>
     </section>
     <section class="card block">
       <h3 class="title small-title">{{ t.pairing.simple.allowTitle }}</h3>

@@ -10,10 +10,10 @@ import { readPairCode, ScanError, startScanner, type Scanner } from '../../lib/q
 // viseur plein écran, lampe si le téléphone la pilote, puis l'échange du jeton (pair, fourni par
 // la vue). Un code refusé ouvre l'écran d'erreur ; « Scanner à nouveau » rouvre la caméra.
 // Le jeton n'est gardé nulle part et n'est jamais écrit dans un journal.
-export type PairResult = 'paired' | 'expired' | 'offline' | 'failed'
-type Problem = 'wrong' | 'expired' | 'offline' | 'camera' | 'unavailable'
+export type PairResult = 'paired' | 'expired' | 'offline' | 'tooMany' | 'failed'
+type Problem = 'wrong' | 'expired' | 'offline' | 'tooMany' | 'camera' | 'unavailable'
 
-const props = defineProps<{ pair: (token: string) => Promise<PairResult>, openSettings: () => Promise<void> }>()
+const props = defineProps<{ pair: (token: string) => Promise<PairResult>, openSettings: () => Promise<boolean> }>()
 const emit = defineEmits<{ close: [], paired: [], failed: [] }>()
 const t = useT()
 
@@ -21,6 +21,8 @@ const video = ref<HTMLVideoElement | null>(null)
 const phase = ref<'scan' | 'pairing' | Problem>('scan')
 const torchOn = ref(false)
 const canTorch = ref(false)
+// Réglages refusés (téléphone verrouillé) : le dire plutôt que ne rien faire.
+const settingsLocked = ref(false)
 let scanner: Scanner | null = null
 let busy = false
 let unmounted = false
@@ -63,7 +65,7 @@ async function toggleTorch() {
 }
 
 function act(p: Problem) {
-  if (p === 'camera') void props.openSettings().catch(() => {})
+  if (p === 'camera') void props.openSettings().catch(() => false).then((ok) => { settingsLocked.value = !ok })
   else void scan()
 }
 
@@ -98,6 +100,7 @@ onBeforeUnmount(() => { unmounted = true; stopCamera(); pop?.() })
       <span class="ic" aria-hidden="true"><AppIcon name="alert-circle" :size="44" /></span>
       <h1 :id="`scan-${phase}`">{{ t.child.scan[phase].title }}</h1>
       <p>{{ t.child.scan[phase].body }}</p>
+      <p v-if="phase === 'camera' && settingsLocked" class="locked" role="status">{{ t.child.scan.cameraLocked }}</p>
       <AppButton block class="again" @click="act(phase)">{{ t.child.scan[phase].action }}</AppButton>
       <button type="button" class="back" @click="emit('close')">{{ t.child.scan.back }}</button>
     </div>
@@ -105,6 +108,9 @@ onBeforeUnmount(() => { unmounted = true; stopCamera(); pop?.() })
 </template>
 
 <style scoped>
+.locked {
+  font-weight: 800;
+}
 .scan,
 .problem {
   position: fixed;
