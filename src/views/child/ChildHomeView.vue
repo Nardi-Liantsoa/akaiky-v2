@@ -1214,7 +1214,7 @@ h1 {
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 0 4px 0 14px;
+  padding: 0 10px 0 14px;
   border-radius: 18px;
   background: var(--call);
   color: var(--on-color);
