@@ -1,4 +1,4 @@
-import type { DeviceStatusInfo, PhoneEvent } from '../api/devices'
+import type { DeviceStatusInfo, EscapeKind, PhoneEvent } from '../api/devices'
 import { formatNumber } from './format'
 
 // « Son téléphone » enrichi (NAR-313) : règles pures des tuiles, du verdict et des encadrés,
@@ -71,6 +71,12 @@ export function eventTone(kind: PhoneEvent['kind']): EventTone {
     case 'gap': return 'warn'
     default: return 'neutral'
   }
+}
+
+// Contournements du mode simple (NAR-318, maquette 7) : rouge une sortie réelle de la protection, orange une
+// tentative (menu d'arrêt ouvert, que la garde referme).
+export function escapeTone(kind: EscapeKind): EventTone {
+  return kind === 'power_menu' ? 'warn' : 'bad'
 }
 
 // « À régler sur son téléphone » : réglages connus qui gênent la surveillance.

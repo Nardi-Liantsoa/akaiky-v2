@@ -1,4 +1,4 @@
-import type { AlertKind } from '../api/devices'
+import { hasSilentAlert, type AlertKind } from '../api/devices'
 import { statusLevel } from './childStatus'
 
 // Ordre des cartes de l'accueil parent (NAR-193) : l'enfant qui demande le plus d'attention
@@ -11,7 +11,7 @@ export function severityRank(lastSeenAt: string | null, alerts: readonly AlertKi
   const level = statusLevel(lastSeenAt, alerts)
   if (level === null) return null
   if (level === 'none') return 4
-  if (alerts?.includes('silent')) return 0
+  if (hasSilentAlert(alerts)) return 0
   if (alerts?.includes('sim_absent')) return 1
   if (alerts?.includes('battery_low')) return 2
   return 3

@@ -13,8 +13,10 @@ import ChildAvatar from './ChildAvatar.vue'
 // Téléphone tout juste relié (NAR-311, canvas « Encore plus loin », board G) : un écran à part pour le
 // moment fort, puis les trois réglages qui restent en liste à cocher (cochés s'ils sont déjà faits),
 // chacun ouvrant sa section de Réglages pour cet enfant ; « Commencer » ouvre le premier qui reste.
-const props = defineProps<{ child: Child }>()
-const emit = defineEmits<{ dismiss: [] }>()
+// partial (NAR-318, maquette 8) : téléphone relié en protection partielle (mode simple) ; le mode est dit sous le titre
+// et « Passer en protection complète » (secondaire, jamais imposé) ouvre la réinitialisation + QR (`fullProtection`).
+const props = defineProps<{ child: Child, partial?: boolean }>()
+const emit = defineEmits<{ dismiss: [], fullProtection: [] }>()
 const t = useT()
 const router = useRouter()
 const hasContacts = ref<boolean | null>(null)
@@ -51,6 +53,7 @@ function start() {
         <span class="tick"><AppIcon name="check" :size="20" /></span>
       </span>
       <h2 :id="`paired-${child.id}`" class="title" data-fade>{{ t.homeStates.paired.title(child.firstName) }}</h2>
+      <p v-if="partial" class="partial" data-testid="partial-badge"><AppIcon name="shield" :size="16" />{{ t.homeStates.paired.partialBadge }}</p>
       <p class="lead">{{ t.homeStates.paired.lead }}</p>
     </div>
     <div class="rest">
@@ -67,6 +70,11 @@ function start() {
       </ul>
       <button type="button" class="start" @click="start">{{ t.homeStates.paired.start }}</button>
       <button type="button" class="see" @click="emit('dismiss')">{{ t.homeStates.paired.seePhone }}</button>
+      <section v-if="partial" class="full" :aria-labelledby="`full-${child.id}`">
+        <h3 :id="`full-${child.id}`">{{ t.homeStates.paired.partialTitle }}</h3>
+        <p>{{ t.homeStates.paired.partialText }}</p>
+        <button type="button" class="full-btn" @click="emit('fullProtection')">{{ t.homeStates.paired.fullButton }}</button>
+      </section>
     </div>
   </section>
 </template>
@@ -210,6 +218,53 @@ function start() {
   font-weight: 900;
   cursor: pointer;
 }
+.partial {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--k-butter, #fbf1dc);
+  color: var(--k-gold-ink, #6b4300);
+  font-size: 14px;
+  font-weight: 800;
+}
+.partial :deep(svg) {
+  color: inherit !important;
+}
+.full {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--k-card, #fff);
+}
+.full h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+}
+.full p {
+  margin: 0;
+  color: var(--k-soft, #464a55);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.full-btn {
+  min-height: 52px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--k-soft-fill, #ece6dc);
+  color: var(--k-ink, #1f2330);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.full-btn:focus-visible,
 .step:focus-visible,
 .start:focus-visible,
 .see:focus-visible {

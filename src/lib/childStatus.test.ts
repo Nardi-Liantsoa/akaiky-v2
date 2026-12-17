@@ -43,3 +43,10 @@ describe('lastSeen', () => {
   })
 })
 
+
+describe('protection partielle : injoignable (NAR-318)', () => {
+  it('unreachable : niveau alerte, comme le silence', () => {
+    expect(statusLevel('2026-12-16T10:00:00Z', ['unreachable'])).toBe('alert')
+    expect(statusLevel('2026-12-16T10:00:00Z', ['battery_low', 'unreachable'])).toBe('alert')
+  })
+})

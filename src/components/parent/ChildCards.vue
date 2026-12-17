@@ -3,7 +3,7 @@ import { colorToken, initial, tintToken } from '../../lib/avatar'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Child } from '../../api/children'
-import type { AlertKind } from '../../api/devices'
+import { hasSilentAlert, type AlertKind } from '../../api/devices'
 import { locale, useT } from '../../composables/useT'
 import { severityRank, sortBySeverity } from '../../lib/childOrder'
 import { lastSeen, statusLevel } from '../../lib/childStatus'
@@ -49,7 +49,7 @@ const anySos = computed(() => children.items.some((c) => !!sosOf(c)))
 const retreatOf = (c: Child) => anySos.value && !sosOf(c)
 // Maquette « Carte Rasoa » (NAR-289) : hors ligne = le téléphone ne répond plus (alerte « silence ») ;
 // en ligne = tout va bien et un passage il y a moins de 20 minutes.
-function silentOf(c: Child) { return !!alertsFor[c.id]?.includes('silent') }
+function silentOf(c: Child) { return hasSilentAlert(alertsFor[c.id]) }
 // Canvas « Encore plus loin », board A (NAR-311) : téléphone du parent sans Internet. Rien ne disparaît :
 // les dernières infos restent, grisées et datées, « non vérifié » au lieu d'un faux « en ligne ».
 const offline = computed(() => !netOnline.value)

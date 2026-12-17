@@ -7,7 +7,7 @@ import DrawnCheck from '../../components/ui/DrawnCheck.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
-import { createPairing, getChildStatus, listDevices, revokeDevice, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
+import { createPairing, getChildStatus, isPartial, listDevices, revokeDevice, type ChildDevice, type DeviceStatusInfo } from '../../api/devices'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
 import { useConfirm } from '../../composables/useConfirm'
@@ -67,6 +67,8 @@ async function refreshDevices(quiet = false) {
       // Le QR vient de servir : il n'est plus valable, on le retire.
       justPaired.value = true
       pairingMode.value = false
+      // Relevés de l'ancien téléphone (retiré par l'appairage) : jamais le mode du nouveau (NAR-318).
+      status.value = []
       void loadStatus()
       qr.value = ''
       expiresAt.value = ''
@@ -92,6 +94,12 @@ async function loadStatus() {
   if (res && target === childId.value) status.value = res.devices
 }
 const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
+// « Passer en protection complète » (NAR-318) : le parcours existant, réinitialisation puis QR, depuis l'étape 1.
+function toFullProtection() {
+  justPaired.value = false
+  setupStep.value = 1
+  pairingMode.value = true
+}
 // Dernier signe du téléphone : le plus récent du signal et de la requête. « En ligne » sous 20 minutes (le signal
 // part toutes les 15 min) ; « Vu » : l'heure aujourd'hui, sinon la date et l'heure. Relus chaque minute.
 const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
@@ -198,7 +206,7 @@ watch(childId, () => {
     <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
     <template v-else-if="linkedView && justPaired">
       <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
-      <PairedSuccess :child="child" @dismiss="justPaired = false" />
+      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="toFullProtection" />
     </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>

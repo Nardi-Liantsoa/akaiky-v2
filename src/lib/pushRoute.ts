@@ -19,6 +19,12 @@ const HOME: RouteLocationRaw = { name: 'espace' }
 // SOS (NAR-249) : écran de l'alerte, identifiant vérifié (uuid) ; sinon l'accueil, qui montre
 // le bandeau des alertes en cours.
 const SOS_TYPES = new Set(['sos', 'sos_cancelled', 'sos_resolved'])
+// Mode simple (NAR-318, maquette D) : téléphone injoignable et chaque contournement ouvrent « Son téléphone » de
+// l'enfant (`id` = l'enfant, uuid vérifié ; liste fermée, même liste que server/src/device-status.js ESCAPE_KINDS).
+// Un contact (sans accès à cet écran) est renvoyé sur l'accueil par l'écran lui-même.
+export const ESCAPE_PUSH_KINDS = ['unpinned', 'launcher_changed', 'guard_off', 'admin_off', 'power_menu', 'safe_mode_attempt',
+  'shutdown', 'unseen_boot', 'permission_lost', 'role_lost'] as const
+const PHONE_TYPES = new Set<string>(['unreachable', 'unreachable_battery', ...ESCAPE_PUSH_KINDS.map((k) => `escape_${k}`)])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Boutons des notifications (NAR-311), liste fermée par type (server/src/push-texts.js, ACTIONS).
@@ -56,6 +62,7 @@ export function intentForPush(data: unknown, actionId: unknown = 'tap'): PushInt
     // L'écran de l'alerte appelle l'enfant ou envoie « J'arrive » à son ouverture (?action=).
     return { to: action ? { name: 'sos', params: { id }, query: { action } } : { name: 'sos', params: { id } } }
   }
+  if (typeof type === 'string' && PHONE_TYPES.has(type)) return { to: id ? { name: 'telephone', params: { id } } : HOME }
   if (type === 'message' && action === 'read' && id) return { to: ROUTES.message, read: id }
   if (type === 'message' && action === 'call') {
     const child = uuid(field(data, 'child'))

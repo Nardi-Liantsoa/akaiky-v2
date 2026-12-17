@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { getChildStatus, refreshChildStatus, type AlertKind, type DeviceStatusInfo, type PhoneReading } from '../../api/devices'
+import { getChildStatus, isPartial, isSilentAlert, refreshChildStatus, type AlertKind, type DeviceStatusInfo, type PhoneReading } from '../../api/devices'
+import { RouterLink } from 'vue-router'
+import { canManage } from '../../store/family'
 import { ApiError } from '../../api/http'
 import { locale, useT } from '../../composables/useT'
 import { formatDay, relativeTime } from '../../lib/format'
@@ -116,23 +118,29 @@ const onVisible = () => { if (document.visibilityState === 'visible') void load(
 document.addEventListener('visibilitychange', onVisible)
 onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); generation++; refreshRun++ })
 
-// Les plus graves d'abord : silence, carte SIM, batterie.
-const ORDER: AlertKind[] = ['silent', 'sim_absent', 'battery_low']
+// Les plus graves d'abord : injoignable (protection partielle, 2 min), silence, carte SIM, batterie.
+const ORDER: AlertKind[] = ['unreachable', 'silent', 'sim_absent', 'battery_low']
 // Rouge : le téléphone ne répond plus ; jaune : batterie faible, carte SIM absente.
 const BANNER: Record<AlertKind, { icon: IconName, tone: 'alert' | 'warn' }> = {
+  unreachable: { icon: 'cross', tone: 'alert' },
   silent: { icon: 'cross', tone: 'alert' },
   sim_absent: { icon: 'sim', tone: 'warn' },
   battery_low: { icon: 'warning', tone: 'warn' }
 }
 const alerts = computed(() => devices.value
   .flatMap((d) => d.alerts.map((a) => ({ ...a, deviceId: d.id })))
-  .filter((a) => ORDER.includes(a.kind) && !(props.skipSilent && a.kind === 'silent') && !(props.skipBattery && a.kind === 'battery_low'))
+  .filter((a) => ORDER.includes(a.kind) && !(props.skipSilent && isSilentAlert(a.kind)) && !(props.skipBattery && a.kind === 'battery_low'))
   .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)))
 // Autres alertes repliées par défaut ; repliées aussi pour un autre enfant ou s'il n'en reste qu'une.
 const showAll = ref(false)
 watch(() => props.childId, () => { showAll.value = false })
 watch(() => alerts.value.length, (n) => { if (n < 2) showAll.value = false })
 const stale = computed(() => reloading.value && loadedFor.value !== props.childId)
+// Mode simple (NAR-318, maquette 5 « Proposé · carte ») : bande ambre « Protection partielle » dès qu'un téléphone de
+// l'enfant est protégé sans Device Owner, avec les contournements du jour s'il y en a ; jamais pour un téléphone
+// en protection complète. Elle ouvre « Son téléphone » (gestionnaires seulement : un contact n'y a pas accès).
+const partial = computed(() => (loadedFor.value === props.childId ? devices.value.filter(isPartial) : []))
+const escapesToday = computed(() => partial.value.reduce((n, d) => n + (d.escapesToday ?? 0), 0))
 const ago = (iso: string | null) => relativeTime(iso, t.value, locale.value, now.value)
 const battery = (d: DeviceStatusInfo) => d.batteryPct === null ? t.value.phoneState.unknown : t.value.phoneState.percent(d.batteryPct)
 const network = (d: DeviceStatusInfo) => d.network && d.network !== 'unknown' ? t.value.phoneState.networks[d.network] : t.value.phoneState.unknown
@@ -208,6 +216,16 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
         </li>
       </ul>
     </div>
+    <RouterLink v-if="partial.length && canManage()" class="partial" data-testid="partial-badge" :to="{ name: 'telephone', params: { id: childId } }">
+      <AppIcon name="shield" :size="18" class="icon" />
+      <span class="partial-label">{{ t.phoneState.partial.badge }}</span>
+      <span v-if="escapesToday" class="partial-count">{{ t.phoneState.partial.escapes(escapesToday) }}</span>
+    </RouterLink>
+    <p v-else-if="partial.length" class="partial" data-testid="partial-badge">
+      <AppIcon name="shield" :size="18" class="icon" />
+      <span class="partial-label">{{ t.phoneState.partial.badge }}</span>
+      <span v-if="escapesToday" class="partial-count">{{ t.phoneState.partial.escapes(escapesToday) }}</span>
+    </p>
     <!-- Encadré : même boîte pendant le chargement (hauteur fixe), la carte ne bouge pas à l'arrivée. -->
     <!-- « none » (carte hors ligne, retour utilisateur du 11/12/2026) : ni relevé ni bouton, seulement les alertes et les actions. -->
     <template v-if="layout === 'none'" />
@@ -308,6 +326,33 @@ function alertTitle(a: { kind: AlertKind, deviceId: string }) {
 </template>
 
 <style scoped>
+.partial {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--k-butter, #fbf1dc);
+  color: var(--k-gold-ink, #6b4300);
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.partial .icon {
+  flex: none;
+  color: inherit !important;
+}
+.partial-label {
+  flex: 1;
+  min-width: 0;
+}
+.partial-count {
+  flex: none;
+  color: var(--k-red-deep-ink, #a3261b);
+  font-weight: 900;
+}
 .phone-state {
   display: flex;
   flex-direction: column;
