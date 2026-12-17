@@ -714,6 +714,8 @@ const fr = {
     loadError: 'Applications indisponibles pour le moment.',
     errors: {
       protected_app: 'Cette application ne peut pas être autorisée.',
+      app_not_installed: 'Cette application n’est plus sur le téléphone.',
+      too_many_allowed_apps: '4 applications au plus.'
     }
   },
   sosSettings: {
@@ -1278,6 +1280,7 @@ const fr = {
       user_not_found: 'Ce compte n’existe plus.',
       device_not_found: 'Ce téléphone est déjà retiré ou n’existe plus.',
       child_not_found: 'Cet enfant n’existe plus.',
+      family_not_found: 'Cette famille n’existe plus.',
       no_parent_code: 'Aucun code parent défini : rien à remplacer.',
       no_written_channel: 'Aucun gestionnaire de cette famille n’a d’adresse email confirmée : la demande écrite ne peut pas être vérifiée.'
     },
@@ -2120,6 +2123,8 @@ const mg: Messages = {
     loadError: 'Tsy azo jerena aloha ireo fampiharana.',
     errors: {
       protected_app: 'Tsy azo omena alalana io fampiharana io.',
+      app_not_installed: 'Tsy ao amin’ny finday intsony io fampiharana io.',
+      too_many_allowed_apps: 'Fampiharana 4 farafahabetsany.'
     }
   },
   sosSettings: {
@@ -2643,6 +2648,7 @@ const mg: Messages = {
       user_not_found: 'Tsy misy intsony ity kaonty ity.',
       device_not_found: 'Efa nesorina na tsy misy intsony ity finday ity.',
       child_not_found: 'Tsy misy intsony io ankizy io.',
+      family_not_found: 'Tsy misy intsony io fianakaviana io.',
       no_parent_code: 'Tsy mbola misy kaody ray aman-dreny: tsy misy hosoloina.',
       no_written_channel: 'Tsy misy mpitantana amin’ity fianakaviana ity manana adiresy email voamarina: tsy azo hamarinina ny fangatahana an-tsoratra.'
     },
@@ -3478,6 +3484,8 @@ const en: Messages = {
     loadError: 'Apps unavailable right now.',
     errors: {
       protected_app: 'This app can’t be allowed.',
+      app_not_installed: 'This app is no longer on the phone.',
+      too_many_allowed_apps: '4 apps at most.'
     }
   },
   sosSettings: {
@@ -4001,6 +4009,7 @@ const en: Messages = {
       user_not_found: 'This account no longer exists.',
       device_not_found: 'This phone is already removed or no longer exists.',
       child_not_found: 'This child no longer exists.',
+      family_not_found: 'This family no longer exists.',
       no_parent_code: 'No parent code set: nothing to replace.',
       no_written_channel: 'No manager of this family has a confirmed email address: the written request cannot be checked.'
     },
