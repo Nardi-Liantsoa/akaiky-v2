@@ -1163,7 +1163,11 @@ h1 {
   margin-left: -8px;
 }
 /* Mode parent (planche 05) : barre verte, engrenage des réglages, « Reverrouiller » blanc. */
+/* Au-dessus de l'en-tête collant : sa marge négative (zone de la barre d'état) le fait remonter
+   sous la barre, et son fond opaque en cachait le bas sur un téléphone à encoche. */
 .parent-bar {
+  position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 6px;

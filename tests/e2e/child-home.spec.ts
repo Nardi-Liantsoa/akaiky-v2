@@ -574,3 +574,18 @@ test('mode simple, sortie du parent : protection en pause, « Protéger ce tél�
   await expect(page.locator('.partial-badge')).toHaveCount(0)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-sortie-pause.png` })
 })
+
+test('mode parent sur un téléphone à encoche : la barre n’est pas recouverte par l’en-tête collant', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: STEPS_ALL
+  })
+  await page.addStyleTag({ content: ':root { --safe-top: 40px !important; }' })
+  const bar = page.locator('.parent-bar')
+  await expect(bar).toContainText('Mode parent')
+  // Le bas de la barre (bouton « Reverrouiller ») est bien ce qui est dessiné à cet endroit.
+  const box = (await bar.boundingBox())!
+  const onTop = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.parent-bar'), [box.x + box.width - 30, box.y + box.height - 4])
+  expect(onTop).toBe(true)
+})
