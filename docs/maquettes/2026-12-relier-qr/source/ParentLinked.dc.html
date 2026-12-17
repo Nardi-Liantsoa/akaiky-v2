@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Téléphone relié</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0b795c}a:hover{color:#08583f}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f6f3ee; font-family: Nunito, ui-rounded, sans-serif; color: #1c2431; padding: 28px 20px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding-top: 12px">
+    <div style="width: 84px; height: 84px; border-radius: 999px; background: #d5f1e3; display: flex; align-items: center; justify-content: center">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#0b795c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </div>
+    <h1 style="margin: 0; font-size: 26px; font-weight: 900; line-height: 1.15">Le téléphone de Fy est relié</h1>
+    <span style="font-size: 14px; color: #5b6472">Samsung Galaxy A17 · à l'instant</span>
+    <span style="font-size: 13px; font-weight: 800; background: #fef0c1; color: #5c3d00; border-radius: 999px; padding: 5px 12px">Protection partielle · mode simple</span>
+  </div>
+
+  <section style="background: #ffffff; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 17px; font-weight: 900">Encore 3 choses</h2>
+    <sc-for list="{{todo}}" as="t" hint-placeholder-count="3">
+      <div style="display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 700">
+        <span style="flex: none; width: 26px; height: 26px; border-radius: 999px; border: 2px solid {{t.ring}}; background: {{t.fill}}; display: flex; align-items: center; justify-content: center">
+          <sc-if value="{{t.done}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></sc-if>
+        </span>
+        <span style="flex: 1">{{t.label}}</span>
+        <span style="font-size: 13px; color: #5b6472; font-weight: 600">{{t.hint}}</span>
+      </div>
+    </sc-for>
+  </section>
+
+  <section style="background: #e9e5dc; border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.4">
+    <strong style="font-size: 14px">Sur son téléphone, maintenant</strong>
+    L'assistant « Protéger ce téléphone » s'est ouvert : écran d'accueil, protection des réglages, permissions. Restez à côté de Fy pour le terminer.
+  </section>
+
+  <div style="flex: 1"></div>
+  <a href="#" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: 999px; background: #0b795c; color: #ffffff; font-size: 17px; font-weight: 800; text-decoration: none">Commencer</a>
+  <a href="#" style="text-align: center; font-size: 14px; font-weight: 700">Pour tout bloquer : protection complète</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [
+      { label: 'Ses contacts', hint: 'Maman, Papa…', done: false },
+      { label: 'Code parent', hint: '6 chiffres', done: false },
+      { label: 'Horaires d’école', hint: 'facultatif', done: false }
+    ]
+    return { todo: rows.map((r) => ({ ...r, ring: r.done ? '#0b795c' : '#c9c3b8', fill: r.done ? '#0b795c' : '#ffffff' })) }
+  }
+}
+</script>
+</body>
+</html>

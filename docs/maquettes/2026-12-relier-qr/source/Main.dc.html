@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Choisir la protection</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0b795c}a:hover{color:#08583f}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f6f3ee; font-family: Nunito, ui-rounded, sans-serif; color: #1c2431; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 12px">
+    <button aria-label="Retour" style="width: 48px; height: 48px; border-radius: 999px; border: 1px solid #e0dbd1; background: #ffffff; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1c2431" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div style="display: flex; flex-direction: column">
+      <h1 style="margin: 0; font-size: 26px; font-weight: 900; line-height: 1.15">Relier le téléphone de Fy</h1>
+      <span style="font-size: 14px; color: #5b6472">Comment voulez-vous le protéger ?</span>
+    </div>
+  </div>
+
+  <sc-for list="{{options}}" as="o" hint-placeholder-count="2">
+    <button onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="text-align: left; background: #ffffff; border-radius: 24px; border: {{o.border}}; padding: 18px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; color: #1c2431">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <span style="font-size: 19px; font-weight: 900">{{o.title}}</span>
+        <span style="font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: {{o.pillBg}}; color: {{o.pillInk}}; white-space: nowrap">{{o.pill}}</span>
+      </div>
+      <span style="font-size: 14px; line-height: 1.4; color: #3b4452">{{o.lead}}</span>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <sc-for list="{{o.facts}}" as="f" hint-placeholder-count="3">
+          <span style="font-size: 12px; font-weight: 700; background: #e9e5dc; color: #3b4452; border-radius: 999px; padding: 4px 10px">{{f}}</span>
+        </sc-for>
+      </div>
+    </button>
+  </sc-for>
+
+  <div style="background: #fef0c1; color: #5c3d00; border-radius: 18px; padding: 12px 14px; font-size: 13px; line-height: 1.4">
+    <strong>Sans réinitialisation</strong>, un enfant décidé peut sortir d'Akaiky (mode sans échec, désinstallation). Vous êtes prévenu à chaque fois, et vous pourrez passer en protection complète plus tard.
+  </div>
+
+  <div style="flex: 1"></div>
+  <a href="{{next}}" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: 999px; background: #0b795c; color: #ffffff; font-size: 17px; font-weight: 800; text-decoration: none">Continuer</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { picked: 'partial' } }
+  renderVals() {
+    const picked = this.state.picked
+    const opts = [
+      { id: 'partial', title: 'Sans réinitialisation', pill: 'Protection partielle', pillBg: '#fef0c1', pillInk: '#5c3d00',
+        lead: 'Installez l’app sur son téléphone tel qu’il est, puis scannez un code. Rien n’est effacé.',
+        facts: ['≈ 5 min', 'Rien d’effacé', 'Appels, SOS, position'] },
+      { id: 'full', title: 'Avec réinitialisation', pill: 'Protection complète', pillBg: '#d5f1e3', pillInk: '#0a5a44',
+        lead: 'Le téléphone est remis à zéro puis configuré par un QR code : tout est bloqué sauf Akaiky.',
+        facts: ['≈ 15 min', 'Téléphone effacé', 'Impossible à contourner'] }
+    ]
+    return {
+      options: opts.map((o) => ({ ...o, pressed: String(picked === o.id), border: picked === o.id ? '3px solid #0b795c' : '3px solid transparent', pick: () => this.setState({ picked: o.id }) })),
+      next: picked === 'partial' ? 'ParentInstall.dc.html' : '#'
+    }
+  }
+}
+</script>
+</body>
+</html>
