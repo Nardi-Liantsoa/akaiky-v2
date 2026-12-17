@@ -7,12 +7,12 @@ import { pushSheet } from '../../composables/useSheetStack'
 import { pinPhone } from '../../composables/useKiosk'
 import { canRequestRedirection, canRequestScreening } from '../../lib/callScreening'
 import {
-  androidRelease, canPin, configItems, guardPair, guardPhases, nextStep, permRows, pinOffer, protectionSteps, quickSetup,
-  restrictedSdk, setupMinutes, type PermRowId, type StepId
+  androidRelease, canPin, configItems, guardPair, guardPhases, guardReady, nextStep, permRows, pinOffer, protectionSteps, quickSetup,
+  restrictedSdk, setupMinutes, touchButtons, type PermRowId, type StepId
 } from '../../lib/lockGuard'
 import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import {
-  AkaikyKiosk, type ConfigAction, type ConfigItemId, type ConfigProgress, type ConfigResult, type ProtectionState
+  AkaikyKiosk, type ConfigItemId, type ConfigProgress, type ConfigResult, type ProtectionState
 } from '../../native/kiosk'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -28,7 +28,8 @@ import AppIcon from '../ui/AppIcon.vue'
 // « Tout configurer » (NAR-335, maquettes du 17/12/2026) : vue par défaut d'une coque qui le sait. La
 // protection des réglages se fait d'abord à la main (vue étape par étape) ; un bouton enchaîne ensuite
 // toutes les autres fenêtres d'Android depuis le natif, puis épingle si tout est fait et le code parent
-// connu (« Téléphone protégé »). Un refus mène au bilan (« Refaire », « Épingler quand même »).
+// connu (« Téléphone protégé »). Un refus mène au bilan (« Refaire », « Épingler quand même »). Le bouton, cet
+// épinglage et « Téléphone protégé » attendent la protection des réglages (`guardReady`, revue du 17/12/2026).
 // « Épingler maintenant » est proposé dès que le code parent est connu, quelles que soient les étapes.
 const props = defineProps<{ parentCodeKnown: boolean, childName?: string }>()
 // `hold` : garder l'écran ouvert après l'épinglage (l'accueil le fermerait, téléphone verrouillé).
@@ -86,27 +87,25 @@ const setupFailed = ref(false)
 const touches = ref(0)
 const elapsed = ref('')
 let setupStart = 0
+const guardOk = computed(() => guardReady(state.value))
 const items = computed(() => configItems(state.value, screening.value))
 const left = computed(() => items.value.filter((i) => !i.done))
 const summaryItems = computed(() => result.value?.items ?? items.value)
 const refused = computed(() => summaryItems.value.filter((i) => !i.done))
 const itemLabel = (id: ConfigItemId) => (id === 'perms' && !restrictedSdk(sdk.value) ? t.value.child.protect.quick.permsOld : t.value.child.protect.quick.items[id])
-// Bouton à toucher dans la fenêtre ouverte (la position change de forme selon la version d'Android).
-// Rôles : choisir Akaiky, puis « Définir par défaut » ; « toujours » sur 11+ : le choix, puis retour.
-function touchText(a: ConfigAction): string {
+// Bouton(s) à toucher dans la fenêtre ouverte, selon sa forme sur cette version d'Android (`touchButtons`).
+function touchText(p: ConfigProgress): string {
   const q = t.value.child.protect.quick
-  const b = q.buttons
-  if (a === 'home' || a === 'screening' || a === 'redirection') return q.touch2(b.home, b.setDefault)
-  if (a === 'background' && sdk.value >= 30) return q.touch2(b.background, b.back)
-  if (a === 'location') return q.touch(sdk.value >= 30 ? b.location30 : sdk.value === 29 ? b.location29 : b.location)
-  return q.touch(b[a])
+  const [a, b] = touchButtons(p.action, sdk.value, p.variant).map((k) => q.buttons[k])
+  return b ? q.touch2(a, b) : q.touch(a)
 }
 const segments = computed(() => Array.from({ length: progress.value?.total ?? 0 }, (_, i) => i + 1))
 
-// L'écran d'accueil accordé a relancé l'app pendant « Tout configurer » : le passage continue ici.
+// L'écran d'accueil accordé a relancé l'app pendant « Tout configurer » : le passage continue ici. Le natif
+// ne rend `configureRun` que pour cette relance (marqueur posé avant la fenêtre), jamais après un processus tué.
 let resumeTried = false
 function resumeIfPending() {
-  if (resumeTried || !quickSetup(state.value) || !state.value?.configureRun) return
+  if (resumeTried || !quickSetup(state.value) || !guardOk.value || !state.value?.configureRun) return
   resumeTried = true
   void configure(undefined, true)
 }
@@ -117,22 +116,27 @@ function stepByStep(id: StepId | null = null) {
 }
 
 // `resume` : passage interrompu par le relancement de l'app (écran d'accueil accordé), repris tel quel.
+// « Refaire » (`only`) : heure de départ et touchers du passage d'origine gardés, ici et dans le natif.
 async function configure(only?: ConfigItemId[], resume = false) {
-  if (phase.value === 'running' || busy.value) return
+  if (phase.value === 'running' || busy.value || !guardOk.value) return
   setupFailed.value = false
   failed.value = false
-  if (!only) touches.value = 0
   progress.value = null
   phase.value = 'running'
-  const opts = resume ? { resume: true } : only ? { items: only } : undefined
+  const opts = resume
+    ? { resume: true }
+    : only ? { items: only, startedAt: setupStart || undefined, touches: touches.value } : undefined
   const res = await AkaikyKiosk.configureAll(opts).catch(() => null)
   await read()
-  if (!res) { phase.value = 'start'; setupFailed.value = true; return }
+  // Reprise plus proposée par le natif (`no_resume`) : rien à dire, l'écran de départ suffit.
+  if (!res) { phase.value = 'start'; setupFailed.value = !resume; return }
   result.value = res
+  // Le natif rend le cumul du passage (reprise et « Refaire » compris) et son heure de départ ; plus un toucher,
+  // le bouton (une coque antérieure à « Refaire » cumulé repart de zéro : son nombre s'ajoute).
+  const kept = !!only && res.startedAt === setupStart && res.touches >= touches.value
   if (!only) setupStart = res.startedAt || Date.now()
-  // Touchers estimés par le natif, plus le bouton.
-  touches.value += res.touches + 1
-  if (res.items.every((i) => i.done) && pinAllowed.value && !state.value?.armed) {
+  touches.value = (kept ? res.touches : (only ? touches.value : 0) + res.touches) + 1
+  if (res.items.every((i) => i.done) && pinAllowed.value && guardOk.value && !state.value?.armed) {
     emit('hold', true)
     pinning.value = true
     const pinned = await pinPhone().catch(() => false)
@@ -248,9 +252,11 @@ let pop: (() => void) | undefined
 onMounted(async () => {
   // Retour Android : pas pendant l'épinglage ni pendant l'enchaînement des fenêtres.
   pop = pushSheet(() => { if (!pinning.value && phase.value !== 'running') emit('close') })
-  void read().then(resumeIfPending)
-  resume = await App.addListener('resume', () => { if (phase.value !== 'running') void read() })
+  // Écoute du déroulé posée avant toute reprise : la première fenêtre annoncée n'est jamais perdue.
   progressHandle = await AkaikyKiosk.addListener('protectionProgress', (p) => { progress.value = p }).catch(() => undefined)
+  resume = await App.addListener('resume', () => { if (phase.value !== 'running') void read() })
+  await read()
+  resumeIfPending()
 })
 onBeforeUnmount(() => {
   pop?.()
@@ -271,7 +277,7 @@ onBeforeUnmount(() => {
         <div class="q-bar" role="status" aria-live="polite">
           <template v-if="progress">
             <strong>{{ t.child.protect.quick.progress(progress.index, progress.total, itemLabel(progress.item)) }}</strong>
-            <span>{{ touchText(progress.action) }}</span>
+            <span>{{ touchText(progress) }}</span>
             <span class="q-segs" aria-hidden="true">
               <span v-for="n in segments" :key="n" class="q-seg" :class="{ done: n < progress.index, now: n === progress.index }" />
             </span>
@@ -376,7 +382,7 @@ onBeforeUnmount(() => {
           <AppButton block @click="openPinning">{{ t.child.protect.openSetting }}</AppButton>
         </section>
         <div class="q-actions q-bottom">
-          <AppButton v-if="left.length" block class="q-main" :disabled="busy || pinning" @click="configure()">
+          <AppButton v-if="left.length" block class="q-main" :disabled="busy || pinning || !guardOk" @click="configure()">
             <AppIcon name="shield-check" :size="24" />{{ t.child.protect.quick.start }}
           </AppButton>
           <template v-if="offerPin">

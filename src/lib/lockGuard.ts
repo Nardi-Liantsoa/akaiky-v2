@@ -1,5 +1,5 @@
 import type { ScreeningState } from '../native/akaikyCall'
-import type { ConfigItemId, KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
+import type { ConfigAction, ConfigItemId, ConfigVariant, KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
 import { incomingFilterOff, outgoingFilterOff } from './callScreening'
 
 // Garde du verrou (NAR-261) : service d'accessibilité de l'app enfant qui referme, pendant le
@@ -158,7 +158,12 @@ export function configItems(p: ProtectionState | null | undefined, s: ScreeningS
     { id: 'perms', done: !!perms.calls && !!perms.sms && perms.notifications !== false },
     { id: 'location', done: !!perms.location }
   ]
-  if (hasCallRoles(s)) items.push({ id: 'filter', done: (!s?.available || !!s.held) && (!s?.redirectionAvailable || !!s.redirectionHeld) })
+  // Disponibilité des rôles relue par le natif (`RoleManager.isRoleAvailable`, la même que la file) ;
+  // coque sans `filterRoles` : d'après l'état des rôles d'appel.
+  const roles = p?.filterRoles ?? { screening: !!s?.available, redirection: !!s?.redirectionAvailable }
+  if (roles.screening || roles.redirection) {
+    items.push({ id: 'filter', done: (!roles.screening || !!s?.held) && (!roles.redirection || !!s?.redirectionHeld) })
+  }
   items.push({ id: 'battery', done: !!p?.battery })
   return items
 }
@@ -166,4 +171,38 @@ export function configItems(p: ProtectionState | null | undefined, s: ScreeningS
 /** Durée annoncée : une dizaine de secondes par fenêtre, arrondie à la minute (au moins une). */
 export function setupMinutes(left: number): number {
   return Math.max(1, Math.round((left * 10) / 60))
+}
+
+/**
+ * Protection des réglages faite (revue du 17/12/2026) : préalable de « Tout configurer », de l'épinglage
+ * qui le suit et de « Téléphone protégé ». Android 13+ : paramètres restreints levés (la garde active les
+ * implique). « Épingler maintenant » n'attend, lui, que le code parent (décision du 17/12/2026).
+ */
+export function guardReady(p: ProtectionState | null | undefined): boolean {
+  return !!p?.guard && (!restrictedSdk(p.sdk) || p.restricted !== false)
+}
+
+/** Boutons nommés dans le bandeau (clés de `quick.buttons`), d'après la fenêtre que la version d'Android montre. */
+export type TouchButton = 'home' | 'admin' | 'perms' | 'location' | 'location29' | 'location30' | 'background' | 'screening'
+  | 'redirection' | 'battery' | 'batteryList' | 'setDefault' | 'back'
+
+/**
+ * Bouton(s) à toucher dans la fenêtre ouverte (revue du 17/12/2026) :
+ * - position : la première boîte n'a jamais « toujours » (10 : « seulement pendant l'utilisation »,
+ *   11+ : « lorsque l'appli est utilisée ») ; « toujours » est la boîte suivante (`background`), suivie
+ *   sur 11+ d'un retour depuis la page des réglages ;
+ * - écran d'accueil et rôles d'appel : choisir Akaiky puis « Définir par défaut » (10+) ; avant 10, ou
+ *   page de liste des lanceurs (`variant: 'list'`), un seul toucher ;
+ * - batterie : la boîte d'Android, ou la page de liste (`list`) : Akaiky, puis « Ne pas optimiser ».
+ */
+export function touchButtons(a: ConfigAction, sdk: number, variant?: ConfigVariant): TouchButton[] {
+  switch (a) {
+    case 'home': return sdk >= 29 && variant !== 'list' ? ['home', 'setDefault'] : ['home']
+    case 'screening':
+    case 'redirection': return ['home', 'setDefault']
+    case 'background': return sdk >= 30 ? ['background', 'back'] : ['background']
+    case 'location': return [sdk >= 30 ? 'location30' : sdk === 29 ? 'location29' : 'location']
+    case 'battery': return variant === 'list' ? ['home', 'batteryList'] : ['battery']
+    default: return [a]
+  }
 }

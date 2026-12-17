@@ -64,4 +64,25 @@ object ProtectionQueue {
             else -> null
         }
     }
+
+    /** Fenêtres que la file peut ouvrir (noms d'action), pour relire celles déjà ouvertes avant un relancement. */
+    val ACTIONS = setOf("home", "admin", "perms", "location", "background", "screening", "redirection", "battery", "backgroundPage")
+
+    fun parseAsked(raw: String?): Set<String> = raw?.split(",")?.filter { it in ACTIONS }?.toSet() ?: emptySet()
+    fun formatAsked(asked: Set<String>): String = asked.filter { it in ACTIONS }.joinToString(",")
+
+    /**
+     * Seconde instance de l'app au chargement (revue du 17/12/2026) : `other` ferme l'ancienne, `self` ferme la nouvelle,
+     * null rien. Pendant un SOS, l'ancienne (qui le porte : alerte en ligne, positions) est toujours gardée. Sinon,
+     * l'ancienne n'est fermée que pour l'écran d'accueil : relance marquée pendant « Tout configurer », ou lancement
+     * par la catégorie HOME (Akaiky devenu écran d'accueil). Tout autre lancement (un toucher de notification) ne
+     * ferme jamais l'instance en cours : la nouvelle se ferme, jamais deux écrans de l'app à la fois.
+     */
+    fun onLoad(otherLive: Boolean, relaunchMarked: Boolean, homeLaunch: Boolean, sosActive: Boolean): String? = when {
+        !otherLive -> null
+        sosActive -> "self"
+        relaunchMarked || homeLaunch -> "other"
+        else -> "self"
+    }
 }
+

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { androidRelease, canAskGuard, canPin, configItems, guardOff, guardPhases, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect } from './lockGuard'
+import { androidRelease, canAskGuard, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons } from './lockGuard'
 
 const status = (over = {}) => ({ deviceOwner: true, armed: true, locked: true, guardEnabled: false, ...over })
 
@@ -146,4 +146,41 @@ describe('« Tout configurer » (NAR-335)', () => {
     expect(setupMinutes(1)).toBe(1)
     expect(setupMinutes(12)).toBe(2)
   })
+
+  // Revue du 17/12/2026 : le filtrage n'est listé que si le natif ouvrira sa fenêtre (même test que lui).
+  it('filtrage d’après la disponibilité des rôles relue par le natif', () => {
+    expect(configItems(p({ filterRoles: { screening: false, redirection: false } }), roles).map((i) => i.id)).not.toContain('filter')
+    expect(configItems(p({ filterRoles: { screening: true, redirection: false } }), roles).find((i) => i.id === 'filter')?.done).toBe(false)
+    expect(configItems(p({ filterRoles: { screening: true, redirection: false } }), { ...roles, held: true }).find((i) => i.id === 'filter')?.done).toBe(true)
+  })
+
+  // Revue du 17/12/2026 : « Tout configurer », l'épinglage automatique et « Téléphone protégé » exigent la garde.
+  it('garde prête : garde en marche (paramètres restreints levés sur 13+)', () => {
+    expect(guardReady(p({ guard: true }))).toBe(true)
+    expect(guardReady(p({ guard: false }))).toBe(false)
+    expect(guardReady(p({ guard: true, restricted: false }))).toBe(false)
+    expect(guardReady(p({ sdk: 31, guard: true, restricted: undefined }))).toBe(true)
+    expect(guardReady(null)).toBe(false)
+  })
 })
+
+// Revue du 17/12/2026 : le bandeau nomme le bouton que la fenêtre d'Android montre vraiment.
+describe('touchButtons', () => {
+  it('position : « toujours » n’est jamais dans la première boîte', () => {
+    expect(touchButtons('location', 29)).toEqual(['location29'])
+    expect(touchButtons('location', 30)).toEqual(['location30'])
+    expect(touchButtons('location', 28)).toEqual(['location'])
+    expect(touchButtons('background', 29)).toEqual(['background'])
+    expect(touchButtons('background', 34)).toEqual(['background', 'back'])
+  })
+  it('écran d’accueil : liste des lanceurs avant Android 10 (un seul toucher)', () => {
+    expect(touchButtons('home', 28)).toEqual(['home'])
+    expect(touchButtons('home', 29)).toEqual(['home', 'setDefault'])
+    expect(touchButtons('home', 34, 'list')).toEqual(['home'])
+  })
+  it('batterie : page de liste quand la boîte n’existe pas', () => {
+    expect(touchButtons('battery', 34)).toEqual(['battery'])
+    expect(touchButtons('battery', 34, 'list')).toEqual(['home', 'batteryList'])
+  })
+})
+

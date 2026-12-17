@@ -50,10 +50,23 @@ class KioskPlugin : Plugin() {
     private var callWatch: Any? = null
 
     override fun load() {
-        // Écran d'accueil accordé pendant que l'app tournait comme une app ordinaire : Android en lance une
-        // seconde instance dans la tâche d'accueil (NAR-335, vu sur Android 14). L'ancienne est fermée (jamais
-        // deux écrans de l'app à la fois) ; un « Tout configurer » en cours reprend ici (`configureRun`).
-        Kiosk.otherLiveActivity(activity)?.let { old -> runCatching { old.finishAndRemoveTask() } }
+        // Écran d'accueil accordé pendant « Tout configurer » alors que l'app tournait comme une app ordinaire :
+        // Android en lance une seconde instance dans la tâche d'accueil (NAR-335, vu sur Android 14). L'ancienne
+        // est fermée et le passage reprend ici (`configureRun`). Seulement dans ce cas (marqueur posé avant
+        // d'ouvrir la fenêtre), jamais pendant un SOS ni sur un toucher de notification (revue du 17/12/2026).
+        val other = Kiosk.otherLiveActivity(activity)
+        val sosActive = SosService.running != null || SosRun.snapshot()?.optBoolean("active") == true
+        val homeLaunch = activity?.intent?.hasCategory(Intent.CATEGORY_HOME) == true
+        // Marqueur lu une fois : la reprise du passage est proposée à cette instance seulement.
+        val marked = QueueStore.consumeRelaunch(context)
+        when (ProtectionQueue.onLoad(other != null, marked, homeLaunch, sosActive)) {
+            "other" -> runCatching { other?.finishAndRemoveTask() }
+            "self" -> {
+                if (marked) QueueStore.dropResume(context)
+                runCatching { activity?.finish() }
+                return
+            }
+        }
         Kiosk.attach(activity)
         watchCalls()
     }
@@ -437,10 +450,14 @@ class KioskPlugin : Plugin() {
             put("perms", JSObject().apply { permGroups().forEach { put(it, groupGranted(it)) } })
             // « Tout configurer » (NAR-335) présent dans cette coque ; antérieure : absent, bouton masqué.
             put("configureAll", true)
-            // Passage interrompu par le relancement de l'app (écran d'accueil accordé) : à reprendre.
-            QueueStore.pending(context)?.let { (startedAt, touches) ->
+            // Passage interrompu par le relancement de l'app (écran d'accueil accordé) : à reprendre. Un passage
+            // interrompu autrement (processus tué) n'est jamais repris seul (revue du 17/12/2026).
+            if (QueueStore.resumable(context)) QueueStore.pending(context)?.let { (startedAt, touches) ->
                 put("configureRun", JSObject().put("startedAt", startedAt).put("touches", touches))
             }
+            // Rôles d'appel que la file proposera (même test qu'elle).
+            val s = queueState()
+            put("filterRoles", JSObject().put("screening", s.screeningAvailable).put("redirection", s.redirectionAvailable))
         }
     }
 
@@ -548,6 +565,9 @@ class KioskPlugin : Plugin() {
         var touches = 0
         var startedAt = 0L
         var cancelled = false
+        // Fenêtre ouverte en ce moment ; gardée comme « déjà ouverte » pour une reprise seulement à son retour
+        // (une fenêtre fermée par la relance de l'app, jamais revenue, est rouverte par la reprise).
+        var current: String? = null
     }
 
     /**
@@ -558,18 +578,49 @@ class KioskPlugin : Plugin() {
         private const val PREFS = "akaiky.configure"
         private const val MAX_AGE_MS = 10 * 60_000L
         private fun prefs(context: android.content.Context) = context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-        fun begin(context: android.content.Context, only: Set<String>?) {
-            prefs(context).edit().clear().putLong("startedAt", System.currentTimeMillis()).putInt("touches", 0)
+        /** Nouveau passage ; « Refaire » garde l'heure de départ et les touchers du passage d'origine. */
+        fun begin(context: android.content.Context, only: Set<String>?, startedAt: Long, touches: Int) {
+            prefs(context).edit().clear().putLong("beganAt", System.currentTimeMillis()).putLong("startedAt", startedAt).putInt("touches", touches)
                 .putString("only", only?.joinToString(",")).commit()
         }
+        /** Fenêtres déjà ouvertes dans ce passage : la reprise ne rouvre pas une fenêtre refusée. */
+        fun asked(context: android.content.Context, asked: Set<String>) { prefs(context).edit().putString("asked", ProtectionQueue.formatAsked(asked)).commit() }
+        fun asked(context: android.content.Context): Set<String> = ProtectionQueue.parseAsked(prefs(context).getString("asked", null))
+        /**
+         * Marqueur posé juste avant d'ouvrir la fenêtre de l'écran d'accueil (qui relance l'app), levé à son
+         * retour dans la même instance ou à la reprise : seule cette relance ferme l'ancienne instance et
+         * reprend le passage tout seul.
+         */
+        fun markRelaunch(context: android.content.Context, on: Boolean) {
+            prefs(context).edit().putBoolean("relaunch", on).remove("relaunchUntil").commit()
+        }
+        /** Écran d'accueil accordé : la relance d'Android peut suivre le retour de la fenêtre ; 10 s pour arriver. */
+        fun relaunchGranted(context: android.content.Context) {
+            prefs(context).edit().putLong("relaunchUntil", System.currentTimeMillis() + 10_000L).commit()
+        }
+        private fun relaunchMarked(context: android.content.Context): Boolean {
+            val p = prefs(context)
+            if (pending(context) == null || !p.getBoolean("relaunch", false)) return false
+            val until = p.getLong("relaunchUntil", 0L)
+            return until == 0L || System.currentTimeMillis() <= until
+        }
+        /** Lu au chargement d'une instance : le marqueur devient « reprise à proposer » et n'agit plus ensuite. */
+        fun consumeRelaunch(context: android.content.Context): Boolean {
+            val marked = relaunchMarked(context)
+            prefs(context).edit().remove("relaunch").remove("relaunchUntil").putBoolean("resume", marked).commit()
+            return marked
+        }
+        fun dropResume(context: android.content.Context) { prefs(context).edit().remove("resume").commit() }
+        fun resumable(context: android.content.Context): Boolean = pending(context) != null && prefs(context).getBoolean("resume", false)
         fun touches(context: android.content.Context, touches: Int) { prefs(context).edit().putInt("touches", touches).commit() }
-        fun startedAt(context: android.content.Context): Long = prefs(context).getLong("startedAt", System.currentTimeMillis())
         fun only(context: android.content.Context): Set<String>? = prefs(context).getString("only", null)?.split(",")?.filter { it in ProtectionQueue.ORDER }?.toSet()
         fun pending(context: android.content.Context): Pair<Long, Int>? {
             val p = prefs(context)
             val at = p.getLong("startedAt", 0L)
+            // Âge compté depuis ce passage (« Refaire » garde l'heure de départ d'origine, plus ancienne).
+            val began = p.getLong("beganAt", at)
             if (at == 0L) return null
-            if (System.currentTimeMillis() - at !in 0..MAX_AGE_MS) { clear(context); return null }
+            if (System.currentTimeMillis() - began !in 0..MAX_AGE_MS) { clear(context); return null }
             return at to p.getInt("touches", 0)
         }
         fun clear(context: android.content.Context) { prefs(context).edit().clear().commit() }
@@ -604,16 +655,40 @@ class KioskPlugin : Plugin() {
             call.reject("Configuration déjà en cours.", "busy")
             return
         }
-        // Reprise après le relancement de l'app : mêmes réglages, touchers et heure de départ gardés.
-        val resumed = if (call.getBoolean("resume") == true) QueueStore.pending(context) else null
+        // Protection des réglages d'abord (revue du 17/12/2026) : sans elle, rien n'est enchaîné.
+        if (!AkaikyGuardService.isEnabled(context)) {
+            call.reject("Protection des réglages à faire d'abord.", "guard")
+            return
+        }
+        // Reprise après le relancement de l'app par l'écran d'accueil accordé (marqueur) : mêmes réglages,
+        // fenêtres déjà ouvertes, touchers et heure de départ gardés.
+        val wantsResume = call.getBoolean("resume") == true
+        val resumed = if (wantsResume && QueueStore.resumable(context)) QueueStore.pending(context) else null
+        // Reprise demandée mais plus proposée : rien n'est relancé (jamais un passage neuf qui rouvrirait tout).
+        if (wantsResume && resumed == null) {
+            call.reject("Aucun passage à reprendre.", "no_resume")
+            return
+        }
         // « Refaire » : seulement les réglages nommés (liste fermée, le reste ignoré).
         val only = if (resumed != null) QueueStore.only(context) else try {
             call.getArray("items")?.toList<Any?>()?.mapNotNull { it as? String }?.filter { it in ProtectionQueue.ORDER }?.toSet()
         } catch (e: Exception) { null }
         val run = QueueRun(ProtectionQueue.todo(queueState(), only))
-        if (resumed != null) run.touches = resumed.second
-        else QueueStore.begin(context, only)
-        run.startedAt = resumed?.first ?: QueueStore.startedAt(context)
+        if (resumed != null) {
+            run.touches = resumed.second
+            run.startedAt = resumed.first
+            run.asked += QueueStore.asked(context)
+            QueueStore.dropResume(context)
+        } else {
+            // « Refaire » : heure de départ et touchers du passage d'origine (bornés à un jour), sinon un nouveau
+            // départ à zéro (les deux ensemble : jamais des touchers gardés avec une heure neuve).
+            val now = System.currentTimeMillis()
+            val kept = call.getLong("startedAt")?.takeIf { it in (now - 24 * 3_600_000L)..now }
+            val from = kept ?: now
+            run.startedAt = from
+            run.touches = if (kept != null) (call.getInt("touches") ?: 0).coerceIn(0, 500) else 0
+            QueueStore.begin(context, only, from, run.touches)
+        }
         queue = run
         queueStep(call)
     }
@@ -639,18 +714,23 @@ class KioskPlugin : Plugin() {
                 continue
             }
             run.asked += action
+            run.current = action
             notifyListeners("protectionProgress", JSObject().apply {
                 put("item", item)
                 put("action", action)
                 put("index", run.index + 1)
                 put("total", run.items.size)
+                queueVariant(action)?.let { put("variant", it) }
             })
             val touches = queueTouches(action)
+            // Écran d'accueil : Android peut relancer l'app ; la nouvelle instance reprendra le passage.
+            if (action == "home") QueueStore.markRelaunch(context, true)
             if (queueLaunch(call, action)) {
                 run.touches += touches
                 QueueStore.touches(context, run.touches)
                 return
             }
+            if (action == "home") QueueStore.markRelaunch(context, false)
             // Fenêtre absente chez ce constructeur : la suite continue.
         }
         queue = null
@@ -658,9 +738,23 @@ class KioskPlugin : Plugin() {
         call.resolve(queueSummary(run.touches).put("startedAt", run.startedAt))
     }
 
+    /**
+     * Forme de la fenêtre qui va s'ouvrir quand elle n'est pas la boîte habituelle (bandeau) : `list`, liste des
+     * lanceurs (avant Android 10) ou page de liste de la batterie (boîte absente chez ce constructeur).
+     */
+    private fun queueVariant(action: String): String? = when (action) {
+        "home" -> if (homeRoleIntent() == null) "list" else null
+        "battery" -> {
+            val ask = @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
+            if (ask.resolveActivity(context.packageManager) == null) "list" else null
+        }
+        else -> null
+    }
+
     /** Touchers qu'Android demandera pour cette fenêtre (estimation affichée à la fin). */
     private fun queueTouches(action: String): Int = when (action) {
-        "home", "screening", "redirection" -> 2
+        "home" -> if (homeRoleIntent() == null) 1 else 2
+        "screening", "redirection" -> 2
         "background" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 2 else 1
         "perms" -> listOf("calls", "sms", "notifications").flatMap { groupAliases(it) }
             .flatMap { alias -> permissionAliases().firstOrNull { it.first == alias }?.second?.toList() ?: emptyList() }
@@ -720,10 +814,26 @@ class KioskPlugin : Plugin() {
     }
 
     @ActivityCallback
-    private fun onQueueStep(call: PluginCall, result: ActivityResult) = queueStep(call)
+    private fun onQueueStep(call: PluginCall, result: ActivityResult) {
+        queueReturned()
+        queueStep(call)
+    }
+
+    /**
+     * Retour d'une fenêtre : notée « déjà ouverte » pour une reprise. Écran d'accueil accordé : la relance d'Android
+     * peut encore suivre (marqueur gardé 10 s) ; refusé ou autre fenêtre : plus de relance attendue.
+     */
+    private fun queueReturned() {
+        val run = queue ?: return
+        QueueStore.asked(context, run.asked)
+        if (run.current == "home" && isDefaultHome()) QueueStore.relaunchGranted(context)
+        else QueueStore.markRelaunch(context, false)
+        run.current = null
+    }
 
     @PermissionCallback
     private fun onQueuePermissions(call: PluginCall) {
+        queueReturned()
         // « Toujours » refusée deux fois déjà : Android répond aussitôt sans rien montrer ; la page de
         // l'app, une fois, pour la régler à la main (comme l'étape « Permissions »).
         val asked = backgroundAskedAt
