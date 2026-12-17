@@ -486,6 +486,8 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   d'appareil ou jeton « signal de vie », réponse complète ou 304) note sur la ligne du téléphone la version servie,
   `child_devices.config_applied_version` et `config_applied_at` (`040_config_applied.sql`, seulement quand elle avance, une
   écriture manquée ne fait jamais échouer la lecture). « Relue » vaut « appliquée » : l'app enfant applique ce qu'elle relit.
+  Seule la relecture de l'écran (session d'appareil) compte, jamais celle du natif (jeton « signal de vie », NAR-328) :
+  écran éteint, le parent voit « en attente » jusqu'au rallumage.
   `GET /api/children` rend `configVersion`, `configSentVersion` (réveil parti, NAR-218), `configAppliedVersion` et
   `configAppliedAt` (téléphone actif ; null sans téléphone ou avant sa première relecture). App parent : `src/lib/configSync.ts`
   (règle pure), `src/composables/useConfigSync.ts` (`afterSave(childId, row?)` après chaque enregistrement de contacts,

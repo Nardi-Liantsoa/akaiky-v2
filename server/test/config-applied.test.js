@@ -47,10 +47,21 @@ test('synchro des réglages (NAR-311) : version servie notée à la lecture comp
   c = await childOf(owner, kid.id)
   assert.ok(c.configVersion > c.configAppliedVersion)
 
-  // Jeton « signal de vie » (réveil natif, NAR-257) : la relecture compte aussi.
+  // Jeton « signal de vie » (réveil natif, NAR-257) : relu par le natif, pas par l'écran → pas « appliqué » (NAR-328).
   const hb = (await native(ctx.app, 'POST', '/api/device/heartbeat-token', { token: device.accessToken, body: {} })).json().token
+  const before = c.configAppliedVersion
   const reduced = await ctx.app.inject({ method: 'GET', url: '/api/device/config', headers: { authorization: `Heartbeat ${hb}` } })
   assert.equal(reduced.statusCode, 200, reduced.body)
+  // 304 au natif non plus (ETag pris d'une lecture de l'écran, puis la version notée remise en arrière).
+  const tag = (await native(ctx.app, 'GET', '/api/device/config', { token: device.accessToken })).headers.etag
+  await ctx.db.query('UPDATE child_devices SET config_applied_version = $2 WHERE id = $1', [deviceId, before])
+  const viaNative = await ctx.app.inject({ method: 'GET', url: '/api/device/config', headers: { authorization: `Heartbeat ${hb}`, 'if-none-match': tag } })
+  assert.equal(viaNative.statusCode, 304)
+  c = await childOf(owner, kid.id)
+  assert.equal(c.configAppliedVersion, before)
+  assert.ok(c.configVersion > c.configAppliedVersion)
+  // L'écran la relit : notée.
+  await native(ctx.app, 'GET', '/api/device/config', { token: device.accessToken })
   c = await childOf(owner, kid.id)
   assert.equal(c.configAppliedVersion, c.configVersion)
 
