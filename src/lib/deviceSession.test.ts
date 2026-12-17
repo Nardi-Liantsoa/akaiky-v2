@@ -57,6 +57,22 @@ describe('createDeviceSession', () => {
     expect(onReset).toHaveBeenCalledTimes(2)
   })
 
+  it('appairage sans réponse : abandonné après le délai, rien de stocké (NAR-333)', async () => {
+    vi.useFakeTimers()
+    const store = memoryStore()
+    let signal: AbortSignal | undefined
+    const fetch = vi.fn((_: string, init?: RequestInit) => { signal = init?.signal ?? undefined; return new Promise<Response>(() => {}) })
+    const s = createDeviceSession({ base: '', store, fetch: fetch as unknown as typeof globalThis.fetch })
+    const pending = s.pair('x', {}).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1)
+    const err = await pending
+    expect(err).toBeInstanceOf(Error)
+    expect(err).not.toBeInstanceOf(DeviceError)
+    expect(signal?.aborted).toBe(true)
+    expect(store.data.size).toBe(0)
+    vi.useRealTimers()
+  })
+
   it('appairage refusé : erreur avec le code du serveur, rien de stocké', async () => {
     const store = memoryStore()
     const s = createDeviceSession({ base: '', store, fetch: async () => json(401, { code: 'pairing_invalid' }) })

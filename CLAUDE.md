@@ -797,7 +797,11 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   d'Internet, caméra bloquée (page de l'app dans les réglages, étape `restricted`), caméra indisponible. Relié : « Salut
   Fy ! » puis « Protéger ce téléphone » (assistant NAR-317) ; côté parent, écran de réussite avec « Protection partielle »
   et « Sur son téléphone, maintenant ». Permission `CAMERA` (variante `enfant` seulement, `uses-feature` non requise).
-  Tests : `src/lib/pairCode.test.ts`, `src/lib/childStartup.test.ts`, `tests/e2e/pairing-simple.spec.ts` (QR décodés).
+  **Jamais d'attente sans fin (NAR-333)** : `POST /api/device/pair` abandonné à 20 s comme toute requête du téléphone
+  (« Pas d'Internet ») ; écran « Connexion du téléphone… » limité à 30 s (`src/lib/pairDeadline.ts`, « Ça prend trop de temps »,
+  « Réessayer »), un appairage abouti ensuite ouvre quand même « Salut Fy ! » ; vidéo cachée tant que la caméra ne filme pas
+  (affiche « lecture » de la WebView). Limite : abandonné après que le serveur a reçu l'échange, le jeton est consommé, il faut un nouveau code.
+  Tests : `src/lib/pairCode.test.ts`, `src/lib/childStartup.test.ts`, `tests/e2e/pairing-simple.spec.ts` (QR décodés). `tests/e2e/pair-scan.spec.ts` (NAR-333).
   **Nouvelle coque enfant** (permission caméra), puis OTA parent et enfant.
 - **Signal en arrière-plan (NAR-180, 19/11/2026)** : natif (`BackgroundStatus.kt`), écran éteint et WebView
   endormie : WorkManager périodique de 15 min (minimum Android, réseau exigé, survit au redémarrage) ; tâche
