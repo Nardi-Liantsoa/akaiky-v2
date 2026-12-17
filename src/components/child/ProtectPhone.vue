@@ -128,7 +128,8 @@ async function configure(only?: ConfigItemId[], resume = false) {
     : only ? { items: only, startedAt: setupStart || undefined, touches: touches.value } : undefined
   const res = await AkaikyKiosk.configureAll(opts).catch(() => null)
   await read()
-  if (!res) { phase.value = 'start'; setupFailed.value = true; return }
+  // Reprise plus proposée par le natif (`no_resume`) : rien à dire, l'écran de départ suffit.
+  if (!res) { phase.value = 'start'; setupFailed.value = !resume; return }
   result.value = res
   // Le natif rend le cumul du passage (reprise et « Refaire » compris) et son heure de départ ; plus un toucher,
   // le bouton (une coque antérieure à « Refaire » cumulé repart de zéro : son nombre s'ajoute).

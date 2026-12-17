@@ -780,10 +780,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   `protection`, `configureAll({ resume: true })`, assistant rouvert par l'accueil). Nouvelle coque enfant, puis OTA enfant.
   **Correctifs de revue (NAR-337, 17/12/2026)** : « Tout configurer », l'épinglage d'office et « Téléphone protégé » exigent
   la protection des réglages (`guardReady` : garde active, paramètres restreints levés sur 13+ ; bouton grisé, natif refuse
-  `guard`) ; « Épingler maintenant » reste au seul code parent. L'ancienne instance n'est fermée et le passage repris seul
-  qu'avec le marqueur posé juste avant la fenêtre de l'accueil (`ProtectionQueue.closeOtherOnLoad`), jamais pendant un SOS ni
-  sur un toucher de notification ; la reprise garde les fenêtres déjà ouvertes (`asked`). L'écoute `sosUpdate` n'est retirée
-  que par l'instance qui l'a posée (`SosRun.detach`). « Refaire » garde heure de départ et touchers (`configureAll({ items,
+  `guard`) ; « Épingler maintenant » reste au seul code parent. Seconde instance au chargement (`ProtectionQueue.onLoad`) :
+  pendant un SOS, la nouvelle se ferme (l'ancienne porte le SOS) ; sinon l'ancienne n'est fermée que pour l'écran d'accueil
+  (marqueur posé juste avant sa fenêtre, gardé 10 s après son retour s'il est accordé, ou lancement HOME) ; tout autre lancement
+  (toucher de notification) : la nouvelle se ferme. Le marqueur est lu une fois au chargement ; seul lui propose la reprise
+  (`configureRun`), sinon `configureAll({ resume })` est refusé (`no_resume`), jamais un passage neuf. La reprise garde les
+  fenêtres revenues (`asked`, noté au retour de chacune). L'écoute `sosUpdate` n'est retirée que par l'instance qui l'a posée
+  (`SosRun.detach`) et reprise à chaque retour devant. « Refaire » garde heure de départ et touchers (`configureAll({ items,
   startedAt, touches })`). Filtrage listé d'après `filterRoles` (même `isRoleAvailable` que la file). Bandeau selon la
   fenêtre réelle (`touchButtons` : position sur 10, liste des lanceurs avant 10, page de liste de la batterie, `variant`).
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection

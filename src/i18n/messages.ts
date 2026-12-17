@@ -2675,7 +2675,7 @@ const mg: Messages = {
         buttons: {
           home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Rehefa ampiasaina ny app ihany',
           location30: 'Rehefa ampiasaina ny app', background: 'Avela foana', screening: 'Ataovy ho fototra',
-          redirection: 'Ataovy ho fototra', battery: 'Avela', batteryList: 'Ne pas optimiser', setDefault: 'Ataovy ho fototra', back: 'Hiverina'
+          redirection: 'Ataovy ho fototra', battery: 'Avela', batteryList: 'Aza hatsaraina', setDefault: 'Ataovy ho fototra', back: 'Hiverina'
         },
         start: 'Amboary daholo',
         pinNow: 'Apetaho izao',

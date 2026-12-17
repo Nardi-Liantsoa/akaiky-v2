@@ -71,12 +71,14 @@ class ProtectionQueueTest {
     }
 
     @Test
-    fun autreInstanceFermeeSeulementApresLEcranDAccueilDemande() {
-        // Revue du 17/12/2026 : jamais sur un simple toucher de notification, jamais pendant un SOS.
-        assertTrue(ProtectionQueue.closeOtherOnLoad(otherLive = true, relaunchMarked = true, sosActive = false))
-        assertFalse(ProtectionQueue.closeOtherOnLoad(otherLive = true, relaunchMarked = false, sosActive = false))
-        assertFalse(ProtectionQueue.closeOtherOnLoad(otherLive = true, relaunchMarked = true, sosActive = true))
-        assertFalse(ProtectionQueue.closeOtherOnLoad(otherLive = false, relaunchMarked = true, sosActive = false))
+    fun secondeInstanceAuChargement() {
+        // Revue du 17/12/2026 : l'ancienne n'est fermée que pour l'écran d'accueil, jamais pendant un SOS.
+        assertEquals("other", ProtectionQueue.onLoad(otherLive = true, relaunchMarked = true, homeLaunch = false, sosActive = false))
+        assertEquals("other", ProtectionQueue.onLoad(otherLive = true, relaunchMarked = false, homeLaunch = true, sosActive = false))
+        // Toucher de notification : l'instance en cours reste, la nouvelle se ferme.
+        assertEquals("self", ProtectionQueue.onLoad(otherLive = true, relaunchMarked = false, homeLaunch = false, sosActive = false))
+        assertEquals("self", ProtectionQueue.onLoad(otherLive = true, relaunchMarked = true, homeLaunch = true, sosActive = true))
+        assertNull(ProtectionQueue.onLoad(otherLive = false, relaunchMarked = true, homeLaunch = true, sosActive = false))
     }
 
     @Test

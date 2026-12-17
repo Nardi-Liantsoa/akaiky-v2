@@ -51,6 +51,12 @@ class SosPlugin : Plugin() {
         SosRun.listener = l
     }
 
+    // Instance revenue devant (une autre a pu poser puis retirer la sienne entre-temps) : son écoute reprend.
+    override fun handleOnResume() {
+        super.handleOnResume()
+        sosListener?.let { SosRun.listener = it }
+    }
+
     override fun handleOnDestroy() {
         // Instance remplacée par une plus récente : son écoute et son écoute du son restent en place.
         if (SosRun.detach(sosListener)) Handler(Looper.getMainLooper()).post { stopPreview() }

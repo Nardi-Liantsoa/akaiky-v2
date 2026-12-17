@@ -56,8 +56,16 @@ class KioskPlugin : Plugin() {
         // d'ouvrir la fenêtre), jamais pendant un SOS ni sur un toucher de notification (revue du 17/12/2026).
         val other = Kiosk.otherLiveActivity(activity)
         val sosActive = SosService.running != null || SosRun.snapshot()?.optBoolean("active") == true
-        if (ProtectionQueue.closeOtherOnLoad(other != null, QueueStore.relaunchMarked(context), sosActive)) {
-            runCatching { other?.finishAndRemoveTask() }
+        val homeLaunch = activity?.intent?.hasCategory(Intent.CATEGORY_HOME) == true
+        // Marqueur lu une fois : la reprise du passage est proposée à cette instance seulement.
+        val marked = QueueStore.consumeRelaunch(context)
+        when (ProtectionQueue.onLoad(other != null, marked, homeLaunch, sosActive)) {
+            "other" -> runCatching { other?.finishAndRemoveTask() }
+            "self" -> {
+                if (marked) QueueStore.dropResume(context)
+                runCatching { activity?.finish() }
+                return
+            }
         }
         Kiosk.attach(activity)
         watchCalls()
@@ -444,7 +452,7 @@ class KioskPlugin : Plugin() {
             put("configureAll", true)
             // Passage interrompu par le relancement de l'app (écran d'accueil accordé) : à reprendre. Un passage
             // interrompu autrement (processus tué) n'est jamais repris seul (revue du 17/12/2026).
-            if (QueueStore.relaunchMarked(context)) QueueStore.pending(context)?.let { (startedAt, touches) ->
+            if (QueueStore.resumable(context)) QueueStore.pending(context)?.let { (startedAt, touches) ->
                 put("configureRun", JSObject().put("startedAt", startedAt).put("touches", touches))
             }
             // Rôles d'appel que la file proposera (même test qu'elle).
@@ -557,6 +565,9 @@ class KioskPlugin : Plugin() {
         var touches = 0
         var startedAt = 0L
         var cancelled = false
+        // Fenêtre ouverte en ce moment ; gardée comme « déjà ouverte » pour une reprise seulement à son retour
+        // (une fenêtre fermée par la relance de l'app, jamais revenue, est rouverte par la reprise).
+        var current: String? = null
     }
 
     /**
@@ -580,8 +591,27 @@ class KioskPlugin : Plugin() {
          * retour dans la même instance ou à la reprise : seule cette relance ferme l'ancienne instance et
          * reprend le passage tout seul.
          */
-        fun markRelaunch(context: android.content.Context, on: Boolean) { prefs(context).edit().putBoolean("relaunch", on).commit() }
-        fun relaunchMarked(context: android.content.Context): Boolean = pending(context) != null && prefs(context).getBoolean("relaunch", false)
+        fun markRelaunch(context: android.content.Context, on: Boolean) {
+            prefs(context).edit().putBoolean("relaunch", on).remove("relaunchUntil").commit()
+        }
+        /** Écran d'accueil accordé : la relance d'Android peut suivre le retour de la fenêtre ; 10 s pour arriver. */
+        fun relaunchGranted(context: android.content.Context) {
+            prefs(context).edit().putLong("relaunchUntil", System.currentTimeMillis() + 10_000L).commit()
+        }
+        private fun relaunchMarked(context: android.content.Context): Boolean {
+            val p = prefs(context)
+            if (pending(context) == null || !p.getBoolean("relaunch", false)) return false
+            val until = p.getLong("relaunchUntil", 0L)
+            return until == 0L || System.currentTimeMillis() <= until
+        }
+        /** Lu au chargement d'une instance : le marqueur devient « reprise à proposer » et n'agit plus ensuite. */
+        fun consumeRelaunch(context: android.content.Context): Boolean {
+            val marked = relaunchMarked(context)
+            prefs(context).edit().remove("relaunch").remove("relaunchUntil").putBoolean("resume", marked).commit()
+            return marked
+        }
+        fun dropResume(context: android.content.Context) { prefs(context).edit().remove("resume").commit() }
+        fun resumable(context: android.content.Context): Boolean = pending(context) != null && prefs(context).getBoolean("resume", false)
         fun touches(context: android.content.Context, touches: Int) { prefs(context).edit().putInt("touches", touches).commit() }
         fun only(context: android.content.Context): Set<String>? = prefs(context).getString("only", null)?.split(",")?.filter { it in ProtectionQueue.ORDER }?.toSet()
         fun pending(context: android.content.Context): Pair<Long, Int>? {
@@ -632,7 +662,13 @@ class KioskPlugin : Plugin() {
         }
         // Reprise après le relancement de l'app par l'écran d'accueil accordé (marqueur) : mêmes réglages,
         // fenêtres déjà ouvertes, touchers et heure de départ gardés.
-        val resumed = if (call.getBoolean("resume") == true && QueueStore.relaunchMarked(context)) QueueStore.pending(context) else null
+        val wantsResume = call.getBoolean("resume") == true
+        val resumed = if (wantsResume && QueueStore.resumable(context)) QueueStore.pending(context) else null
+        // Reprise demandée mais plus proposée : rien n'est relancé (jamais un passage neuf qui rouvrirait tout).
+        if (wantsResume && resumed == null) {
+            call.reject("Aucun passage à reprendre.", "no_resume")
+            return
+        }
         // « Refaire » : seulement les réglages nommés (liste fermée, le reste ignoré).
         val only = if (resumed != null) QueueStore.only(context) else try {
             call.getArray("items")?.toList<Any?>()?.mapNotNull { it as? String }?.filter { it in ProtectionQueue.ORDER }?.toSet()
@@ -642,13 +678,15 @@ class KioskPlugin : Plugin() {
             run.touches = resumed.second
             run.startedAt = resumed.first
             run.asked += QueueStore.asked(context)
-            QueueStore.markRelaunch(context, false)
+            QueueStore.dropResume(context)
         } else {
-            // « Refaire » : heure de départ et touchers du passage d'origine (bornés), sinon un nouveau départ.
+            // « Refaire » : heure de départ et touchers du passage d'origine (bornés à un jour), sinon un nouveau
+            // départ à zéro (les deux ensemble : jamais des touchers gardés avec une heure neuve).
             val now = System.currentTimeMillis()
-            val from = call.getLong("startedAt")?.takeIf { it in (now - 30 * 60_000L)..now } ?: now
+            val kept = call.getLong("startedAt")?.takeIf { it in (now - 24 * 3_600_000L)..now }
+            val from = kept ?: now
             run.startedAt = from
-            run.touches = (call.getInt("touches") ?: 0).coerceIn(0, 500)
+            run.touches = if (kept != null) (call.getInt("touches") ?: 0).coerceIn(0, 500) else 0
             QueueStore.begin(context, only, from, run.touches)
         }
         queue = run
@@ -676,7 +714,7 @@ class KioskPlugin : Plugin() {
                 continue
             }
             run.asked += action
-            QueueStore.asked(context, run.asked)
+            run.current = action
             notifyListeners("protectionProgress", JSObject().apply {
                 put("item", item)
                 put("action", action)
@@ -715,7 +753,8 @@ class KioskPlugin : Plugin() {
 
     /** Touchers qu'Android demandera pour cette fenêtre (estimation affichée à la fin). */
     private fun queueTouches(action: String): Int = when (action) {
-        "home", "screening", "redirection" -> 2
+        "home" -> if (homeRoleIntent() == null) 1 else 2
+        "screening", "redirection" -> 2
         "background" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 2 else 1
         "perms" -> listOf("calls", "sms", "notifications").flatMap { groupAliases(it) }
             .flatMap { alias -> permissionAliases().firstOrNull { it.first == alias }?.second?.toList() ?: emptyList() }
@@ -776,13 +815,25 @@ class KioskPlugin : Plugin() {
 
     @ActivityCallback
     private fun onQueueStep(call: PluginCall, result: ActivityResult) {
-        // Fenêtre revenue dans cette même instance : pas de relancement à reprendre.
-        QueueStore.markRelaunch(context, false)
+        queueReturned()
         queueStep(call)
+    }
+
+    /**
+     * Retour d'une fenêtre : notée « déjà ouverte » pour une reprise. Écran d'accueil accordé : la relance d'Android
+     * peut encore suivre (marqueur gardé 10 s) ; refusé ou autre fenêtre : plus de relance attendue.
+     */
+    private fun queueReturned() {
+        val run = queue ?: return
+        QueueStore.asked(context, run.asked)
+        if (run.current == "home" && isDefaultHome()) QueueStore.relaunchGranted(context)
+        else QueueStore.markRelaunch(context, false)
+        run.current = null
     }
 
     @PermissionCallback
     private fun onQueuePermissions(call: PluginCall) {
+        queueReturned()
         // « Toujours » refusée deux fois déjà : Android répond aussitôt sans rien montrer ; la page de
         // l'app, une fois, pour la régler à la main (comme l'étape « Permissions »).
         val asked = backgroundAskedAt

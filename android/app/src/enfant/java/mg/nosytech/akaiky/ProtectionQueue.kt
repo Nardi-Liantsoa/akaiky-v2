@@ -72,12 +72,17 @@ object ProtectionQueue {
     fun formatAsked(asked: Set<String>): String = asked.filter { it in ACTIONS }.joinToString(",")
 
     /**
-     * Revue du 17/12/2026 : une nouvelle instance de l'app ne ferme l'ancienne que si elle vient de
-     * l'écran d'accueil accordé pendant « Tout configurer » (marqueur posé juste avant d'ouvrir sa fenêtre).
-     * Jamais sur un simple toucher de notification (Android lance alors aussi une seconde instance), et
-     * jamais pendant un SOS : l'ancienne porte le SOS en ligne (alerte, positions).
+     * Seconde instance de l'app au chargement (revue du 17/12/2026) : `other` ferme l'ancienne, `self` ferme la nouvelle,
+     * null rien. Pendant un SOS, l'ancienne (qui le porte : alerte en ligne, positions) est toujours gardée. Sinon,
+     * l'ancienne n'est fermée que pour l'écran d'accueil : relance marquée pendant « Tout configurer », ou lancement
+     * par la catégorie HOME (Akaiky devenu écran d'accueil). Tout autre lancement (un toucher de notification) ne
+     * ferme jamais l'instance en cours : la nouvelle se ferme, jamais deux écrans de l'app à la fois.
      */
-    fun closeOtherOnLoad(otherLive: Boolean, relaunchMarked: Boolean, sosActive: Boolean): Boolean =
-        otherLive && relaunchMarked && !sosActive
+    fun onLoad(otherLive: Boolean, relaunchMarked: Boolean, homeLaunch: Boolean, sosActive: Boolean): String? = when {
+        !otherLive -> null
+        sosActive -> "self"
+        relaunchMarked || homeLaunch -> "other"
+        else -> "self"
+    }
 }
 
