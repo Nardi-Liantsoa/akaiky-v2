@@ -33,6 +33,8 @@ export interface SosState {
   answeredBy?: string
 }
 
+export interface SirenSoundState { custom: boolean, title?: string | null }
+
 export interface AkaikySosPlugin {
   // smsWith : modèle traduit, prénom posé ; {lat}, {lon}, {acc}, {time} remplis par le natif.
   // `parent` des contacts relu par le natif (liste reçue par setAllowed), jamais celui-ci.
@@ -57,6 +59,14 @@ export interface AkaikySosPlugin {
   // depuis le début du SOS. journalSent : envoyé (ou refusé pour de bon), oublié du téléphone.
   journal(): Promise<{ runs: { runId: string, ageS: number, outcome: string, steps: unknown[], alertId?: string }[] }>
   journalSent(options: { runId: string }): Promise<void>
+  // Son de la sirène (NAR-331), choisi téléphone ouvert : nom du son seulement, jamais son adresse.
+  // Absentes d'une coque antérieure (« not implemented ») : pas de carte.
+  sirenSound(): Promise<SirenSoundState>
+  // Sélecteur de sons d'Android ; `rejected` : son refusé (fichier, stockage externe), rien n'a changé.
+  pickSirenSound(): Promise<SirenSoundState & { rejected?: boolean }>
+  resetSirenSound(): Promise<SirenSoundState>
+  // 3 s de la sirène comme pendant un SOS ; `source` : son choisi ou sirène Akaiky (repli).
+  previewSiren(): Promise<{ source: 'sound' | 'synth' | null }>
   addListener(event: 'sosUpdate', listener: (state: SosState) => void): Promise<PluginListenerHandle>
 }
 

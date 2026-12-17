@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
+import java.io.File
 import android.util.Log
 import kotlin.math.PI
 import kotlin.math.sign
@@ -15,10 +17,18 @@ import kotlin.math.sin
  * une seconde, onde à moitié carrée pour porter loin), aucun fichier ni droit d'auteur.
  * Flux « alarme » poussé au maximum (le volume d'avant est rendu à l'arrêt) : sonne même
  * téléphone en silencieux. Mise en pause pendant un appel (on ne s'entendrait pas).
+ *
+ * Son choisi en mode parent (NAR-331, SirenSound) : joué en boucle par MediaPlayer, mêmes flux,
+ * volume et règles ; toute erreur (préparation, lecture) bascule aussitôt sur le son synthétisé,
+ * un SOS n'est jamais muet. `sound` : copie privée à jouer (défaut : celle gardée ; null : synthétisé).
  */
-class Siren(context: Context) {
+class Siren(context: Context, private val sound: File? = SirenSound.get(context)) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var track: AudioTrack? = null
+    private var player: MediaPlayer? = null
+    /** Source réellement jouée : "sound" (son choisi) ou "synth" (sirène Akaiky) ; null avant start. */
+    var source: String? = null
+        private set
     private var previousVolume = -1
     var playing = false
         private set
@@ -26,10 +36,50 @@ class Siren(context: Context) {
     val isStopped get() = stopped
 
     fun start() {
-        if (track != null || stopped) return
+        if (track != null || player != null || stopped) return
         try {
             previousVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
             audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Volume de l'alarme illisible", e)
+        }
+        if (sound != null && startSound(sound)) return
+        startSynth()
+    }
+
+    /** Son choisi, en boucle sur le flux alarme ; faux (rien ne joue) au moindre échec. */
+    private fun startSound(file: File): Boolean {
+        val p = MediaPlayer()
+        return try {
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            p.setDataSource(file.path)
+            p.isLooping = true
+            // Erreur en cours de lecture : le son synthétisé prend le relais, à l'état de pause près.
+            p.setOnErrorListener { mp, what, extra ->
+                Log.w(TAG, "Son de la sirène en erreur ($what/$extra) : sirène Akaiky")
+                val wasPlaying = playing
+                try { mp.release() } catch (e: Exception) { }
+                if (player === mp) player = null
+                if (!stopped) startSynth(play = wasPlaying)
+                true
+            }
+            p.prepare()
+            p.start()
+            player = p
+            playing = true
+            source = "sound"
+            Log.i(TAG, "Sirène lancée (son choisi)")
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Son de la sirène illisible : sirène Akaiky", e)
+            try { p.release() } catch (e2: Exception) { }
+            false
+        }
+    }
+
+    /** `play` faux : prête mais muette (sirène en pause pendant un appel), `resume` la lance. */
+    private fun startSynth(play: Boolean = true) {
+        try {
             val pcm = samples()
             val t = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -39,9 +89,10 @@ class Siren(context: Context) {
                 .build()
             t.write(pcm, 0, pcm.size)
             t.setLoopPoints(0, pcm.size, -1)
-            t.play()
+            if (play) t.play()
             track = t
-            playing = true
+            playing = play
+            source = "synth"
             Log.i(TAG, "Sirène lancée")
         } catch (e: Exception) {
             Log.w(TAG, "Sirène impossible", e)
@@ -51,12 +102,13 @@ class Siren(context: Context) {
     fun pause() {
         if (!playing) return
         try { track?.pause() } catch (e: Exception) { }
+        try { player?.pause() } catch (e: Exception) { }
         playing = false
     }
 
     fun resume() {
-        if (stopped || playing || track == null) return
-        try { track?.play(); playing = true } catch (e: Exception) { }
+        if (stopped || playing || (track == null && player == null)) return
+        try { track?.play(); player?.start(); playing = true } catch (e: Exception) { }
     }
 
     fun stop() {
@@ -66,6 +118,9 @@ class Siren(context: Context) {
         try { track?.stop() } catch (e: Exception) { }
         track?.release()
         track = null
+        try { player?.stop() } catch (e: Exception) { }
+        try { player?.release() } catch (e: Exception) { }
+        player = null
         if (previousVolume >= 0) try { audio.setStreamVolume(AudioManager.STREAM_ALARM, previousVolume, 0) } catch (e: Exception) { }
         Log.i(TAG, "Sirène arrêtée")
     }
