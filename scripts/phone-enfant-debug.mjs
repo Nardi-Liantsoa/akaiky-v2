@@ -14,11 +14,12 @@
 // debug accepte cette adresse en clair (src/debug/res/xml/network_security_config.xml).
 // Aucune dépendance : node:child_process, node:fs, fetch.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = new URL('..', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PKG = 'mg.nosytech.akaiky.enfant'
 const CLS = 'mg.nosytech.akaiky'
 const ADMIN = `${PKG}/${CLS}.AkaikyDeviceAdminReceiver`
@@ -37,7 +38,10 @@ const NATIVE = 'https://localhost' // origine de la WebView Android, attendue da
 const args = new Set(process.argv.slice(2))
 for (const a of args) if (!['--no-build', '--uninstall'].includes(a)) fail(`option inconnue : ${a}`)
 
-function fail(msg) { console.error(`\n✖ ${msg}`); process.exit(1) }
+// Une erreur levée, jamais process.exit : les `finally` (déconnexion du compte de démo) s'exécutent.
+class Fatal extends Error {}
+function fail(msg) { throw new Fatal(msg) }
+process.on('uncaughtException', (e) => { console.error(`\n✖ ${e instanceof Fatal ? e.message : e.stack}`); process.exit(1) })
 const step = (msg) => console.log(`\n▸ ${msg}`)
 const ok = (msg) => console.log(`  ✓ ${msg}`)
 const warn = (msg) => console.log(`  ! ${msg}`)
@@ -51,6 +55,8 @@ function adb(...a) {
   return { code: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() }
 }
 const sh = (cmd) => adb('shell', cmd)
+// Valeur passée telle quelle au shell du téléphone (« $ » des classes internes, `pkg/.A$B`).
+const quote = (v) => `'${v.replaceAll("'", "'\\''")}'`
 // Une commande dont l'échec ne bloque pas la suite : signalée, jamais tue.
 function trySh(cmd, label) {
   const r = sh(cmd)
@@ -87,7 +93,7 @@ function uninstall() {
   if (sdk >= 29) for (const role of ['HOME', 'CALL_SCREENING', 'CALL_REDIRECTION']) trySh(`cmd role remove-role-holder android.app.role.${role} ${PKG}`, `rôle ${role} rendu`)
   const services = sh('settings get secure enabled_accessibility_services').out
   const kept = services === 'null' ? [] : services.split(':').filter((s) => s && s !== GUARD)
-  trySh(kept.length ? `settings put secure enabled_accessibility_services ${kept.join(':')}` : 'settings delete secure enabled_accessibility_services', 'garde coupée')
+  trySh(kept.length ? `settings put secure enabled_accessibility_services ${quote(kept.join(':'))}` : 'settings delete secure enabled_accessibility_services', 'garde coupée')
   const r = adb('uninstall', PKG)
   if (r.out.includes('Success')) ok('app désinstallée')
   else warn(`désinstallation : ${r.out || r.err}`)
@@ -106,10 +112,16 @@ async function install() {
   if (!args.has('--no-build')) {
     step('Build de l\'app enfant (debug, API locale)')
     const env = { ...process.env, VITE_API_ORIGIN: API }
-    // Gradle doit tourner sur un JDK 21 (« invalid source release: 21 » sinon) : celui d'Android
-    // Studio, même quand JAVA_HOME désigne un autre JDK ; JAVA_HOME gardé s'il n'est pas installé.
+    // Gradle doit tourner sur un JDK 21 (« invalid source release: 21 » sinon) : JAVA_HOME s'il en
+    // est un, sinon celui d'Android Studio s'il en est un.
+    const jdk21 = (home) => {
+      try { return /^JAVA_VERSION="21[".]/m.test(readFileSync(join(home, 'release'), 'utf8')) } catch { return false }
+    }
     const jbr = '/Applications/Android Studio.app/Contents/jbr/Contents/Home'
-    if (existsSync(jbr)) env.JAVA_HOME = jbr
+    if (!(env.JAVA_HOME && jdk21(env.JAVA_HOME))) {
+      if (jdk21(jbr)) env.JAVA_HOME = jbr
+      else warn('aucun JDK 21 trouvé (JAVA_HOME ni Android Studio) : Gradle risque d\'échouer')
+    }
     // Sans android/local.properties (clone neuf) : le SDK trouvé plus haut.
     if (!env.ANDROID_HOME && existsSync(sdkDir)) env.ANDROID_HOME = sdkDir
     const run = (cmd, a, cwd = ROOT) => {
@@ -181,39 +193,58 @@ async function install() {
       kid = made.json
       ok(`enfant « ${CHILD} » créé`)
     } else ok(`enfant « ${CHILD} »`)
-    const code = await api('PUT', `/children/${kid.id}/parent-code`, { code: PARENT_CODE }, accessToken)
-    if (code.status >= 300) fail(`code parent refusé (${code.status}) : DEMO_PARENT_CODE invalide ?`)
-    ok('code parent défini')
+    // Jamais un code déjà choisi : seulement s'il n'y en a pas (enfant neuf).
+    if (kid.parentCodeSetAt) ok('code parent déjà défini (gardé)')
+    else {
+      const code = await api('PUT', `/children/${kid.id}/parent-code`, { code: PARENT_CODE }, accessToken)
+      if (code.status >= 300) fail(`code parent refusé (${code.status}) : DEMO_PARENT_CODE invalide ?`)
+      ok(`code parent défini : ${PARENT_CODE}`)
+    }
+    const listDevices = async () => {
+      const r = await api('GET', `/children/${kid.id}/devices`, undefined, accessToken)
+      const list = Array.isArray(r.json) ? r.json : (r.json?.devices ?? [])
+      return list.filter((d) => !d.revokedAt)
+    }
+    const before = new Set((await listDevices()).map((d) => d.id))
     const pairing = await api('POST', `/children/${kid.id}/pairing`, {}, accessToken)
-    if (pairing.status === 503) fail('appairage indisponible : poser DEVICE_APK_URL et DEVICE_APK_SIGNATURE_SHA256 dans server/.env.dev (docs/TESTER-SUR-TELEPHONE.md § 1), relancer l\'API')
+    if (pairing.status === 503) fail('appairage indisponible : poser DEVICE_APK_URL et DEVICE_APK_SIGNATURE_SHA256 dans server/.env.dev (docs/MOBILE.md, « App enfant de debug sur un vrai téléphone »), relancer l\'API')
     const token = pairing.json?.provisioning?.['android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE']?.['akaiky.pairing']
     if (pairing.status >= 300 || !/^[A-Za-z0-9_-]{43}$/.test(token || '')) fail(`jeton d'appairage : ${pairing.status}`)
 
-    // Jeton donné à l'app comme le ferait le QR (préférences privées, lues au lancement). Session
-    // encore valable (relance) : l'app la garde et ignore le jeton, qui expire en 15 minutes.
-    const dir = mkdtempSync(join(tmpdir(), 'akaiky-prov-'))
-    const file = join(dir, 'prov.xml')
-    writeFileSync(file, `<?xml version="1.0" encoding="utf-8"?><map><string name="pairing">${token}</string></map>`, { mode: 0o600 })
+    // Jeton donné à l'app comme le ferait le QR (préférences privées, lues au lancement sans session
+    // valable), par l'entrée standard de run-as : aucun fichier intermédiaire à droits à régler.
     adb('shell', 'am', 'force-stop', PKG)
-    const pushed = adb('push', file, '/data/local/tmp/akaiky-prov.xml')
-    rmSync(dir, { recursive: true, force: true })
-    if (pushed.code !== 0) fail(`copie du jeton : ${pushed.err}`)
-    const copy = sh(`run-as ${PKG} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/akaiky-prov.xml shared_prefs/akaiky.provisioning.xml'`)
-    sh('rm -f /data/local/tmp/akaiky-prov.xml')
-    if (copy.code !== 0) fail(`jeton non remis à l'app : ${copy.err || copy.out}`)
+    const xml = `<?xml version="1.0" encoding="utf-8"?><map><string name="pairing">${token}</string></map>`
+    const copy = spawnSync(ADB, ['shell', `run-as ${PKG} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/akaiky.provisioning.xml'`], { input: xml, encoding: 'utf8' })
+    if (copy.status !== 0) fail(`jeton non remis à l'app : ${copy.stderr || copy.stdout}`)
     ok('jeton d\'appairage remis à l\'app (15 min)')
+
+    // 7. Garde (après l'arrêt forcé de l'app), puis lancement.
+    step('Garde et lancement')
+    await enableGuard()
+    trySh(`am start -n ${MAIN}`, 'app ouverte')
+
+    // Relance d'une app déjà reliée : elle garde sa session et ignore le jeton. Laissé dans ses
+    // préférences, il la relierait en silence après un « Retirer ce téléphone » : il est effacé.
+    let paired = false
+    for (let i = 0; i < 20 && !paired; i++) {
+      await new Promise((r) => setTimeout(r, 1500))
+      paired = (await listDevices()).some((d) => !before.has(d.id))
+    }
+    if (paired) ok('téléphone relié')
+    else {
+      sh(`run-as ${PKG} rm -f shared_prefs/akaiky.provisioning.xml`)
+      if (before.size) ok('téléphone déjà relié (session gardée, jeton inutilisé effacé)')
+      else warn('le téléphone ne s\'est pas relié en 30 s : voir l\'écran de l\'app, puis relancer')
+    }
   } finally {
     await api('POST', '/auth/native/logout', { refreshToken }).catch(() => {})
   }
 
-  // 7. Garde (après l'arrêt forcé de l'app), puis lancement.
-  step('Garde et lancement')
-  await enableGuard()
-  trySh(`am start -n ${MAIN}`, 'app ouverte')
   console.log(`
 Terminé. Sur le téléphone : l'écran de l'enfant « ${CHILD} » s'affiche (relié au compte ${EMAIL}).
 Protéger ce téléphone → toutes les étapes sont faites → « Épingler » (un appui).
-Code parent de démo : ${PARENT_CODE} (sortie du verrou, « Libérer »).
+Code parent : celui de l'enfant (démo : ${PARENT_CODE}) pour la sortie du verrou et « Libérer ».
 Le téléphone doit rester branché : l'API passe par adb reverse.`)
 }
 
@@ -224,9 +255,9 @@ Le téléphone doit rester branché : l'API passe par adb reverse.`)
 async function enableGuard() {
   const services = sh('settings get secure enabled_accessibility_services').out
   const others = services === 'null' ? [] : services.split(':').filter((s) => s && s !== GUARD)
-  sh(others.length ? `settings put secure enabled_accessibility_services ${others.join(':')}` : 'settings delete secure enabled_accessibility_services')
+  sh(others.length ? `settings put secure enabled_accessibility_services ${quote(others.join(':'))}` : 'settings delete secure enabled_accessibility_services')
   await new Promise((r) => setTimeout(r, 1000))
-  sh(`settings put secure enabled_accessibility_services ${[...others, GUARD].join(':')}`)
+  sh(`settings put secure enabled_accessibility_services ${quote([...others, GUARD].join(':'))}`)
   sh('settings put secure accessibility_enabled 1')
   await new Promise((r) => setTimeout(r, 1000))
   if (sh('settings get secure enabled_accessibility_services').out.split(':').includes(GUARD)) ok('garde d\'accessibilité activée')

@@ -275,17 +275,18 @@ coque debug) : aucun tunnel, mais il doit rester branché.
    (remplace `dist/` et les assets Android), installation, permissions, paramètres restreints, garde
    d'accessibilité (ajoutée aux services existants), administrateur d'appareil, rôles accueil et
    filtrage des appels, batterie, épinglage d'écran autorisé ; enfant « Test » de la famille d'Alice
-   (créé s'il manque), code parent de démo `482915`, jeton d'appairage remis à l'app, lancement. Il
+   (créé s'il manque), code parent de démo `482915` s'il n'en a pas, jeton d'appairage remis à l'app, lancement. Il
    reste « Épingler » sur le téléphone.
-   - `-- --no-build` : réinstalle l'APK déjà construit.
+   - `-- --no-build` : réinstalle l'APK déjà construit, qui doit venir de ce script (un APK de `npm run android:enfant` vise une autre API et ne se reliera pas).
    - Variables : `ANDROID_SERIAL` (plusieurs téléphones), `API_PORT`, `DEMO_EMAIL`, `DEMO_PASSWORD`,
      `DEMO_CHILD`, `DEMO_PARENT_CODE`.
 4. `npm run phone:enfant -- --uninstall` : rôles rendus, garde coupée, app désinstallée. Android ne
    laisse pas adb retirer l'administrateur d'appareil d'une app normale : tant qu'il est actif, la
    commande s'arrête sans rien changer. Avant, au choix : côté parent « Retirer ce téléphone », puis
-   sur le téléphone code parent et « Libérer ce téléphone » (bouton de l'écran « retiré ») ; ou code
-   parent (sortie de 15 min), puis Réglages › Sécurité › Applis d'administration › Akaiky ›
-   Désactiver.
+   sur le téléphone code parent et « Libérer ce téléphone » ; ou, téléphone non épinglé (sortie du
+   parent ou « retiré »), Réglages › Sécurité et confidentialité › Plus de paramètres de sécurité ›
+   Applis d'administration › Akaiky Enfant › Désactiver, puis OK (Akaiky prévient que les parents
+   le sauront ; noms des menus selon le fabricant).
 
 ## Trois réglages qui coûtent cher
 
