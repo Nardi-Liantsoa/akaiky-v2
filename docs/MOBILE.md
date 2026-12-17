@@ -262,7 +262,7 @@ embarque le dernier build web copié dans la coque.
 
 Une commande, sans QR ni réinitialisation : **protection partielle seulement** (jamais Device Owner).
 Le téléphone joint l'API du Mac par `adb reverse` (`http://127.0.0.1:8787`, accepté par la seule
-coque debug) : aucun tunnel, mais il doit rester branché.
+coque debug) : il doit rester branché. Sans câble : `--tunnel` (ci-dessous).
 
 1. Sur le téléphone : Options pour les développeurs (7 appuis sur « Numéro de build »), débogage
    USB, accepter la clé du Mac. Xiaomi : aussi « Installer via USB » et « Débogage USB (paramètres
@@ -275,9 +275,18 @@ coque debug) : aucun tunnel, mais il doit rester branché.
    (remplace `dist/` et les assets Android), installation, permissions, paramètres restreints, garde
    d'accessibilité (ajoutée aux services existants), administrateur d'appareil, rôles accueil et
    filtrage des appels, batterie, épinglage d'écran autorisé ; enfant « Test » de la famille d'Alice
-   (créé s'il manque), code parent de démo `482915` s'il n'en a pas, jeton d'appairage remis à l'app, lancement. Il
+   (ou celui choisi, voir `--child`), code parent de démo `482915` s'il n'en a pas, jeton d'appairage remis à l'app, lancement. Il
    reste « Épingler » sur le téléphone.
    - `-- --no-build` : réinstalle l'APK déjà construit, qui doit venir de ce script (un APK de `npm run android:enfant` vise une autre API et ne se reliera pas).
+   - `-- --tunnel` (NAR-325) : app compilée pour l'adresse https du tunnel (origine de `DEVICE_APK_URL`
+     de `server/.env.dev`, ou `--tunnel=https://…`) au lieu de `127.0.0.1` : le câble ne sert plus
+     qu'à l'installation. Le tunnel doit être public (VS Code › Ports › 8787 › Visibilité › Public :
+     quiconque a l'adresse joint alors l'API de développement) et rester lancé. L'adresse est
+     compilée dans l'app, qui ne passe pas seule du câble au tunnel : changer de mode = reconstruire
+     (`--no-build` refuse un APK compilé pour l'autre adresse).
+   - `-- --child=<prénom>` : enfant à relier (créé s'il manque). Sans lui, au terminal, la liste des
+     enfants de la famille (ou un nouveau) ; hors terminal, `DEMO_CHILD` puis « Test ». Une app déjà
+     reliée garde son enfant : pour en changer, « Libérer », `--uninstall`, puis relancer.
    - Variables : `ANDROID_SERIAL` (plusieurs téléphones), `API_PORT`, `DEMO_EMAIL`, `DEMO_PASSWORD`,
      `DEMO_CHILD`, `DEMO_PARENT_CODE`.
 4. `npm run phone:enfant -- --uninstall` : rôles rendus, garde coupée, app désinstallée. Android ne
