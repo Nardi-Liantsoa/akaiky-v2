@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Code refusé</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0b795c}a:hover{color:#08583f}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #fff8ee; font-family: Nunito, ui-rounded, sans-serif; color: #1c2431; padding: 24px 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+  <div role="group" aria-label="Cas d'erreur (maquette)" style="align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+    <sc-for list="{{cases}}" as="c" hint-placeholder-count="4">
+      <button onClick="{{c.pick}}" aria-pressed="{{c.pressed}}" style="min-height: 44px; border-radius: 999px; border: 1px solid #c9c3b8; background: {{c.bg}}; color: {{c.ink}}; font-size: 12px; font-weight: 800; cursor: pointer">{{c.tab}}</button>
+    </sc-for>
+  </div>
+  <div style="flex: 1"></div>
+  <div style="width: 112px; height: 112px; border-radius: 999px; background: #fef0c1; display: flex; align-items: center; justify-content: center">
+    <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/></svg>
+  </div>
+  <h1 style="margin: 0; font-size: 26px; font-weight: 900; line-height: 1.2">{{cur.title}}</h1>
+  <p style="margin: 0; font-size: 17px; line-height: 1.45; color: #3b4452; max-width: 310px">{{cur.body}}</p>
+  <div style="flex: 1"></div>
+  <a href="{{cur.href}}" style="align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 72px; border-radius: 999px; background: #0b795c; color: #ffffff; font-size: 20px; font-weight: 900; text-decoration: none">{{cur.action}}</a>
+  <a href="ChildWaiting.dc.html" style="font-size: 16px; font-weight: 800; min-height: 48px; display: flex; align-items: center">Retour</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { k: 'wrong' } }
+  renderVals() {
+    const all = [
+      { id: 'wrong', tab: 'Pas Akaiky', title: 'Ce n’est pas un code Akaiky', body: 'Vise le code que ton parent montre dans l’app Akaiky, sur l’écran « Relier le téléphone ».', action: 'Scanner à nouveau', href: 'ChildScan.dc.html' },
+      { id: 'expired', tab: 'Expiré', title: 'Ce code ne marche plus', body: 'Il a expiré ou a déjà servi. Demande à ton parent de toucher « Nouveau code ».', action: 'Scanner à nouveau', href: 'ChildScan.dc.html' },
+      { id: 'offline', tab: 'Internet', title: 'Pas d’Internet', body: 'Le téléphone doit être connecté pour se relier. Allume le Wi-Fi ou les données mobiles, puis réessaie.', action: 'Réessayer', href: 'ChildScan.dc.html' },
+      { id: 'camera', tab: 'Caméra', title: 'La caméra est bloquée', body: 'Pour scanner le code, Akaiky a besoin de la caméra. Ouvre les réglages et autorise « Caméra ».', action: 'Ouvrir les réglages', href: '#' }
+    ]
+    const k = this.state.k
+    return {
+      cur: all.find((c) => c.id === k),
+      cases: all.map((c) => ({ ...c, pressed: String(c.id === k), bg: c.id === k ? '#1c2431' : '#ffffff', ink: c.id === k ? '#ffffff' : '#1c2431', pick: () => this.setState({ k: c.id }) }))
+    }
+  }
+}
+</script>
+</body>
+</html>

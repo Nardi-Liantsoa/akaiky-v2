@@ -1,0 +1,19 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-17T08:09:48Z"},"title":"Akaiky — Relier sans réinitialisation (QR)","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"Parent · 1 Choisir la protection","is_interactive":true},
+"ParentInstall.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"Parent · 2 Installer l'app enfant"},
+"ParentCode.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"Parent · 3 QR d'appairage"},
+"ParentLinked.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"Parent · 4 Relié"},
+"ChildWaiting.dc.html":{"x":0,"y":1244,"w":390,"h":844,"title":"Enfant · 1 En attente"},
+"ChildScan.dc.html":{"x":470,"y":1244,"w":390,"h":844,"title":"Enfant · 2 Scanner","is_interactive":true},
+"ChildError.dc.html":{"x":940,"y":1244,"w":390,"h":844,"title":"Enfant · 3 Code refusé (4 cas)","is_interactive":true},
+"ChildLinked.dc.html":{"x":1410,"y":1244,"w":390,"h":844,"title":"Enfant · 4 Relié"}
+},
+"order":["Main.dc.html","ParentInstall.dc.html","ParentCode.dc.html","ParentLinked.dc.html","ChildWaiting.dc.html","ChildScan.dc.html","ChildError.dc.html","ChildLinked.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-300,"text":"App parent · « Relier un nouveau téléphone »","kind":"title1","maxW":1800},
+"t2":{"x":0,"y":944,"text":"Téléphone de Fy · app enfant installée sans réinitialisation","kind":"title1","maxW":1800},
+"n1":{"x":1900,"y":0,"w":360,"fill":"orange","size":"m","text":"NAR-326 — à valider avant le code.\n\n• Le QR d'appairage contient « akaiky-pair:1:<jeton> », jamais une URL : un lecteur de QR ordinaire n'ouvre rien.\n• Même jeton qu'aujourd'hui : 15 min, usage unique, un seul valable par enfant. Serveur inchangé.\n• Le chemin « Avec réinitialisation » reste le parcours actuel (réinitialiser, 6 appuis, QR).\n• Après l'appairage, l'assistant existant « Protéger ce téléphone » prend le relais."},
+"n2":{"x":1900,"y":1244,"w":360,"fill":"blue","size":"m","text":"Scan natif (ML Kit, modèle embarqué) : nouvelle coque enfant, permission caméra.\n\nRefus de la caméra : texte pour l'autoriser dans les réglages.\n\nErreurs : pas un code Akaiky · code expiré ou déjà utilisé · pas d'Internet."}
+},
+"designSystems":[]}

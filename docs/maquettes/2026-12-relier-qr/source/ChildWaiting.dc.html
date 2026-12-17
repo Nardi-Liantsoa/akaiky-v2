@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Enfant en attente</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0b795c}a:hover{color:#08583f}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #fff8ee; font-family: Nunito, ui-rounded, sans-serif; color: #1c2431; padding: 40px 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+  <div style="flex: 1"></div>
+  <div style="width: 120px; height: 120px; border-radius: 999px; background: #ffe3ce; display: flex; align-items: center; justify-content: center">
+    <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#e9814a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+  </div>
+  <h1 style="margin: 0; font-size: 28px; font-weight: 900; line-height: 1.15">Ce téléphone sera bientôt prêt</h1>
+  <p style="margin: 0; font-size: 17px; line-height: 1.45; color: #3b4452; max-width: 300px">Demande à ton parent d'ouvrir Akaiky et de te montrer le code.</p>
+  <div style="flex: 1"></div>
+  <a href="ChildScan.dc.html" style="align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 72px; border-radius: 999px; background: #0b795c; color: #ffffff; font-size: 20px; font-weight: 900; text-decoration: none">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+    Scanner le code du parent
+  </a>
+  <span style="font-size: 13px; color: #5b6472">Seul ton parent a ce code.</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {} }
+}
+</script>
+</body>
+</html>
