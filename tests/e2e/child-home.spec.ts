@@ -620,29 +620,42 @@ test('mode simple, épinglé, toutes les étapes faites : badge « Protégé »'
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-accueil-protege.png` })
 })
 
-test('mode simple, sortie du parent : avancement de la protection, prochaine étape et garde en pause', async ({ page }) => {
+test('mode simple, sortie du parent : carte compacte « Protection réduite · 5/7 », garde en pause', async ({ page }) => {
   await openChild(page, {
     kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
     screening: { available: true, held: true },
-    protection: { ...STEPS_ALL, admin: false }
+    protection: { ...STEPS_ALL, admin: false, battery: false }
   })
   await expect(page.locator('.parent-bar')).toContainText('Mode parent')
   const card = page.locator('.setup-card')
-  await expect(card).toContainText('Protection du téléphone')
-  await expect(card).toContainText('6 sur 7 actives · 1 à faire')
-  await expect(card.locator('.segments i')).toHaveCount(7)
-  await expect(card.locator('.segments i.ok')).toHaveCount(6)
-  await expect(card.locator('.segments i.now')).toHaveCount(1)
-  await expect(card).toContainText('Prochaine : Administrateur de l’appareil')
+  await expect(card).toHaveClass(/reduced/)
+  await expect(card).toContainText('Protection réduite')
+  await expect(card).toContainText('2 protections coupées')
+  await expect(card.locator('.setup-ring')).toHaveText('5/7')
   await expect(page.locator('.pause-card')).toContainText('Garde des réglages en pause')
-  await expect(page.locator('.pause-card')).toContainText('journal des parents')
   await expect(page.locator('.partial-badge')).toHaveCount(0)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-sortie-avancement.png` })
-  await card.getByRole('button', { name: 'Continuer la configuration' }).click()
+  for (const h of await heights(page, '.setup-card')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await card.screenshot({ path: `${SHOTS}/c1-compacte-reduite.png` })
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/c3-accueil-reduite.png` })
+  await card.click()
   await expect(page.locator('.protect .sub')).toHaveText('Mode parent · Android 14')
   await expect(page.locator('.protect .focus')).toHaveAttribute('data-step', 'admin')
-  await expect(page.locator('.protect .focus .help li')).toHaveCount(3)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p7-administrateur.png`, fullPage: true })
+})
+
+test('mode simple, sortie du parent, tout actif : carte compacte « Téléphone protégé · 7/7 »', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: STEPS_ALL
+  })
+  const card = page.locator('.setup-card')
+  await expect(card).toHaveClass(/full/)
+  await expect(card).toContainText('Téléphone protégé')
+  await expect(card).toContainText('Tout est actif')
+  await expect(card.locator('.setup-ring')).toHaveText('7/7')
+  if (SHOTS) await card.screenshot({ path: `${SHOTS}/c2-compacte-protege.png` })
+  await card.click()
+  await expect(page.locator('.protect')).toBeVisible()
 })
 
 test('mode parent sur un téléphone à encoche : la barre n’est pas recouverte par l’en-tête collant', async ({ page }) => {
