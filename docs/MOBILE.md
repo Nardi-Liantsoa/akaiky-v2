@@ -258,6 +258,36 @@ Xcode récent (le framework Capacitor 8 précompilé ne se lit pas avec Xcode 15
 Toujours `npm run sync` (ou les scripts `android:*`) avant `gradlew` : l'APK
 embarque le dernier build web copié dans la coque.
 
+## App enfant de debug sur un vrai téléphone par USB, protection partielle (NAR-324)
+
+Une commande, sans QR ni réinitialisation : **protection partielle seulement** (jamais Device Owner).
+Le téléphone joint l'API du Mac par `adb reverse` (`http://127.0.0.1:8787`, accepté par la seule
+coque debug) : aucun tunnel, mais il doit rester branché.
+
+1. Sur le téléphone : Options pour les développeurs (7 appuis sur « Numéro de build »), débogage
+   USB, accepter la clé du Mac. Xiaomi : aussi « Installer via USB » et « Débogage USB (paramètres
+   de sécurité) ».
+2. Sur le Mac : `npm run dev:db`, `npm run dev:api`, `npm run dev:seed` (compte `alice@local.test`) ;
+   `NATIVE_ORIGINS` avec `https://localhost`, `DEVICE_APK_URL` et `DEVICE_APK_SIGNATURE_SHA256` dans
+   `server/.env.dev` (valeurs sans effet ici, aucun QR n'est scanné, mais sans elles l'appairage
+   répond 503).
+3. `npm run phone:enfant` (`scripts/phone-enfant-debug.mjs`) : build debug pour l'API locale
+   (remplace `dist/` et les assets Android), installation, permissions, paramètres restreints, garde
+   d'accessibilité (ajoutée aux services existants), administrateur d'appareil, rôles accueil et
+   filtrage des appels, batterie, épinglage d'écran autorisé ; enfant « Test » de la famille d'Alice
+   (créé s'il manque), code parent de démo `482915` s'il n'en a pas, jeton d'appairage remis à l'app, lancement. Il
+   reste « Épingler » sur le téléphone.
+   - `-- --no-build` : réinstalle l'APK déjà construit, qui doit venir de ce script (un APK de `npm run android:enfant` vise une autre API et ne se reliera pas).
+   - Variables : `ANDROID_SERIAL` (plusieurs téléphones), `API_PORT`, `DEMO_EMAIL`, `DEMO_PASSWORD`,
+     `DEMO_CHILD`, `DEMO_PARENT_CODE`.
+4. `npm run phone:enfant -- --uninstall` : rôles rendus, garde coupée, app désinstallée. Android ne
+   laisse pas adb retirer l'administrateur d'appareil d'une app normale : tant qu'il est actif, la
+   commande s'arrête sans rien changer. Avant, au choix : côté parent « Retirer ce téléphone », puis
+   sur le téléphone code parent et « Libérer ce téléphone » ; ou, téléphone non épinglé (sortie du
+   parent ou « retiré »), Réglages › Sécurité et confidentialité › Plus de paramètres de sécurité ›
+   Applis d'administration › Akaiky Enfant › Désactiver, puis OK (Akaiky prévient que les parents
+   le sauront ; noms des menus selon le fabricant).
+
 ## Trois réglages qui coûtent cher
 
 ### `minSdkVersion = 26`
