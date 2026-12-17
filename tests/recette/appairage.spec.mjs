@@ -22,12 +22,12 @@ test('un parent crée sa famille, ajoute un enfant et obtient un QR d’appairag
     await page.getByRole('button', { name: 'Fermer' }).click()
   }
   await page.getByRole(isDesktop(page) ? 'button' : 'link', { name: 'Relier le téléphone de Fy' }).click()
-  // « Relier son téléphone » (board 28, NAR-305) : un écran par étape, le QR code à la troisième.
+  // « Relier son téléphone » (board 28, NAR-305) : un écran par étape, le QR code à la quatrième (NAR-327).
   await expect(page.getByRole('heading', { name: 'Relier son téléphone' })).toBeVisible()
-  await page.getByRole('button', { name: 'C’est fait, étape suivante' }).click()
-  await page.getByRole('button', { name: 'C’est fait, étape suivante' }).click()
+  // Quatre étapes (NAR-327) : préparer, remettre à zéro, six touches, puis le QR code.
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /^(Continuer \(|Tout est prêt|J’ai l’écran de bienvenue|Le lecteur de QR est ouvert)/ }).click()
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   await expect(page.getByRole('img', { name: 'QR code de configuration du téléphone' })).toBeVisible()
   await expect(page.getByText('Valable 15 minutes · usage unique')).toBeVisible()
-  await expect(page.getByText('Aucun téléphone appairé pour l’instant.')).toBeVisible()
+  await expect(page.getByText('En attente du téléphone…')).toBeVisible()
 })
