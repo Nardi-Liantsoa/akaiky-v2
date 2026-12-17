@@ -310,7 +310,9 @@ export async function deviceSessionRoutes(app) {
     const tagOf = (version) => `"${req.device.childId}.${version}.${config.phoneCountry}${apkTag}"`
     // « Arrivé sur son téléphone » (NAR-311) : version servie à CE téléphone (réponse complète ou 304),
     // notée seulement quand elle avance ; une écriture manquée ne fait jamais échouer la lecture.
-    const noteApplied = (version) => db.query(
+    // Seulement la relecture de l'écran (session d'appareil) : celle du natif (jeton « signal de vie »,
+    // réveil `config`) ne dit pas que l'écran montre les nouveaux réglages (NAR-328).
+    const noteApplied = async (version) => req.device.viaHeartbeatToken ? undefined : db.query(
       `UPDATE child_devices SET config_applied_version = $2, config_applied_at = now()
         WHERE id = $1 AND revoked_at IS NULL AND (config_applied_version IS NULL OR config_applied_version < $2)`,
       [req.device.id, version]).catch((e) => req.log.warn({ err: e }, 'config_applied'))
