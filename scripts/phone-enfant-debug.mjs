@@ -19,7 +19,7 @@
 // l'app, qui ne bascule pas seule de l'une à l'autre : changer de mode = reconstruire.
 // Aucune dépendance : node:child_process, node:fs, fetch.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -55,7 +55,7 @@ const warn = (msg) => console.log(`  ! ${msg}`)
 for (const a of process.argv.slice(2)) {
   if (a === '--no-build' || a === '--uninstall' || a === '--tunnel') args.add(a)
   else if (a.startsWith('--tunnel=')) { args.add('--tunnel'); tunnelArg = a.slice(9) }
-  else if (a.startsWith('--child=') && a.length > 8) childArg = a.slice(8).trim()
+  else if (a.startsWith('--child=') && a.slice(8).trim()) childArg = a.slice(8).trim()
   else fail(`option inconnue : ${a}`)
 }
 
@@ -74,9 +74,11 @@ function tunnelOrigin() {
   return url.origin
 }
 const TUNNEL = args.has('--tunnel')
-const APP_API = TUNNEL ? tunnelOrigin() : API
-// Adresse notée à côté de l'APK : --no-build refuse un APK compilé pour une autre.
+const APP_API = TUNNEL && !args.has('--uninstall') ? tunnelOrigin() : API
+// Adresse notée à côté de l'APK, avec sa taille et sa date : --no-build refuse un APK compilé pour une
+// autre adresse, ou reconstruit depuis par une autre commande (fiche alors périmée).
 const APK_API = `${APK}.api-origin`
+const apkStamp = () => { const st = statSync(APK); return `${st.size}:${Math.trunc(st.mtimeMs)}` }
 
 const sdkDir = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), 'Library/Android/sdk')
 const ADB = existsSync(join(sdkDir, 'platform-tools/adb')) ? join(sdkDir, 'platform-tools/adb') : 'adb'
@@ -120,7 +122,7 @@ function uninstall() {
   // Administrateur d'abord : s'il reste, rien d'autre n'est touché (téléphone jamais à moitié défait).
   // Android ne laisse adb retirer qu'un administrateur d'app « testOnly » : sinon « Libérer ».
   if (sh('dumpsys device_policy').out.includes(ADMIN) && !trySh(`dpm remove-active-admin ${ADMIN}`, 'administrateur retiré')) {
-    fail('administrateur d\'appareil encore actif, rien n\'a été changé. Au choix : côté parent « Retirer ce téléphone », puis sur le téléphone code parent et « Libérer ce téléphone » ; ou code parent (sortie de 15 min), puis Réglages › Sécurité › Applis d\'administration › Akaiky › Désactiver. Puis relancer --uninstall.')
+    fail('administrateur d\'appareil encore actif, rien n\'a été changé. Au choix : côté parent « Retirer ce téléphone », puis sur le téléphone code parent et « Libérer ce téléphone » ; ou, téléphone non épinglé, Réglages › Sécurité et confidentialité › Plus de paramètres de sécurité › Applis d\'administration › Akaiky Enfant › Désactiver, puis OK. Puis relancer --uninstall.')
   }
   if (sdk >= 29) for (const role of ['HOME', 'CALL_SCREENING', 'CALL_REDIRECTION']) trySh(`cmd role remove-role-holder android.app.role.${role} ${PKG}`, `rôle ${role} rendu`)
   const services = sh('settings get secure enabled_accessibility_services').out
@@ -140,10 +142,16 @@ async function install() {
   if (!health?.ok) fail(`API injoignable sur ${API} : lancer npm run dev:db puis npm run dev:api`)
   ok(API)
   if (TUNNEL) {
-    const viaTunnel = await fetch(`${APP_API}/health`, { redirect: 'manual' }).catch(() => null)
-    // Tunnel privé (VS Code, devtunnels) : redirigé vers une connexion GitHub que l'app ne fera jamais.
-    if (/\/auth\//.test(viaTunnel?.headers.get('location') || '')) fail(`tunnel privé (${APP_API} demande une connexion) : le rendre public, VS Code › Ports › port ${PORT} › Visibilité du port › Public (ou devtunnel port update -p ${PORT} --allow-anonymous). Toute personne qui a l'adresse joint alors l'API de développement.`)
+    // Interrogé comme la WebView (agent de navigateur) : une page HTML (avertissement, connexion) au
+    // lieu du JSON de l'API, l'app ne la passerait pas non plus.
+    const viaTunnel = await fetch(`${APP_API}/health`, {
+      redirect: 'manual',
+      headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36', accept: 'application/json' }
+    }).catch(() => null)
+    // Tunnel privé (VS Code, devtunnels) : toute redirection mène à une connexion que l'app ne fera jamais.
+    if (viaTunnel && viaTunnel.status >= 300 && viaTunnel.status < 400) fail(`tunnel privé (${APP_API} demande une connexion) : le rendre public, VS Code › Ports › port ${PORT} › Visibilité du port › Public (ou devtunnel port update -p ${PORT} --allow-anonymous). Toute personne qui a l'adresse joint alors l'API de développement.`)
     if (!viaTunnel?.ok) fail(`tunnel injoignable : ${APP_API}/health → ${viaTunnel ? viaTunnel.status : 'pas de réponse'} (tunnel lancé sur le port ${PORT} ?)`)
+    if (!/json/.test(viaTunnel.headers.get('content-type') || '')) fail(`tunnel ${APP_API} : page HTML au lieu de l'API (avertissement du tunnel ?)`)
     ok(`tunnel ${APP_API}`)
   }
 
@@ -170,12 +178,13 @@ async function install() {
     run(join(ROOT, 'node_modules/.bin/vite'), ['build', '--mode', 'development'])
     run(join(ROOT, 'node_modules/.bin/cap'), ['sync', 'android'])
     run('./gradlew', ['-q', 'assembleEnfantDebug'], join(ROOT, 'android'))
-    writeFileSync(APK_API, APP_API)
+    writeFileSync(APK_API, `${APP_API}\n${apkStamp()}\n`)
     ok('APK construit')
   }
   if (!existsSync(APK)) fail(`APK absent (${APK}) : relancer sans --no-build`)
-  const built = existsSync(APK_API) ? readFileSync(APK_API, 'utf8').trim() : null
-  if (built !== APP_API) fail(`l'APK vise ${built ?? 'une adresse inconnue'}, pas ${APP_API} : relancer sans --no-build`)
+  const [built, stamp] = existsSync(APK_API) ? readFileSync(APK_API, 'utf8').trim().split('\n') : []
+  if (stamp !== apkStamp()) fail('APK construit par une autre commande (adresse de l\'API inconnue) : relancer sans --no-build')
+  if (built !== APP_API) fail(`l'APK vise ${built}, pas ${APP_API} : relancer sans --no-build`)
 
   // 4. Installation (mise à jour gardant les données ; -g : permissions d'exécution accordées).
   step('Installation')
@@ -227,6 +236,7 @@ async function install() {
   if (login.status !== 200) fail(`connexion de ${EMAIL} refusée (${login.status}) : lancer npm run dev:seed`)
   const { accessToken, refreshToken } = login.json
   let childName = ''
+  let linked = true
   try {
     let fam = await api('GET', '/families/me', undefined, accessToken)
     if (fam.status === 404) fam = await api('POST', '/families', { name: 'Famille test' }, accessToken)
@@ -287,22 +297,29 @@ async function install() {
     else {
       sh(`run-as ${PKG} rm -f shared_prefs/akaiky.provisioning.xml`)
       // L'app garde sa session : chez cet enfant, rien à faire ; chez un autre, elle y reste.
+      // Téléphone du même modèle vu à l'instant chez un autre enfant : sans doute celui-ci (deux
+      // téléphones identiques en même temps restent possibles, d'où « sans doute »).
+      const model = sh('getprop ro.product.model').out
       const elsewhere = []
       for (const other of kids.json.filter((c) => c.id !== kid.id)) {
         const r = await api('GET', `/children/${other.id}/devices`, undefined, accessToken)
         const list = Array.isArray(r.json) ? r.json : (r.json?.devices ?? [])
-        if (list.some((d) => !d.revokedAt && Date.parse(d.lastSeenAt) >= launchedAt - 120000)) elsewhere.push(other.firstName)
+        if (list.some((d) => !d.revokedAt && d.model === model && Date.parse(d.lastSeenAt) >= launchedAt - 120000)) elsewhere.push(other.firstName)
       }
       if (elsewhere.length) {
         childName = elsewhere[0]
-        warn(`l'app est déjà reliée à « ${elsewhere[0]} » et le reste (jeton pour « ${kid.firstName} » effacé). Pour changer d'enfant : npm run phone:enfant -- --uninstall (après « Libérer »), puis relancer avec --child=${kid.firstName}`)
+        warn(`l'app est sans doute déjà reliée à « ${elsewhere[0]} » et le reste (jeton pour « ${kid.firstName} » effacé). Pour changer d'enfant : npm run phone:enfant -- --uninstall (après « Libérer »), puis relancer avec --child=${kid.firstName}`)
       } else if (before.size) ok('téléphone déjà relié (session gardée, jeton inutilisé effacé)')
-      else warn('le téléphone ne s\'est pas relié en 30 s : voir l\'écran de l\'app, puis relancer')
+      else {
+        linked = false
+        warn('le téléphone ne s\'est pas relié en 30 s : voir l\'écran de l\'app, puis relancer')
+      }
     }
   } finally {
     await api('POST', '/auth/native/logout', { refreshToken }).catch(() => {})
   }
 
+  if (!linked) fail('téléphone non relié')
   console.log(`
 Terminé. Sur le téléphone : l'écran de l'enfant « ${childName} » s'affiche (relié au compte ${EMAIL}).
 Protéger ce téléphone → toutes les étapes sont faites → « Épingler » (un appui).
@@ -333,15 +350,19 @@ async function chooseChild(kids) {
   if (given) return { firstName: given }
   if (!process.stdin.isTTY) return { firstName: 'Test' }
   const rl = createInterface({ input: process.stdin, output: process.stdout })
+  // Fin de saisie (Ctrl+D) : arrêt propre, la déconnexion du compte de démo passe quand même.
+  const closed = new Promise((_, reject) => rl.once('close', () => reject(new Fatal('choix de l\'enfant annulé'))))
+  closed.catch(() => {})
+  const ask = (q) => Promise.race([rl.question(q), closed])
   try {
     console.log('  Enfant à relier :')
     kids.forEach((c, i) => console.log(`    ${i + 1}. ${c.firstName}`))
     console.log(`    ${kids.length + 1}. nouvel enfant`)
     for (;;) {
-      const n = Number((await rl.question(`  Numéro (1-${kids.length + 1}) : `)).trim())
+      const n = Number((await ask(`  Numéro (1-${kids.length + 1}) : `)).trim())
       if (Number.isInteger(n) && n >= 1 && n <= kids.length) return kids[n - 1]
       if (n === kids.length + 1) {
-        const name = (await rl.question('  Prénom : ')).trim()
+        const name = (await ask('  Prénom : ')).trim()
         if (name && name.length <= 40) return { firstName: name }
       }
     }

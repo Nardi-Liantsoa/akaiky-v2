@@ -284,8 +284,8 @@ coque debug) : il doit rester branché. Sans câble : `--tunnel` (ci-dessous).
      quiconque a l'adresse joint alors l'API de développement) et rester lancé. L'adresse est
      compilée dans l'app, qui ne passe pas seule du câble au tunnel : changer de mode = reconstruire
      (`--no-build` refuse un APK compilé pour l'autre adresse).
-   - `-- --child=<prénom>` : enfant à relier (créé s'il manque). Sans lui, au terminal, la liste des
-     enfants de la famille (ou un nouveau) ; hors terminal, `DEMO_CHILD` puis « Test ». Une app déjà
+   - `-- --child=<prénom>` : enfant à relier (créé s'il manque). Sinon `DEMO_CHILD`, sinon au terminal
+     la liste des enfants de la famille (ou un nouveau), sinon « Test ». Une app déjà
      reliée garde son enfant : pour en changer, « Libérer », `--uninstall`, puis relancer.
    - Variables : `ANDROID_SERIAL` (plusieurs téléphones), `API_PORT`, `DEMO_EMAIL`, `DEMO_PASSWORD`,
      `DEMO_CHILD`, `DEMO_PARENT_CODE`.
