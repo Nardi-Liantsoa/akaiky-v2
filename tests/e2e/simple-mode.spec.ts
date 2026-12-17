@@ -136,7 +136,7 @@ test('écran de réussite d’un téléphone en protection partielle : badge et 
     [`GET /api/children/${FY.id}/schedules`]: () => ({ body: [] })
   })
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
-  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'C’est fait, étape suivante' }).click()
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /^(Continuer \(|Tout est prêt|J’ai l’écran de bienvenue|Le lecteur de QR est ouvert)/ }).click()
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   phones = [PHONE]
   await expect(page.getByRole('heading', { name: 'Le téléphone de Fy est relié' })).toBeVisible({ timeout: 10000 })

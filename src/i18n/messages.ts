@@ -253,8 +253,56 @@ const fr = {
   pairing: {
     newPhoneButton: 'Relier un nouveau téléphone', live: { batteryLow: 'Batterie faible', lastSignalAgo: (ago: string) => `Dernier signal ${ago}`, alwaysReachable: 'Toujours joignable ?', signalReceived: 'signal reçu', offline: 'Hors ligne', lastSignal: 'Dernier signal', justNow: 'à l’instant', minutesAgo: (n: number): string => `il y a ${n} min`, noSignSince: 'Aucun signe depuis', d: 'j', h: 'h', min: 'min', lastSeen: (when: string): string => `Vu pour la dernière fois · ${when}`, retry: 'Réessayer de joindre', searching: 'Recherche du téléphone…', stillNothing: (time: string): string => `Toujours pas de réponse · essayé à ${time}`, lastAnswer: (when: string): string => `Dernière réponse : ${when}`, lastKnown: 'Dernier état connu', sim: 'SIM', days: 'Connexion · 12 derniers jours', legendBefore: 'pas encore relié', simSub: { ready: 'détectée', absent: 'non détectée', locked: 'code PIN', unknown: 'inconnue' }, locked: 'Verrouillé' },
     // Maquette « Configurer le téléphone — mobile » (NAR-289).
-    linkTitle: 'Relier son téléphone', about5: 'Environ 5 minutes', stepShort: ['Réinitialiser', 'Six touches', 'Scanner'], stepTags: ['Paramètres d’usine', 'Écran de bienvenue'], doneNext: 'C’est fait, étape suivante', prevStep: '‹ Étape précédente', afterLocked: 'Ensuite, il sera verrouillé : on n’en sort qu’avec votre code parent à 6 chiffres.',
-    progress: (n: number, total: number): string => `Étape ${n} sur ${total}`, duration: '≈ 5 min', stepTitles: ['Réinitialisez le téléphone', 'Touchez 6 fois l’écran', 'Scannez le QR code'], stepSubs: ['Remettez-le aux paramètres d’usine.', 'Sur l’écran de bienvenue, au même endroit.', 'Puis connectez le téléphone au Wi-Fi.'], waiting: 'En attente du téléphone…',
+    linkTitle: 'Relier son téléphone', about5: 'Protection complète · environ 15 minutes', stepShort: ['Préparer', 'Remettre à zéro', 'Six touches', 'Scanner'], prevStep: '‹ Étape précédente', afterLocked: 'Ensuite, il sera verrouillé : on n’en sort qu’avec votre code parent à 6 chiffres.',
+    progress: (n: number, total: number): string => `Étape ${n} sur ${total}`, duration: '≈ 15 min', stepTitles: ['Avant de commencer', 'Remettez le téléphone à zéro', 'Touchez 6 fois le même endroit', 'Scannez le QR code'], waiting: 'En attente du téléphone…',
+    // Maquette NAR-327 : préparer, remettre à zéro selon la marque, six touches, scanner et suivre ; aide à chaque étape.
+    prep: {
+      lead: (name: string): string => `Tout ce qui est sur le téléphone de ${name} sera effacé. Cochez au fur et à mesure.`,
+      items: [
+        { title: 'Photos et contacts sauvegardés', sub: 'Copiez ce que l’enfant veut garder : il n’y aura plus rien après.' },
+        { title: 'Compte Google retiré', sub: 'Réglages › Comptes › Google › Supprimer. Sinon le téléphone redemandera ce compte au redémarrage.' },
+        { title: 'Batterie à plus de 50 %', sub: 'Ou branché. La remise à zéro peut prendre 10 minutes.' },
+        { title: 'Nom et mot de passe du Wi-Fi', sub: 'Le téléphone en aura besoin pour télécharger Akaiky.' }
+      ],
+      next: (done: number, total: number): string => (done === total ? 'Tout est prêt, continuer' : `Continuer (${done} sur ${total} cochés)`)
+    },
+    reset: {
+      brandQuestion: 'Quelle marque ?', brandGroup: 'Marque du téléphone', onPhone: (name: string): string => `Sur le téléphone de ${name}`,
+      brands: {
+        samsung: { label: 'Samsung', path: ['Paramètres', 'Gestion globale', 'Réinitialiser', 'Réinitialiser toutes les données'] },
+        xiaomi: { label: 'Xiaomi · Redmi', path: ['Paramètres', 'À propos du téléphone', 'Réinitialisation d’usine', 'Effacer toutes les données'] },
+        tecno: { label: 'Tecno · Infinix', path: ['Paramètres', 'Système', 'Options de réinitialisation', 'Effacer toutes les données'] },
+        other: { label: 'Autre marque', path: ['Paramètres', 'Système', 'Réinitialiser', 'Effacer toutes les données'] }
+      },
+      search: 'Introuvable ? Dans les Paramètres, tapez « réinitialiser » dans la recherche.',
+      note: 'Le téléphone redémarre seul, puis affiche un écran de bienvenue. Ne choisissez rien sur cet écran.',
+      next: 'J’ai l’écran de bienvenue'
+    },
+    taps: {
+      lead: 'Sur l’écran de bienvenue, au milieu, avec un doigt. Rapidement, sans choisir la langue.',
+      welcome: 'Bienvenue', dontStart: 'Ne touchez pas « Commencer ».',
+      expectTitle: 'Ce que vous devez voir',
+      expect: 'Le téléphone ouvre un lecteur de QR code, ou demande d’abord un Wi-Fi pour le télécharger. Connectez-le, puis passez à l’étape 4.',
+      next: 'Le lecteur de QR est ouvert'
+    },
+    scanLead: (name: string): string => `Visez ce code avec le téléphone de ${name}, puis connectez-le au Wi-Fi s’il le demande.`,
+    track: {
+      title: (name: string): string => `Ce qui va se passer sur le téléphone de ${name}`,
+      stages: ['Code scanné, Wi-Fi connecté', 'Téléchargement d’Akaiky', 'Installation et verrouillage', 'Relié'],
+      subs: ['sur le téléphone', 'quelques secondes', '1 à 3 minutes', 'Akaiky s’ouvre sur son téléphone'],
+      hint: 'Cet écran passe tout seul à la suite dès que le téléphone est relié.'
+    },
+    help: {
+      open: 'Ça ne marche pas ?', title: 'Ça ne marche pas ?',
+      items: [
+        { q: 'Rien ne s’ouvre après les 6 touches', a: 'Revenez au tout premier écran (celui de la langue), puis touchez 6 fois au même endroit, rapidement. Le téléphone doit avoir Android 8 ou plus récent.' },
+        { q: 'Il demande l’ancien compte Google', a: 'Le compte n’avait pas été retiré. Entrez-le, retirez-le dans Réglages › Comptes, puis remettez le téléphone à zéro.' },
+        { q: '« Impossible de configurer l’appareil »', a: 'Le code a sans doute expiré ou le Wi-Fi a coupé. Remettez le téléphone à zéro, puis affichez un nouveau QR code.' },
+        { q: 'Le QR code a expiré', a: 'Il vaut 15 minutes. Touchez « Nouveau QR code » : l’ancien ne marche plus.' },
+        { q: 'Akaiky ne s’ouvre pas à la fin', a: 'Ouvrez Akaiky Enfant sur le téléphone dans les 15 minutes : il se relie tout seul.' }
+      ],
+      stuck: 'Toujours bloqué ? La protection partielle relie le téléphone sans le remettre à zéro ; vous pourrez passer en protection complète plus tard.'
+    },
     title: (name: string) => `Configurer le téléphone de ${name}`,
     // Téléphone relié (refonte NAR-267, maquette page 44).
     linkedTitle: (_name: string): string => 'Son téléphone', linkedOn: (date: string): string => `relié le ${date}`, online: 'En ligne', revokeThis: 'Retirer ce téléphone', revokeAsk: 'Retirer ce téléphone ? Vous ne recevrez plus ses alertes.', revokeYes: 'Oui, retirer', cancel: 'Annuler', newTitle: 'Nouveau téléphone ?',
@@ -1698,8 +1746,55 @@ const mg: Messages = {
   },
   pairing: {
     newPhoneButton: 'Ampifandraiso finday vaovao', live: { batteryLow: 'Lany ny bateria', lastSignalAgo: (ago: string) => `Famantarana farany ${ago}`, alwaysReachable: 'Azo antsoina foana ve ?', signalReceived: 'famantarana voaray', offline: 'Tsy an-tserasera', lastSignal: 'Famantarana farany', justNow: 'izao vao izao', minutesAgo: (n: number): string => `${n} min lasa izay`, noSignSince: 'Tsy nisy famantarana hatramin’ny', d: 'a', h: 'o', min: 'min', lastSeen: (when: string): string => `Hita farany · ${when}`, retry: 'Andramo indray ny hifandray', searching: 'Mitady ny finday…', stillNothing: (time: string): string => `Mbola tsy misy valiny · nandrana tamin’ny ${time}`, lastAnswer: (when: string): string => `Valiny farany : ${when}`, lastKnown: 'Toetra farany fantatra', sim: 'Karatra SIM', days: 'Fifandraisana · andro 12 farany', legendBefore: 'mbola tsy mifandray', simSub: { ready: 'hita', absent: 'tsy hita', locked: 'kaody PIN', unknown: 'tsy fantatra' }, locked: 'Mihidy' },
-    linkTitle: 'Ampifandraiso ny findainy', about5: 'Eo amin’ny 5 minitra eo', stepShort: ['Averina', 'Tsindry 6', 'Skanéo'], stepTags: ['Toetra niaviany', 'Efijery fandraisana'], doneNext: 'Vita, dingana manaraka', prevStep: '‹ Dingana teo aloha', afterLocked: 'Avy eo dia hihidy izy : ny kaody ray aman-dreny 6 isa ihany no hivoahana.',
-    progress: (n: number, total: number): string => `Dingana ${n} amin’ny ${total}`, duration: '≈ 5 min', stepTitles: ['Avereno ho toy ny vaovao ny finday', 'Kitiho in-6 ny efijery', 'Scanneo ny QR code'], stepSubs: ['Avereno amin’ny paramètres d’usine.', 'Eo amin’ny efijery fandraisana, amin’ny toerana iray ihany.', 'Avy eo ampifandraiso amin’ny Wi-Fi ny finday.'], waiting: 'Miandry ny finday…',
+    linkTitle: 'Ampifandraiso ny findainy', about5: 'Fiarovana feno · eo amin’ny 15 minitra eo', stepShort: ['Hiomana', 'Hamafa', 'Tsindry 6', 'Skanéo'], prevStep: '‹ Dingana teo aloha', afterLocked: 'Avy eo dia hihidy izy : ny kaody ray aman-dreny 6 isa ihany no hivoahana.',
+    progress: (n: number, total: number): string => `Dingana ${n} amin’ny ${total}`, duration: '≈ 15 min', stepTitles: ['Alohan’ny hanombohana', 'Avereno ho toy ny vaovao ny finday', 'Kitiho in-6 amin’ny toerana iray', 'Scanneo ny QR code'], waiting: 'Miandry ny finday…',
+    prep: {
+      lead: (name: string): string => `Ho voafafa avokoa izay rehetra ao amin’ny findain’i ${name}. Asio marika tsirairay.`,
+      items: [
+        { title: 'Voatahiry ny sary sy ny nomerao', sub: 'Adikao izay tian’ilay zaza hotehirizina : tsy hisy intsony izy ireo avy eo.' },
+        { title: 'Nesorina ny kaonty Google', sub: 'Paramètres › Kaonty › Google › Esory. Raha tsy izany dia hangatahin’ny finday indray io kaonty io rehefa miverina mandeha.' },
+        { title: 'Bateria mihoatra ny 50 %', sub: 'Na mifandray amin’ny herinaratra. Mety haharitra 10 minitra ny famafana.' },
+        { title: 'Anarana sy tenimiafin’ny Wi-Fi', sub: 'Ilain’ny finday izany hampidinana an’i Akaiky.' }
+      ],
+      next: (done: number, total: number): string => (done === total ? 'Vonona daholo, tohizo' : `Tohizo (${done} amin’ny ${total} voamarika)`)
+    },
+    reset: {
+      brandQuestion: 'Inona ny marika ?', brandGroup: 'Marika finday', onPhone: (name: string): string => `Ao amin’ny findain’i ${name}`,
+      brands: {
+        samsung: { label: 'Samsung', path: ['Paramètres', 'Gestion globale', 'Réinitialiser', 'Réinitialiser toutes les données'] },
+        xiaomi: { label: 'Xiaomi · Redmi', path: ['Paramètres', 'À propos du téléphone', 'Réinitialisation d’usine', 'Effacer toutes les données'] },
+        tecno: { label: 'Tecno · Infinix', path: ['Paramètres', 'Système', 'Options de réinitialisation', 'Effacer toutes les données'] },
+        other: { label: 'Marika hafa', path: ['Paramètres', 'Système', 'Réinitialiser', 'Effacer toutes les données'] }
+      },
+      search: 'Tsy hita ? Ao amin’ny Paramètres, soraty hoe « réinitialiser » ao amin’ny fikarohana.',
+      note: 'Miverina mandeha irery ny finday, avy eo miseho ny efijery fandraisana. Aza misafidy na inona na inona amin’io efijery io.',
+      next: 'Miseho ny efijery fandraisana'
+    },
+    taps: {
+      lead: 'Eo amin’ny efijery fandraisana, eo afovoany, rantsantanana iray. Haingana, tsy misafidy fiteny.',
+      welcome: 'Tongasoa', dontStart: 'Aza tsindriana ny « Commencer ».',
+      expectTitle: 'Izay tokony ho hitanao',
+      expect: 'Manokatra mpamaky QR code ny finday, na mangataka Wi-Fi aloha hampidinana azy. Ampifandraiso, avy eo mankanesa amin’ny dingana 4.',
+      next: 'Misokatra ny mpamaky QR'
+    },
+    scanLead: (name: string): string => `Tondroy amin’ity kaody ity ny findain’i ${name}, avy eo ampifandraiso amin’ny Wi-Fi raha mangataka izy.`,
+    track: {
+      title: (name: string): string => `Izay hitranga ao amin’ny findain’i ${name}`,
+      stages: ['Voaskanéo ny kaody, mifandray amin’ny Wi-Fi', 'Fampidinana an’i Akaiky', 'Fametrahana sy fanidiana', 'Mifandray'],
+      subs: ['ao amin’ny finday', 'segondra vitsivitsy', '1 hatramin’ny 3 minitra', 'Misokatra ao amin’ny findainy i Akaiky'],
+      hint: 'Mandroso irery ity efijery ity raha vao mifandray ny finday.'
+    },
+    help: {
+      open: 'Tsy mandeha ?', title: 'Tsy mandeha ?',
+      items: [
+        { q: 'Tsy misy misokatra aorian’ny tsindry 6', a: 'Miverena amin’ny efijery voalohany (ilay fiteny), avy eo kitiho in-6 haingana amin’ny toerana iray. Tsy maintsy Android 8 na vaovao kokoa ny finday.' },
+        { q: 'Mangataka ilay kaonty Google taloha izy', a: 'Tsy nesorina ilay kaonty. Ampidiro izy, esory ao amin’ny Paramètres › Kaonty, avy eo fafao indray ny finday.' },
+        { q: '« Impossible de configurer l’appareil »', a: 'Mety efa lany daty ny kaody na tapaka ny Wi-Fi. Fafao indray ny finday, avy eo asehoy QR code vaovao.' },
+        { q: 'Lany daty ny QR code', a: '15 minitra no faharetany. Tsindrio « QR code vaovao » : tsy mandeha intsony ilay taloha.' },
+        { q: 'Tsy misokatra i Akaiky amin’ny farany', a: 'Sokafy ao amin’ny finday ny Akaiky Enfant ao anatin’ny 15 minitra : mifandray irery izy.' }
+      ],
+      stuck: 'Mbola tsy mety ? Ny fiarovana ampahany dia mampifandray ny finday tsy mila mamafa azy ; afaka mivadika ho fiarovana feno ianao any aoriana.'
+    },
     title: (name: string) => `Handrindra ny findain’i ${name}`,
     linkedTitle: (_name: string) => 'Ny findainy', linkedOn: (date: string) => `nampifandraisina ny ${date}`, online: 'Mifandray',
     revokeThis: 'Esory ity finday ity', revokeAsk: 'Esorina ity finday ity ? Tsy handray ny fampitandremany intsony ianao.', revokeYes: 'Eny, esory', cancel: 'Aoka ihany', newTitle: 'Finday vaovao ?',
@@ -3060,8 +3155,55 @@ const en: Messages = {
   },
   pairing: {
     newPhoneButton: 'Link a new phone', live: { batteryLow: 'Low battery', lastSignalAgo: (ago: string) => `Last signal ${ago}`, alwaysReachable: 'Always reachable?', signalReceived: 'signal received', offline: 'Offline', lastSignal: 'Last signal', justNow: 'just now', minutesAgo: (n: number): string => `${n} min ago`, noSignSince: 'No sign for', d: 'd', h: 'h', min: 'min', lastSeen: (when: string): string => `Last seen · ${when}`, retry: 'Try reaching again', searching: 'Looking for the phone…', stillNothing: (time: string): string => `Still no answer · tried at ${time}`, lastAnswer: (when: string): string => `Last answer: ${when}`, lastKnown: 'Last known state', sim: 'SIM card', days: 'Connection · last 12 days', legendBefore: 'not linked yet', simSub: { ready: 'detected', absent: 'not detected', locked: 'PIN code', unknown: 'unknown' }, locked: 'Locked' },
-    linkTitle: 'Link their phone', about5: 'About 5 minutes', stepShort: ['Reset', 'Six taps', 'Scan'], stepTags: ['Factory settings', 'Welcome screen'], doneNext: 'Done, next step', prevStep: '‹ Previous step', afterLocked: 'Then it will be locked: only your 6-digit parent code gets out of it.',
-    progress: (n: number, total: number): string => `Step ${n} of ${total}`, duration: '≈ 5 min', stepTitles: ['Reset the phone', 'Tap the screen 6 times', 'Scan the QR code'], stepSubs: ['Restore its factory settings.', 'On the welcome screen, on the same spot.', 'Then connect the phone to Wi-Fi.'], waiting: 'Waiting for the phone…',
+    linkTitle: 'Link their phone', about5: 'Full protection · about 15 minutes', stepShort: ['Prepare', 'Reset', 'Six taps', 'Scan'], prevStep: '‹ Previous step', afterLocked: 'Then it will be locked: only your 6-digit parent code gets out of it.',
+    progress: (n: number, total: number): string => `Step ${n} of ${total}`, duration: '≈ 15 min', stepTitles: ['Before you start', 'Reset the phone', 'Tap the same spot 6 times', 'Scan the QR code'], waiting: 'Waiting for the phone…',
+    prep: {
+      lead: (name: string): string => `Everything on ${name}’s phone will be erased. Tick each item as you go.`,
+      items: [
+        { title: 'Photos and contacts backed up', sub: 'Copy what the child wants to keep: nothing will be left afterwards.' },
+        { title: 'Google account removed', sub: 'Settings › Accounts › Google › Remove. Otherwise the phone will ask for this account again after the reset.' },
+        { title: 'Battery above 50 %', sub: 'Or plugged in. The reset can take 10 minutes.' },
+        { title: 'Wi-Fi name and password', sub: 'The phone will need them to download Akaiky.' }
+      ],
+      next: (done: number, total: number): string => (done === total ? 'All set, continue' : `Continue (${done} of ${total} ticked)`)
+    },
+    reset: {
+      brandQuestion: 'Which brand?', brandGroup: 'Phone brand', onPhone: (name: string): string => `On ${name}’s phone`,
+      brands: {
+        samsung: { label: 'Samsung', path: ['Settings', 'General management', 'Reset', 'Factory data reset'] },
+        xiaomi: { label: 'Xiaomi · Redmi', path: ['Settings', 'About phone', 'Factory reset', 'Erase all data'] },
+        tecno: { label: 'Tecno · Infinix', path: ['Settings', 'System', 'Reset options', 'Erase all data'] },
+        other: { label: 'Other brand', path: ['Settings', 'System', 'Reset', 'Erase all data'] }
+      },
+      search: 'Can’t find it? In Settings, type “reset” in the search.',
+      note: 'The phone restarts on its own, then shows a welcome screen. Don’t choose anything on that screen.',
+      next: 'I see the welcome screen'
+    },
+    taps: {
+      lead: 'On the welcome screen, in the middle, with one finger. Quickly, without choosing the language.',
+      welcome: 'Welcome', dontStart: 'Don’t tap “Start”.',
+      expectTitle: 'What you should see',
+      expect: 'The phone opens a QR code reader, or first asks for Wi-Fi to download it. Connect it, then go to step 4.',
+      next: 'The QR reader is open'
+    },
+    scanLead: (name: string): string => `Point ${name}’s phone at this code, then connect it to Wi-Fi if it asks.`,
+    track: {
+      title: (name: string): string => `What will happen on ${name}’s phone`,
+      stages: ['Code scanned, Wi-Fi connected', 'Downloading Akaiky', 'Installing and locking', 'Linked'],
+      subs: ['on the phone', 'a few seconds', '1 to 3 minutes', 'Akaiky opens on their phone'],
+      hint: 'This screen moves on by itself as soon as the phone is linked.'
+    },
+    help: {
+      open: 'Not working?', title: 'Not working?',
+      items: [
+        { q: 'Nothing opens after the 6 taps', a: 'Go back to the very first screen (the language one), then tap 6 times on the same spot, quickly. The phone needs Android 8 or newer.' },
+        { q: 'It asks for the old Google account', a: 'The account had not been removed. Enter it, remove it in Settings › Accounts, then reset the phone again.' },
+        { q: '“Can’t set up device”', a: 'The code probably expired or the Wi-Fi dropped. Reset the phone, then show a new QR code.' },
+        { q: 'The QR code expired', a: 'It lasts 15 minutes. Tap “New QR code”: the old one no longer works.' },
+        { q: 'Akaiky doesn’t open at the end', a: 'Open Akaiky Enfant on the phone within 15 minutes: it links by itself.' }
+      ],
+      stuck: 'Still stuck? Partial protection links the phone without resetting it; you can switch to full protection later.'
+    },
     title: (name: string) => `Set up ${name}’s phone`,
     linkedTitle: (_name: string) => 'Their phone', linkedOn: (date: string) => `linked on ${date}`, online: 'Online',
     revokeThis: 'Remove this phone', revokeAsk: 'Remove this phone? You will no longer get its alerts.', revokeYes: 'Yes, remove', cancel: 'Cancel', newTitle: 'New phone?',

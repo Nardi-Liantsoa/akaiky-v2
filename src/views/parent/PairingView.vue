@@ -2,6 +2,9 @@
 import ChildAvatar from '../../components/parent/ChildAvatar.vue'
 import LinkedPhone from '../../components/parent/LinkedPhone.vue'
 import PairedSuccess from '../../components/parent/PairedSuccess.vue'
+import PairingHelp from '../../components/parent/PairingHelp.vue'
+import PairingPrep from '../../components/parent/PairingPrep.vue'
+import ResetGuide, { type Brand } from '../../components/parent/ResetGuide.vue'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import DrawnCheck from '../../components/ui/DrawnCheck.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -67,6 +70,7 @@ async function refreshDevices(quiet = false) {
       // Le QR vient de servir : il n'est plus valable, on le retire.
       justPaired.value = true
       pairingMode.value = false
+      helpOpen.value = false
       // Relevés de l'ancien téléphone (retiré par l'appairage) : jamais le mode du nouveau (NAR-318).
       status.value = []
       void loadStatus()
@@ -95,9 +99,13 @@ async function loadStatus() {
 }
 const statusOf = (id: string) => status.value.find((d) => d.id === id) ?? null
 // « Passer en protection complète » (NAR-318) : le parcours existant, réinitialisation puis QR, depuis l'étape 1.
-function toFullProtection() {
+// Aussi « Relier un autre téléphone » : chaque nouveau parcours repart de l'étape 1, rien de coché.
+function restartPairing() {
   justPaired.value = false
   setupStep.value = 1
+  prepDone.value = []
+  brand.value = 'samsung'
+  helpOpen.value = false
   pairingMode.value = true
 }
 // Dernier signe du téléphone : le plus récent du signal et de la requête. « En ligne » sous 20 minutes (le signal
@@ -105,10 +113,23 @@ function toFullProtection() {
 const statusTimer = setInterval(() => { now.value = Date.now(); if (linkedView.value) void loadStatus() }, 60_000)
 onBeforeUnmount(() => clearInterval(statusTimer))
 
-// Icônes des trois étapes : réinitialiser, toucher l'écran de bienvenue, scanner le QR.
-// Étape en cours (maquette) : la première tant que le QR n'est pas affiché, la troisième ensuite (scanner).
+// Quatre étapes (maquette NAR-327) : préparer, remettre à zéro, six touches, scanner.
+// Étape en cours : la première à l'ouverture, la dernière (scanner) dès qu'un QR est affiché.
+const STEPS = 4
 const setupStep = ref(1)
-watch(qr, (q) => { if (q) setupStep.value = 3 })
+watch(qr, (q) => { if (q) setupStep.value = STEPS })
+// Étape 1 : points cochés (gardés au retour à l'étape 1) ; étape 2 : marque choisie.
+const prepDone = ref<number[]>([])
+const brand = ref<Brand>('samsung')
+const nextLabel = computed(() => setupStep.value === 1 ? t.value.pairing.prep.next(prepDone.value.length, t.value.pairing.prep.items.length)
+  : setupStep.value === 2 ? t.value.pairing.reset.next : t.value.pairing.taps.next)
+// Aide « Ça ne marche pas ? » (maquette NAR-327) : feuille du bas, le focus revient au lien qui l'a ouverte.
+const helpOpen = ref(false)
+const helpOpener = ref<HTMLElement | null>(null)
+function openHelp(e: MouseEvent) {
+  helpOpener.value = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+  helpOpen.value = true
+}
 async function show() {
   if (busy.value) return
   busy.value = true
@@ -185,6 +206,9 @@ watch(childId, () => {
   devicesStatus.value = 'loading'
   pairingMode.value = false
   status.value = []
+  setupStep.value = 1
+  prepDone.value = []
+  helpOpen.value = false
   if (childId.value) { void refreshDevices(); void loadStatus() }
 }, { immediate: true })
 </script>
@@ -206,7 +230,7 @@ watch(childId, () => {
     <!-- Canvas « Encore plus loin », board G (NAR-311) : le téléphone vient d'être relié, un écran à part. -->
     <template v-else-if="linkedView && justPaired">
       <p class="visually-hidden" role="status">{{ t.pairing.paired }}</p>
-      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="toFullProtection" />
+      <PairedSuccess :child="child" :partial="devices.some((d) => isPartial(statusOf(d.id)))" @dismiss="justPaired = false" @full-protection="restartPairing" />
     </template>
     <template v-else-if="linkedView">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -214,7 +238,7 @@ watch(childId, () => {
       <LinkedPhone
         v-for="d in devices" :key="d.id" :child-id="childId" :device="d" :status="statusOf(d.id)" :busy="busy"
         :confirm-open="confirming.target.value?.id === d.id" @ask="confirming.ask(d, $event)" @cancel="confirming.close()"
-        @confirm="revoke" @pair-other="pairingMode = true" @reload="loadStatus"
+        @confirm="revoke" @pair-other="restartPairing" @reload="loadStatus"
       />
     </template>
     <template v-else>
@@ -225,27 +249,37 @@ watch(childId, () => {
            (titre et précision, l'étape en cours surlignée), le QR, la note en jaune, puis l'attente du téléphone. -->
       <!-- Canvas, board 28 (NAR-305) : un écran par étape, la barre en trois segments nommés, un dessin du téléphone,
            une consigne ; le QR code n'apparaît qu'à l'étape 3. -->
-      <ol class="segs" :aria-label="t.pairing.progress(setupStep, 3)">
+      <!-- Maquette NAR-327 : quatre étapes (préparer, remettre à zéro selon la marque, six touches, scanner), l'aide
+           « Ça ne marche pas ? » sous chacune, et après le scan ce qui va se passer sur le téléphone. -->
+      <ol class="segs" :aria-label="t.pairing.progress(setupStep, STEPS)">
         <li v-for="(l, i) in t.pairing.stepShort" :key="i" :class="{ done: i + 1 <= setupStep }" :aria-current="i + 1 === setupStep ? 'step' : undefined"><span class="seg-bar" aria-hidden="true" />{{ `${i + 1} · ${l}` }}</li>
       </ol>
-      <section v-if="setupStep < 3" class="card step-card">
-        <div class="art" aria-hidden="true">
-          <span class="art-phone">
-            <AppIcon :name="setupStep === 1 ? 'refresh' : 'smartphone'" :size="30" />
-            <span class="art-bar" />
-          </span>
-          <span class="art-tag">{{ t.pairing.stepTags[setupStep - 1] }}</span>
-        </div>
-        <h2 class="step-title">{{ t.pairing.stepTitles[setupStep - 1] }}</h2>
-        <p class="step-sub">{{ t.pairing.stepSubs[setupStep - 1] }}</p>
-      </section>
-      <p v-if="setupStep === 1" class="lock-box same"><AppIcon name="lock" :size="18" class="lock-ic" /><span>{{ t.pairing.afterLocked }}</span></p>
-      <AppButton v-if="setupStep < 3" block class="next" @click="setupStep++">{{ t.pairing.doneNext }}</AppButton>
+      <template v-if="setupStep === 1">
+        <PairingPrep v-model="prepDone" :name="child.firstName" />
+        <p class="lock-box same"><AppIcon name="lock" :size="18" class="lock-ic" /><span>{{ t.pairing.afterLocked }}</span></p>
+      </template>
+      <ResetGuide v-else-if="setupStep === 2" v-model="brand" :name="child.firstName" />
+      <template v-else-if="setupStep === 3">
+        <section class="card step-card">
+          <h2 class="step-title">{{ t.pairing.stepTitles[2] }}</h2>
+          <p class="step-sub">{{ t.pairing.taps.lead }}</p>
+          <div class="welcome" aria-hidden="true">
+            <span class="welcome-word">{{ t.pairing.taps.welcome }}</span>
+            <span class="welcome-line" />
+            <span class="target"><span class="target-dot">×6</span></span>
+            <span class="welcome-start" />
+          </div>
+          <p class="step-sub small">{{ t.pairing.taps.dontStart }}</p>
+        </section>
+        <p class="expect"><strong>{{ t.pairing.taps.expectTitle }}</strong>{{ t.pairing.taps.expect }}</p>
+      </template>
+      <AppButton v-if="setupStep < STEPS" block class="next" @click="setupStep++">{{ nextLabel }}</AppButton>
       <div v-else class="card qr-card">
-        <h2 class="step-title">{{ t.pairing.stepTitles[2] }}</h2>
+        <h2 class="step-title">{{ t.pairing.stepTitles[3] }}</h2>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="justPaired" class="ok" role="status"><DrawnCheck />{{ t.pairing.paired }}</p>
         <template v-if="qr">
+          <p class="step-sub">{{ t.pairing.scanLead(child.firstName) }}</p>
           <img :src="qr" width="280" height="280" :alt="t.pairing.qrLabel" />
           <p class="validity">{{ t.pairing.validity }}</p>
           <p class="countdown" aria-live="off">{{ left ? t.pairing.remaining(left) : '' }}</p>
@@ -256,12 +290,27 @@ watch(childId, () => {
           <AppIcon :name="expiresAt || justPaired ? 'refresh' : 'qr'" :size="20" />{{ expiresAt || justPaired ? t.pairing.renew : t.pairing.show }}
         </AppButton>
       </div>
+      <!-- Choix utilisateur (NAR-327) : app seule. Le serveur ne voit ni le scan ni le téléchargement : les étapes sont
+           décrites, jamais cochées ; seul « Relié » est constaté (le téléphone apparaît, écran de réussite). -->
+      <section v-if="qr && devicesStatus === 'ready'" class="card track">
+        <h2 class="track-title">{{ t.pairing.track.title(child.firstName) }}</h2>
+        <p class="track-wait" role="status"><span class="spinner" aria-hidden="true" />{{ t.pairing.waiting }}</p>
+        <ol class="track-list">
+          <li v-for="(s, i) in t.pairing.track.stages" :key="i">
+            <span class="track-n" aria-hidden="true">{{ i + 1 }}</span>
+            <span class="track-text"><strong>{{ s }}</strong><span class="sub">{{ t.pairing.track.subs[i] }}</span></span>
+          </li>
+        </ol>
+        <p class="help">{{ t.pairing.track.hint }}</p>
+      </section>
       <button v-if="setupStep > 1 && !qr" type="button" class="prev" @click="setupStep--">{{ t.pairing.prevStep }}</button>
+      <button type="button" class="help-link" @click="openHelp">{{ t.pairing.help.open }}</button>
+      <PairingHelp v-if="helpOpen" :opener="helpOpener" @close="helpOpen = false" />
 
-      <template v-if="setupStep === 3">
-      <h2 class="devices-title">{{ t.pairing.devices }}</h2>
+      <template v-if="setupStep === STEPS">
+      <h2 v-if="devices.length || !qr" class="devices-title">{{ t.pairing.devices }}</h2>
       <StatusBlock v-if="devicesStatus === 'error'" state="error" :text="t.pairing.loadError" @retry="refreshDevices()" />
-      <div v-else-if="devicesStatus === 'ready' && !devices.length" class="waiting">
+      <div v-else-if="devicesStatus === 'ready' && !devices.length && !qr" class="waiting">
         <span class="waiting-icon" aria-hidden="true"><AppIcon name="smartphone" :size="22" /></span>
         <span><strong>{{ t.pairing.waiting }}</strong><span class="sub">{{ t.pairing.none }}</span></span>
       </div>
@@ -289,7 +338,7 @@ watch(childId, () => {
 /* Canvas, board 28 (NAR-305). */
 .segs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0 0 14px;
   padding: 0;
@@ -324,47 +373,6 @@ watch(childId, () => {
   border-radius: 24px;
   text-align: center;
 }
-.art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 220px;
-  height: 170px;
-  border-radius: 20px;
-  background: var(--k-blue-soft, #e7eefb);
-}
-.art-phone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 86px;
-  height: 140px;
-  border-radius: 16px;
-  background: #1f2330;
-  color: #fff;
-}
-.art-phone :deep(svg) {
-  color: #fff !important;
-}
-.art-bar {
-  width: 44px;
-  height: 4px;
-  border-radius: 999px;
-  background: #3a3f4d;
-}
-.art-tag {
-  position: absolute;
-  top: 22px;
-  right: 18px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--k-card, #fff);
-  color: var(--k-blue-ink, #1f4fa3);
-  font-size: 12px;
-  font-weight: 900;
-}
 .step-title {
   margin: 0;
   font-size: 20px;
@@ -376,6 +384,153 @@ watch(childId, () => {
   font-size: 15px;
   font-weight: 700;
   line-height: 1.45;
+}
+.step-sub.small {
+  font-size: 13px;
+}
+/* Six touches (maquette NAR-327) : l'écran de bienvenue dessiné, la cible au milieu. */
+.welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 150px;
+  height: 236px;
+  padding-top: 44px;
+  border: 6px solid var(--ink);
+  border-radius: 26px;
+  background: var(--bg-child, #fff8ee);
+}
+.welcome-word {
+  font-size: 20px;
+  font-weight: 900;
+}
+.welcome-line,
+.welcome-start {
+  width: 90px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border, #e0dbd1);
+}
+.welcome-start {
+  position: absolute;
+  bottom: 16px;
+  height: 24px;
+}
+.target {
+  position: absolute;
+  top: 62%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  margin: -35px 0 0 -35px;
+  border: 3px dashed var(--call);
+  border-radius: 50%;
+}
+.target-dot {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--call);
+  color: var(--on-color, #fff);
+  font-size: 14px;
+  font-weight: 900;
+}
+.expect {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--tint-sky);
+  font-size: 14px;
+  line-height: 1.4;
+}
+/* Après le scan : ce qui va se passer sur le téléphone, décrit (jamais coché : le serveur ne le voit pas). */
+.track {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.track-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+}
+.track-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 800;
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border, #e0dbd1);
+  border-top-color: var(--call);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}
+.track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.track-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.track-n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--border-strong, #c9c3b8);
+  border-radius: 50%;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 900;
+}
+.track-text {
+  display: flex;
+  flex-direction: column;
+}
+.track-text .sub {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.help-link {
+  display: block;
+  margin: 6px auto 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--k-green-ink, #206b4a);
+  font: inherit;
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .next {
   min-height: 54px;

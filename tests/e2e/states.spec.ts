@@ -95,9 +95,8 @@ test('G · téléphone relié : écran de réussite, trois réglages à cocher, 
     [`POST /api/children/${kid.id}/pairing`]: () => ({ status: 201, body: { expiresAt: new Date(Date.now() + 15 * 60000).toISOString(), provisioning: { 'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': { 'akaiky.pairing': 'x'.repeat(43) } } } })
   })
   await page.goto(`/espace/enfant/${kid.id}/telephone`)
-  const next = page.getByRole('button', { name: 'C’est fait, étape suivante' })
-  await next.click()
-  await next.click()
+  const next = page.getByRole('button', { name: /^(Continuer \(|Tout est prêt|J’ai l’écran de bienvenue|Le lecteur de QR est ouvert)/ })
+  for (let i = 0; i < 3; i++) await next.click()
   await page.getByRole('button', { name: 'Afficher le QR code' }).click()
   phones = [{ id: DEVICE_ID, model: 'Pixel 3a', osVersion: '14', appVersion: '1.0', createdAt: new Date().toISOString(), lastSeenAt: new Date().toISOString() }]
   await expect(page.getByRole('heading', { name: 'Le téléphone de Fy est relié' })).toBeVisible({ timeout: 10000 })

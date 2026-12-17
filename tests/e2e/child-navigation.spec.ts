@@ -186,7 +186,7 @@ test('Relier son téléphone : « ‹ Accueil » en tête, plus d’« Annuler �
   await page.getByRole('link', { name: 'Relier le téléphone de Fy' }).click()
   // Board 28 (NAR-305) : « Relier son téléphone », un écran par étape, la première d'abord.
   await expect(page.getByRole('heading', { name: 'Relier son téléphone' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'C’est fait, étape suivante' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continuer (0 sur 4 cochés)' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Annuler' })).toHaveCount(0)
   const back = page.getByRole('link', { name: 'Retour à l’accueil' })
   const box = await back.boundingBox()
