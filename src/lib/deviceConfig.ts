@@ -117,6 +117,4 @@ export function createConfigSync({ session, store }: { session: DeviceSession, s
     }
   }
 }
-
-export type ConfigSyncApi = ReturnType<typeof createConfigSync>
 export const isLost = (e: unknown) => e instanceof DeviceError && e.status === 401

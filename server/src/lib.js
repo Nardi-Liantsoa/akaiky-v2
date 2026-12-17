@@ -25,22 +25,6 @@ export function emailAddress(v) {
   return e
 }
 
-export function isoDate(value, field) {
-  if (value === null || value === '') return null
-  if (typeof value !== 'string' || value.length > 40 || Number.isNaN(Date.parse(value))) throw new HttpError(400, `${field} : date invalide.`)
-  return new Date(value).toISOString()
-}
-
-// Liens affichés aux utilisateurs : http(s) seulement — jamais javascript:, data:…
-export function safeUrl(value, field) {
-  if (value === null || value === '') return ''
-  if (typeof value !== 'string' || value.length > 2000) throw new HttpError(400, `${field} invalide.`)
-  let u
-  try { u = new URL(value) } catch { throw new HttpError(400, `${field} : adresse invalide.`) }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new HttpError(400, `${field} : http(s) uniquement.`)
-  return u.toString()
-}
-
 // Corps attendu : un objet dont chaque clé est connue. Un champ inconnu est un
 // 400, jamais un champ ignoré en silence (parade à l'affectation de masse).
 export function body(req, allowed) {
