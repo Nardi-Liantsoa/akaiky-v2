@@ -113,6 +113,8 @@ object BackgroundStatus {
         ensureReceivers(context)
         schedulePeriodic(context)
         enqueueNow(context)
+        // Mode simple (NAR-319) : service permanent et ping de 30 s, protection partielle seulement.
+        ProtectionService.sync(context)
         true
     }
 
@@ -127,6 +129,9 @@ object BackgroundStatus {
         val wm = WorkManager.getInstance(context)
         wm.cancelUniqueWork(PERIODIC)
         wm.cancelUniqueWork(EVENT)
+        // Plus de ping ni d'alerte de contournement (NAR-319).
+        ProtectionService.stop(context)
+        EscapeReporter.clear(context)
     })
 
     fun schedulePeriodic(context: Context) {
@@ -146,7 +151,8 @@ object BackgroundStatus {
 
     fun read(context: Context): StatusSnapshot {
         val battery = DeviceSignals.battery(context)
-        return BackgroundStatusPolicy.snapshot(battery.pct, battery.charging, DeviceSignals.network(context), DeviceSignals.simState(context), DeviceSignals.details(context))
+        val protection = try { Protection.mode(context) } catch (e: Exception) { null }
+        return BackgroundStatusPolicy.snapshot(battery.pct, battery.charging, DeviceSignals.network(context), DeviceSignals.simState(context), DeviceSignals.details(context), protection)
     }
 
     /**

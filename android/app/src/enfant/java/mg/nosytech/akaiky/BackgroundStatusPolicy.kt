@@ -2,13 +2,17 @@ package mg.nosytech.akaiky
 
 import org.json.JSONObject
 
-/** Relevé envoyé au serveur (vocabulaire de server/src/device-status.js) ; `details` : NAR-313. */
+/**
+ * Relevé envoyé au serveur (vocabulaire de server/src/device-status.js) ; `details` : NAR-313 ;
+ * `protection` : `full` (Device Owner) ou `partial` (mode simple, NAR-319), null = inconnu (non envoyé).
+ */
 data class StatusSnapshot(
     val batteryPct: Int?,
     val charging: Boolean?,
     val network: String,
     val simState: String,
-    val details: PhoneDetails = PhoneDetails()
+    val details: PhoneDetails = PhoneDetails(),
+    val protection: String? = null
 )
 
 /** Dernier signal accepté par le serveur. */
@@ -48,17 +52,27 @@ object BackgroundStatusPolicy {
     const val DUE_MS = EVERY_MS - 2 * 60_000L
     const val SIM_DEBOUNCE_MS = 2 * 60_000L
     const val BATTERY_LOW = 15
+    /** Ping du mode simple (NAR-319) : toutes les 30 s, en protection partielle seulement. */
+    const val PING_EVERY_MS = 30_000L
+    private val PROTECTIONS = setOf("full", "partial")
     private val NETWORKS = setOf("wifi", "mobile", "none", "unknown")
     private val SIM_STATES = setOf("ready", "absent", "locked", "unknown")
 
     /** Relevé natif → corps du serveur. « other » (Ethernet, VPN) compté avec le Wi-Fi, comme l'écran. */
-    fun snapshot(batteryPct: Int?, charging: Boolean?, network: String, simState: String, details: PhoneDetails = PhoneDetails()) = StatusSnapshot(
+    fun snapshot(batteryPct: Int?, charging: Boolean?, network: String, simState: String, details: PhoneDetails = PhoneDetails(), protection: String? = null) = StatusSnapshot(
         batteryPct?.takeIf { it in 0..100 },
         charging,
         when (network) { "cellular" -> "mobile"; "none" -> "none"; "wifi", "other" -> "wifi"; else -> "unknown" },
         if (simState in SIM_STATES) simState else "unknown",
-        details
+        details,
+        protection?.takeIf { it in PROTECTIONS }
     )
+
+    /**
+     * Rythme du ping (NAR-319) : 30 s en protection partielle (le serveur alerte au bout de 2 min sans
+     * ping) ; null en Device Owner ou inconnu : ni ping ni service permanent, le signal de 15 min suffit.
+     */
+    fun pingEveryMs(protection: String?): Long? = if (protection == "partial") PING_EVERY_MS else null
 
     /**
      * États dont chaque changement part tout de suite (NAR-313, décision du 11/12/2026) : mode de
@@ -72,7 +86,9 @@ object BackgroundStatusPolicy {
         "wifi" to s.network.takeIf { it != "unknown" }?.let { (it == "wifi").toString() },
         "plugged" to s.charging?.toString(),
         "powerSaver" to s.details.powerSaver?.toString(),
-        "location" to s.details.locationEnabled?.toString()
+        "location" to s.details.locationEnabled?.toString(),
+        // NAR-319 : passage en protection partielle ou complète, dit au serveur tout de suite.
+        "protection" to s.protection
     )
 
     /**
@@ -148,13 +164,17 @@ object BackgroundStatusPolicy {
     fun shouldSend(last: SentStatus?, pending: PendingStatus, now: Long): Boolean =
         pending.event || due(last, pending.status, now)
 
-    /** Corps de POST /api/device/heartbeat : les quatre champs, les relevés détaillés (NAR-313) et `background: true`. */
+    /**
+     * Corps de POST /api/device/heartbeat : les quatre champs, les relevés détaillés (NAR-313),
+     * `background: true` et `protection` s'il est connu (NAR-319 ; serveur NAR-316 exigé).
+     */
     fun payload(s: StatusSnapshot): JSONObject = PhoneDetailsPolicy.putInto(JSONObject()
         .put("batteryPct", s.batteryPct ?: JSONObject.NULL)
         .put("charging", s.charging ?: JSONObject.NULL)
         .put("network", if (s.network in NETWORKS) s.network else "unknown")
         .put("simState", if (s.simState in SIM_STATES) s.simState else "unknown"), s.details)
         .put("background", true)
+        .apply { s.protection?.takeIf { it in PROTECTIONS }?.let { put("protection", it) } }
 
     fun encode(s: StatusSnapshot): String = JSONObject()
         .put("b", s.batteryPct ?: JSONObject.NULL)
@@ -162,6 +182,7 @@ object BackgroundStatusPolicy {
         .put("n", s.network)
         .put("s", s.simState)
         .put("x", PhoneDetailsPolicy.putInto(JSONObject(), s.details))
+        .apply { s.protection?.let { put("p", it) } }
         .toString()
 
     fun encodeSim(m: SimMemory): String = JSONObject()
@@ -189,7 +210,9 @@ object BackgroundStatusPolicy {
                 o.getString("n"),
                 o.getString("s"),
                 // Relevé gardé par une version antérieure : sans détails.
-                PhoneDetailsPolicy.read(o.optJSONObject("x"))
+                PhoneDetailsPolicy.read(o.optJSONObject("x")),
+                // Relevé gardé avant NAR-319 : protection inconnue.
+                o.optString("p", "").takeIf { it in PROTECTIONS }
             )
         }
     } catch (e: Exception) {

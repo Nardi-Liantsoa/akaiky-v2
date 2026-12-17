@@ -216,12 +216,16 @@ class CallPlugin : Plugin() {
             return
         }
         val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(intent)
-            call.resolve()
-        } catch (e: Exception) {
-            // Pas de composeur (désactivé, absent) : refus propre, jamais un plantage.
-            call.reject("Composeur indisponible.", "no_dialer")
+        // Mode simple (NAR-317) : le composeur est refusé tant que l'app est épinglée ; elle se
+        // désépingle d'abord (sortie des secours, 2 min), aussitôt sinon.
+        Kiosk.exitForCall(context, KioskPolicy.Exit.EMERGENCY) {
+            try {
+                context.startActivity(intent)
+                call.resolve()
+            } catch (e: Exception) {
+                // Pas de composeur (désactivé, absent) : refus propre, jamais un plantage.
+                call.reject("Composeur indisponible.", "no_dialer")
+            }
         }
     }
 
@@ -276,6 +280,23 @@ class CallPlugin : Plugin() {
     }
 
     private fun startCall(call: PluginCall, number: String) {
+        // Mode simple (NAR-317, essai NAR-315) : jamais ACTION_CALL pendant l'épinglage (refusé par
+        // Android). L'app se désépingle (l'écran d'appel s'affiche), puis l'appel part par Telecom,
+        // qui passe aussi par le filtre des appels sortants.
+        if (Kiosk.needsCallExit(context)) {
+            Kiosk.exitForCall(context, KioskPolicy.Exit.CALL) {
+                try {
+                    context.getSystemService(android.telecom.TelecomManager::class.java)
+                        .placeCall(Uri.fromParts("tel", number, null), android.os.Bundle())
+                    call.resolve()
+                } catch (e: SecurityException) {
+                    call.reject("Permission d'appel refusée.", "permission_denied")
+                } catch (e: Exception) {
+                    call.reject("Appel impossible.", "call_failed")
+                }
+            }
+            return
+        }
         val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(intent)

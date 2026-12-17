@@ -2,7 +2,10 @@
 <!-- Le verrou (NAR-167) passe par les droits de Device Owner (lock task, restrictions), qui ne se
      déclarent pas ici. Seule exception : les fonctions de l'écran de verrouillage du téléphone
      (caméra, widgets, raccourcis ; NAR-215), que setKeyguardDisabledFeatures refuse sans cette
-     politique. Un téléphone déjà provisionné la relit au redémarrage suivant la mise à jour. -->
+     politique. Un téléphone déjà provisionné la relit au redémarrage suivant la mise à jour.
+     Mode simple (NAR-317) : le même receveur est activé en administrateur d'appareil « ancien mode »
+     (ACTION_ADD_DEVICE_ADMIN) ; actif, il suffit à empêcher la désinstallation directe, aucune
+     politique de plus n'est utilisée. -->
 <device-admin>
     <uses-policies>
         <disable-keyguard-features />

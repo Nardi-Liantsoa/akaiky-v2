@@ -10,7 +10,12 @@ export interface AkaikyBackgroundPlugin {
   // Rendu une fois l'arrêt fait : plus aucun signal ne part.
   stopBackgroundStatus(): Promise<void>
   // `needsToken` : jeton refusé (401, surveillance arrêtée) ou illisible : en émettre un autre.
-  status(): Promise<{ enabled: boolean, needsToken: boolean }>
+  // `protection` (NAR-319) : `full` en Device Owner, `partial` sinon (service permanent et ping de 30 s) ;
+  // coque antérieure : absent.
+  status(): Promise<{ enabled: boolean, needsToken: boolean, protection?: 'full' | 'partial' }>
+  // Textes de la notification permanente du mode simple (NAR-319), dans la langue de l'enfant.
+  // Coque antérieure : rejet.
+  setProtectionNotice(options: { title: string, text: string, channel: string }): Promise<void>
 }
 
 export const AkaikyBackground = registerPlugin<AkaikyBackgroundPlugin>('AkaikyBackground')

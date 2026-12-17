@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AkaikyKioskPlugin, KioskStatus } from '../native/kiosk'
-import { armKiosk, isUnlocked, kiosk, lockNow, unlockKiosk, useKioskPlugin } from './useKiosk'
+import { armKiosk, isUnlocked, kiosk, lockNow, pinPhone, unlockKiosk, useKioskPlugin } from './useKiosk'
 
 // Natif simulé : fenêtre de sortie bornée à 15 min, comme KioskPolicy.
 function fakeKiosk() {
@@ -18,7 +18,12 @@ function fakeKiosk() {
     applyAllowedApps: vi.fn(async ({ packages }: { packages: string[] }) => ({ deviceOwner: true, armed: true, allowed: packages, hidden: 0 })),
     launchApp: vi.fn(async () => {}),
     bringToFront: vi.fn(async () => ({ brought: false })),
-    refresh: vi.fn(async () => status())
+    refresh: vi.fn(async () => status()),
+    isActive: vi.fn(async () => ({ ...status(), active: true })),
+    pin: vi.fn(async () => ({ ...status(), pinned: true })),
+    openPinningSettings: vi.fn(async () => {}),
+    protection: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true })),
+    openProtectionStep: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true }))
   } satisfies AkaikyKioskPlugin
   return p
 }
@@ -55,5 +60,16 @@ describe('useKiosk', () => {
     useKioskPlugin(null)
     expect(await unlockKiosk()).toBeNull()
     expect(kiosk.status).toBeNull()
+    expect(await pinPhone()).toBe(false)
+  })
+
+  it('mode simple : épinglage en un appui, état natif repris', async () => {
+    const p = fakeKiosk()
+    useKioskPlugin(p)
+    expect(await pinPhone()).toBe(true)
+    expect(kiosk.status?.armed).toBe(true)
+    p.pin.mockResolvedValueOnce({ deviceOwner: false, armed: false, locked: false, pinned: false })
+    expect(await pinPhone()).toBe(false)
+    expect(kiosk.status?.armed).toBe(false)
   })
 })

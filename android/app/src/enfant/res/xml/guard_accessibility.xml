@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Garde du verrou (NAR-261) : seul le changement de fenêtre (paquet, classe) est lu, jamais le
-     contenu de l'écran ; aucun geste ni saisie. -->
+<!-- Garde du verrou (NAR-261) : le changement de fenêtre (paquet, classe) est lu ; aucune saisie.
+     Mode simple (NAR-317) : canRetrieveWindowContent et flagRetrieveInteractiveWindows pour trouver
+     le bouton « OK » de la boîte « Épingler l'application ? » de l'interface système (seule boîte dont
+     le contenu est lu, dans les 5 s qui suivent un épinglage demandé par l'app), et le texte de la
+     boîte « mode sans échec ». flagReportViewIds : bouton cherché par son identifiant. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
     android:notificationTimeout="100"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:description="@string/guard_description" />
