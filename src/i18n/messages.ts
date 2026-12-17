@@ -1063,9 +1063,9 @@ const fr = {
         permsOld: 'Appels et SMS',
         chips: { home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Toujours autoriser', filter: 'Définir par défaut', battery: 'Autoriser' },
         buttons: {
-          home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Autoriser', location29: 'Toujours autoriser',
+          home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Autoriser', location29: 'Seulement si l’appli est en cours d’utilisation',
           location30: 'Lorsque l’appli est utilisée', background: 'Toujours autoriser', screening: 'Définir par défaut',
-          redirection: 'Définir par défaut', battery: 'Autoriser', setDefault: 'Définir par défaut', back: 'Retour'
+          redirection: 'Définir par défaut', battery: 'Autoriser', batteryList: 'Ne pas optimiser', setDefault: 'Définir par défaut', back: 'Retour'
         },
         start: 'Tout configurer',
         pinNow: 'Épingler maintenant',
@@ -2673,9 +2673,9 @@ const mg: Messages = {
         permsOld: 'Antso sy SMS',
         chips: { home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela foana', filter: 'Ataovy ho fototra', battery: 'Avela' },
         buttons: {
-          home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Avela foana',
+          home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Rehefa ampiasaina ny app ihany',
           location30: 'Rehefa ampiasaina ny app', background: 'Avela foana', screening: 'Ataovy ho fototra',
-          redirection: 'Ataovy ho fototra', battery: 'Avela', setDefault: 'Ataovy ho fototra', back: 'Hiverina'
+          redirection: 'Ataovy ho fototra', battery: 'Avela', batteryList: 'Ne pas optimiser', setDefault: 'Ataovy ho fototra', back: 'Hiverina'
         },
         start: 'Amboary daholo',
         pinNow: 'Apetaho izao',
@@ -4251,9 +4251,9 @@ const en: Messages = {
         permsOld: 'Calls and SMS',
         chips: { home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow all the time', filter: 'Set as default', battery: 'Allow' },
         buttons: {
-          home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow', location29: 'Allow all the time',
+          home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow', location29: 'Allow only while using the app',
           location30: 'While using the app', background: 'Allow all the time', screening: 'Set as default',
-          redirection: 'Set as default', battery: 'Allow', setDefault: 'Set as default', back: 'Back'
+          redirection: 'Set as default', battery: 'Allow', batteryList: 'Don’t optimize', setDefault: 'Set as default', back: 'Back'
         },
         start: 'Set up everything',
         pinNow: 'Pin now',

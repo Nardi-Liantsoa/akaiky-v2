@@ -64,4 +64,20 @@ object ProtectionQueue {
             else -> null
         }
     }
+
+    /** Fenêtres que la file peut ouvrir (noms d'action), pour relire celles déjà ouvertes avant un relancement. */
+    val ACTIONS = setOf("home", "admin", "perms", "location", "background", "screening", "redirection", "battery", "backgroundPage")
+
+    fun parseAsked(raw: String?): Set<String> = raw?.split(",")?.filter { it in ACTIONS }?.toSet() ?: emptySet()
+    fun formatAsked(asked: Set<String>): String = asked.filter { it in ACTIONS }.joinToString(",")
+
+    /**
+     * Revue du 17/12/2026 : une nouvelle instance de l'app ne ferme l'ancienne que si elle vient de
+     * l'écran d'accueil accordé pendant « Tout configurer » (marqueur posé juste avant d'ouvrir sa fenêtre).
+     * Jamais sur un simple toucher de notification (Android lance alors aussi une seconde instance), et
+     * jamais pendant un SOS : l'ancienne porte le SOS en ligne (alerte, positions).
+     */
+    fun closeOtherOnLoad(otherLive: Boolean, relaunchMarked: Boolean, sosActive: Boolean): Boolean =
+        otherLive && relaunchMarked && !sosActive
 }
+

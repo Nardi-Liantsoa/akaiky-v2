@@ -58,9 +58,14 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
     w.androidBridge = { postMessage() {} }
     w.Capacitor = {
       PluginHeaders: headers,
-      nativeCallback: () => 'cb',
+      // Ordre des appels natifs (abonnements compris) : `nativeLog`.
+      nativeCallback: (plugin: string, method: string, o: { eventName?: string } = {}) => {
+        ;((w.nativeLog ??= []) as string[]).push(`${plugin}.${method}${o?.eventName ? `:${o.eventName}` : ''}`)
+        return 'cb'
+      },
       nativePromise: async (plugin: string, method: string, o: Record<string, string> = {}) => {
         const key = `${plugin}.${method}`
+        ;((w.nativeLog ??= []) as string[]).push(`${key}${method === 'addListener' && o.eventName ? `:${o.eventName}` : ''}`)
         if (method === 'addListener') return 'cb'
         switch (key) {
           case 'App.getInfo': return { id: 'mg.nosytech.akaiky.enfant', name: 'Akaiky Enfant', build: '1', version: '1.0.0' }
@@ -80,9 +85,13 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
             calls.push(o)
             const run = s.configure?.shift()
             if (!run) throw new Error('unexpected configureAll')
+            if (!s.protection?.guard) throw new Error('guard')
+            // Comme le natif : reprise et « Refaire » gardent l'heure de départ et cumulent les touchers.
+            const opts = o as unknown as { resume?: boolean, startedAt?: number, touches?: number }
+            const kept = opts.resume ? s.protection.configureRun as { startedAt: number, touches: number } | undefined : opts.startedAt ? { startedAt: opts.startedAt, touches: opts.touches ?? 0 } : undefined
             s.protection = { ...s.protection, ...run.after }
             if (run.screening) s.screening = run.screening
-            return { ...s.kiosk, ...s.protection, items: run.items, touches: run.touches, startedAt: Date.now() - 52_000 }
+            return { ...s.kiosk, ...s.protection, items: run.items, touches: (kept?.touches ?? 0) + run.touches, startedAt: kept?.startedAt ?? Date.now() - 52_000 }
           }
           case 'AkaikyKiosk.pin': {
             ;(window as unknown as { pins: number }).pins = ((window as unknown as { pins?: number }).pins ?? 0) + 1
@@ -712,8 +721,11 @@ test('« Tout configurer » : position refusée, bilan, « Refaire » ne rouvre 
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/q3-bilan.png`, fullPage: true })
   await sheet.getByRole('button', { name: 'Refaire « Position »' }).click()
   await expect(sheet.locator('.q-success h2')).toHaveText('Téléphone protégé')
-  expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{}, { items: ['location'] }])
-  await expect(sheet.locator('.q-stat')).toContainText('17 touchers')
+  // « Refaire » garde l'heure de départ et les touchers du passage d'origine (revue du 17/12/2026).
+  const calls = await page.evaluate(() => (window as unknown as { configureCalls: Record<string, unknown>[] }).configureCalls)
+  expect(calls[0]).toEqual({})
+  expect(calls[1]).toEqual({ items: ['location'], startedAt: expect.any(Number), touches: 13 })
+  await expect(sheet.locator('.q-stat')).toHaveText(/^Fait en 5\d s · 17 touchers$/)
 })
 
 test('« Tout configurer » interrompu par le relancement de l’app (écran d’accueil accordé) : il reprend seul', async ({ page }) => {
@@ -727,6 +739,32 @@ test('« Tout configurer » interrompu par le relancement de l’app (écran d�
   // Rouvert sans rien toucher, puis épinglé : « Téléphone protégé ».
   await expect(page.locator('.protect .q-success h2')).toHaveText('Téléphone protégé')
   expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{ resume: true }])
+  // Heure de départ et touchers d'avant le relancement : 3 + 12 + le bouton.
+  await expect(page.locator('.protect .q-stat')).toHaveText(/^Fait en (19|2\d) s · 16 touchers$/)
+  // Écoute du déroulé posée avant la reprise : la première fenêtre annoncée n'est jamais perdue (revue du 17/12/2026).
+  const log = await page.evaluate(() => (window as unknown as { nativeLog: string[] }).nativeLog)
+  const listen = log.indexOf('AkaikyKiosk.addListener:protectionProgress')
+  expect(listen).toBeGreaterThanOrEqual(0)
+  expect(listen).toBeLessThan(log.indexOf('AkaikyKiosk.configureAll'))
+})
+
+test('« Tout configurer » : grisé tant que la protection des réglages n’est pas faite, sans épinglage d’office', async ({ page }) => {
+  await openChild(page, {
+    kiosk: PARTIAL,
+    screening: ROLES_OFF,
+    // Passage interrompu gardé, mais garde coupée : rien ne reprend seul.
+    protection: { ...QUICK, guard: false, restricted: false, configureRun: { startedAt: Date.now() - 20_000, touches: 3 } },
+    pinned: true,
+    configure: [{ items: ITEMS.map((id) => ({ id, done: true })), touches: 12, after: ALL_DONE }]
+  })
+  // L'écran se rouvre pour le passage gardé, mais n'enchaîne rien.
+  const sheet = page.locator('.protect')
+  await expect(sheet.locator('.q-list li')).toHaveCount(6)
+  await expect(sheet.getByRole('button', { name: 'Tout configurer' })).toBeDisabled()
+  // Le minimum d'« Épingler maintenant » reste le seul code parent (décision du 17/12/2026).
+  await expect(sheet.getByRole('button', { name: 'Épingler maintenant' })).toBeEnabled()
+  expect(await page.evaluate(() => (window as unknown as { configureCalls?: unknown[] }).configureCalls)).toBeUndefined()
+  expect(await page.evaluate(() => (window as unknown as { pins?: number }).pins)).toBeUndefined()
 })
 
 test('« Tout configurer » : protection des réglages à faire d’abord ; étape par étape et retour', async ({ page }) => {

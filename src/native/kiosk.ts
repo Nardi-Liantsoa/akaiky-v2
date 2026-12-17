@@ -47,6 +47,9 @@ export interface ProtectionState extends KioskStatus {
   // Passage interrompu par le relancement de l'app (écran d'accueil accordé : Android en lance une
   // nouvelle instance) : à reprendre par `configureAll({ resume: true })`. Heure de départ (ms), touchers.
   configureRun?: { startedAt: number, touches: number }
+  // Rôles d'appel qu'Android peut accorder (`RoleManager.isRoleAvailable`), même test que la file de
+  // « Tout configurer » (revue du 17/12/2026) ; coque antérieure : absent.
+  filterRoles?: { screening: boolean, redirection: boolean }
 }
 
 // « Tout configurer » (NAR-335) : réglages enchaînés par le natif, dans cet ordre. `filter` seulement
@@ -55,7 +58,10 @@ export type ConfigItemId = 'home' | 'admin' | 'perms' | 'location' | 'filter' | 
 // Fenêtre ouverte : `location` la boîte de la position, `background` « toujours », `screening` et
 // `redirection` les deux rôles d'appel.
 export type ConfigAction = 'home' | 'admin' | 'perms' | 'location' | 'background' | 'screening' | 'redirection' | 'battery'
-export interface ConfigProgress { item: ConfigItemId, action: ConfigAction, index: number, total: number }
+// Forme de la fenêtre ouverte quand elle diffère de la boîte habituelle : `list`, page de liste (lanceurs
+// avant Android 10, batterie quand la boîte n'existe pas). Coque antérieure : absent.
+export type ConfigVariant = 'list'
+export interface ConfigProgress { item: ConfigItemId, action: ConfigAction, index: number, total: number, variant?: ConfigVariant }
 // Bilan relu à la fin : chaque réglage de ce téléphone, fait ou non ; touchers demandés par les fenêtres
 // d'Android (estimation du natif : deux par rôle, une boîte par groupe de permissions…).
 export interface ConfigResult extends ProtectionState { items: { id: ConfigItemId, done: boolean }[], touches: number, startedAt: number }
@@ -103,7 +109,8 @@ export interface AkaikyKioskPlugin {
   openProtectionStep(options: { step: ProtectionStepId, group?: PermGroup }): Promise<ProtectionState>
   // « Tout configurer » (NAR-335) : ouvre les fenêtres d'Android l'une après l'autre, réglages faits
   // sautés, un refus passe au suivant ; `items` : ces réglages seulement (« Refaire »). Refusé verrou posé.
-  configureAll(options?: { items?: ConfigItemId[], resume?: boolean }): Promise<ConfigResult>
+  // `startedAt`/`touches` (« Refaire ») : heure de départ et touchers du passage d'origine, gardés.
+  configureAll(options?: { items?: ConfigItemId[], resume?: boolean, startedAt?: number, touches?: number }): Promise<ConfigResult>
   cancelConfigureAll(): Promise<void>
   addListener(event: 'protectionProgress', listener: (p: ConfigProgress) => void): Promise<PluginListenerHandle>
 }

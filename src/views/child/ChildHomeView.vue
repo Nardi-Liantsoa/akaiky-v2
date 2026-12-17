@@ -851,6 +851,12 @@ watch(() => !!protection.value?.configureRun && canProtect.value, (resume) => { 
 // « Tout configurer » réussi (NAR-335) : l'écran « Téléphone protégé » reste après l'épinglage, jusqu'à « Terminer ».
 const protectHold = ref(false)
 watch(canProtect, (can) => { if (!can && !protectHold.value) protectOpen.value = false })
+// Téléphone plus appairé (retiré, session perdue) : rien ne retient l'écran (revue du 17/12/2026).
+watch(() => state.value.kind === 'paired', (p) => {
+  if (p) return
+  protectHold.value = false
+  protectOpen.value = false
+})
 function closeProtect() {
   protectOpen.value = false
   protectHold.value = false

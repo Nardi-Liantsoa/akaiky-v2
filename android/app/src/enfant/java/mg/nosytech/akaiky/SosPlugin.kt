@@ -42,13 +42,19 @@ class SosPlugin : Plugin() {
         }
     }
 
+    // Écoute posée par CETTE instance : une instance plus récente de l'app pose la sienne (revue du 17/12/2026).
+    private var sosListener: ((org.json.JSONObject) -> Unit)? = null
+
     override fun load() {
-        SosRun.listener = { state -> notifyListeners("sosUpdate", JSObject.fromJSONObject(state)) }
+        val l: (org.json.JSONObject) -> Unit = { state -> notifyListeners("sosUpdate", JSObject.fromJSONObject(state)) }
+        sosListener = l
+        SosRun.listener = l
     }
 
     override fun handleOnDestroy() {
-        SosRun.listener = null
-        Handler(Looper.getMainLooper()).post { stopPreview() }
+        // Instance remplacée par une plus récente : son écoute et son écoute du son restent en place.
+        if (SosRun.detach(sosListener)) Handler(Looper.getMainLooper()).post { stopPreview() }
+        sosListener = null
     }
 
     /**

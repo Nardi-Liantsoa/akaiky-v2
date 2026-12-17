@@ -69,4 +69,22 @@ class ProtectionQueueTest {
         // Redirection absente (constructeur) : le filtrage seul suffit.
         assertTrue(ProtectionQueue.done("filter", none.copy(screeningHeld = true, redirectionAvailable = false)))
     }
+
+    @Test
+    fun autreInstanceFermeeSeulementApresLEcranDAccueilDemande() {
+        // Revue du 17/12/2026 : jamais sur un simple toucher de notification, jamais pendant un SOS.
+        assertTrue(ProtectionQueue.closeOtherOnLoad(otherLive = true, relaunchMarked = true, sosActive = false))
+        assertFalse(ProtectionQueue.closeOtherOnLoad(otherLive = true, relaunchMarked = false, sosActive = false))
+        assertFalse(ProtectionQueue.closeOtherOnLoad(otherLive = true, relaunchMarked = true, sosActive = true))
+        assertFalse(ProtectionQueue.closeOtherOnLoad(otherLive = false, relaunchMarked = true, sosActive = false))
+    }
+
+    @Test
+    fun repriseGardeLesFenetresDejaOuvertes() {
+        // Fenêtre refusée avant le relancement : jamais rouverte par la reprise.
+        val asked = ProtectionQueue.parseAsked("home,location,inconnue")
+        assertEquals(setOf("home", "location"), asked)
+        assertNull(ProtectionQueue.nextAction("location", none, asked))
+        assertEquals("", ProtectionQueue.formatAsked(emptySet()))
+    }
 }

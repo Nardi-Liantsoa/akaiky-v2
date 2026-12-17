@@ -1048,6 +1048,16 @@ class SosService : Service() {
 /** Dernier état du SOS et écouteur de l'écran (SosPlugin), partagés avec le service. */
 object SosRun {
     @Volatile var listener: ((JSONObject) -> Unit)? = null
+
+    /**
+     * Retire l'écoute seulement si c'est encore celle-ci (revue du 17/12/2026) : une instance de l'app
+     * détruite après le chargement d'une nouvelle ne doit pas effacer l'écoute que la nouvelle a posée.
+     */
+    @Synchronized fun detach(mine: ((JSONObject) -> Unit)?): Boolean {
+        if (mine == null || listener !== mine) return false
+        listener = null
+        return true
+    }
     @Volatile private var last: JSONObject? = null
     /** Lancement demandé au service, pas encore confirmé : posé avant startForegroundService. */
     @Volatile private var pendingRunId: String? = null
