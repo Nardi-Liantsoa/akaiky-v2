@@ -262,6 +262,15 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   flux, volume et règles ; illisible → sirène synthétisée aussitôt. Verrouillé : `pickSirenSound`, `resetSirenSound` et
   `previewSiren` refusés (`locked`), pas de carte ; coque antérieure : pas de carte. Rien côté serveur : un réappairage garde le
   son, une réinstallation le perd. Sirène coupée par les parents (`sosSiren` faux) : rien ne sonne, la carte le dit.
+  **Liste des sons (NAR-336, maquette « Tout configurer en un bouton », pages 5-6)** : carte compacte « Son de la sirène :
+  Argon » (« Coupée par les parents · pas de son en SOS ») qui ouvre l'écran « Son de la sirène SOS » (`SirenSoundScreen.vue`) :
+  « Akaiky · Par défaut » puis les sons d'alarme du téléphone à boutons radio, ▶ pour écouter 3 s, toucher la ligne choisit.
+  Natif : `sirenSounds()` (`TYPE_ALARM`, 40 au plus, adresses acceptées seulement, **identifiant opaque** = 16 premiers chiffres
+  hexadécimaux du SHA-256 de l'adresse, jamais l'adresse vers l'écran), `selectSirenSound({ id })` (copie comme ci-dessus ;
+  `akaiky` : sirène d'origine), `previewSirenSound({ id })` (`akaiky`, `chosen` ou un son de la liste lu directement, repli
+  synthétisé), `stopSirenPreview()` ; tous refusés verrouillé. Son choisi absent de la liste (choisi par le sélecteur, ou
+  retiré du téléphone) : montré sous son nom, toujours joué. Coque NAR-331 (sans `sirenSounds`) : l'écran garde l'ancien
+  parcours (sélecteur d'Android). Nouvelle coque enfant, puis OTA enfant.
   Permissions d'exécution (SMS, position, état du téléphone, journal d'appels, `ANSWER_PHONE_CALLS`, notifications)
   accordées d'office en Device Owner (`setPermissionGrantState`) ; `SEND_SMS` et `READ_CALL_LOG` sont des permissions
   « restreintes » (accordées sur l'émulateur installé par adb) : **à vérifier sur un téléphone provisionné par QR**.

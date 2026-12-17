@@ -39,4 +39,38 @@ class SirenSoundTest {
         assertNull(SirenSound.cleanTitle("  "))
         assertNull(SirenSound.cleanTitle(null))
     }
+
+    @Test
+    fun identifiantOpaqueStableEtBienForme() {
+        val a = SirenSound.soundId("content://media/internal/audio/media/42")
+        assertEquals(16, a.length)
+        assertTrue(Regex("^[0-9a-f]{16}$").matches(a))
+        assertEquals(a, SirenSound.soundId("content://media/internal/audio/media/42"))
+        assertTrue(a != SirenSound.soundId("content://media/internal/audio/media/43"))
+        assertTrue(SirenSound.validId(a))
+        assertTrue(SirenSound.validId("akaiky"))
+        assertTrue(SirenSound.validId("chosen"))
+        assertFalse(SirenSound.validId(null))
+        assertFalse(SirenSound.validId("content://media/internal/audio/media/42"))
+        assertFalse(SirenSound.validId("ABCDEF0123456789"))
+        assertFalse(SirenSound.validId("0123"))
+    }
+
+    @Test
+    fun listeFiltreeDedoubleeEtBornee() {
+        val ok = "content://media/internal/audio/media/"
+        val raw = listOf(
+            "${ok}1?title=Argon" to "Argon",
+            "${ok}1?title=Argon" to "Argon",
+            "file:///sdcard/a.mp3" to "Fichier",
+            "${ok}2" to "   ",
+            "${ok}3" to " Jump-Start\n",
+        ) + (10..100).map { "$ok$it" to "Son $it" }
+        val list = SirenSound.listed(raw)
+        assertEquals(SirenSound.MAX_LIST, list.size)
+        assertEquals("Argon", list[0].second)
+        assertEquals("Jump-Start", list[1].second)
+        assertEquals(SirenSound.soundId("${ok}1?title=Argon"), list[0].first)
+        assertEquals(list.size, list.map { it.first }.toSet().size)
+    }
 }

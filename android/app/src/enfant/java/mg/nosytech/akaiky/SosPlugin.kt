@@ -230,6 +230,89 @@ class SosPlugin : Plugin() {
 
     private fun soundState(): JSObject =
         JSObject().put("custom", SirenSound.get(context) != null).put("title", SirenSound.title(context))
+            .put("id", SirenSound.chosenId(context))
+
+    /** Sons d'alarme du téléphone (NAR-336) : (identifiant, titre, adresse) ; l'adresse reste ici. */
+    private fun alarmSounds(): List<Triple<String, String, String>> {
+        val raw = ArrayList<Pair<String, String?>>()
+        try {
+            val rm = RingtoneManager(context)
+            rm.setType(RingtoneManager.TYPE_ALARM)
+            val c = rm.cursor
+            try {
+                while (c.moveToNext() && raw.size < SirenSound.MAX_LIST * 2) {
+                    val uri = rm.getRingtoneUri(c.position)?.toString() ?: continue
+                    raw.add(uri to c.getString(RingtoneManager.TITLE_COLUMN_INDEX))
+                }
+            } finally { c.close() }
+        } catch (e: Exception) {
+            Logger.warn("AkaikySos", "Sons d'alarme illisibles : ${e.javaClass.simpleName}")
+        }
+        return SirenSound.listed(raw)
+    }
+
+    /** Liste de l'écran « Son de la sirène SOS » : sons d'alarme (identifiant et titre) et son choisi. */
+    @PluginMethod
+    fun sirenSounds(call: PluginCall) {
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        val list = JSArray()
+        alarmSounds().forEach { (id, title, _) -> list.put(JSObject().put("id", id).put("title", title)) }
+        call.resolve(soundState().put("sounds", list))
+    }
+
+    /** Choix d'un son de la liste (copié dans le stockage privé), ou `akaiky` : la sirène d'origine. */
+    @PluginMethod
+    fun selectSirenSound(call: PluginCall) {
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        val id = call.getString("id")
+        if (!SirenSound.validId(id) || id == SirenSound.ID_CHOSEN) { call.reject("Son inconnu.", "unknown"); return }
+        if (id == SirenSound.ID_AKAIKY) { SirenSound.clear(context); call.resolve(soundState()); return }
+        val found = alarmSounds().firstOrNull { it.first == id }
+        if (found == null) { call.reject("Son inconnu.", "unknown"); return }
+        Thread {
+            val ok = SirenSound.adopt(context, found.third, found.second)
+            // Verrou revenu pendant la copie : le choix reste (il ne change rien au verrou), l'écran se ferme.
+            call.resolve(soundState().put("rejected", !ok))
+        }.start()
+    }
+
+    /** Écoute (3 s) d'un son de la liste, de la sirène Akaiky (`akaiky`) ou du son déjà choisi (`chosen`). */
+    @PluginMethod
+    fun previewSirenSound(call: PluginCall) {
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        if (SosService.running != null) { call.reject("SOS en cours.", "busy"); return }
+        val id = call.getString("id")
+        if (!SirenSound.validId(id)) { call.reject("Son inconnu.", "unknown"); return }
+        val uri = when (id) {
+            SirenSound.ID_AKAIKY, SirenSound.ID_CHOSEN -> null
+            else -> alarmSounds().firstOrNull { it.first == id }?.third
+                ?: run { call.reject("Son inconnu.", "unknown"); return }
+        }
+        playPreview(call) {
+            when {
+                uri != null -> Siren(context, null, Uri.parse(uri))
+                id == SirenSound.ID_AKAIKY -> Siren(context, null)
+                else -> Siren(context)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopSirenPreview(call: PluginCall) {
+        Handler(Looper.getMainLooper()).post { stopPreview(); call.resolve() }
+    }
+
+    private fun playPreview(call: PluginCall, make: () -> Siren) {
+        val main = Handler(Looper.getMainLooper())
+        main.post {
+            if (SosService.running != null) { call.reject("SOS en cours.", "busy"); return@post }
+            stopPreview()
+            val s = make().also { it.start() }
+            preview = s
+            main.postDelayed({ if (preview === s) stopPreview() }, 3_000)
+            call.resolve(JSObject().put("source", s.source))
+        }
+    }
 
     @PluginMethod
     fun sirenSound(call: PluginCall) = call.resolve(soundState())
@@ -277,15 +360,7 @@ class SosPlugin : Plugin() {
     fun previewSiren(call: PluginCall) {
         if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
         if (SosService.running != null) { call.reject("SOS en cours.", "busy"); return }
-        val main = Handler(Looper.getMainLooper())
-        main.post {
-            if (SosService.running != null) { call.reject("SOS en cours.", "busy"); return@post }
-            stopPreview()
-            val s = Siren(context).also { it.start() }
-            preview = s
-            main.postDelayed({ if (preview === s) stopPreview() }, 3_000)
-            call.resolve(JSObject().put("source", s.source))
-        }
+        playPreview(call) { Siren(context) }
     }
 
     /** « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service. */

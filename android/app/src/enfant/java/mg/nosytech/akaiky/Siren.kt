@@ -21,8 +21,10 @@ import kotlin.math.sin
  * Son choisi en mode parent (NAR-331, SirenSound) : joué en boucle par MediaPlayer, mêmes flux,
  * volume et règles ; toute erreur (préparation, lecture) bascule aussitôt sur le son synthétisé,
  * un SOS n'est jamais muet. `sound` : copie privée à jouer (défaut : celle gardée ; null : synthétisé).
+ * `uri` (NAR-336, écoute seulement) : son du téléphone lu directement, avant tout choix.
  */
-class Siren(context: Context, private val sound: File? = SirenSound.get(context)) {
+class Siren(context: Context, private val sound: File? = SirenSound.get(context), private val uri: android.net.Uri? = null) {
+    private val app = context.applicationContext
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var track: AudioTrack? = null
     private var player: MediaPlayer? = null
@@ -43,16 +45,17 @@ class Siren(context: Context, private val sound: File? = SirenSound.get(context)
         } catch (e: Exception) {
             Log.w(TAG, "Volume de l'alarme illisible", e)
         }
-        if (sound != null && startSound(sound)) return
+        if (uri != null && startSound { it.setDataSource(app, uri) }) return
+        if (uri == null && sound != null && startSound { it.setDataSource(sound.path) }) return
         startSynth()
     }
 
     /** Son choisi, en boucle sur le flux alarme ; faux (rien ne joue) au moindre échec. */
-    private fun startSound(file: File): Boolean {
+    private fun startSound(setSource: (MediaPlayer) -> Unit): Boolean {
         val p = MediaPlayer()
         return try {
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            p.setDataSource(file.path)
+            setSource(p)
             p.isLooping = true
             // Erreur en cours de lecture : le son synthétisé prend le relais, à l'état de pause près.
             p.setOnErrorListener { mp, what, extra ->
