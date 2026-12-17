@@ -401,7 +401,10 @@ class KioskPlugin : Plugin() {
                 val missing = permissionAliases().filter { (_, list) -> list.any { !granted(it) } }.map { it.first }
                 when {
                     missing.isNotEmpty() -> { requestPermissionForAliases(missing.toTypedArray(), call, "onProtectionPermissions"); return }
-                    backgroundLocationNeeded() && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) && Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+                    // Android 10 : la boîte « Toujours autoriser » ; 11+ : Android ouvre directement la page
+                    // Position de l'app (« Autoriser tout le temps »), plus simple que la page générale.
+                    backgroundLocationNeeded() && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                        backgroundAskedAt = android.os.SystemClock.elapsedRealtime()
                         requestPermissionForAliases(arrayOf("background"), call, "onProtectionPermissions"); return
                     }
                     else -> appDetails
@@ -424,8 +427,23 @@ class KioskPlugin : Plugin() {
     @ActivityCallback
     private fun onProtectionStep(call: PluginCall, result: ActivityResult) = call.resolve(protectionState())
 
+    // Demande « position toujours » refusée deux fois : Android répond aussitôt, sans rien montrer.
+    // Réponse en moins d'une seconde et toujours refusée : la page de l'app, où l'enfant la règle à la main.
+    private var backgroundAskedAt = 0L
+
     @PermissionCallback
-    private fun onProtectionPermissions(call: PluginCall) = call.resolve(protectionState())
+    private fun onProtectionPermissions(call: PluginCall) {
+        val asked = backgroundAskedAt
+        backgroundAskedAt = 0L
+        val silent = asked > 0 && android.os.SystemClock.elapsedRealtime() - asked < 1_000
+        if (silent && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            try {
+                startActivityForResult(call, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "onProtectionStep")
+                return
+            } catch (e: Exception) { /* page absente : état relu tel quel */ }
+        }
+        call.resolve(protectionState())
+    }
 
 
     // Applications autorisées (NAR-143). Lecture des paquets et des icônes sur le fil des

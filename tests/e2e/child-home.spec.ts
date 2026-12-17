@@ -67,6 +67,8 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
           case 'AkaikyKiosk.applyAllowedApps': return { deviceOwner: true, armed: s.kiosk.armed, allowed: [], hidden: 0 }
           case 'AkaikyKiosk.bringToFront': return { brought: false }
           case 'AkaikyKiosk.protection': return { ...s.kiosk, ...s.protection }
+          // Réglage ouvert puis refermé sans rien changer : état relu tel quel.
+          case 'AkaikyKiosk.openProtectionStep': return { ...s.kiosk, ...s.protection }
           case 'AkaikyKiosk.pin': {
             ;(window as unknown as { pins: number }).pins = ((window as unknown as { pins?: number }).pins ?? 0) + 1
             return { ...s.kiosk, armed: !!s.pinned, locked: !!s.pinned, pinned: !!s.pinned }
@@ -508,7 +510,7 @@ test('garde du verrou active : rien n’est affiché', async ({ page }) => {
 const PARTIAL = { deviceOwner: false, armed: false, locked: false, mode: 'partial' as const, guardEnabled: false }
 const STEPS_ALL = { sdk: 34, home: true, guard: true, admin: true, permissions: true, restricted: true, battery: true }
 
-test('mode simple, pas encore protégé : carte, assistant 5 sur 7, prochaine étape mise en avant, épinglage grisé', async ({ page }) => {
+test('mode simple, pas encore protégé : carte, assistant 5 sur 7, prochaine étape et son guide, épinglage permis', async ({ page }) => {
   await openChild(page, {
     kiosk: PARTIAL,
     screening: { available: true, held: true },
@@ -521,12 +523,23 @@ test('mode simple, pas encore protégé : carte, assistant 5 sur 7, prochaine é
   await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
   await expect(page.locator('.protect .progress-label')).toHaveText('Mode simple · 5 sur 7 prêts')
   await expect(page.locator('.protect .step')).toHaveCount(7)
-  // Android 13+ : « Paramètres restreints » avant l'accessibilité.
-  await expect(page.locator('.protect .step.next')).toContainText('Paramètres restreints')
+  // La garde d'abord (Android ne propose « Paramètres restreints » qu'après un essai), guide ouvert d'office.
+  await expect(page.locator('.protect .step.next')).toContainText('Protection des réglages')
   await expect(page.locator('.protect .open')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Épingler en un appui' })).toBeDisabled()
-  await expect(page.locator('.protect .foot-hint')).toHaveText('Encore 1 étape avant d’épingler')
+  await expect(page.locator('#how-guard li')).toHaveCount(3)
+  await expect(page.locator('#how-restricted')).toHaveCount(0)
+  // Essayée sans effet (interrupteur grisé) : « Paramètres restreints » devient la prochaine, avec son guide.
+  await page.locator('.protect .step.next').click()
+  await expect(page.locator('.protect .step.next')).toContainText('Paramètres restreints')
+  await expect(page.locator('#how-restricted')).toContainText('⋮')
+  // « Comment faire ? » ouvre aussi le guide d'une autre étape.
+  await page.locator('.protect .steps > li').filter({ has: page.locator('.step strong', { hasText: /^Protection des réglages$/ }) }).getByRole('button', { name: 'Comment faire ?' }).click()
+  await expect(page.locator('#how-guard li')).toHaveCount(3)
+  // L'épinglage n'attend que le code parent : l'étape manquante est signalée.
+  await expect(page.getByRole('button', { name: 'Épingler en un appui' })).toBeEnabled()
+  await expect(page.locator('.protect .foot-hint')).toHaveText('Encore 1 réglage conseillé · vous pouvez épingler quand même')
   for (const h of await heights(page, '.protect .step, .protect .back, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  for (const h of await heights(page, '.protect .how')) expect(h).toBeGreaterThanOrEqual(48)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-proteger-liste.png` })
   await page.locator('.protect .back').click()
   await expect(page.locator('.protect')).toHaveCount(0)
@@ -541,10 +554,14 @@ test('mode simple, tout est prêt, épinglage coupé : réglage, guide, un appui
   })
   await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
   await expect(page.locator('.protect h2')).toHaveText('Tout est prêt')
+  // La liste reste affichée, toutes les étapes cochées.
+  await expect(page.locator('.protect .step')).toHaveCount(7)
+  await expect(page.locator('.protect .mark.ok')).toHaveCount(7)
+  await expect(page.locator('.protect .see-list')).toHaveText('7 sur 7 réglages faits')
   await expect(page.locator('.protect .card.warn')).toContainText('désactivé')
   await expect(page.getByRole('button', { name: 'Ouvrir le réglage' })).toBeVisible()
   await expect(page.locator('.protect .guide li')).toHaveCount(3)
-  for (const h of await heights(page, '.protect .see-list, .protect .card .btn, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  for (const h of await heights(page, '.protect .card .btn, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p2-proteger-epingler.png` })
   await page.getByRole('button', { name: 'Épingler en un appui' }).click()
   await expect(page.locator('.protect')).toHaveCount(0)
