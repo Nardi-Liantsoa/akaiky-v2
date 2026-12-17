@@ -16,7 +16,9 @@ interface Scenario {
   protection?: Record<string, unknown>
   // Résultat de l'épinglage en un appui.
   pinned?: boolean
-  screening: { available: boolean, held: boolean }
+  screening: { available: boolean, held: boolean, redirectionAvailable?: boolean, redirectionHeld?: boolean }
+  // « Tout configurer » (NAR-335) : un passage par appel, dans l'ordre ; `after` fusionné dans l'état des étapes.
+  configure?: { items: { id: string, done: boolean }[], touches: number, after: Record<string, unknown>, screening?: Scenario['screening'] }[]
   // Applications lançables et autorisées (rangée d'icônes, NAR-238).
   apps?: { package: string, label: string }[]
   // État du service SOS une fois lancé (NAR-239) ; avant le lancement : aucun SOS.
@@ -73,8 +75,18 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
           case 'AkaikyKiosk.protection': return { ...s.kiosk, ...s.protection }
           // Réglage ouvert puis refermé sans rien changer : état relu tel quel.
           case 'AkaikyKiosk.openProtectionStep': return { ...s.kiosk, ...s.protection }
+          case 'AkaikyKiosk.configureAll': {
+            const calls = ((window as unknown as { configureCalls?: unknown[] }).configureCalls ??= [])
+            calls.push(o)
+            const run = s.configure?.shift()
+            if (!run) throw new Error('unexpected configureAll')
+            s.protection = { ...s.protection, ...run.after }
+            if (run.screening) s.screening = run.screening
+            return { ...s.kiosk, ...s.protection, items: run.items, touches: run.touches, startedAt: Date.now() - 52_000 }
+          }
           case 'AkaikyKiosk.pin': {
             ;(window as unknown as { pins: number }).pins = ((window as unknown as { pins?: number }).pins ?? 0) + 1
+            if (s.pinned) s.kiosk = { ...s.kiosk, armed: true, locked: true }
             return { ...s.kiosk, armed: !!s.pinned, locked: !!s.pinned, pinned: !!s.pinned }
           }
           case 'AkaikyCall.screeningRole': return s.screening
@@ -625,6 +637,111 @@ test('mode simple, tout est prêt, épinglage coupé : réglage, guide, un appui
   await page.getByRole('button', { name: 'Épingler maintenant' }).click()
   await expect(page.locator('.protect')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { pins?: number }).pins)).toBe(1)
+})
+
+// « Tout configurer » (NAR-335, maquettes du 17/12/2026).
+const QUICK = { sdk: 34, home: false, guard: true, admin: false, permissions: false, restricted: true, battery: false, configureAll: true, perms: { calls: false, sms: false, location: false, notifications: false } }
+const ROLES_OFF = { available: true, held: false, redirectionAvailable: true, redirectionHeld: false }
+const ROLES_ON = { available: true, held: true, redirectionAvailable: true, redirectionHeld: true }
+const ALL_DONE = { home: true, admin: true, permissions: true, battery: true, perms: { calls: true, sms: true, location: true, notifications: true } }
+const ITEMS = ['home', 'admin', 'perms', 'location', 'filter', 'battery']
+
+test('« Tout configurer » : six fenêtres annoncées, un passage, épinglé, « Téléphone protégé »', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, guardEnabled: true },
+    screening: ROLES_OFF,
+    protection: QUICK,
+    pinned: true,
+    configure: [{ items: ITEMS.map((id) => ({ id, done: true })), touches: 12, after: ALL_DONE, screening: ROLES_ON }]
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await expect(sheet.locator('.sub')).toHaveText('Android 14')
+  await expect(sheet).toContainText('Faite à la main · 3 temps')
+  await expect(sheet).toContainText('6 réglages · environ 1 minute')
+  await expect(sheet.locator('.q-list-title')).toHaveText('6 fenêtres Android vont s’ouvrir')
+  await expect(sheet.locator('.q-list li')).toHaveCount(6)
+  await expect(sheet.locator('.q-list li[data-item="location"] .q-chip')).toHaveText('Toujours autoriser')
+  await expect(sheet.locator('.q-list li[data-item="home"] .q-chip')).toHaveText('Akaiky')
+  // Le code parent est connu : l'épinglage est proposé tout de suite.
+  await expect(sheet.getByRole('button', { name: 'Épingler maintenant' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Régler étape par étape' })).toBeVisible()
+  for (const h of await heights(page, '.protect .q-actions .btn, .protect .q-link')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/q1-depart.png`, fullPage: true })
+  await sheet.getByRole('button', { name: 'Tout configurer' }).click()
+  // Tout fait : épinglé d'office, l'écran de réussite reste ouvert (téléphone désormais verrouillé).
+  await expect(sheet.locator('.q-success h2')).toHaveText('Téléphone protégé')
+  await expect(sheet.locator('.q-big-ring')).toHaveText('7/7')
+  await expect(sheet).toContainText('Fy peut vous appeler et lancer un SOS')
+  await expect(sheet.locator('.q-stat')).toHaveText('Fait en 52 s · 13 touchers')
+  expect(await page.evaluate(() => (window as unknown as { pins?: number }).pins)).toBe(1)
+  expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{}])
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/q4-protege.png`, fullPage: true })
+  await sheet.getByRole('button', { name: 'Terminer' }).click()
+  await expect(page.locator('.protect')).toHaveCount(0)
+  await expect(page.locator('.partial-badge')).toHaveText('Protégé')
+})
+
+test('« Tout configurer » : position refusée, bilan, « Refaire » ne rouvre qu’elle, puis épinglé', async ({ page }) => {
+  const { perms: _p, ...rest } = ALL_DONE
+  await openChild(page, {
+    kiosk: { ...PARTIAL, guardEnabled: true },
+    screening: ROLES_OFF,
+    protection: QUICK,
+    pinned: true,
+    configure: [
+      { items: ITEMS.map((id) => ({ id, done: id !== 'location' })), touches: 12, after: { ...rest, perms: { calls: true, sms: true, location: false, notifications: true } }, screening: ROLES_ON },
+      { items: ITEMS.map((id) => ({ id, done: true })), touches: 3, after: ALL_DONE }
+    ]
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await sheet.getByRole('button', { name: 'Tout configurer' }).click()
+  await expect(sheet.locator('h2')).toHaveText('5 réglages sur 6 faits')
+  await expect(sheet).toContainText('Un réglage a été refusé. Le reste continue de marcher.')
+  await expect(sheet.locator('.q-result')).toHaveCount(6)
+  const refused = sheet.locator('.q-result.no')
+  await expect(refused).toHaveCount(1)
+  await expect(refused).toHaveAttribute('data-item', 'location')
+  await expect(refused).toContainText('Refusée · le SOS partira sans position')
+  await expect(sheet.locator('.q-result[data-item="battery"]')).toContainText('Sans restriction')
+  await expect(sheet.getByRole('button', { name: 'Épingler quand même' })).toBeVisible()
+  await expect(sheet).toContainText('Le minimum est là : code parent connu.')
+  expect(await page.evaluate(() => (window as unknown as { pins?: number }).pins)).toBeUndefined()
+  for (const h of await heights(page, '.protect .q-actions .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/q3-bilan.png`, fullPage: true })
+  await sheet.getByRole('button', { name: 'Refaire « Position »' }).click()
+  await expect(sheet.locator('.q-success h2')).toHaveText('Téléphone protégé')
+  expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{}, { items: ['location'] }])
+  await expect(sheet.locator('.q-stat')).toContainText('17 touchers')
+})
+
+test('« Tout configurer » interrompu par le relancement de l’app (écran d’accueil accordé) : il reprend seul', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, guardEnabled: true },
+    screening: ROLES_OFF,
+    protection: { ...QUICK, home: true, configureRun: { startedAt: Date.now() - 20_000, touches: 3 } },
+    pinned: true,
+    configure: [{ items: ITEMS.map((id) => ({ id, done: true })), touches: 12, after: { ...ALL_DONE, configureRun: undefined }, screening: ROLES_ON }]
+  })
+  // Rouvert sans rien toucher, puis épinglé : « Téléphone protégé ».
+  await expect(page.locator('.protect .q-success h2')).toHaveText('Téléphone protégé')
+  expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{ resume: true }])
+})
+
+test('« Tout configurer » : protection des réglages à faire d’abord ; étape par étape et retour', async ({ page }) => {
+  await openChild(page, { kiosk: PARTIAL, screening: ROLES_ON, protection: { ...QUICK, ...ALL_DONE, guard: false, restricted: false } })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await expect(sheet).toContainText('À faire d’abord, à la main · 3 temps')
+  await expect(sheet).toContainText('Déjà fait')
+  await expect(sheet.getByRole('button', { name: 'Tout configurer' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Faire la protection des réglages' }).click()
+  await expect(sheet.locator('.focus')).toHaveAttribute('data-step', 'guard')
+  // Épinglage proposé aussi dans la vue étape par étape.
+  await expect(sheet.getByRole('button', { name: 'Épingler maintenant' })).toBeVisible()
+  await sheet.getByRole('button', { name: 'Tout configurer d’un coup' }).click()
+  await expect(sheet.locator('.q-card').first()).toBeVisible()
 })
 
 test('mode simple, épinglé : badge « Protection partielle » et cadenas, sans carte ni applications', async ({ page }) => {

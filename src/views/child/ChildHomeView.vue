@@ -846,9 +846,14 @@ function closeSiren() {
 // Circonférence de l'anneau de la carte compacte (rayon 20).
 const RING_C = 2 * Math.PI * 20
 watch(partial, (p) => { if (p) void readProtection() })
-watch(canProtect, (can) => { if (!can) protectOpen.value = false })
+// « Tout configurer » interrompu par le relancement de l'app (écran d'accueil accordé, NAR-335) : rouvert, il reprend.
+watch(() => !!protection.value?.configureRun && canProtect.value, (resume) => { if (resume) protectOpen.value = true })
+// « Tout configurer » réussi (NAR-335) : l'écran « Téléphone protégé » reste après l'épinglage, jusqu'à « Terminer ».
+const protectHold = ref(false)
+watch(canProtect, (can) => { if (!can && !protectHold.value) protectOpen.value = false })
 function closeProtect() {
   protectOpen.value = false
+  protectHold.value = false
   void refreshKiosk().catch(() => {}).then(() => { void readScreening(); void readProtection() })
 }
 
@@ -1007,7 +1012,10 @@ const text = computed(() => {
     </footer>
     <UnlockPanel v-if="unlocking" :hash="parentHash" @close="unlocking = false" @unlocked="onUnlocked" />
     <SirenSoundScreen v-if="sirenOpen && phoneOpen" :siren-on="sirenOn" @close="closeSiren" />
-    <ProtectPhone v-if="protectOpen && canProtect" :parent-code-known="!!parentHash" @close="closeProtect" />
+    <ProtectPhone
+      v-if="protectOpen && (canProtect || protectHold)" :parent-code-known="!!parentHash" :child-name="state.kind === 'paired' ? state.firstName : ''"
+      @hold="protectHold = $event" @close="closeProtect"
+    />
     <PairLinked v-if="scanLinked" :name="state.firstName" :can-protect="canProtect" @close="scanLinked = false" @protect="protectAfterLink" />
     <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
   </main>
@@ -1226,7 +1234,7 @@ h1 {
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 0 4px 0 14px;
+  padding: 0 10px 0 14px;
   border-radius: 18px;
   background: var(--call);
   color: var(--on-color);

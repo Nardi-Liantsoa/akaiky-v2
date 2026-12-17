@@ -50,6 +50,10 @@ class KioskPlugin : Plugin() {
     private var callWatch: Any? = null
 
     override fun load() {
+        // Écran d'accueil accordé pendant que l'app tournait comme une app ordinaire : Android en lance une
+        // seconde instance dans la tâche d'accueil (NAR-335, vu sur Android 14). L'ancienne est fermée (jamais
+        // deux écrans de l'app à la fois) ; un « Tout configurer » en cours reprend ici (`configureRun`).
+        Kiosk.otherLiveActivity(activity)?.let { old -> runCatching { old.finishAndRemoveTask() } }
         Kiosk.attach(activity)
         watchCalls()
     }
@@ -110,10 +114,10 @@ class KioskPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
-        Kiosk.onActivityResumed(false)
         barsHandler.removeCallbacks(barsTick)
-        Kiosk.attach(null)
+        Kiosk.detach(activity)
         unwatchCalls()
+        queue = null
         super.handleOnDestroy()
     }
 
@@ -431,6 +435,12 @@ class KioskPlugin : Plugin() {
             put("battery", batteryExempt())
             // Une case par groupe (NAR-330) ; coque antérieure : absent, l'écran ne montre que « Tout autoriser ».
             put("perms", JSObject().apply { permGroups().forEach { put(it, groupGranted(it)) } })
+            // « Tout configurer » (NAR-335) présent dans cette coque ; antérieure : absent, bouton masqué.
+            put("configureAll", true)
+            // Passage interrompu par le relancement de l'app (écran d'accueil accordé) : à reprendre.
+            QueueStore.pending(context)?.let { (startedAt, touches) ->
+                put("configureRun", JSObject().put("startedAt", startedAt).put("touches", touches))
+            }
         }
     }
 
@@ -526,6 +536,212 @@ class KioskPlugin : Plugin() {
         call.resolve(protectionState())
     }
 
+
+    // « Tout configurer » (NAR-335) : les fenêtres d'Android s'ouvrent l'une après l'autre depuis le natif
+    // (la WebView est en pause derrière elles), une fois chacune par passage ; un refus passe au réglage
+    // suivant. Règle : ProtectionQueue. Rend le bilan relu (`items`), et une estimation des touchers
+    // demandés par Android (`touches`) : deux par rôle (choisir Akaiky, « Définir par défaut »), une boîte
+    // par groupe de permissions manquant, deux pour « toujours » sur 11+ (choix, retour).
+    private class QueueRun(val items: List<String>) {
+        var index = 0
+        val asked = mutableSetOf<String>()
+        var touches = 0
+        var startedAt = 0L
+        var cancelled = false
+    }
+
+    /**
+     * Passage en cours gardé hors de l'activité (préférences privées) : l'écran d'accueil accordé relance
+     * l'app (instance neuve) ; la nouvelle le reprend. Effacé à la fin du passage ; ignoré après 10 min.
+     */
+    private object QueueStore {
+        private const val PREFS = "akaiky.configure"
+        private const val MAX_AGE_MS = 10 * 60_000L
+        private fun prefs(context: android.content.Context) = context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        fun begin(context: android.content.Context, only: Set<String>?) {
+            prefs(context).edit().clear().putLong("startedAt", System.currentTimeMillis()).putInt("touches", 0)
+                .putString("only", only?.joinToString(",")).commit()
+        }
+        fun touches(context: android.content.Context, touches: Int) { prefs(context).edit().putInt("touches", touches).commit() }
+        fun startedAt(context: android.content.Context): Long = prefs(context).getLong("startedAt", System.currentTimeMillis())
+        fun only(context: android.content.Context): Set<String>? = prefs(context).getString("only", null)?.split(",")?.filter { it in ProtectionQueue.ORDER }?.toSet()
+        fun pending(context: android.content.Context): Pair<Long, Int>? {
+            val p = prefs(context)
+            val at = p.getLong("startedAt", 0L)
+            if (at == 0L) return null
+            if (System.currentTimeMillis() - at !in 0..MAX_AGE_MS) { clear(context); return null }
+            return at to p.getInt("touches", 0)
+        }
+        fun clear(context: android.content.Context) { prefs(context).edit().clear().commit() }
+    }
+    private var queue: QueueRun? = null
+
+    private fun queueState(): ProtectionQueue.State {
+        val roles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.getSystemService(RoleManager::class.java) else null
+        val screening = roles?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+        val redirection = roles?.isRoleAvailable(RoleManager.ROLE_CALL_REDIRECTION) == true
+        return ProtectionQueue.State(
+            home = isDefaultHome(),
+            admin = adminActive(),
+            perms = listOf("calls", "sms", "notifications").all { groupGranted(it) },
+            fine = granted(Manifest.permission.ACCESS_FINE_LOCATION),
+            background = !backgroundLocationNeeded() || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+            screeningAvailable = screening,
+            screeningHeld = screening && roles?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true,
+            redirectionAvailable = redirection,
+            redirectionHeld = redirection && roles?.isRoleHeld(RoleManager.ROLE_CALL_REDIRECTION) == true,
+            battery = batteryExempt(),
+        )
+    }
+
+    @PluginMethod
+    fun configureAll(call: PluginCall) {
+        if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) {
+            call.reject("Téléphone verrouillé.", "locked")
+            return
+        }
+        if (queue != null) {
+            call.reject("Configuration déjà en cours.", "busy")
+            return
+        }
+        // Reprise après le relancement de l'app : mêmes réglages, touchers et heure de départ gardés.
+        val resumed = if (call.getBoolean("resume") == true) QueueStore.pending(context) else null
+        // « Refaire » : seulement les réglages nommés (liste fermée, le reste ignoré).
+        val only = if (resumed != null) QueueStore.only(context) else try {
+            call.getArray("items")?.toList<Any?>()?.mapNotNull { it as? String }?.filter { it in ProtectionQueue.ORDER }?.toSet()
+        } catch (e: Exception) { null }
+        val run = QueueRun(ProtectionQueue.todo(queueState(), only))
+        if (resumed != null) run.touches = resumed.second
+        else QueueStore.begin(context, only)
+        run.startedAt = resumed?.first ?: QueueStore.startedAt(context)
+        queue = run
+        queueStep(call)
+    }
+
+    /** Arrêt demandé par l'écran : la fenêtre ouverte finit, aucune autre ne s'ouvre. */
+    @PluginMethod
+    fun cancelConfigureAll(call: PluginCall) {
+        queue?.cancelled = true
+        call.resolve()
+    }
+
+    private fun queueStep(call: PluginCall) {
+        val run = queue
+        if (run == null) {
+            call.resolve(queueSummary(0))
+            return
+        }
+        while (!run.cancelled && run.index < run.items.size) {
+            val item = run.items[run.index]
+            val action = ProtectionQueue.nextAction(item, queueState(), run.asked)
+            if (action == null) {
+                run.index++
+                continue
+            }
+            run.asked += action
+            notifyListeners("protectionProgress", JSObject().apply {
+                put("item", item)
+                put("action", action)
+                put("index", run.index + 1)
+                put("total", run.items.size)
+            })
+            val touches = queueTouches(action)
+            if (queueLaunch(call, action)) {
+                run.touches += touches
+                QueueStore.touches(context, run.touches)
+                return
+            }
+            // Fenêtre absente chez ce constructeur : la suite continue.
+        }
+        queue = null
+        QueueStore.clear(context)
+        call.resolve(queueSummary(run.touches).put("startedAt", run.startedAt))
+    }
+
+    /** Touchers qu'Android demandera pour cette fenêtre (estimation affichée à la fin). */
+    private fun queueTouches(action: String): Int = when (action) {
+        "home", "screening", "redirection" -> 2
+        "background" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 2 else 1
+        "perms" -> listOf("calls", "sms", "notifications").flatMap { groupAliases(it) }
+            .flatMap { alias -> permissionAliases().firstOrNull { it.first == alias }?.second?.toList() ?: emptyList() }
+            .filter { !granted(it) }
+            .map { PERMISSION_DIALOG[it] ?: it }
+            .distinct().size.coerceAtLeast(1)
+        else -> 1
+    }
+
+    private fun queueSummary(touches: Int): JSObject {
+        val s = queueState()
+        return protectionState().apply {
+            put("touches", touches)
+            put("items", JSArray().apply {
+                ProtectionQueue.items(s).forEach { put(JSObject().put("id", it).put("done", ProtectionQueue.done(it, s))) }
+            })
+        }
+    }
+
+    /** Ouvre la fenêtre d'une action ; faux si elle n'existe pas sur ce téléphone. */
+    private fun queueLaunch(call: PluginCall, action: String): Boolean {
+        fun start(vararg intents: Intent?): Boolean {
+            for (intent in intents) {
+                if (intent == null) continue
+                try {
+                    startActivityForResult(call, intent, "onQueueStep")
+                    return true
+                } catch (e: Exception) { /* essai suivant */ }
+            }
+            return false
+        }
+        val roles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.getSystemService(RoleManager::class.java) else null
+        return when (action) {
+            "home" -> start(homeRoleIntent(), Intent(Settings.ACTION_HOME_SETTINGS))
+            "admin" -> start(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, AkaikyDeviceAdminReceiver::class.java))
+                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.device_admin_explanation)))
+            "battery" -> start(
+                @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null)),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            )
+            "screening" -> start(roles?.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+            "redirection" -> start(roles?.createRequestRoleIntent(RoleManager.ROLE_CALL_REDIRECTION))
+            "perms" -> {
+                val missing = listOf("calls", "sms", "notifications").flatMap { groupAliases(it) }.filter { !aliasGranted(it) }
+                if (missing.isEmpty()) false
+                else { requestPermissionForAliases(missing.toTypedArray(), call, "onQueuePermissions"); true }
+            }
+            "location" -> { requestPermissionForAliases(arrayOf("location"), call, "onQueuePermissions"); true }
+            "background" -> {
+                backgroundAskedAt = android.os.SystemClock.elapsedRealtime()
+                requestPermissionForAliases(arrayOf("background"), call, "onQueuePermissions")
+                true
+            }
+            else -> false
+        }
+    }
+
+    @ActivityCallback
+    private fun onQueueStep(call: PluginCall, result: ActivityResult) = queueStep(call)
+
+    @PermissionCallback
+    private fun onQueuePermissions(call: PluginCall) {
+        // « Toujours » refusée deux fois déjà : Android répond aussitôt sans rien montrer ; la page de
+        // l'app, une fois, pour la régler à la main (comme l'étape « Permissions »).
+        val asked = backgroundAskedAt
+        backgroundAskedAt = 0L
+        val run = queue
+        val silent = asked > 0 && android.os.SystemClock.elapsedRealtime() - asked < 1_000
+        if (run != null && silent && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) && "backgroundPage" !in run.asked) {
+            run.asked += "backgroundPage"
+            try {
+                startActivityForResult(call, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "onQueueStep")
+                // Autorisations › Position › « Toujours autoriser » › retour.
+                run.touches += 4
+                QueueStore.touches(context, run.touches)
+                return
+            } catch (e: Exception) { /* page absente : suite */ }
+        }
+        queueStep(call)
+    }
 
     // Applications autorisées (NAR-143). Lecture des paquets et des icônes sur le fil des
     // applications (AllowedApps.onWorker), réponse donnée depuis ce fil : le fil partagé des
@@ -645,5 +861,13 @@ class KioskPlugin : Plugin() {
     private companion object {
         /** Attente de l'épinglage après l'appui (boîte d'Android touchée par la garde, sinon à la main). */
         const val PIN_WAIT_MS = 10_000L
+
+        /** Boîte d'Android de chaque permission (une boîte par groupe) ; les autres ont la leur. */
+        val PERMISSION_DIALOG = mapOf(
+            Manifest.permission.CALL_PHONE to "phone",
+            Manifest.permission.READ_PHONE_STATE to "phone",
+            Manifest.permission.ANSWER_PHONE_CALLS to "phone",
+            Manifest.permission.PROCESS_OUTGOING_CALLS to "phone",
+        )
     }
 }

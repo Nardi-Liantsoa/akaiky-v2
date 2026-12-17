@@ -761,6 +761,23 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   carte compacte (NAR-334, maquettes « Version compacte ») : toute la carte ouvre l'assistant ; « Téléphone protégé · Tout
   est actif » (vert, anneau plein « 7/7 ») ou « Protection réduite · N protections coupées » (orange, anneau « 5/7 ») ; total
   6 sur Android 12 et avant ; puis « Garde des réglages en pause ». Nouvelle coque enfant (permissions par groupe), le reste en OTA.
+  **« Tout configurer » (NAR-335, 17/12/2026, maquette « Tout configurer en un bouton »)** : vue par défaut de l'assistant
+  d'une coque qui le sait (`configureAll: true` de `AkaikyKiosk.protection`, mode simple ; coque antérieure : assistant
+  NAR-330 seul). Carte « 1. Protection des réglages » (faite à la main, sinon bouton vers l'étape), puis « Tout le reste,
+  d'un coup » : liste des fenêtres qui vont s'ouvrir et du bouton à toucher dans chacune (accueil, administrateur, appels/SMS/
+  notifications, position « toujours », filtrage des appels sur 10+, batterie ; réglages faits omis). `AkaikyKiosk.configureAll
+  ({ items? })` les ouvre l'une après l'autre depuis le natif (règle pure `ProtectionQueue.kt` : ordre, faits sautés, chaque
+  fenêtre une fois par passage, un refus passe au suivant ; position puis « toujours » seulement si accordée), événement
+  `protectionProgress` (bandeau « Étape 4 sur 6 · Position », « Touchez … », segments), rend le bilan relu (`items`) et le
+  nombre de fenêtres ; refusé verrou posé ; `cancelConfigureAll` à la fermeture. Tout fait et code parent connu : épinglage
+  aussitôt, écran « Téléphone protégé » (« 7/7 », durée et touchers estimés par le natif : deux par rôle, une boîte par groupe de permissions, deux pour « toujours » sur 11+, plus le bouton) gardé ouvert par l'accueil
+  (`hold`) jusqu'à « Terminer ». Sinon bilan : une carte par réglage (fait, ou refusé en orange avec sa conséquence),
+  « Refaire « … » » (ce réglage seul), « Épingler quand même ». **« Épingler maintenant » proposé dès que le code parent est
+  connu** (`pinOffer`), dans les deux vues. « Régler étape par étape » : l'assistant NAR-330. **Écran d'accueil accordé alors que
+  l'app tourne comme une app ordinaire** : Android en lance une seconde instance dans la tâche d'accueil (vu sur l'émulateur
+  Android 14) ; la nouvelle ferme l'ancienne (`KioskPlugin.load`, jamais deux écrans de l'app) et reprend le passage, gardé
+  dans les préférences `akaiky.configure` (réglages, touchers, heure de départ ; 10 min au plus ; `configureRun` de
+  `protection`, `configureAll({ resume: true })`, assistant rouvert par l'accueil). Nouvelle coque enfant, puis OTA enfant.
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
