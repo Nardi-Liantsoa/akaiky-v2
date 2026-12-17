@@ -18,6 +18,33 @@ const at = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000).toISOStrin
 // secondes après minuit à Antananarivo.
 const secondsAgo = (s) => new Date(Date.now() - s * 1000).toISOString()
 
+// Aucune position dans une réponse : jamais de clé de position, jamais les coordonnées du test
+// comme nombre ni dans un texte. Parcours du JSON plutôt qu'un motif sur le texte brut : une heure
+// comme « …:47.531Z » contient les chiffres de la longitude sans être une position (NAR-322).
+const POSITION_KEY = /^(lat|lng|lon|latitude|longitude|accuracy\w*)$/i
+const POSITION_TEXT = /(?<![\d:.])-?(18\.914|47\.531)/
+function assertNoPosition(value, path = '$') {
+  if (Array.isArray(value)) return value.forEach((v, i) => assertNoPosition(v, `${path}[${i}]`))
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      assert.doesNotMatch(k, POSITION_KEY, `clé de position ${path}.${k}`)
+      assertNoPosition(v, `${path}.${k}`)
+    }
+    return
+  }
+  if (typeof value === 'number') assert.ok(Math.abs(Math.abs(value) - 18.914561) > 0.01 && Math.abs(value - 47.531234) > 0.01, `coordonnée ${path}`)
+  if (typeof value === 'string') assert.doesNotMatch(value, POSITION_TEXT, `coordonnée dans ${path}`)
+}
+
+test('assertNoPosition : une heure aux chiffres de la longitude passe, une position échoue', () => {
+  assertNoPosition({ items: [{ id: randomUUID(), at: '2026-12-17T05:12:47.531Z', startedAt: '2026-12-17T05:18:18.914Z' }] })
+  assert.throws(() => assertNoPosition({ items: [{ lat: 1 }] }))
+  assert.throws(() => assertNoPosition({ items: [{ accuracyM: 12 }] }))
+  assert.throws(() => assertNoPosition({ x: -18.914561 }))
+  assert.throws(() => assertNoPosition({ x: 47.531234 }))
+  assert.throws(() => assertNoPosition({ text: 'geo:-18.91456,47.53123' }))
+})
+
 async function join(owner, role) {
   const guest = await newUser(ctx)
   await call(ctx.app, 'POST', '/api/families/me/invitations', { cookie: owner.cookie, body: { email: guest.email, role } })
@@ -286,7 +313,7 @@ test('SOS au journal : issue (pris en charge par qui, annulé, sans prise en cha
   const missedToday = (await ctx.db.query("SELECT (now() - interval '20 minutes') AT TIME ZONE 'Indian/Antananarivo' >= date_trunc('day', now() AT TIME ZONE 'Indian/Antananarivo') AS t")).rows[0].t
   assert.equal(body.today.sos, missedToday ? 2 : 1)
   // Jamais de position (ni dans un SOS, ni ailleurs dans la réponse).
-  assert.doesNotMatch(all.body, /lat|lng|accuracy|-18\.91|47\.53/)
+  assertNoPosition(body)
 
   const only = (await journal(member, fy.kid.id, '?kind=sos')).json()
   assert.deepEqual(only.items.map((i) => i.kind), ['sos', 'sos', 'sos'])
