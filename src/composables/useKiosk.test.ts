@@ -23,7 +23,10 @@ function fakeKiosk() {
     pin: vi.fn(async () => ({ ...status(), pinned: true })),
     openPinningSettings: vi.fn(async () => {}),
     protection: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true })),
-    openProtectionStep: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true }))
+    openProtectionStep: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true })),
+    configureAll: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true, items: [], touches: 0, startedAt: 0 })),
+    cancelConfigureAll: vi.fn(async () => {}),
+    addListener: vi.fn(async () => ({ remove: async () => {} }))
   } satisfies AkaikyKioskPlugin
   return p
 }

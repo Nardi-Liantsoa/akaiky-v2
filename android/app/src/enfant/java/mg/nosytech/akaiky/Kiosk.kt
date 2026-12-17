@@ -286,6 +286,14 @@ object Kiosk {
     @Volatile private var activityResumed = false
 
     fun attach(activity: Activity?) { activityRef = activity?.let { WeakReference(it) } }
+    /** Activité vivante de l'app autre que `current` (seconde instance lancée par Android, NAR-335). */
+    fun otherLiveActivity(current: Activity?): Activity? = liveActivity()?.takeIf { it !== current }
+    /** Fin d'une activité : détachée seulement si c'est elle qui est suivie (une plus récente reste). */
+    fun detach(activity: Activity?) {
+        if (activityRef?.get() !== activity) return
+        activityResumed = false
+        activityRef = null
+    }
     fun onActivityResumed(resumed: Boolean) { activityResumed = resumed }
     private fun liveActivity(): Activity? = activityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
 

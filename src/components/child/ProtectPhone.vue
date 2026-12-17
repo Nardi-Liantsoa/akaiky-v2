@@ -7,11 +7,13 @@ import { pushSheet } from '../../composables/useSheetStack'
 import { pinPhone } from '../../composables/useKiosk'
 import { canRequestRedirection, canRequestScreening } from '../../lib/callScreening'
 import {
-  androidRelease, canPin, guardPair, guardPhases, nextStep, permRows, protectionSteps, restrictedSdk,
-  type PermRowId, type StepId
+  androidRelease, canPin, configItems, guardPair, guardPhases, nextStep, permRows, pinOffer, protectionSteps, quickSetup,
+  restrictedSdk, setupMinutes, type PermRowId, type StepId
 } from '../../lib/lockGuard'
 import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
-import { AkaikyKiosk, type ProtectionState } from '../../native/kiosk'
+import {
+  AkaikyKiosk, type ConfigAction, type ConfigItemId, type ConfigProgress, type ConfigResult, type ProtectionState
+} from '../../native/kiosk'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
 
@@ -22,8 +24,15 @@ import AppIcon from '../ui/AppIcon.vue'
 // restreints sont une seule manip en 3 temps (essayer, autoriser, activer) ; Android 12 et avant : un
 // passage. L'épinglage est la dernière étape ; il n'attend que le code parent. Affiché téléphone ouvert
 // seulement (avant la protection ou pendant la sortie du parent).
-const props = defineProps<{ parentCodeKnown: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+//
+// « Tout configurer » (NAR-335, maquettes du 17/12/2026) : vue par défaut d'une coque qui le sait. La
+// protection des réglages se fait d'abord à la main (vue étape par étape) ; un bouton enchaîne ensuite
+// toutes les autres fenêtres d'Android depuis le natif, puis épingle si tout est fait et le code parent
+// connu (« Téléphone protégé »). Un refus mène au bilan (« Refaire », « Épingler quand même »).
+// « Épingler maintenant » est proposé dès que le code parent est connu, quelles que soient les étapes.
+const props = defineProps<{ parentCodeKnown: boolean, childName?: string }>()
+// `hold` : garder l'écran ouvert après l'épinglage (l'accueil le fermerait, téléphone verrouillé).
+const emit = defineEmits<{ close: [], hold: [boolean] }>()
 const t = useT()
 
 const state = ref<ProtectionState | null>(null)
@@ -64,6 +73,83 @@ const pinAllowed = computed(() => canPin(props.parentCodeKnown))
 const pinOff = computed(() => state.value?.pinningEnabled === false)
 const parentMode = computed(() => state.value?.unlockedUntil !== undefined)
 const release = computed(() => androidRelease(sdk.value || undefined))
+const offerPin = computed(() => pinOffer(steps.value, props.parentCodeKnown))
+
+// « Tout configurer » (NAR-335).
+type Phase = 'start' | 'running' | 'summary' | 'success'
+const forceSteps = ref(false)
+const quick = computed(() => !forceSteps.value && quickSetup(state.value))
+const phase = ref<Phase>('start')
+const progress = ref<ConfigProgress | null>(null)
+const result = ref<ConfigResult | null>(null)
+const setupFailed = ref(false)
+const touches = ref(0)
+const elapsed = ref('')
+let setupStart = 0
+const items = computed(() => configItems(state.value, screening.value))
+const left = computed(() => items.value.filter((i) => !i.done))
+const summaryItems = computed(() => result.value?.items ?? items.value)
+const refused = computed(() => summaryItems.value.filter((i) => !i.done))
+const itemLabel = (id: ConfigItemId) => (id === 'perms' && !restrictedSdk(sdk.value) ? t.value.child.protect.quick.permsOld : t.value.child.protect.quick.items[id])
+// Bouton à toucher dans la fenêtre ouverte (la position change de forme selon la version d'Android).
+// Rôles : choisir Akaiky, puis « Définir par défaut » ; « toujours » sur 11+ : le choix, puis retour.
+function touchText(a: ConfigAction): string {
+  const q = t.value.child.protect.quick
+  const b = q.buttons
+  if (a === 'home' || a === 'screening' || a === 'redirection') return q.touch2(b.home, b.setDefault)
+  if (a === 'background' && sdk.value >= 30) return q.touch2(b.background, b.back)
+  if (a === 'location') return q.touch(sdk.value >= 30 ? b.location30 : sdk.value === 29 ? b.location29 : b.location)
+  return q.touch(b[a])
+}
+const segments = computed(() => Array.from({ length: progress.value?.total ?? 0 }, (_, i) => i + 1))
+
+// L'écran d'accueil accordé a relancé l'app pendant « Tout configurer » : le passage continue ici.
+let resumeTried = false
+function resumeIfPending() {
+  if (resumeTried || !quickSetup(state.value) || !state.value?.configureRun) return
+  resumeTried = true
+  void configure(undefined, true)
+}
+
+function stepByStep(id: StepId | null = null) {
+  forceSteps.value = true
+  selected.value = id
+}
+
+// `resume` : passage interrompu par le relancement de l'app (écran d'accueil accordé), repris tel quel.
+async function configure(only?: ConfigItemId[], resume = false) {
+  if (phase.value === 'running' || busy.value) return
+  setupFailed.value = false
+  failed.value = false
+  if (!only) touches.value = 0
+  progress.value = null
+  phase.value = 'running'
+  const opts = resume ? { resume: true } : only ? { items: only } : undefined
+  const res = await AkaikyKiosk.configureAll(opts).catch(() => null)
+  await read()
+  if (!res) { phase.value = 'start'; setupFailed.value = true; return }
+  result.value = res
+  if (!only) setupStart = res.startedAt || Date.now()
+  // Touchers estimés par le natif, plus le bouton.
+  touches.value += res.touches + 1
+  if (res.items.every((i) => i.done) && pinAllowed.value && !state.value?.armed) {
+    emit('hold', true)
+    pinning.value = true
+    const pinned = await pinPhone().catch(() => false)
+    pinning.value = false
+    if (pinned) {
+      const sec = Math.round((Date.now() - setupStart) / 1000)
+      elapsed.value = t.value.child.protect.quick.seconds(Math.floor(sec / 60), sec % 60)
+      await read()
+      phase.value = 'success'
+      return
+    }
+    emit('hold', false)
+    failed.value = true
+    await read()
+  }
+  phase.value = 'summary'
+}
 
 const tag = computed(() => {
   const f = focus.value
@@ -157,18 +243,89 @@ const ringDash = computed(() => `${(done.value / Math.max(1, steps.value.length)
 
 // Retour d'un réglage Android : tout est relu (les rôles d'appel et l'accueil ne rendent pas toujours de résultat).
 let resume: PluginListenerHandle | undefined
+let progressHandle: PluginListenerHandle | undefined
 let pop: (() => void) | undefined
 onMounted(async () => {
-  pop = pushSheet(() => { if (!pinning.value) emit('close') })
-  void read()
-  resume = await App.addListener('resume', () => { void read() })
+  // Retour Android : pas pendant l'épinglage ni pendant l'enchaînement des fenêtres.
+  pop = pushSheet(() => { if (!pinning.value && phase.value !== 'running') emit('close') })
+  void read().then(resumeIfPending)
+  resume = await App.addListener('resume', () => { if (phase.value !== 'running') void read() })
+  progressHandle = await AkaikyKiosk.addListener('protectionProgress', (p) => { progress.value = p }).catch(() => undefined)
 })
-onBeforeUnmount(() => { pop?.(); void resume?.remove() })
+onBeforeUnmount(() => {
+  pop?.()
+  void resume?.remove()
+  void progressHandle?.remove()
+  if (phase.value === 'running') void AkaikyKiosk.cancelConfigureAll().catch(() => {})
+})
 </script>
 
 <template>
   <Teleport to="body">
-    <div class="protect" role="dialog" aria-modal="true" aria-labelledby="protect-title">
+    <div class="protect" :class="{ running: quick && phase === 'running' }" role="dialog" aria-modal="true" aria-labelledby="protect-title">
+      <!-- « Tout configurer » en cours (NAR-335) : les fenêtres d'Android passent devant ; le bandeau dit quoi toucher. -->
+      <template v-if="quick && phase === 'running'">
+        <h2 id="protect-title" class="q-running-title">{{ t.child.protect.quick.running }}</h2>
+        <div class="q-ghost" aria-hidden="true" />
+        <div class="q-ghost short" aria-hidden="true" />
+        <div class="q-bar" role="status" aria-live="polite">
+          <template v-if="progress">
+            <strong>{{ t.child.protect.quick.progress(progress.index, progress.total, itemLabel(progress.item)) }}</strong>
+            <span>{{ touchText(progress.action) }}</span>
+            <span class="q-segs" aria-hidden="true">
+              <span v-for="n in segments" :key="n" class="q-seg" :class="{ done: n < progress.index, now: n === progress.index }" />
+            </span>
+          </template>
+        </div>
+      </template>
+
+      <!-- Tout est fait et le téléphone épinglé. -->
+      <section v-else-if="quick && phase === 'success'" class="q-success">
+        <span class="q-big-ring" :aria-label="`${done}/${steps.length}`" role="img"><span aria-hidden="true">{{ done }}/{{ steps.length }}</span></span>
+        <h2 id="protect-title">{{ t.child.protect.quick.successTitle }}</h2>
+        <p class="q-success-text">{{ t.child.protect.quick.successText(childName ?? '') }}</p>
+        <p class="q-stat"><AppIcon name="clock" :size="22" />{{ t.child.protect.quick.stats(elapsed, touches) }}</p>
+        <AppButton block class="q-main q-finish" @click="emit('close')">{{ t.child.protect.quick.finish }}</AppButton>
+      </section>
+
+      <!-- Bilan : un réglage au moins refusé, ou épinglage pas encore fait. -->
+      <template v-else-if="quick && phase === 'summary'">
+        <div class="q-summary-head">
+          <h2 id="protect-title">{{ t.child.protect.quick.summaryTitle(summaryItems.length - refused.length, summaryItems.length) }}</h2>
+          <p>{{ refused.length ? t.child.protect.quick.summaryRefused(refused.length) : t.child.protect.quick.summaryAll }}</p>
+        </div>
+        <section v-if="failed" class="card warn" role="alert">
+          <p class="card-title"><AppIcon name="alert-circle" :size="22" />{{ t.child.protect.failed }}</p>
+          <p>{{ t.child.protect.pinOffText }}</p>
+          <AppButton block @click="openPinning">{{ t.child.protect.openSetting }}</AppButton>
+        </section>
+        <ul class="q-results">
+          <li v-for="i in summaryItems" :key="i.id" class="q-result" :class="{ no: !i.done }" :data-item="i.id">
+            <span class="q-mark" aria-hidden="true"><AppIcon :name="i.done ? 'check' : 'cross'" :size="20" /></span>
+            <span class="q-result-text">
+              <strong>{{ itemLabel(i.id) }}</strong>
+              <span>{{ i.done ? t.child.protect.quick.ok[i.id] : t.child.protect.quick.refused[i.id] }}</span>
+            </span>
+          </li>
+        </ul>
+        <div class="q-actions">
+          <AppButton v-if="refused.length" block variant="ghost" class="q-redo" :disabled="pinning" @click="configure([refused[0].id])">
+            {{ t.child.protect.quick.redo(itemLabel(refused[0].id)) }}
+          </AppButton>
+          <template v-if="offerPin">
+            <AppButton block class="q-main" :disabled="pinning" @click="pin">
+              <AppIcon name="thumbtack" :size="22" />{{ pinning ? t.child.protect.pinning : refused.length ? t.child.protect.quick.pinAnyway : t.child.protect.quick.pin }}
+            </AppButton>
+            <p class="q-note">{{ t.child.protect.quick.pinMinimum }}</p>
+          </template>
+          <template v-else>
+            <p v-if="!parentCodeKnown && !state?.armed" class="no-code">{{ t.child.protect.noCode }}</p>
+            <AppButton block :variant="refused.length ? 'ghost' : 'primary'" @click="emit('close')">{{ t.child.protect.quick.finish }}</AppButton>
+          </template>
+        </div>
+      </template>
+
+      <template v-else>
       <header class="head">
         <button type="button" class="back" :disabled="pinning" :aria-label="t.child.protect.back" @click="emit('close')">
           <span class="back-ring" aria-hidden="true"><AppIcon name="chevron-left" :size="22" /></span>
@@ -179,6 +336,64 @@ onBeforeUnmount(() => { pop?.(); void resume?.remove() })
         </div>
       </header>
 
+      <!-- Départ (maquette page 1) : protection des réglages à la main, puis tout le reste d'un coup. -->
+      <template v-if="quick">
+        <section class="q-card">
+          <div class="q-row">
+            <span class="q-num" :class="state?.guard ? 'ok' : 'todo'" aria-hidden="true"><AppIcon v-if="state?.guard" name="check" :size="22" /><template v-else>1</template></span>
+            <span class="q-text">
+              <strong>{{ t.child.protect.quick.guardTitle }}</strong>
+              <span :class="state?.guard ? 'q-ok' : 'q-todo'">{{ state?.guard ? t.child.protect.quick.guardDone : t.child.protect.quick.guardTodo }}</span>
+            </span>
+          </div>
+          <AppButton v-if="!state?.guard" block class="q-guard" @click="stepByStep('guard')">{{ t.child.protect.quick.guardOpen }}</AppButton>
+          <hr class="q-sep">
+          <div class="q-row">
+            <span class="q-num blue" aria-hidden="true">2</span>
+            <span class="q-text">
+              <strong>{{ t.child.protect.quick.restTitle }}</strong>
+              <span>{{ t.child.protect.quick.restSub(left.length, setupMinutes(left.length)) }}</span>
+            </span>
+          </div>
+        </section>
+        <section v-if="left.length" class="q-card">
+          <div>
+            <p class="q-list-title">{{ t.child.protect.quick.listTitle(left.length) }}</p>
+            <p class="q-list-hint">{{ t.child.protect.quick.listHint }}</p>
+          </div>
+          <ol class="q-list">
+            <li v-for="(i, n) in left" :key="i.id" :data-item="i.id">
+              <span class="q-idx" aria-hidden="true">{{ n + 1 }}</span>
+              <span class="q-name">{{ itemLabel(i.id) }}</span>
+              <span class="q-chip">{{ t.child.protect.quick.chips[i.id] }}</span>
+            </li>
+          </ol>
+        </section>
+        <p v-if="setupFailed" class="q-error" role="alert">{{ t.child.protect.quick.failed }}</p>
+        <section v-if="pinOff || failed" class="card warn" role="alert">
+          <p class="card-title"><AppIcon name="alert-circle" :size="22" />{{ pinOff ? t.child.protect.pinOff : t.child.protect.failed }}</p>
+          <p>{{ t.child.protect.pinOffText }}</p>
+          <AppButton block @click="openPinning">{{ t.child.protect.openSetting }}</AppButton>
+        </section>
+        <div class="q-actions q-bottom">
+          <AppButton v-if="left.length" block class="q-main" :disabled="busy || pinning" @click="configure()">
+            <AppIcon name="shield-check" :size="24" />{{ t.child.protect.quick.start }}
+          </AppButton>
+          <template v-if="offerPin">
+            <AppButton block variant="ghost" class="q-pin" :disabled="pinning" @click="pin">
+              <AppIcon name="thumbtack" :size="22" />{{ pinning ? t.child.protect.pinning : t.child.protect.quick.pinNow }}
+            </AppButton>
+            <p class="q-note">{{ t.child.protect.quick.pinNote }}</p>
+          </template>
+          <p v-else-if="!parentCodeKnown && !state?.armed" class="no-code">{{ t.child.protect.noCode }}</p>
+          <button type="button" class="q-link" @click="stepByStep()">{{ t.child.protect.quick.stepByStep }}<AppIcon name="chevron-right" :size="20" /></button>
+        </div>
+      </template>
+
+      <template v-else>
+      <button v-if="quickSetup(state)" type="button" class="q-link q-back-quick" @click="forceSteps = false; phase = 'start'">
+        <AppIcon name="chevron-left" :size="20" />{{ t.child.protect.quick.backToQuick }}
+      </button>
       <section class="summary">
         <span class="ring" role="img" :aria-label="`${done}/${steps.length}`">
           <svg viewBox="0 0 60 60" aria-hidden="true">
@@ -275,6 +490,14 @@ onBeforeUnmount(() => { pop?.(); void resume?.remove() })
         </template>
       </section>
 
+      <!-- Épinglage proposé dès le code parent connu, quelle que soit l'étape en cours (NAR-335). -->
+      <div v-if="offerPin && focusId !== 'pin'" class="q-actions">
+        <AppButton block variant="ghost" class="q-pin" :disabled="pinning" @click="pin">
+          <AppIcon name="thumbtack" :size="22" />{{ pinning ? t.child.protect.pinning : t.child.protect.quick.pinNow }}
+        </AppButton>
+        <p class="q-note">{{ t.child.protect.quick.pinNote }}</p>
+      </div>
+
       <section v-if="later.length" class="list">
         <p class="list-title">{{ t.child.protect.later }}</p>
         <ul class="steps">
@@ -309,6 +532,8 @@ onBeforeUnmount(() => { pop?.(); void resume?.remove() })
           </li>
         </ul>
       </section>
+      </template>
+      </template>
     </div>
   </Teleport>
 </template>
@@ -716,5 +941,314 @@ h2 {
 .fold:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+/* « Tout configurer » (NAR-335). */
+.q-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.q-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.q-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.q-text strong {
+  font-size: 1.05rem;
+}
+.q-text > span {
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.q-text > .q-ok {
+  color: var(--accent-deep);
+}
+.q-text > .q-todo {
+  color: var(--warning-ink, #5c3d00);
+}
+.q-num {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-weight: 900;
+}
+.q-num.ok {
+  background: var(--call);
+  color: var(--accent-ink);
+}
+.q-num.todo {
+  background: var(--accent-yellow);
+  color: var(--text);
+}
+.q-num.blue {
+  background: var(--accent-blue);
+  color: var(--on-color);
+}
+.q-sep {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.q-list-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+.q-list-hint {
+  margin: 2px 0 0;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.q-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.q-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.q-idx {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  font-weight: 800;
+}
+.q-name {
+  flex: 1;
+  font-weight: 700;
+}
+.q-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--tint-lilac);
+  color: var(--text);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.q-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.q-bottom {
+  margin-top: auto;
+}
+.q-actions :deep(button.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--tap-child);
+}
+.q-main {
+  font-size: 1.1rem;
+}
+.q-note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: center;
+}
+.q-error {
+  margin: 0;
+  color: var(--sos);
+  font-weight: 700;
+}
+.q-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: var(--tap-child);
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 800;
+}
+.q-back-quick {
+  align-self: flex-start;
+  padding-left: 0;
+}
+.q-link:focus-visible {
+  outline: var(--focus-ring);
+}
+/* En cours : les fenêtres d'Android passent devant ; un bandeau sombre en bas dit quoi toucher. */
+.protect.running {
+  background: color-mix(in srgb, var(--bg-child) 55%, #000);
+}
+.q-running-title {
+  opacity: 0.7;
+}
+.q-ghost {
+  height: 140px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  opacity: 0.35;
+}
+.q-ghost.short {
+  height: 90px;
+}
+.q-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 96px;
+  padding: 16px calc(var(--gutter) + var(--safe-right)) calc(var(--safe-bottom) + 18px) calc(var(--gutter) + var(--safe-left));
+  background: #1c1b22;
+  color: #fff;
+}
+.q-bar strong {
+  font-size: 1.05rem;
+}
+.q-bar span {
+  opacity: 0.85;
+  font-weight: 700;
+}
+.q-segs {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.q-seg {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 25%);
+}
+.q-seg.done {
+  background: #4cc38a;
+}
+.q-seg.now {
+  background: #fff;
+}
+/* Bilan. */
+.q-summary-head p {
+  margin: 4px 0 0;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.q-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.q-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.q-result.no {
+  border-color: var(--accent-orange);
+}
+.q-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--tint-mint);
+  color: var(--accent-deep);
+}
+.q-result.no .q-mark {
+  background: var(--tint-peach);
+  color: var(--accent-orange-deep);
+}
+.q-result-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.q-result-text span {
+  color: var(--accent-deep);
+  font-weight: 700;
+}
+.q-result.no .q-result-text span {
+  color: var(--accent-orange-deep);
+}
+.q-actions :deep(.q-redo) {
+  border-color: var(--accent-orange);
+  color: var(--accent-orange-deep);
+}
+/* Réussite. */
+.q-success {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+.q-big-ring {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  border: 10px solid var(--call);
+  border-radius: 50%;
+  background: var(--tint-mint);
+  font-size: 2rem;
+  font-weight: 900;
+}
+.q-success h2 {
+  font-size: 1.7rem;
+}
+.q-success-text {
+  margin: 0;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.q-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 800;
+}
+.q-finish {
+  align-self: stretch;
+  margin-top: 12px;
+  min-height: var(--tap-child);
 }
 </style>

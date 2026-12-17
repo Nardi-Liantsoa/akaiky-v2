@@ -1,4 +1,4 @@
-import { registerPlugin } from '@capacitor/core'
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 // Mode appareil dédié de l'app enfant (NAR-167), android/app/src/enfant/.../KioskPlugin.kt.
 // Appelé uniquement sur le téléphone de l'enfant (appKind « enfant ») ; ailleurs, le
@@ -42,7 +42,23 @@ export interface ProtectionState extends KioskStatus {
   perms?: Partial<Record<PermGroup, boolean>>
   // Batterie sans restriction.
   battery: boolean
+  // « Tout configurer » présent dans cette coque (NAR-335) ; antérieure : absent, bouton masqué.
+  configureAll?: boolean
+  // Passage interrompu par le relancement de l'app (écran d'accueil accordé : Android en lance une
+  // nouvelle instance) : à reprendre par `configureAll({ resume: true })`. Heure de départ (ms), touchers.
+  configureRun?: { startedAt: number, touches: number }
 }
+
+// « Tout configurer » (NAR-335) : réglages enchaînés par le natif, dans cet ordre. `filter` seulement
+// si un rôle d'appel peut être demandé (Android 10+).
+export type ConfigItemId = 'home' | 'admin' | 'perms' | 'location' | 'filter' | 'battery'
+// Fenêtre ouverte : `location` la boîte de la position, `background` « toujours », `screening` et
+// `redirection` les deux rôles d'appel.
+export type ConfigAction = 'home' | 'admin' | 'perms' | 'location' | 'background' | 'screening' | 'redirection' | 'battery'
+export interface ConfigProgress { item: ConfigItemId, action: ConfigAction, index: number, total: number }
+// Bilan relu à la fin : chaque réglage de ce téléphone, fait ou non ; touchers demandés par les fenêtres
+// d'Android (estimation du natif : deux par rôle, une boîte par groupe de permissions…).
+export interface ConfigResult extends ProtectionState { items: { id: ConfigItemId, done: boolean }[], touches: number, startedAt: number }
 
 export type ProtectionStepId = 'home' | 'guard' | 'admin' | 'permissions' | 'restricted' | 'battery'
 export type PermGroup = 'calls' | 'sms' | 'location' | 'notifications'
@@ -85,6 +101,11 @@ export interface AkaikyKioskPlugin {
   // Ouvre le réglage d'une étape (refusé verrou posé) ; rend l'état relu au retour.
   // `group` (permissions seulement, NAR-330) : ce groupe seul ; ignoré par une coque antérieure (tout est demandé).
   openProtectionStep(options: { step: ProtectionStepId, group?: PermGroup }): Promise<ProtectionState>
+  // « Tout configurer » (NAR-335) : ouvre les fenêtres d'Android l'une après l'autre, réglages faits
+  // sautés, un refus passe au suivant ; `items` : ces réglages seulement (« Refaire »). Refusé verrou posé.
+  configureAll(options?: { items?: ConfigItemId[], resume?: boolean }): Promise<ConfigResult>
+  cancelConfigureAll(): Promise<void>
+  addListener(event: 'protectionProgress', listener: (p: ConfigProgress) => void): Promise<PluginListenerHandle>
 }
 
 export const AkaikyKiosk = registerPlugin<AkaikyKioskPlugin>('AkaikyKiosk')
