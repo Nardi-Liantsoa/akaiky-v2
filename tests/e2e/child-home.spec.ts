@@ -510,7 +510,7 @@ test('garde du verrou active : rien n’est affiché', async ({ page }) => {
 const PARTIAL = { deviceOwner: false, armed: false, locked: false, mode: 'partial' as const, guardEnabled: false }
 const STEPS_ALL = { sdk: 34, home: true, guard: true, admin: true, permissions: true, restricted: true, battery: true }
 
-test('mode simple, pas encore protégé : carte, assistant 5 sur 7, prochaine étape et son guide, épinglage permis', async ({ page }) => {
+test('mode simple, Android 14 : la protection des réglages en 3 temps, « Ensuite » et une étape touchée', async ({ page }) => {
   await openChild(page, {
     kiosk: PARTIAL,
     screening: { available: true, held: true },
@@ -521,28 +521,67 @@ test('mode simple, pas encore protégé : carte, assistant 5 sur 7, prochaine é
   await expect(page.locator('.chip-warn')).toHaveCount(0)
   await expect(page.locator('.status .parent-code')).toHaveCount(0)
   await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
-  await expect(page.locator('.protect .progress-label')).toHaveText('Mode simple · 5 sur 7 prêts')
-  await expect(page.locator('.protect .step')).toHaveCount(7)
-  // La garde d'abord (Android ne propose « Paramètres restreints » qu'après un essai), guide ouvert d'office.
-  await expect(page.locator('.protect .step.next')).toContainText('Protection des réglages')
-  await expect(page.locator('.protect .open')).toHaveCount(2)
-  await expect(page.locator('#how-guard li')).toHaveCount(3)
-  await expect(page.locator('#how-restricted')).toHaveCount(0)
-  // Essayée sans effet (interrupteur grisé) : « Paramètres restreints » devient la prochaine, avec son guide.
-  await page.locator('.protect .step.next').click()
-  await expect(page.locator('.protect .step.next')).toContainText('Paramètres restreints')
-  await expect(page.locator('#how-restricted')).toContainText('⋮')
-  // « Comment faire ? » ouvre aussi le guide d'une autre étape.
-  await page.locator('.protect .steps > li').filter({ has: page.locator('.step strong', { hasText: /^Protection des réglages$/ }) }).getByRole('button', { name: 'Comment faire ?' }).click()
-  await expect(page.locator('#how-guard li')).toHaveCount(3)
-  // L'épinglage n'attend que le code parent : l'étape manquante est signalée.
-  await expect(page.getByRole('button', { name: 'Épingler en un appui' })).toBeEnabled()
-  await expect(page.locator('.protect .foot-hint')).toHaveText('Encore 1 réglage conseillé · vous pouvez épingler quand même')
-  for (const h of await heights(page, '.protect .step, .protect .back, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
-  for (const h of await heights(page, '.protect .how')) expect(h).toBeGreaterThanOrEqual(48)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-proteger-liste.png` })
+  await expect(page.locator('.protect .sub')).toHaveText('Android 14')
+  await expect(page.locator('.protect .ring-text')).toHaveText('4/7')
+  await expect(page.locator('.protect .summary')).toContainText('Encore 3 étapes')
+  // Prochaine : la protection des réglages, avec les paramètres restreints dans la même carte.
+  const focus = page.locator('.protect .focus')
+  await expect(focus).toHaveAttribute('data-step', 'guard')
+  await expect(focus.locator('.tag')).toHaveText('Prochaine étape')
+  await expect(focus).toContainText('Android 13+ bloque d’abord cette protection')
+  await expect(focus.locator('.phase')).toHaveCount(3)
+  await expect(focus.locator('.phase.lit')).toContainText('Essaie d’activer')
+  // « Ensuite » : seulement l'épinglage (les paramètres restreints sont dans la carte) ; 4 déjà actives.
+  await expect(page.locator('.protect .list').first().locator('.step')).toHaveCount(1)
+  await expect(page.locator('.protect .list').first()).toContainText('Épinglage de l’app')
+  await expect(page.locator('.protect')).toContainText('Déjà actives · 4')
+  for (const h of await heights(page, '.protect .step, .protect .back, .protect .focus .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-android14-temps1.png`, fullPage: true })
+  // Essayée sans effet (Android affiche « Paramètre restreint ») : temps 2, les infos de l'appli.
+  await focus.getByRole('button', { name: 'Ouvrir l’accessibilité' }).click()
+  await expect(focus.locator('.tag')).toHaveText('En cours · temps 2 sur 3')
+  await expect(focus.locator('.phase.lit')).toContainText('Autorise les paramètres restreints')
+  await expect(focus.getByRole('button', { name: 'Ouvrir les infos de l’appli' })).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p2-android14-temps2.png`, fullPage: true })
+  // Une étape touchée dans « Ensuite » prend la carte ; l'épinglage n'attend que le code parent.
+  await page.locator('.protect .step[data-step="pin"]').click()
+  await expect(focus).toHaveAttribute('data-step', 'pin')
+  await expect(focus.locator('.tag')).toHaveText('Étape 6 sur 7')
+  await expect(focus.getByRole('button', { name: 'Épingler maintenant' })).toBeEnabled()
   await page.locator('.protect .back').click()
   await expect(page.locator('.protect')).toHaveCount(0)
+})
+
+test('mode simple, Android 12 : six étapes, protection des réglages en un passage, permissions ligne par ligne', async ({ page }) => {
+  await openChild(page, {
+    kiosk: PARTIAL,
+    screening: { available: true, held: true },
+    protection: { sdk: 31, home: true, guard: false, admin: false, permissions: false, battery: false, perms: { calls: true, sms: false, location: false } }
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  await expect(page.locator('.protect .sub')).toHaveText('Android 12')
+  await expect(page.locator('.protect .ring-text')).toHaveText('1/6')
+  await expect(page.locator('.protect')).not.toContainText('Paramètres restreints')
+  await expect(page.locator('.protect')).not.toContainText('temps')
+  const focus = page.locator('.protect .focus')
+  await expect(focus).toHaveAttribute('data-step', 'guard')
+  await expect(focus).toContainText('Akaiky utilise l’accessibilité')
+  await expect(focus.locator('.help li')).toHaveCount(3)
+  await expect(focus.locator('.help')).toContainText('Applis installées')
+  await focus.getByRole('button', { name: 'Masquer l’aide' }).click()
+  await expect(focus.locator('.help')).toHaveCount(0)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-android12-garde.png`, fullPage: true })
+  // Permissions : une ligne par groupe (pas de notifications avant Android 13), filtrage des appels compris.
+  await page.locator('.protect .step[data-step="permissions"]').click()
+  await expect(focus.locator('.tag')).toHaveText('Étape 4 sur 6')
+  await expect(focus.locator('.perm')).toHaveCount(4)
+  await expect(focus.locator('.perm').first()).toContainText('Autorisé')
+  await expect(focus.locator('.perm-btn')).toHaveCount(2)
+  await focus.getByRole('button', { name: 'Afficher l’aide' }).click()
+  await expect(focus.locator('.help')).toContainText('Lorsque l’appli est utilisée')
+  await expect(focus.getByRole('button', { name: 'Tout autoriser' })).toBeVisible()
+  for (const h of await heights(page, '.protect .perm-btn')) expect(h).toBeGreaterThanOrEqual(48)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-android12-permissions.png`, fullPage: true })
 })
 
 test('mode simple, tout est prêt, épinglage coupé : réglage, guide, un appui qui épingle', async ({ page }) => {
@@ -553,17 +592,14 @@ test('mode simple, tout est prêt, épinglage coupé : réglage, guide, un appui
     pinned: true
   })
   await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
-  await expect(page.locator('.protect h2')).toHaveText('Tout est prêt')
-  // La liste reste affichée, toutes les étapes cochées.
-  await expect(page.locator('.protect .step')).toHaveCount(7)
-  await expect(page.locator('.protect .mark.ok')).toHaveCount(7)
-  await expect(page.locator('.protect .see-list')).toHaveText('7 sur 7 réglages faits')
+  await expect(page.locator('.protect .ring-text')).toHaveText('6/7')
+  await expect(page.locator('.protect .focus')).toHaveAttribute('data-step', 'pin')
+  await expect(page.locator('.protect')).toContainText('Déjà actives · 6')
   await expect(page.locator('.protect .card.warn')).toContainText('désactivé')
   await expect(page.getByRole('button', { name: 'Ouvrir le réglage' })).toBeVisible()
   await expect(page.locator('.protect .guide li')).toHaveCount(3)
-  for (const h of await heights(page, '.protect .card .btn, .protect .foot .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p2-proteger-epingler.png` })
-  await page.getByRole('button', { name: 'Épingler en un appui' }).click()
+  for (const h of await heights(page, '.protect .card .btn, .protect .focus .btn')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  await page.getByRole('button', { name: 'Épingler maintenant' }).click()
   await expect(page.locator('.protect')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { pins?: number }).pins)).toBe(1)
 })
@@ -575,21 +611,38 @@ test('mode simple, épinglé : badge « Protection partielle » et cadenas, sans
   await expect(page.locator('.protect-card')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Mes applications' })).toHaveCount(0)
   await expectSosVisible(page)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-accueil-epingle.png` })
 })
 
-test('mode simple, sortie du parent : protection en pause, « Protéger ce téléphone » proposé', async ({ page }) => {
+test('mode simple, épinglé, toutes les étapes faites : badge « Protégé »', async ({ page }) => {
+  await openChild(page, { kiosk: { ...PARTIAL, armed: true, locked: true, guardEnabled: true }, screening: { available: true, held: true }, protection: STEPS_ALL })
+  await expect(page.locator('.partial-badge')).toHaveText('Protégé')
+  await expect(page.locator('.partial-badge')).toHaveClass(/protected/)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-accueil-protege.png` })
+})
+
+test('mode simple, sortie du parent : avancement de la protection, prochaine étape et garde en pause', async ({ page }) => {
   await openChild(page, {
     kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
     screening: { available: true, held: true },
-    protection: STEPS_ALL
+    protection: { ...STEPS_ALL, admin: false }
   })
   await expect(page.locator('.parent-bar')).toContainText('Mode parent')
-  await expect(page.locator('.pause-card')).toContainText(/Protection en pause · 1[45] min/)
-  await expect(page.locator('.pause-card')).toContainText('journal')
-  await expect(page.locator('.protect-card')).toContainText('Réglages du téléphone')
+  const card = page.locator('.setup-card')
+  await expect(card).toContainText('Protection du téléphone')
+  await expect(card).toContainText('6 sur 7 actives · 1 à faire')
+  await expect(card.locator('.segments i')).toHaveCount(7)
+  await expect(card.locator('.segments i.ok')).toHaveCount(6)
+  await expect(card.locator('.segments i.now')).toHaveCount(1)
+  await expect(card).toContainText('Prochaine : Administrateur de l’appareil')
+  await expect(page.locator('.pause-card')).toContainText('Garde des réglages en pause')
+  await expect(page.locator('.pause-card')).toContainText('journal des parents')
   await expect(page.locator('.partial-badge')).toHaveCount(0)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-sortie-pause.png` })
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-sortie-avancement.png` })
+  await card.getByRole('button', { name: 'Continuer la configuration' }).click()
+  await expect(page.locator('.protect .sub')).toHaveText('Mode parent · Android 14')
+  await expect(page.locator('.protect .focus')).toHaveAttribute('data-step', 'admin')
+  await expect(page.locator('.protect .focus .help li')).toHaveCount(3)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p7-administrateur.png`, fullPage: true })
 })
 
 test('mode parent sur un téléphone à encoche : la barre n’est pas recouverte par l’en-tête collant', async ({ page }) => {

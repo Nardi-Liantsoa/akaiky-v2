@@ -38,11 +38,14 @@ export interface ProtectionState extends KioskStatus {
   permissions: boolean
   // « Paramètres restreints » levés (Android 13+) ; absent si sans objet ou illisible.
   restricted?: boolean
+  // Permissions par groupe (NAR-330 : notifications sur 13+ seulement) ; coque antérieure : absent.
+  perms?: Partial<Record<PermGroup, boolean>>
   // Batterie sans restriction.
   battery: boolean
 }
 
 export type ProtectionStepId = 'home' | 'guard' | 'admin' | 'permissions' | 'restricted' | 'battery'
+export type PermGroup = 'calls' | 'sms' | 'location' | 'notifications'
 
 
 // Application lançable du téléphone (NAR-143) : icône PNG 48 px en base64, absente si trop lourde.
@@ -80,7 +83,8 @@ export interface AkaikyKioskPlugin {
   openPinningSettings(): Promise<void>
   protection(): Promise<ProtectionState>
   // Ouvre le réglage d'une étape (refusé verrou posé) ; rend l'état relu au retour.
-  openProtectionStep(options: { step: ProtectionStepId }): Promise<ProtectionState>
+  // `group` (permissions seulement, NAR-330) : ce groupe seul ; ignoré par une coque antérieure (tout est demandé).
+  openProtectionStep(options: { step: ProtectionStepId, group?: PermGroup }): Promise<ProtectionState>
 }
 
 export const AkaikyKiosk = registerPlugin<AkaikyKioskPlugin>('AkaikyKiosk')

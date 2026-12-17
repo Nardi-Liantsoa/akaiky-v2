@@ -1,5 +1,5 @@
 import type { ScreeningState } from '../native/akaikyCall'
-import type { KioskStatus, ProtectionState, ProtectionStepId } from '../native/kiosk'
+import type { KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
 import { incomingFilterOff, outgoingFilterOff } from './callScreening'
 
 // Garde du verrou (NAR-261) : service d'accessibilité de l'app enfant qui referme, pendant le
@@ -34,48 +34,94 @@ export function partialBadge(status: KioskStatus | null | undefined): boolean {
   return isPartial(status) && !!status?.armed && status.unlockedUntil === undefined
 }
 
-export type StepId = ProtectionStepId | 'roles'
+// Assistant « Protéger ce téléphone » (NAR-330, maquette du 17/12/2026). Étapes dans l'ordre de l'écran :
+// accueil, protection des réglages, paramètres restreints (Android 13+ seulement), administrateur,
+// permissions (rôles d'appel compris), épinglage, batterie. Android 12 et avant : 6 étapes ; 13+ : 7.
+export type StepId = Exclude<ProtectionStepId, 'restricted'> | 'restricted' | 'pin'
 
 export interface Step {
   id: StepId
   done: boolean
-  // Conseillée avant l'épinglage : sans elle, le verrou est plus facile à contourner ou les appels mal
-  // filtrés. Elle ne bloque plus l'épinglage (décision utilisateur du 17/12/2026) : elle est signalée.
-  required: boolean
+  // Numéro affiché (1 à N), dans l'ordre de la liste.
+  n: number
 }
 
+/** Android 13+ : accessibilité bloquée pour une app installée hors Play Store tant que les « paramètres restreints » ne sont pas autorisés. */
+export const restrictedSdk = (sdk: number | undefined) => (sdk ?? 0) >= 33
+
+/** Filtre des appels (rôles sur 10+, récepteur et permission sur 8–9) réellement actif ; illisible : non. */
+export function callFilterOn(s: ScreeningState | null | undefined): boolean {
+  return !!s && !incomingFilterOff(s) && !outgoingFilterOff(s)
+}
+
+/** Rôles d'appel demandables par une confirmation système (Android 10+) : ligne « Filtrage des appels ». */
+export function hasCallRoles(s: ScreeningState | null | undefined): boolean {
+  return !!s?.available || !!s?.redirectionAvailable
+}
+
+export type PermRowId = PermGroup | 'filter'
+export interface PermRow { id: PermRowId, done: boolean }
+
 /**
- * Étapes dans l'ordre de l'écran (maquette « Protéger ce téléphone »). « Paramètres restreints » :
- * Android 13+ seulement, juste après la garde (Android ne montre ce choix qu'après un essai d'activer
- * la garde), faite dès que la garde a pu être activée. Batterie et paramètres restreints ne sont pas
- * conseillés au même titre (le second est sous-entendu par la garde).
+ * Lignes de l'étape « Permissions » : un groupe par ligne (notifications sur 13+, selon le natif), puis
+ * le filtrage des appels sur 10+. Coque antérieure (sans détail par groupe) : null, « Tout autoriser » seul.
  */
+export function permRows(p: ProtectionState | null | undefined, s: ScreeningState | null | undefined): PermRow[] | null {
+  if (!p?.perms) return null
+  const order: PermGroup[] = ['calls', 'sms', 'location', 'notifications']
+  const rows: PermRow[] = order.filter((g) => p.perms![g] !== undefined).map((g) => ({ id: g, done: !!p.perms![g] }))
+  if (hasCallRoles(s)) rows.push({ id: 'filter', done: callFilterOn(s) })
+  return rows
+}
+
 export function protectionSteps(p: ProtectionState | null | undefined, screening: ScreeningState | null | undefined): Step[] {
-  const steps: Step[] = [
-    { id: 'home', done: !!p?.home, required: true },
-    { id: 'guard', done: !!p?.guard, required: true },
+  const ids: [StepId, boolean][] = [
+    ['home', !!p?.home],
+    ['guard', !!p?.guard],
   ]
-  if ((p?.sdk ?? 0) >= 33) steps.push({ id: 'restricted', done: !!p?.guard || p?.restricted === true, required: false })
-  steps.push({ id: 'admin', done: !!p?.admin, required: true }, { id: 'permissions', done: !!p?.permissions, required: true })
-  steps.push({ id: 'battery', done: !!p?.battery, required: false })
-  steps.push({ id: 'roles', done: !!screening && !incomingFilterOff(screening) && !outgoingFilterOff(screening), required: true })
-  return steps
+  // Faite dès que la garde a pu être activée (elle ne l'est jamais sans elle sur 13+).
+  if (restrictedSdk(p?.sdk)) ids.push(['restricted', !!p?.guard || p?.restricted === true])
+  ids.push(
+    ['admin', !!p?.admin],
+    ['permissions', !!p?.permissions && callFilterOn(screening)],
+    // Épinglage voulu (verrou armé) : déjà actif pendant une sortie du parent.
+    ['pin', !!p?.armed],
+    ['battery', !!p?.battery]
+  )
+  return ids.map(([id, done], i) => ({ id, done, n: i + 1 }))
 }
 
 /**
- * Étape à faire d'abord, dans l'ordre de la liste. Garde déjà essayée et toujours inactive (Android 13+ :
- * interrupteur grisé tant que les paramètres restreints ne sont pas autorisés) : « Paramètres restreints »,
- * qu'Android ne propose qu'après cet essai.
+ * Étape proposée : la première à faire dans l'ordre, l'épinglage en dernier (il referme l'assistant).
+ * Android 13+ : garde et paramètres restreints forment une seule manip, proposée sous la garde.
  */
-export function nextStep(steps: Step[], guardTried = false): StepId | null {
+export function nextStep(steps: Step[]): StepId | null {
   const todo = steps.filter((s) => !s.done)
-  if (guardTried && todo.some((s) => s.id === 'guard') && todo.some((s) => s.id === 'restricted')) return 'restricted'
-  return todo[0]?.id ?? null
+  return (todo.find((s) => s.id !== 'pin') ?? todo[0])?.id ?? null
 }
 
-/** Étapes conseillées encore à faire (signalées, jamais bloquantes). */
-export function requiredLeft(steps: Step[]): number {
-  return steps.filter((s) => s.required && !s.done).length
+/** Garde et paramètres restreints (13+) : une carte commune, l'autre n'est pas listée à côté. */
+export const guardPair = (id: StepId | null) => id === 'guard' || id === 'restricted'
+
+export interface GuardPhases { tried: boolean, allowed: boolean, active: boolean, current: 1 | 2 | 3 | null }
+
+/**
+ * Les 3 temps d'Android 13+ : 1 essayer d'activer la garde (Android affiche « Paramètre restreint »),
+ * 2 autoriser les paramètres restreints (infos de l'appli › ⋮), 3 l'activer pour de bon. Chaque temps
+ * est coché d'après l'état relu ; l'essai (sans trace côté Android) est retenu par l'écran.
+ */
+export function guardPhases(p: ProtectionState | null | undefined, tried: boolean): GuardPhases {
+  const active = !!p?.guard
+  const allowed = active || p?.restricted === true
+  const t = allowed || tried
+  return { tried: t, allowed, active, current: active ? null : !t ? 1 : !allowed ? 2 : 3 }
+}
+
+/** Version d'Android affichée sous le titre (« Android 14 »). */
+export function androidRelease(sdk: number | undefined): string {
+  const names: Record<number, string> = { 26: '8', 27: '8.1', 28: '9', 29: '10', 30: '11', 31: '12', 32: '12L', 33: '13', 34: '14', 35: '15', 36: '16' }
+  if (!sdk) return ''
+  return names[sdk] ?? (sdk > 36 ? String(sdk - 20) : String(sdk))
 }
 
 /** Épinglage permis dès le code parent connu (jamais un téléphone épinglé sans sortie), étapes faites ou non. */

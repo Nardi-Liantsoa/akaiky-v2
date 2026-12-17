@@ -18,7 +18,7 @@ import { AkaikySos, type SosState } from '../../native/akaikySos'
 import SosSentView from './SosSentView.vue'
 import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import { canRequestRedirection, canRequestScreening, incomingFilterOff, outgoingFilterOff } from '../../lib/callScreening'
-import { canAskGuard, guardOff, isPartial, partialBadge, showProtect } from '../../lib/lockGuard'
+import { canAskGuard, guardOff, isPartial, nextStep, partialBadge, protectionSteps, showProtect } from '../../lib/lockGuard'
 import ProtectPhone from '../../components/child/ProtectPhone.vue'
 import PairScan, { type PairResult } from '../../components/child/PairScan.vue'
 import PairLinked from '../../components/child/PairLinked.vue'
@@ -33,7 +33,7 @@ import AppsRow from '../../components/child/AppsRow.vue'
 import { appsRow } from '../../lib/appInventory'
 import { createSchoolFront } from '../../lib/schoolFront'
 import { armKiosk, disarmKiosk, isUnlocked, kiosk, lockNow, refreshKiosk, unlockKiosk, useKioskPlugin } from '../../composables/useKiosk'
-import { AkaikyKiosk, UNLOCK_MINUTES, type LaunchableApp } from '../../native/kiosk'
+import { AkaikyKiosk, UNLOCK_MINUTES, type LaunchableApp, type ProtectionState } from '../../native/kiosk'
 import { AkaikyBackground } from '../../native/akaikyBackground'
 import { API_BASE } from '../../api/base'
 import { createBackgroundStatus } from '../../lib/backgroundStatus'
@@ -74,6 +74,7 @@ async function start() {
     void refreshKiosk().catch(() => {})
     parentHash.value = await parentCodeStore.get()
     void readScreening()
+    void readProtection()
     lastCountry.value = await countryStore.get()
     state.value = await startChild(childDeps())
   } finally {
@@ -133,7 +134,7 @@ onMounted(async () => {
   const handle = await App.addListener('appStateChange', ({ isActive }) => {
     foreground = isActive
     if (isActive) startClock(); else stopClock()
-    if (isActive) { void refreshKiosk().catch(() => {}).then(() => { void applyRemoteUnlock(); void reportLock() }); void readScreening(); void readSos(); flushSosJournal() }
+    if (isActive) { void refreshKiosk().catch(() => {}).then(() => { void applyRemoteUnlock(); void reportLock() }); void readScreening(); void readProtection(); void readSos(); flushSosJournal() }
     if (isActive && state.value.kind === 'paired') { resume(); startStatus(); startLocate(); syncJournal(); void backgroundStatus.ensure(); void syncApps(); checkUpdate(); void registerPush(state.value) } else { pause(); stopStatus(); stopLocate(); clearTimeout(journalRetry) }
   })
   // SOS en cours (NAR-151) : état poussé par le service natif quand la WebView est éveillée,
@@ -813,13 +814,22 @@ const partial = computed(() => isPartial(kiosk.status))
 const protectOpen = ref(false)
 const canProtect = computed(() => showProtect(kiosk.status, state.value.kind === 'paired'))
 const showPartialBadge = computed(() => partialBadge(kiosk.status))
-// Sortie du parent en mode simple : minutes restantes et part écoulée des 15 minutes.
-const pauseLeftMin = computed(() => (unlockedUntil.value === undefined ? 0 : Math.max(0, Math.ceil((unlockedUntil.value - now.value) / 60_000))))
-const pauseDone = computed(() => (unlockedUntil.value === undefined ? 0 : Math.min(1, Math.max(0, 1 - (unlockedUntil.value - now.value) / (UNLOCK_MINUTES * 60_000)))))
+// État des étapes de l'assistant (NAR-330), relu en mode simple : badge « Protégé » quand tout est fait,
+// et carte « Protection du téléphone » (N sur 7, prochaine étape) pendant la sortie du parent.
+const protection = ref<ProtectionState | null>(null)
+async function readProtection() {
+  if (!Capacitor.isNativePlatform() || !partial.value) return
+  protection.value = await AkaikyKiosk.protection().catch(() => null)
+}
+const protectSteps = computed(() => (protection.value ? protectionSteps({ ...protection.value, ...kiosk.status }, screening.value) : []))
+const protectDone = computed(() => protectSteps.value.filter((s) => s.done).length)
+const protectNext = computed(() => nextStep(protectSteps.value))
+const fullyProtected = computed(() => protectSteps.value.length > 0 && protectNext.value === null)
+watch(partial, (p) => { if (p) void readProtection() })
 watch(canProtect, (can) => { if (!can) protectOpen.value = false })
 function closeProtect() {
   protectOpen.value = false
-  void refreshKiosk().catch(() => {})
+  void refreshKiosk().catch(() => {}).then(() => { void readScreening(); void readProtection() })
 }
 
 // Mise à jour de l'app (NAR-170) : version annoncée par la configuration, installée par le natif
@@ -880,7 +890,7 @@ const text = computed(() => {
       <!-- Pastilles d'une ligne (planches 02 à 04) : école, localisation, filtrage. -->
       <div v-if="school || watchers.length || screeningOff || guardInactive || showPartialBadge" class="chips">
         <!-- Mode simple (maquette 03) : badge seulement visible, jamais bloquant ; sous l'heure (à 360 px, il ne tient pas à côté du cadenas). -->
-        <p v-if="showPartialBadge" class="chip partial-badge" role="status"><AppIcon name="shield" :size="16" />{{ t.child.protect.partial }}</p>
+        <p v-if="showPartialBadge" class="chip partial-badge" :class="{ protected: fullyProtected }" role="status"><AppIcon name="shield" :size="16" />{{ fullyProtected ? t.child.protect.protected : t.child.protect.partial }}</p>
         <p v-if="school" class="chip chip-school" role="status"><AppIcon name="cap" :size="16" />{{ t.child.school.pill(school.label, schoolEnd) }}</p>
         <WatchingBadge v-if="watchers.length" :names="watchers" />
         <p v-if="screeningOff && !canProtect" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.screening.pill }}</p>
@@ -888,15 +898,23 @@ const text = computed(() => {
       </div>
       <!-- Filtrage inactif, téléphone ouvert (avant l'armement ou en mode parent) : le détail et
            « Activer », derrière le cadenas pour l'enfant. -->
-      <!-- Mode simple (maquette 04) : sortie du parent, garde en pause, réépinglage à l'échéance. -->
-      <section v-if="partial && unlockedUntil !== undefined" class="pause-card" role="status">
-        <p class="pause-title"><span class="pause-mark" aria-hidden="true"><i /><i /></span>{{ t.child.protect.pauseTitle(pauseLeftMin) }}</p>
-        <p>{{ t.child.protect.pauseText(formatClock(new Date(unlockedUntil))) }}</p>
-        <span class="pause-bar" aria-hidden="true"><span :style="{ width: `${pauseDone * 100}%` }" /></span>
-        <p class="pause-journal">{{ t.child.protect.pauseJournal }}</p>
+      <!-- Mode simple, sortie du parent (maquette NAR-330, page 8) : où en est la protection, puis la
+           garde en pause. Pas encore protégé : l'assistant (étapes puis épinglage). -->
+      <section v-if="canProtect && unlockedUntil !== undefined && protectSteps.length" class="setup-card">
+        <p class="setup-head">
+          <span class="setup-mark" aria-hidden="true"><AppIcon name="shield" :size="22" /></span>
+          <span>
+            <strong>{{ t.child.protect.setupTitle }}</strong>
+            <span>{{ t.child.protect.setupCount(protectDone, protectSteps.length) }}<template v-if="protectNext"> · <b>{{ t.child.protect.setupLeft(protectSteps.length - protectDone) }}</b></template></span>
+          </span>
+        </p>
+        <span class="segments" aria-hidden="true">
+          <i v-for="s in protectSteps" :key="s.id" :class="{ ok: s.done, now: s.id === protectNext }" />
+        </span>
+        <p v-if="protectNext" class="setup-next">{{ t.child.protect.setupNext(t.child.protect.steps[protectNext].title) }}</p>
+        <AppButton block @click="protectOpen = true">{{ protectNext ? t.child.protect.setupContinue : t.child.protect.setupSee }}<AppIcon name="chevron-right" :size="20" /></AppButton>
       </section>
-      <!-- Mode simple, pas encore protégé : l'assistant (étapes puis épinglage). -->
-      <section v-if="canProtect" class="protect-card">
+      <section v-else-if="canProtect" class="protect-card">
         <template v-if="unlockedUntil !== undefined">
           <p class="protect-title">{{ t.child.protect.phoneSettings }}</p>
         </template>
@@ -905,6 +923,12 @@ const text = computed(() => {
           <p>{{ t.child.protect.cardText }}</p>
         </template>
         <AppButton block :variant="unlockedUntil !== undefined ? 'ghost' : 'primary'" @click="protectOpen = true">{{ t.child.protect.title }}</AppButton>
+      </section>
+      <section v-if="partial && unlockedUntil !== undefined" class="pause-card" role="status">
+        <p class="pause-title">
+          <span class="pause-mark" aria-hidden="true"><i /><i /></span>
+          <span>{{ t.child.protect.pausedTitle }}<span class="pause-journal">{{ t.child.protect.pausedText }}</span></span>
+        </p>
       </section>
       <section v-if="askScreening && !partial" class="unlocked" role="status">
         <p v-if="incomingOff">{{ t.child.screening.off }}</p>
@@ -1343,6 +1367,76 @@ h1 {
   background: var(--warning-bg);
   color: var(--warning-ink);
 }
+/* Toutes les étapes faites, téléphone épinglé (maquette NAR-330, page 7). */
+.partial-badge.protected {
+  background: var(--tint-mint);
+  color: var(--call);
+}
+/* Sortie du parent : avancement de la protection (7 segments : vert fait, jaune prochaine, gris à faire). */
+.setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.setup-card p {
+  margin: 0;
+}
+.setup-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setup-head > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.setup-head strong {
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+.setup-head > span:last-child > span {
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.setup-head b {
+  color: var(--warning-ink);
+}
+.setup-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tint-mint);
+  color: var(--call);
+}
+.segments {
+  display: flex;
+  gap: 4px;
+}
+.segments i {
+  flex: 1;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+.segments i.ok {
+  background: var(--call);
+}
+.segments i.now {
+  background: var(--accent-yellow);
+}
+.setup-next {
+  font-weight: 800;
+}
+.setup-card :deep(button) {
+  gap: 6px;
+  min-height: var(--tap-child);
+}
 .pause-card,
 .protect-card {
   padding: 16px;
@@ -1352,6 +1446,9 @@ h1 {
 .pause-card p,
 .protect-card p {
   margin: 0 0 10px;
+}
+.pause-card .pause-title {
+  margin: 0;
 }
 .pause-title,
 .protect-title {
@@ -1379,18 +1476,9 @@ h1 {
   border-radius: 2px;
   background: var(--warning-ink);
 }
-.pause-bar {
-  display: block;
-  height: 8px;
-  margin-bottom: 10px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  overflow: hidden;
-}
-.pause-bar span {
-  display: block;
-  height: 100%;
-  background: var(--accent-orange-deep);
+.pause-title > span:last-child {
+  display: flex;
+  flex-direction: column;
 }
 .pause-journal {
   color: var(--text-soft);

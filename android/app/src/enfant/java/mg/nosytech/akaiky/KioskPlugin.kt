@@ -353,6 +353,31 @@ class KioskPlugin : Plugin() {
 
     private fun backgroundLocationNeeded() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
+    /**
+     * Groupes de l'étape « Permissions » montrés ligne par ligne (NAR-330) : `calls` (appels, et sur
+     * Android 8–9 le contrôle des appels sortants), `sms`, `location` (position, et « toujours » sur 10+),
+     * `notifications` (13+ seulement).
+     */
+    private fun groupAliases(group: String): List<String> = when (group) {
+        "calls" -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) listOf("phone", "outgoing") else listOf("phone")
+        "sms" -> listOf("sms")
+        "location" -> listOf("location")
+        "notifications" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) listOf("notifications") else emptyList()
+        else -> emptyList()
+    }
+
+    private fun aliasGranted(alias: String): Boolean = permissionAliases().firstOrNull { it.first == alias }?.second?.all { granted(it) } ?: true
+
+    private fun groupGranted(group: String): Boolean {
+        val base = groupAliases(group).all { aliasGranted(it) }
+        return if (group == "location") base && (!backgroundLocationNeeded() || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) else base
+    }
+
+    private fun permGroups(): List<String> = buildList {
+        add("calls"); add("sms"); add("location")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add("notifications")
+    }
+
     private fun isDefaultHome(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roles = context.getSystemService(RoleManager::class.java)
@@ -404,6 +429,8 @@ class KioskPlugin : Plugin() {
             put("permissions", permissions)
             restrictedAllowed(guard)?.let { put("restricted", it) }
             put("battery", batteryExempt())
+            // Une case par groupe (NAR-330) ; coque antérieure : absent, l'écran ne montre que « Tout autoriser ».
+            put("perms", JSObject().apply { permGroups().forEach { put(it, groupGranted(it)) } })
         }
     }
 
@@ -432,15 +459,22 @@ class KioskPlugin : Plugin() {
             "restricted" -> appDetails
             "battery" -> @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
             "permissions" -> {
-                val missing = permissionAliases().filter { (_, list) -> list.any { !granted(it) } }.map { it.first }
+                // Un seul groupe (ligne « Autoriser ») ou tous (« Tout autoriser »).
+                val group = call.getString("group")
+                val scope = if (group != null) groupAliases(group).toSet() else null
+                if (group != null && group !in permGroups()) { call.reject("Groupe inconnu.", "invalid"); return }
+                val wantsBackground = scope == null || group == "location"
+                val missing = permissionAliases().filter { (alias, list) -> (scope == null || alias in scope) && list.any { !granted(it) } }.map { it.first }
                 when {
                     missing.isNotEmpty() -> { requestPermissionForAliases(missing.toTypedArray(), call, "onProtectionPermissions"); return }
                     // Android 10 : la boîte « Toujours autoriser » ; 11+ : Android ouvre directement la page
                     // Position de l'app (« Autoriser tout le temps »), plus simple que la page générale.
-                    backgroundLocationNeeded() && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    wantsBackground && backgroundLocationNeeded() && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> {
                         backgroundAskedAt = android.os.SystemClock.elapsedRealtime()
                         requestPermissionForAliases(arrayOf("background"), call, "onProtectionPermissions"); return
                     }
+                    // Groupe déjà accordé : rien à demander, état relu.
+                    group != null -> { call.resolve(protectionState()); return }
                     else -> appDetails
                 }
             }

@@ -727,6 +727,19 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   pendant la sortie (maquettes 03, 04). Pas d'applications autorisées en mode simple. Contournements (`unpinned`,
   `guard_off`, `admin_off`, `power_menu`, `safe_mode_attempt`) passés à `ProtectionEvents.report` (journal, et envoi au
   serveur par NAR-319 via `ProtectionEvents.listener`). Limites : `HANDOFF.md`. Nouvelle coque enfant.
+  **Assistant refait (NAR-330, 17/12/2026, maquette « Protéger ce téléphone »)** : anneau « N/7 », une étape mise en avant
+  (la prochaine, ou celle touchée : « Étape 5 sur 7 », « Déjà active ») avec son aide numérotée et son bouton, « Ensuite »
+  (les autres à faire) et « Déjà actives » repliable. Étapes (`protectionSteps`) : accueil, protection des réglages,
+  paramètres restreints (**Android 13+ seulement** : 7 étapes ; 12 et avant : 6), administrateur, permissions (rôles d'appel
+  compris), **épinglage** (fait = verrou armé ; proposé en dernier, refusé sans code parent), batterie. Android 13+ : garde et
+  paramètres restreints = une carte « 3 temps » (`guardPhases` : essayer, autoriser, activer, cochés d'après l'état relu ;
+  l'essai est retenu par l'écran). Permissions ligne par ligne (`perms` de `AkaikyKiosk.protection` : `calls`, `sms`,
+  `location` avec « toujours », `notifications` sur 13+ ; `openProtectionStep({ step: 'permissions', group })` ne demande que ce
+  groupe ; coque antérieure : « Tout autoriser » seul), plus « Filtrage des appels » (rôles, 10+). Aide de la position selon la
+  version (8–9, 10, 11+) et de la batterie (12+ « Non restreinte », 11 et avant « Ne pas optimiser »). Accueil : badge
+  « Protégé » (vert) quand tout est fait et le téléphone épinglé, sinon « Protection partielle » ; pendant la sortie du parent,
+  carte « Protection du téléphone · N sur 7 actives » (segments, « Prochaine : … », « Continuer la configuration ») et
+  « Garde des réglages en pause ». Nouvelle coque enfant (permissions par groupe), le reste en OTA.
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
