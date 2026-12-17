@@ -714,10 +714,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   d'appareil** (ancien mode, même receveur) : activé par l'assistant, désinstallation directe refusée,
   `onDisableRequested` avertit. **Assistant « Protéger ce téléphone »** (`ProtectPhone.vue`, `src/lib/lockGuard.ts`,
   maquette 02) : accueil par défaut (rôle `HOME` sur 10+), accessibilité, administrateur, permissions (appels, SMS, position
-  « toujours », notifications), « Paramètres restreints » (13+, mis en avant avant la garde), batterie, rôles d'appel ;
+  « toujours », notifications), « Paramètres restreints » (13+, juste après la garde, proposé après un essai de la garde resté sans effet :
+  Android ne montre ce choix qu'après cet essai), batterie, rôles d'appel ; liste toujours affichée, « Comment faire ? » par
+  étape (ouvert d'office pour la prochaine) ; « position toujours » demandée directement (Android 10+ : page Position de
+  l'app ; refus répété sans rien montrer : page de l'app) ;
   chaque étape relue sur le téléphone (`AkaikyKiosk.protection`) et ouverte par `openProtectionStep`, téléphone ouvert
-  seulement ; épinglage en un appui (`AkaikyKiosk.pin`, armé seulement s'il tient dans les 10 s ; exige les étapes
-  exigées et le code parent connu ; en mode simple le verrou ne s'arme jamais seul, `arm` n'y fait rien ; depuis la
+  seulement ; épinglage en un appui (`AkaikyKiosk.pin`, armé seulement s'il tient dans les 10 s ; exige le seul code
+  parent connu, étapes manquantes signalées sans bloquer (décision utilisateur du 17/12/2026) ; en mode simple le verrou ne s'arme jamais seul, `arm` n'y fait rien ; depuis la
   sortie du parent, il la referme ; « OK » touché après les 10 s : défait par la garde ; « Libérer » retire aussi
   l'administrateur d'appareil) ; épinglage coupé ou en échec :
   message, `openPinningSettings`, guide manuel. Accueil : badge « Protection partielle », carte « Protection en pause »

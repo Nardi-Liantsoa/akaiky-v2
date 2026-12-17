@@ -15,7 +15,9 @@ import AppIcon from '../ui/AppIcon.vue'
 // Assistant « Protéger ce téléphone » du mode simple (NAR-317, maquette 02) : chaque ligne ouvre SON
 // réglage Android et se coche au retour, d'après l'état relu sur le téléphone ; puis un seul appui
 // pour épingler. Affiché téléphone ouvert seulement (avant la protection ou pendant la sortie du
-// parent) : pendant le verrou, la garde referme les Réglages.
+// parent) : pendant le verrou, la garde referme les Réglages. Toute la liste est toujours montrée ;
+// chaque étape à faire a son « Comment faire ? » (ouvert d'office pour la prochaine), et l'épinglage
+// n'attend que le code parent (étapes manquantes signalées, jamais bloquantes).
 const props = defineProps<{ parentCodeKnown: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const t = useT()
@@ -25,7 +27,17 @@ const screening = ref<ScreeningState | null>(null)
 const busy = ref(false)
 const pinning = ref(false)
 const failed = ref(false)
-const showList = ref(false)
+// Garde ouverte au moins une fois sans s'activer : Android 13+ demande alors « Paramètres restreints ».
+const guardTried = ref(false)
+// Guides ouverts à la main (la prochaine étape a le sien d'office).
+const guides = ref(new Set<StepId>())
+function toggleGuide(id: StepId) {
+  const next = new Set(guides.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  guides.value = next
+}
+const guideShown = (id: StepId) => id === next.value || guides.value.has(id)
 
 async function read() {
   const [p, s] = await Promise.all([AkaikyKiosk.protection().catch(() => null), AkaikyCall.screeningRole().catch(() => null)])
@@ -35,11 +47,11 @@ async function read() {
 
 const steps = computed(() => protectionSteps(state.value, screening.value))
 const done = computed(() => steps.value.filter((s) => s.done).length)
-const next = computed(() => nextStep(steps.value))
+const next = computed(() => nextStep(steps.value, guardTried.value))
 const left = computed(() => requiredLeft(steps.value))
-const pinAllowed = computed(() => canPin(steps.value, props.parentCodeKnown))
-// Écran « Tout est prêt » dès les étapes exigées faites ; la liste reste accessible.
-const ready = computed(() => left.value === 0 && !showList.value)
+const pinAllowed = computed(() => canPin(props.parentCodeKnown))
+// En-tête « Tout est prêt » dès les étapes conseillées faites ; la liste reste affichée.
+const ready = computed(() => left.value === 0)
 const pinOff = computed(() => state.value?.pinningEnabled === false)
 
 async function open(id: StepId) {
@@ -54,6 +66,7 @@ async function open(id: StepId) {
       const res = await AkaikyKiosk.openProtectionStep({ step: id }).catch(() => null)
       if (res) state.value = res
       else await read()
+      if (id === 'guard' && !state.value?.guard) guardTried.value = true
     }
   } finally {
     busy.value = false
@@ -99,36 +112,17 @@ onBeforeUnmount(() => { pop?.(); void resume?.remove() })
           <span class="ready-mark" aria-hidden="true"><AppIcon name="check" :size="26" /></span>
           <div>
             <h2 id="protect-title">{{ t.child.protect.ready }}</h2>
-            <button type="button" class="see-list" @click="showList = true">{{ t.child.protect.readySub(steps.length) }}</button>
+            <p class="see-list">{{ t.child.protect.readySub(steps.length) }}</p>
           </div>
         </template>
         <h2 v-else id="protect-title">{{ t.child.protect.title }}</h2>
       </header>
 
-      <template v-if="!ready">
-        <p class="progress-label">{{ t.child.protect.progress(done, steps.length) }}</p>
-        <div class="progress" role="progressbar" :aria-valuenow="done" aria-valuemin="0" :aria-valuemax="steps.length">
-          <span :style="{ width: `${(done / steps.length) * 100}%` }" />
-        </div>
-        <ul class="steps">
-          <!-- Toute la ligne d'une étape à faire est la cible (≥ 64 px) ; « Ouvrir » n'en est que le signe. -->
-          <li v-for="s in steps" :key="s.id">
-            <component
-              :is="s.done ? 'div' : 'button'" class="step" :class="{ next: !s.done && s.id === next }"
-              v-bind="s.done ? {} : { type: 'button', disabled: busy }" @click="!s.done && open(s.id)"
-            >
-              <span class="mark" :class="{ ok: s.done }" aria-hidden="true"><AppIcon v-if="s.done" name="check" :size="18" /></span>
-              <span class="step-text">
-                <strong>{{ t.child.protect.steps[s.id].title }}</strong>
-                <span>{{ t.child.protect.steps[s.id].hint }}</span>
-              </span>
-              <span v-if="!s.done" class="open" aria-hidden="true">{{ t.child.protect.open }}</span>
-            </component>
-          </li>
-        </ul>
-      </template>
-
-      <template v-else>
+      <p v-if="!ready" class="progress-label">{{ t.child.protect.progress(done, steps.length) }}</p>
+      <div v-if="!ready" class="progress" role="progressbar" :aria-valuenow="done" aria-valuemin="0" :aria-valuemax="steps.length">
+        <span :style="{ width: `${(done / steps.length) * 100}%` }" />
+      </div>
+      <template v-if="pinOff || failed">
         <section v-if="pinOff || failed" class="card warn" role="alert">
           <p class="card-title"><AppIcon name="alert-circle" :size="22" />{{ pinOff ? t.child.protect.pinOff : t.child.protect.failed }}</p>
           <p>{{ t.child.protect.pinOffText }}</p>
@@ -141,6 +135,32 @@ onBeforeUnmount(() => { pop?.(); void resume?.remove() })
           </ol>
         </section>
       </template>
+      <ul class="steps">
+        <!-- Toute la ligne d'une étape à faire est la cible (≥ 64 px) ; « Ouvrir » n'en est que le signe. -->
+        <li v-for="s in steps" :key="s.id">
+          <component
+            :is="s.done ? 'div' : 'button'" class="step" :class="{ next: !s.done && s.id === next }"
+            v-bind="s.done ? {} : { type: 'button', disabled: busy }" @click="!s.done && open(s.id)"
+          >
+            <span class="mark" :class="{ ok: s.done }" aria-hidden="true"><AppIcon v-if="s.done" name="check" :size="18" /></span>
+            <span class="step-text">
+              <strong>{{ t.child.protect.steps[s.id].title }}</strong>
+              <span>{{ t.child.protect.steps[s.id].hint }}</span>
+            </span>
+            <span v-if="!s.done" class="open" aria-hidden="true">{{ t.child.protect.open }}</span>
+          </component>
+          <template v-if="!s.done">
+            <button
+              type="button" class="how" :aria-expanded="guideShown(s.id)" :aria-controls="`how-${s.id}`"
+              @click="toggleGuide(s.id)"
+            >{{ t.child.protect.how }}</button>
+            <ol v-if="guideShown(s.id)" :id="`how-${s.id}`" class="how-steps">
+              <li v-for="(line, i) in t.child.protect.howTo[s.id]" :key="i">{{ line }}</li>
+            </ol>
+          </template>
+        </li>
+      </ul>
+
 
       <footer class="foot">
         <AppButton block :disabled="!pinAllowed || pinning" @click="pin">
@@ -209,13 +229,35 @@ h2 {
   color: var(--on-color);
 }
 .see-list {
-  min-height: var(--tap-child);
-  padding: 0;
+  margin: 4px 0 0;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+/* « Comment faire ? » sous une étape à faire : lien de 48 px, puis le guide numéroté. */
+.how {
+  min-height: 48px;
+  padding: 0 4px;
   border: 0;
   background: none;
-  color: var(--text-soft);
+  color: var(--accent-deep);
   font: inherit;
-  font-weight: 700;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.how:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.how-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 12px 14px 12px 34px;
+  border-radius: 16px;
+  background: var(--tint-butter);
+  color: var(--warning-ink, #5c3d00);
+  line-height: 1.4;
 }
 .progress-label {
   margin: 0;
@@ -338,8 +380,7 @@ h2 {
   font-weight: 700;
 }
 .back:focus-visible,
-.step:focus-visible,
-.see-list:focus-visible {
+.step:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }

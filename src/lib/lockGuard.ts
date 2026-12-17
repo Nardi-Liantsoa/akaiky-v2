@@ -39,42 +39,46 @@ export type StepId = ProtectionStepId | 'roles'
 export interface Step {
   id: StepId
   done: boolean
-  // Exigée avant l'épinglage : sans elle, le verrou serait contournable ou les appels mal filtrés.
+  // Conseillée avant l'épinglage : sans elle, le verrou est plus facile à contourner ou les appels mal
+  // filtrés. Elle ne bloque plus l'épinglage (décision utilisateur du 17/12/2026) : elle est signalée.
   required: boolean
 }
 
 /**
  * Étapes dans l'ordre de l'écran (maquette « Protéger ce téléphone »). « Paramètres restreints » :
- * Android 13+ seulement, faite dès que la garde a pu être activée. Batterie et paramètres restreints
- * ne bloquent pas l'épinglage (le second est sous-entendu par la garde).
+ * Android 13+ seulement, juste après la garde (Android ne montre ce choix qu'après un essai d'activer
+ * la garde), faite dès que la garde a pu être activée. Batterie et paramètres restreints ne sont pas
+ * conseillés au même titre (le second est sous-entendu par la garde).
  */
 export function protectionSteps(p: ProtectionState | null | undefined, screening: ScreeningState | null | undefined): Step[] {
   const steps: Step[] = [
     { id: 'home', done: !!p?.home, required: true },
     { id: 'guard', done: !!p?.guard, required: true },
-    { id: 'admin', done: !!p?.admin, required: true },
-    { id: 'permissions', done: !!p?.permissions, required: true },
   ]
   if ((p?.sdk ?? 0) >= 33) steps.push({ id: 'restricted', done: !!p?.guard || p?.restricted === true, required: false })
+  steps.push({ id: 'admin', done: !!p?.admin, required: true }, { id: 'permissions', done: !!p?.permissions, required: true })
   steps.push({ id: 'battery', done: !!p?.battery, required: false })
   steps.push({ id: 'roles', done: !!screening && !incomingFilterOff(screening) && !outgoingFilterOff(screening), required: true })
   return steps
 }
 
-/** Étape à faire d'abord : « Paramètres restreints » avant la garde (sinon elle reste grisée), puis l'ordre de la liste. */
-export function nextStep(steps: Step[]): StepId | null {
+/**
+ * Étape à faire d'abord, dans l'ordre de la liste. Garde déjà essayée et toujours inactive (Android 13+ :
+ * interrupteur grisé tant que les paramètres restreints ne sont pas autorisés) : « Paramètres restreints »,
+ * qu'Android ne propose qu'après cet essai.
+ */
+export function nextStep(steps: Step[], guardTried = false): StepId | null {
   const todo = steps.filter((s) => !s.done)
-  const restricted = todo.find((s) => s.id === 'restricted')
-  if (restricted && todo.some((s) => s.id === 'guard')) return 'restricted'
+  if (guardTried && todo.some((s) => s.id === 'guard') && todo.some((s) => s.id === 'restricted')) return 'restricted'
   return todo[0]?.id ?? null
 }
 
-/** Étapes exigées encore à faire avant d'épingler. */
+/** Étapes conseillées encore à faire (signalées, jamais bloquantes). */
 export function requiredLeft(steps: Step[]): number {
   return steps.filter((s) => s.required && !s.done).length
 }
 
-/** Épinglage permis : étapes exigées faites et code parent connu (jamais un téléphone épinglé sans sortie). */
-export function canPin(steps: Step[], parentCodeKnown: boolean): boolean {
-  return parentCodeKnown && requiredLeft(steps) === 0
+/** Épinglage permis dès le code parent connu (jamais un téléphone épinglé sans sortie), étapes faites ou non. */
+export function canPin(parentCodeKnown: boolean): boolean {
+  return parentCodeKnown
 }

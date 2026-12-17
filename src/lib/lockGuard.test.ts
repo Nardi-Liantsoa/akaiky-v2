@@ -55,7 +55,7 @@ describe('mode simple (NAR-317)', () => {
 
 describe('protectionSteps', () => {
   it('sept étapes sur Android 13+, six avant', () => {
-    expect(protectionSteps(state(), roles).map((s) => s.id)).toEqual(['home', 'guard', 'admin', 'permissions', 'restricted', 'battery', 'roles'])
+    expect(protectionSteps(state(), roles).map((s) => s.id)).toEqual(['home', 'guard', 'restricted', 'admin', 'permissions', 'battery', 'roles'])
     expect(protectionSteps(state({ sdk: 30 }), roles).map((s) => s.id)).toEqual(['home', 'guard', 'admin', 'permissions', 'battery', 'roles'])
   })
   it('cochées d’après l’état réel', () => {
@@ -64,19 +64,17 @@ describe('protectionSteps', () => {
     expect(protectionSteps(state({ guard: true, restricted: false }), roles).find((s) => s.id === 'restricted')?.done).toBe(true)
     expect(protectionSteps(null, null).every((s) => !s.done)).toBe(true)
   })
-  it('paramètres restreints d’abord quand la garde reste à faire', () => {
-    expect(nextStep(protectionSteps(state({ home: false, guard: false }), roles))).toBe('restricted')
-    expect(nextStep(protectionSteps(state({ home: false }), roles))).toBe('home')
-    expect(nextStep(protectionSteps(state({ guard: false, sdk: 30 }), roles))).toBe('guard')
+  it('la garde d’abord ; paramètres restreints après un essai de la garde resté sans effet', () => {
+    expect(nextStep(protectionSteps(state({ home: false, guard: false }), roles))).toBe('home')
+    expect(nextStep(protectionSteps(state({ guard: false }), roles))).toBe('guard')
+    expect(nextStep(protectionSteps(state({ guard: false }), roles), true)).toBe('restricted')
+    expect(nextStep(protectionSteps(state({ guard: false, sdk: 30 }), roles), true)).toBe('guard')
     expect(nextStep(protectionSteps(state(), roles))).toBeNull()
   })
-  it('épinglage permis : étapes exigées faites et code parent connu', () => {
-    const ok = protectionSteps(state({ battery: false }), roles)
-    expect(requiredLeft(ok)).toBe(0)
-    expect(canPin(ok, true)).toBe(true)
-    expect(canPin(ok, false)).toBe(false)
-    const missing = protectionSteps(state({ admin: false }), { ...roles, outgoingActive: false })
-    expect(requiredLeft(missing)).toBe(2)
-    expect(canPin(missing, true)).toBe(false)
+  it('épinglage permis dès le code parent connu ; étapes conseillées manquantes comptées', () => {
+    expect(requiredLeft(protectionSteps(state({ battery: false }), roles))).toBe(0)
+    expect(requiredLeft(protectionSteps(state({ admin: false }), { ...roles, outgoingActive: false }))).toBe(2)
+    expect(canPin(true)).toBe(true)
+    expect(canPin(false)).toBe(false)
   })
 })
