@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { androidRelease, canAskGuard, canPin, guardOff, guardPhases, isPartial, nextStep, partialBadge, permRows, protectionSteps, showProtect } from './lockGuard'
+import { androidRelease, canAskGuard, canPin, configItems, guardOff, guardPhases, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect } from './lockGuard'
 
 const status = (over = {}) => ({ deviceOwner: true, armed: true, locked: true, guardEnabled: false, ...over })
 
@@ -104,5 +104,46 @@ describe('androidRelease et canPin', () => {
   it('épinglage permis dès le code parent connu', () => {
     expect(canPin(true)).toBe(true)
     expect(canPin(false)).toBe(false)
+  })
+})
+
+describe('« Tout configurer » (NAR-335)', () => {
+  const p = (over = {}) => ({
+    deviceOwner: false, armed: false, locked: false, mode: 'partial' as const, sdk: 34, home: false, guard: true, admin: false,
+    permissions: false, battery: false, configureAll: true, perms: { calls: false, sms: false, location: false, notifications: false }, ...over
+  })
+  const roles = { available: true, held: false, redirectionAvailable: true, redirectionHeld: false }
+
+  it('épinglage proposé dès le code parent connu, quelles que soient les étapes restantes', () => {
+    const steps = protectionSteps(p(), roles)
+    expect(steps.filter((s) => !s.done).length).toBeGreaterThan(1)
+    expect(pinOffer(steps, true)).toBe(true)
+    expect(pinOffer(steps, false)).toBe(false)
+    // Déjà épinglé (verrou armé) : rien à proposer.
+    expect(pinOffer(protectionSteps(p({ armed: true }), roles), true)).toBe(false)
+  })
+
+  it('bouton seulement si la coque le sait, en mode simple', () => {
+    expect(quickSetup(p())).toBe(true)
+    expect(quickSetup(p({ configureAll: undefined }))).toBe(false)
+    expect(quickSetup(p({ mode: 'full' }))).toBe(false)
+    expect(quickSetup(null)).toBe(false)
+  })
+
+  it('réglages dans l’ordre du natif, filtrage seulement avec les rôles', () => {
+    expect(configItems(p(), roles).map((i) => i.id)).toEqual(['home', 'admin', 'perms', 'location', 'filter', 'battery'])
+    expect(configItems(p({ sdk: 28 }), { available: false, held: false }).map((i) => i.id)).toEqual(['home', 'admin', 'perms', 'location', 'battery'])
+  })
+
+  it('faits d’après l’état relu (notifications absentes avant Android 13)', () => {
+    const items = configItems(p({ home: true, perms: { calls: true, sms: true, location: true } }), { ...roles, held: true, redirectionHeld: true })
+    expect(items.filter((i) => i.done).map((i) => i.id)).toEqual(['home', 'perms', 'location', 'filter'])
+    expect(configItems(p({ perms: { calls: true, sms: true, notifications: false } }), roles).find((i) => i.id === 'perms')?.done).toBe(false)
+  })
+
+  it('durée annoncée en minutes, au moins une', () => {
+    expect(setupMinutes(6)).toBe(1)
+    expect(setupMinutes(1)).toBe(1)
+    expect(setupMinutes(12)).toBe(2)
   })
 })

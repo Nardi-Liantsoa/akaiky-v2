@@ -1,5 +1,5 @@
 import type { ScreeningState } from '../native/akaikyCall'
-import type { KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
+import type { ConfigItemId, KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
 import { incomingFilterOff, outgoingFilterOff } from './callScreening'
 
 // Garde du verrou (NAR-261) : service d'accessibilité de l'app enfant qui referme, pendant le
@@ -128,4 +128,42 @@ export function androidRelease(sdk: number | undefined): string {
 /** Épinglage permis dès le code parent connu (jamais un téléphone épinglé sans sortie), étapes faites ou non. */
 export function canPin(parentCodeKnown: boolean): boolean {
   return parentCodeKnown
+}
+
+/**
+ * Épinglage proposé à part (« Épingler maintenant », NAR-335) dès que le code parent est connu, quelles
+ * que soient les étapes restantes : pas encore épinglé (verrou non armé).
+ */
+export function pinOffer(steps: Step[], parentCodeKnown: boolean): boolean {
+  return canPin(parentCodeKnown) && steps.some((s) => s.id === 'pin' && !s.done)
+}
+
+// « Tout configurer » (NAR-335) : les réglages que le natif enchaîne, dans son ordre (ProtectionQueue.kt).
+export interface ConfigItem { id: ConfigItemId, done: boolean }
+
+/** « Tout configurer » proposé : coque qui le sait, mode simple. */
+export function quickSetup(p: ProtectionState | null | undefined): boolean {
+  return !!p?.configureAll && p.mode === 'partial'
+}
+
+/**
+ * Réglages de ce téléphone, faits ou non, relus avant de lancer (même règle que le natif) : filtrage
+ * des appels seulement si un rôle d'appel peut être demandé, fait quand les rôles proposés sont détenus.
+ */
+export function configItems(p: ProtectionState | null | undefined, s: ScreeningState | null | undefined): ConfigItem[] {
+  const perms = p?.perms ?? {}
+  const items: ConfigItem[] = [
+    { id: 'home', done: !!p?.home },
+    { id: 'admin', done: !!p?.admin },
+    { id: 'perms', done: !!perms.calls && !!perms.sms && perms.notifications !== false },
+    { id: 'location', done: !!perms.location }
+  ]
+  if (hasCallRoles(s)) items.push({ id: 'filter', done: (!s?.available || !!s.held) && (!s?.redirectionAvailable || !!s.redirectionHeld) })
+  items.push({ id: 'battery', done: !!p?.battery })
+  return items
+}
+
+/** Durée annoncée : une dizaine de secondes par fenêtre, arrondie à la minute (au moins une). */
+export function setupMinutes(left: number): number {
+  return Math.max(1, Math.round((left * 10) / 60))
 }

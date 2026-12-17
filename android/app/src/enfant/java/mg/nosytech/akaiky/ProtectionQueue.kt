@@ -1,0 +1,67 @@
+package mg.nosytech.akaiky
+
+/**
+ * « Tout configurer » (NAR-335) : enchaînement des fenêtres Android de l'assistant du mode simple,
+ * une fois la protection des réglages faite à la main. Règle pure (testée sur la JVM) : quels réglages,
+ * dans quel ordre, lesquels sont faits, et quelle fenêtre ouvrir ensuite. Le plugin ne fait qu'ouvrir
+ * la fenêtre nommée et relire l'état au retour.
+ *
+ * Réglages, dans l'ordre : `home` (écran d'accueil), `admin` (administrateur), `perms` (appels, SMS,
+ * notifications sur 13+, appels sortants sur 8–9), `location` (position, puis « toujours » sur 10+),
+ * `filter` (rôles de filtrage et de redirection des appels, 10+ seulement), `battery`.
+ * Chaque fenêtre n'est ouverte qu'une fois par passage : un refus passe au réglage suivant.
+ */
+object ProtectionQueue {
+    val ORDER = listOf("home", "admin", "perms", "location", "filter", "battery")
+
+    data class State(
+        val home: Boolean,
+        val admin: Boolean,
+        // Appels, SMS (et notifications sur 13+, appels sortants sur 8–9) accordés.
+        val perms: Boolean,
+        val fine: Boolean,
+        // « Toujours » accordée, ou sans objet (Android 8–9).
+        val background: Boolean,
+        val screeningAvailable: Boolean,
+        val screeningHeld: Boolean,
+        val redirectionAvailable: Boolean,
+        val redirectionHeld: Boolean,
+        val battery: Boolean,
+    )
+
+    /** Réglages de ce téléphone : le filtrage n'existe que si un rôle d'appel peut être demandé (10+). */
+    fun items(s: State): List<String> = ORDER.filter { it != "filter" || s.screeningAvailable || s.redirectionAvailable }
+
+    fun done(item: String, s: State): Boolean = when (item) {
+        "home" -> s.home
+        "admin" -> s.admin
+        "perms" -> s.perms
+        "location" -> s.fine && s.background
+        "filter" -> (!s.screeningAvailable || s.screeningHeld) && (!s.redirectionAvailable || s.redirectionHeld)
+        "battery" -> s.battery
+        else -> true
+    }
+
+    /** Réglages à faire dans ce passage (tous, ou seulement ceux demandés : « Refaire »), déjà faits exclus. */
+    fun todo(s: State, only: Set<String>?): List<String> = items(s).filter { (only == null || it in only) && !done(it, s) }
+
+    /**
+     * Prochaine fenêtre à ouvrir pour ce réglage, ou null s'il est fait ou si toutes ses fenêtres ont déjà
+     * été ouvertes (`asked`) dans ce passage. Position : la boîte « pendant l'utilisation », puis
+     * « toujours » seulement si la première est accordée. Filtrage : le rôle de filtrage, puis celui de
+     * redirection.
+     */
+    fun nextAction(item: String, s: State, asked: Set<String>): String? {
+        fun once(action: String, needed: Boolean) = if (needed && action !in asked) action else null
+        return when (item) {
+            "home" -> once("home", !s.home)
+            "admin" -> once("admin", !s.admin)
+            "perms" -> once("perms", !s.perms)
+            "battery" -> once("battery", !s.battery)
+            "location" -> once("location", !s.fine) ?: if (s.fine) once("background", !s.background) else null
+            "filter" -> once("screening", s.screeningAvailable && !s.screeningHeld)
+                ?: once("redirection", s.redirectionAvailable && !s.redirectionHeld)
+            else -> null
+        }
+    }
+}
