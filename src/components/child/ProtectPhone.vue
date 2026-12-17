@@ -111,8 +111,8 @@ async function open(id: StepId) {
     if (res && id !== 'permissions') state.value = res
     else await read()
     if (id === 'guard' && !state.value?.guard) guardTried.value = true
-    // Étape faite : la suivante reprend la carte.
-    if (steps.value.find((s) => s.id === id)?.done && selected.value === id) selected.value = null
+    // Étape touchée désormais faite (Android 13+ : l'autre de la paire comprise) : la suivante reprend la carte.
+    if (selected.value && steps.value.find((s) => s.id === selected.value)?.done) selected.value = null
   } finally {
     busy.value = false
   }

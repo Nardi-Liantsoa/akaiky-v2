@@ -819,9 +819,14 @@ const showPartialBadge = computed(() => partialBadge(kiosk.status))
 const protection = ref<ProtectionState | null>(null)
 async function readProtection() {
   if (!Capacitor.isNativePlatform() || !partial.value) return
-  protection.value = await AkaikyKiosk.protection().catch(() => null)
+  // Filtrage des appels relu avec : jamais un badge calculé sur un état à moitié lu.
+  const [p] = await Promise.all([AkaikyKiosk.protection().catch(() => null), readScreening()])
+  protection.value = p
 }
-const protectSteps = computed(() => (protection.value ? protectionSteps({ ...protection.value, ...kiosk.status }, screening.value) : []))
+// La garde suit l'état vivant du verrou (relu à chaque retour) : jamais « Protégé » garde coupée.
+const protectSteps = computed(() => (protection.value
+  ? protectionSteps({ ...protection.value, ...kiosk.status, guard: kiosk.status?.guardEnabled ?? protection.value.guard }, screening.value)
+  : []))
 const protectDone = computed(() => protectSteps.value.filter((s) => s.done).length)
 const protectNext = computed(() => nextStep(protectSteps.value))
 const fullyProtected = computed(() => protectSteps.value.length > 0 && protectNext.value === null)

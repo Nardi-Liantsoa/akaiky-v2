@@ -63,7 +63,9 @@ describe('protectionSteps (NAR-330)', () => {
     expect(done({ armed: true })).toEqual(['pin'])
     expect(done({ permissions: true })).toEqual(['permissions'])
     expect(done({ permissions: true }, { ...ROLES, held: false })).toEqual([])
-    expect(done({ permissions: true }, null)).toEqual([])
+    // Filtrage illisible ou impossible à demander : les permissions seules suffisent.
+    expect(done({ permissions: true }, null)).toEqual(['permissions'])
+    expect(done({ permissions: true }, { available: false, held: false, incomingActive: false })).toEqual(['permissions'])
   })
   it('prochaine : la première à faire, l’épinglage en dernier', () => {
     expect(nextStep(protectionSteps(P(), ROLES))).toBe('home')

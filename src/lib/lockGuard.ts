@@ -83,7 +83,8 @@ export function protectionSteps(p: ProtectionState | null | undefined, screening
   if (restrictedSdk(p?.sdk)) ids.push(['restricted', !!p?.guard || p?.restricted === true])
   ids.push(
     ['admin', !!p?.admin],
-    ['permissions', !!p?.permissions && callFilterOn(screening)],
+    // Filtrage des appels compté seulement s'il peut être demandé (rôles sur 10+) ; sinon, rien à faire ici.
+    ['permissions', !!p?.permissions && (!hasCallRoles(screening) || callFilterOn(screening))],
     // Épinglage voulu (verrou armé) : déjà actif pendant une sortie du parent.
     ['pin', !!p?.armed],
     ['battery', !!p?.battery]

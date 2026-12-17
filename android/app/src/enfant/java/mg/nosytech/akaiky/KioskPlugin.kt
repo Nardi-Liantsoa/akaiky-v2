@@ -466,7 +466,11 @@ class KioskPlugin : Plugin() {
                 val wantsBackground = scope == null || group == "location"
                 val missing = permissionAliases().filter { (alias, list) -> (scope == null || alias in scope) && list.any { !granted(it) } }.map { it.first }
                 when {
-                    missing.isNotEmpty() -> { requestPermissionForAliases(missing.toTypedArray(), call, "onProtectionPermissions"); return }
+                    missing.isNotEmpty() -> {
+                        // Position accordée « pendant l'utilisation » : « toujours » demandé aussitôt après (NAR-330).
+                        chainBackground = wantsBackground && "location" in missing
+                        requestPermissionForAliases(missing.toTypedArray(), call, "onProtectionPermissions"); return
+                    }
                     // Android 10 : la boîte « Toujours autoriser » ; 11+ : Android ouvre directement la page
                     // Position de l'app (« Autoriser tout le temps »), plus simple que la page générale.
                     wantsBackground && backgroundLocationNeeded() && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> {
@@ -498,9 +502,18 @@ class KioskPlugin : Plugin() {
     // Demande « position toujours » refusée deux fois : Android répond aussitôt, sans rien montrer.
     // Réponse en moins d'une seconde et toujours refusée : la page de l'app, où l'enfant la règle à la main.
     private var backgroundAskedAt = 0L
+    private var chainBackground = false
 
     @PermissionCallback
     private fun onProtectionPermissions(call: PluginCall) {
+        if (chainBackground) {
+            chainBackground = false
+            if (backgroundLocationNeeded() && granted(Manifest.permission.ACCESS_FINE_LOCATION) && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                backgroundAskedAt = android.os.SystemClock.elapsedRealtime()
+                requestPermissionForAliases(arrayOf("background"), call, "onProtectionPermissions")
+                return
+            }
+        }
         val asked = backgroundAskedAt
         backgroundAskedAt = 0L
         val silent = asked > 0 && android.os.SystemClock.elapsedRealtime() - asked < 1_000
