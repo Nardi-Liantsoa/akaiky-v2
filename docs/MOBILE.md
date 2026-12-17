@@ -258,6 +258,14 @@ Xcode récent (le framework Capacitor 8 précompilé ne se lit pas avec Xcode 15
 Toujours `npm run sync` (ou les scripts `android:*`) avant `gradlew` : l'APK
 embarque le dernier build web copié dans la coque.
 
+## Relier un téléphone sans réinitialisation (NAR-326)
+
+Parcours des familles pour la protection partielle : le parent choisit « Sans réinitialisation », montre le QR de
+l'APK (l'appareil photo du téléphone de l'enfant ouvre le téléchargement), puis le code « akaiky-pair:1:… » que l'app
+enfant scanne (« Scanner le code du parent »). La caméra passe par la WebView (`getUserMedia`, permission `CAMERA`
+demandée par Capacitor au premier scan) et jsQR ; aucun greffon natif. Exige la coque enfant qui déclare `CAMERA`.
+Vérifier sur un vrai téléphone non réinitialisé : installation depuis le lien, scan, appairage, assistant.
+
 ## App enfant de debug sur un vrai téléphone par USB, protection partielle (NAR-324)
 
 Une commande, sans QR ni réinitialisation : **protection partielle seulement** (jamais Device Owner).

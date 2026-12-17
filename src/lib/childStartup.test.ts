@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { startChild, type ChildDeps } from './childStartup'
+import { pairScanned, startChild, type ChildDeps } from './childStartup'
 import { DeviceError, type DeviceSession } from './deviceSession'
 
 // Session et greffon natif simulés : on vérifie l'enchaînement, pas le réseau.
@@ -81,3 +81,25 @@ describe('startChild', () => {
     expect(await startChild(deps({ session: true, me: async () => { throw new DeviceError(503, null) } }))).toEqual({ kind: 'offline' })
   })
 })
+
+describe('pairScanned (code du parent scanné, NAR-326)', () => {
+  it('jeton scanné : échangé comme celui du provisionnement, puis écran de l’enfant', async () => {
+    const d = deps()
+    expect(await pairScanned(d, 's')).toEqual({ kind: 'paired', firstName: 'Fy', childId: 'c' })
+    expect(d.session.pair).toHaveBeenCalledWith('s', { model: 'Pixel' })
+  })
+
+  it('jeton de provisionnement resté en attente : effacé au succès', async () => {
+    const d = deps({ token: 'old' })
+    await pairScanned(d, 's')
+    expect(d.cleared()).toBe(true)
+  })
+
+  it('expiré ou déjà utilisé, plafond, réseau, autre refus', async () => {
+    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(401, 'pairing_invalid') } }), 's')).toEqual({ kind: 'expired' })
+    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(409, 'too_many_devices') } }), 's')).toEqual({ kind: 'tooMany' })
+    expect(await pairScanned(deps({ pair: async () => { throw new TypeError('Failed to fetch') } }), 's')).toEqual({ kind: 'offline' })
+    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(400, null) } }), 's')).toEqual({ kind: 'failed' })
+  })
+})
+

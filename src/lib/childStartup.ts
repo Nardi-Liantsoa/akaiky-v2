@@ -1,7 +1,7 @@
 import { DeviceError, type DeviceInfoBody, type DeviceMe, type DeviceSession } from './deviceSession'
 
 // Démarrage de l'app enfant (NAR-164) : session existante, sinon jeton reçu au
-// provisionnement (QR), sinon attente. Dépendances injectées : testable sans natif.
+// provisionnement (QR), sinon attente (d'où l'enfant peut scanner le code du parent, pairScanned). Dépendances injectées : testable sans natif.
 // Le jeton n'est effacé que lorsque le serveur l'a définitivement refusé (401) ou
 // accepté : tout autre échec le garde, pour un nouvel essai sans réinitialiser.
 export type ChildState =
@@ -55,17 +55,34 @@ export async function startChild(deps: ChildDeps): Promise<ChildState> {
     const token = await deps.provisioning.token()
     // Session refusée et aucun jeton : le téléphone a été retiré par un parent.
     if (!token) return hadSession ? { kind: 'revoked' } : { kind: 'waiting' }
-    try {
-      await deps.session.pair(token, await deps.info())
-    } catch (e) {
-      if (refused(e)) { await deps.provisioning.clear().catch(() => {}); return { kind: 'expired' } }
-      // Refus de place : la transaction serveur est annulée, le jeton reste valable.
-      if (e instanceof DeviceError && e.code === 'too_many_devices') return { kind: 'tooMany' }
-      return transient(e) ? { kind: 'offline' } : { kind: 'failed' }
-    }
-    // Jeton consommé : l'effacer ne doit pas masquer un appairage réussi.
-    await deps.provisioning.clear().catch(() => {})
-    return await me(deps)
+    return await exchange(deps, token)
+  } catch (e) {
+    if (refused(e)) return { kind: 'revoked' }
+    return transient(e) ? { kind: 'offline' } : { kind: 'failed' }
+  }
+}
+
+async function exchange(deps: ChildDeps, token: string): Promise<ChildState> {
+  try {
+    await deps.session.pair(token, await deps.info())
+  } catch (e) {
+    if (refused(e)) { await deps.provisioning.clear().catch(() => {}); return { kind: 'expired' } }
+    // Refus de place : la transaction serveur est annulée, le jeton reste valable.
+    if (e instanceof DeviceError && e.code === 'too_many_devices') return { kind: 'tooMany' }
+    return transient(e) ? { kind: 'offline' } : { kind: 'failed' }
+  }
+  // Jeton consommé : l'effacer ne doit pas masquer un appairage réussi.
+  await deps.provisioning.clear().catch(() => {})
+  return await me(deps)
+}
+
+// Jeton lu dans le QR du parent par l'app enfant (NAR-326, sans réinitialisation) : même
+// échange que celui du provisionnement. Il n'est jamais gardé : refusé ou en échec réseau,
+// l'enfant scanne à nouveau (le parent peut en afficher un nouveau). Le jeton de
+// provisionnement éventuel est effacé au succès, comme au démarrage.
+export async function pairScanned(deps: ChildDeps, token: string): Promise<ChildState> {
+  try {
+    return await exchange(deps, token)
   } catch (e) {
     if (refused(e)) return { kind: 'revoked' }
     return transient(e) ? { kind: 'offline' } : { kind: 'failed' }

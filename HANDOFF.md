@@ -221,6 +221,14 @@ Développement : la version debug garde le débogage USB. Pour réinstaller, app
 
 Repris de Deploy4000 et à garder à jour : une limite écrite est un choix, une limite tue est une faille.
 
+- **Relier sans réinitialisation (NAR-326)** : le QR d'appairage affiché par le parent est un secret de 15 minutes ;
+  quiconque le scanne avant l'enfant relie SON téléphone (même risque que le QR de provisionnement ; écran du parent
+  seulement, usage unique, « Nouveau code » l'annule). L'APK s'installe hors store : Android demande d'autoriser le
+  navigateur et Play Protect peut avertir. Scanner en JavaScript (jsQR) dans la WebView : plus lent qu'un décodeur natif
+  et moins bon en faible lumière ; la lampe n'existe que si le WebView l'expose. Pas de saisie manuelle du code (repli
+  possible plus tard). Sur une coque enfant antérieure (sans `CAMERA`), le bouton apparaît après l'OTA mais la caméra
+  est refusée : écran « La caméra est bloquée » ; il faut la nouvelle coque.
+
 - **Portes du verrou (NAR-215, NAR-261)** : restrictions, écran verrouillé, claviers et accessibilité fermés ;
   réglages d'appel ouverts depuis le composeur (transfert d'appel, numéros bloqués) refermés par la **garde du verrou**
   (service d'accessibilité), **seulement si le parent l'a activée** sur le téléphone (pastille « Réglages pas encore

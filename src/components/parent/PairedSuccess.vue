@@ -15,7 +15,8 @@ import ChildAvatar from './ChildAvatar.vue'
 // chacun ouvrant sa section de Réglages pour cet enfant ; « Commencer » ouvre le premier qui reste.
 // partial (NAR-318, maquette 8) : téléphone relié en protection partielle (mode simple) ; le mode est dit sous le titre
 // et « Passer en protection complète » (secondaire, jamais imposé) ouvre la réinitialisation + QR (`fullProtection`).
-const props = defineProps<{ child: Child, partial?: boolean }>()
+// simpleNow (NAR-326) : relié par le code scanné, l'assistant reste à faire sur le téléphone avec l'enfant.
+const props = defineProps<{ child: Child, partial?: boolean, simpleNow?: boolean }>()
 const emit = defineEmits<{ dismiss: [], fullProtection: [] }>()
 const t = useT()
 const router = useRouter()
@@ -68,6 +69,10 @@ function start() {
           </button>
         </li>
       </ul>
+      <section v-if="simpleNow" class="now" :aria-labelledby="`now-${child.id}`">
+        <h3 :id="`now-${child.id}`">{{ t.pairing.simple.nowTitle }}</h3>
+        <p>{{ t.pairing.simple.now(child.firstName) }}</p>
+      </section>
       <button type="button" class="start" @click="start">{{ t.homeStates.paired.start }}</button>
       <button type="button" class="see" @click="emit('dismiss')">{{ t.homeStates.paired.seePhone }}</button>
       <section v-if="partial" class="full" :aria-labelledby="`full-${child.id}`">
@@ -232,6 +237,23 @@ function start() {
 }
 .partial :deep(svg) {
   color: inherit !important;
+}
+.now {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--surface-muted, #efebe4);
+}
+.now h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 900;
+}
+.now p {
+  margin: 0;
+  color: var(--k-soft, #464a55);
+  font-size: 13px;
+  line-height: 1.4;
 }
 .full {
   display: grid;

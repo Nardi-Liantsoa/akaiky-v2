@@ -27,7 +27,7 @@ import { activeSosFor } from '../../store/sosAlerts'
 // sur trois niveaux (serveur : phone-days ; serveur antérieur : jours actifs comme avant), pied de page des
 // versions. Jamais le nom du Wi-Fi ni l'usage des applications.
 const props = defineProps<{ childId: string, device: ChildDevice, status: DeviceStatusInfo | null, busy: boolean, confirmOpen: boolean }>()
-const emit = defineEmits<{ ask: [event: MouseEvent], cancel: [], confirm: [], pairOther: [], reload: [] }>()
+const emit = defineEmits<{ ask: [event: MouseEvent], cancel: [], confirm: [], pairOther: [], fullProtection: [], reload: [] }>()
 const t = useT()
 const p = computed(() => t.value.pairing.live)
 
@@ -243,7 +243,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
     </ul>
   </section>
   <template v-if="partial">
-    <button type="button" class="full-btn" @click="emit('pairOther')">{{ pd.partial.full }}</button>
+    <button type="button" class="full-btn" @click="emit('fullProtection')">{{ pd.partial.full }}</button>
     <p class="full-sub">{{ pd.partial.fullSub }}</p>
   </template>
   <PhoneToday v-if="events" :events="events" :escapes="escapes" />

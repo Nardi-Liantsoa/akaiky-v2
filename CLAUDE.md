@@ -753,6 +753,24 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   vrai mode sans échec ; émulateur Android 14 épinglé : `unpinned` accepté 0,35 s après la sortie, `power_menu` 1,6 s
   après le début de l'appui long, `guard_off` 0,2 s. Tests : `EscapeReporterTest.kt`, `BackgroundStatusPolicyTest.kt`,
   `src/lib/heartbeat.test.ts`. Limites : `HANDOFF.md`. **Nouvelle coque enfant**, après le serveur (NAR-316).
+- **Relier sans réinitialisation (NAR-326, 17/12/2026)** : « Relier le téléphone » commence par le choix du chemin
+  (`PairingChoice.vue`, maquettes `docs/maquettes/2026-12-relier-qr/`) : **sans réinitialisation** (protection partielle,
+  proposé d'emblée) ou **avec** (parcours en quatre étapes de NAR-327, inchangé ; « Passer en protection complète » y mène
+  directement). Sans réinitialisation (`PairingSimple.vue`) : 1) QR de l'adresse publique de l'APK (`DEVICE_APK_URL`, lue
+  dans la réponse de `POST /api/children/:id/pairing`) que l'appareil photo ouvre, et l'autorisation qu'Android demande ;
+  2) QR d'appairage **`akaiky-pair:1:<jeton>`** (`src/lib/pairCode.ts` : jeton seul, 43 caractères base64url, **jamais
+  une URL**, aucun lecteur de QR ordinaire n'ouvre rien), généré localement, compte à rebours, « Nouveau code ». Le jeton
+  obtenu pour l'adresse de l'APK est resservi au code s'il vaut encore 10 min. **Serveur inchangé** : même jeton (15 min,
+  usage unique, un seul valable par enfant), même échange `POST /api/device/pair`. App enfant : bouton « Scanner le code du
+  parent » sur les écrans d'attente, d'expiration et de retrait (`ChildHomeView.vue`), scanner plein écran (`PairScan.vue`)
+  : **caméra de la WebView et décodeur jsQR 1.4.0** chargé au seul scan (décision utilisateur : pas de greffon natif, l'APK
+  ne grossit pas), lampe si le téléphone la pilote ; code lu validé, puis `pairScanned` (`childStartup.ts`, même échange
+  que le jeton de provisionnement ; jamais gardé ni journalisé). Refus : pas un code Akaiky, expiré ou déjà servi, pas
+  d'Internet, caméra bloquée (page de l'app dans les réglages, étape `restricted`), caméra indisponible. Relié : « Salut
+  Fy ! » puis « Protéger ce téléphone » (assistant NAR-317) ; côté parent, écran de réussite avec « Protection partielle »
+  et « Sur son téléphone, maintenant ». Permission `CAMERA` (variante `enfant` seulement, `uses-feature` non requise).
+  Tests : `src/lib/pairCode.test.ts`, `src/lib/childStartup.test.ts`, `tests/e2e/pairing-simple.spec.ts` (QR décodés).
+  **Nouvelle coque enfant** (permission caméra), puis OTA parent et enfant.
 - **Signal en arrière-plan (NAR-180, 19/11/2026)** : natif (`BackgroundStatus.kt`), écran éteint et WebView
   endormie : WorkManager périodique de 15 min (minimum Android, réseau exigé, survit au redémarrage) ; tâche
   unique immédiate quand la batterie passe sous 15 % ou que la carte SIM change (règles de
