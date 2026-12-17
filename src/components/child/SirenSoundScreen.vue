@@ -69,9 +69,11 @@ async function choose(row: Row) {
   } catch (e) { failed(e) } finally { busy.value = false }
 }
 
+let playToken = 0
 async function togglePlay(row: Row) {
   error.value = ''
   clearTimeout(playTimer)
+  const token = ++playToken
   if (playing.value === row.id) {
     playing.value = null
     await AkaikySos.stopSirenPreview().catch(() => undefined)
@@ -79,9 +81,14 @@ async function togglePlay(row: Row) {
   }
   playing.value = row.id
   try {
-    await AkaikySos.previewSirenSound({ id: row.id })
-    playTimer = setTimeout(() => { if (playing.value === row.id) playing.value = null }, 3_000)
+    const res = await AkaikySos.previewSirenSound({ id: row.id })
+    // Une écoute plus récente a pris la main : sa minuterie seule compte.
+    if (token !== playToken) return
+    // Son du téléphone illisible : le natif a joué la sirène Akaiky à la place, on le dit.
+    if (row.id !== 'akaiky' && res?.source === 'synth') error.value = t.value.child.sirenSound.unplayable
+    playTimer = setTimeout(() => { if (token === playToken) playing.value = null }, 3_000)
   } catch (e) {
+    if (token !== playToken) return
     playing.value = null
     failed(e)
   }

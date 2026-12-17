@@ -41,10 +41,11 @@ object SirenSound {
 
     /**
      * Identifiant opaque d'un son du téléphone (NAR-336) : les 16 premiers chiffres hexadécimaux du
-     * SHA-256 de son adresse. L'écran ne voit jamais l'adresse ; le natif la retrouve en relisant la liste.
+     * SHA-256 de son adresse sans sa requête (Android y ajoute `?title=…&canonical=1`, qui change avec la
+     * langue ou un nouveau titre). L'écran ne voit jamais l'adresse ; le natif la retrouve en relisant la liste.
      */
     fun soundId(uri: String): String =
-        java.security.MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(Charsets.UTF_8))
+        java.security.MessageDigest.getInstance("SHA-256").digest(uri.substringBefore('?').toByteArray(Charsets.UTF_8))
             .take(8).joinToString("") { "%02x".format(it) }
 
     /** Identifiant reçu de l'écran : réservé ou empreinte bien formée, rien d'autre. */

@@ -47,6 +47,7 @@ class SirenSoundTest {
         assertTrue(Regex("^[0-9a-f]{16}$").matches(a))
         assertEquals(a, SirenSound.soundId("content://media/internal/audio/media/42"))
         assertTrue(a != SirenSound.soundId("content://media/internal/audio/media/43"))
+        assertEquals(a, SirenSound.soundId("content://media/internal/audio/media/42?title=Argon&canonical=1"))
         assertTrue(SirenSound.validId(a))
         assertTrue(SirenSound.validId("akaiky"))
         assertTrue(SirenSound.validId("chosen"))
