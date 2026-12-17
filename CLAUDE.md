@@ -778,6 +778,14 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   Android 14) ; la nouvelle ferme l'ancienne (`KioskPlugin.load`, jamais deux écrans de l'app) et reprend le passage, gardé
   dans les préférences `akaiky.configure` (réglages, touchers, heure de départ ; 10 min au plus ; `configureRun` de
   `protection`, `configureAll({ resume: true })`, assistant rouvert par l'accueil). Nouvelle coque enfant, puis OTA enfant.
+  **Correctifs de revue (NAR-337, 17/12/2026)** : « Tout configurer », l'épinglage d'office et « Téléphone protégé » exigent
+  la protection des réglages (`guardReady` : garde active, paramètres restreints levés sur 13+ ; bouton grisé, natif refuse
+  `guard`) ; « Épingler maintenant » reste au seul code parent. L'ancienne instance n'est fermée et le passage repris seul
+  qu'avec le marqueur posé juste avant la fenêtre de l'accueil (`ProtectionQueue.closeOtherOnLoad`), jamais pendant un SOS ni
+  sur un toucher de notification ; la reprise garde les fenêtres déjà ouvertes (`asked`). L'écoute `sosUpdate` n'est retirée
+  que par l'instance qui l'a posée (`SosRun.detach`). « Refaire » garde heure de départ et touchers (`configureAll({ items,
+  startedAt, touches })`). Filtrage listé d'après `filterRoles` (même `isRoleAvailable` que la file). Bandeau selon la
+  fenêtre réelle (`touchButtons` : position sur 10, liste des lanceurs avant 10, page de liste de la batterie, `variant`).
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
