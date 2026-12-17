@@ -20,6 +20,7 @@ import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import { canRequestRedirection, canRequestScreening, incomingFilterOff, outgoingFilterOff } from '../../lib/callScreening'
 import { canAskGuard, guardOff, isPartial, nextStep, partialBadge, protectionSteps, showProtect } from '../../lib/lockGuard'
 import ProtectPhone from '../../components/child/ProtectPhone.vue'
+import SirenSoundCard from '../../components/child/SirenSoundCard.vue'
 import PairScan, { type PairResult } from '../../components/child/PairScan.vue'
 import PairLinked from '../../components/child/PairLinked.vue'
 import { AkaikyDevice, type DeviceStatus } from '../../native/akaikyDevice'
@@ -811,6 +812,8 @@ async function openGuardSettings() {
 // boutons isolés (garde, rôles d'appel) ; proposé téléphone ouvert (avant la protection ou pendant
 // la sortie du parent). Verrou posé : badge « Protection partielle » près du cadenas.
 const partial = computed(() => isPartial(kiosk.status))
+// Téléphone ouvert : pas encore verrouillé, ou sortie du parent en cours.
+const phoneOpen = computed(() => !!kiosk.status && (!kiosk.status.armed || parentOpen.value))
 const protectOpen = ref(false)
 const canProtect = computed(() => showProtect(kiosk.status, state.value.kind === 'paired'))
 const showPartialBadge = computed(() => partialBadge(kiosk.status))
@@ -943,6 +946,8 @@ const text = computed(() => {
           <span>{{ t.child.protect.pausedTitle }}<span class="pause-journal">{{ t.child.protect.pausedText }}</span></span>
         </p>
       </section>
+      <!-- Son de la sirène SOS (NAR-331) : téléphone ouvert seulement (mode parent ou pas encore verrouillé). -->
+      <SirenSoundCard v-if="phoneOpen" :siren-on="deviceConfig.config ? deviceConfig.config.sosSiren === true : null" />
       <section v-if="askScreening && !partial" class="unlocked" role="status">
         <p v-if="incomingOff">{{ t.child.screening.off }}</p>
         <p v-if="outgoingOff">{{ t.child.screening.outgoingOff }}</p>

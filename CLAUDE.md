@@ -253,6 +253,15 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   15 s) ; un inconnu est ignoré, la cascade continue. Numéros appelés revérifiés contre la même liste native.
   Sirène (`children.sos_siren`) : ton synthétisé (aucun fichier), flux alarme au maximum (volume rendu ensuite), en
   pause pendant tout appel, arrêtée au décroché, à l'annulation ou à 2 min (maintenue sur le composeur des secours).
+  **Son de la sirène (NAR-331, 17/12/2026, décision utilisateur)** : choisi sur le téléphone de l'enfant, téléphone ouvert
+  (pas encore verrouillé ou sortie du parent), carte « Son de la sirène SOS » (`SirenSoundCard.vue`) : « Changer » ouvre le
+  sélecteur de sons d'alarme d'Android (`TYPE_ALARM` seul : celui de Google plante sur un masque de types), « Écouter » (3 s,
+  comme pendant un SOS), « Revenir à la sirène Akaiky ». Le son choisi est **copié** dans le stockage privé de l'app
+  (`SirenSound.kt` : médiathèque audio, réglage du système ou ressource seulement, 3 Mo au plus ; le sélecteur de Google
+  télécharge ses sons dans le stockage partagé) : un SOS ne dépend jamais d'une adresse. Joué par `MediaPlayer` en boucle, mêmes
+  flux, volume et règles ; illisible → sirène synthétisée aussitôt. Verrouillé : `pickSirenSound`, `resetSirenSound` et
+  `previewSiren` refusés (`locked`), pas de carte ; coque antérieure : pas de carte. Rien côté serveur : un réappairage garde le
+  son, une réinstallation le perd. Sirène coupée par les parents (`sosSiren` faux) : rien ne sonne, la carte le dit.
   Permissions d'exécution (SMS, position, état du téléphone, journal d'appels, `ANSWER_PHONE_CALLS`, notifications)
   accordées d'office en Device Owner (`setPermissionGrantState`) ; `SEND_SMS` et `READ_CALL_LOG` sont des permissions
   « restreintes » (accordées sur l'émulateur installé par adb) : **à vérifier sur un téléphone provisionné par QR**.

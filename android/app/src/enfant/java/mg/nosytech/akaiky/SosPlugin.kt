@@ -5,9 +5,12 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.JSArray
@@ -15,6 +18,7 @@ import com.getcapacitor.Logger
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,12 +31,24 @@ import java.util.UUID
  */
 @CapacitorPlugin(name = "AkaikySos")
 class SosPlugin : Plugin() {
+    companion object {
+        // Écoute en cours (fil principal seulement). Arrêtée avant la sirène d'un SOS : jamais deux sons,
+        // et le volume d'avant l'écoute est rendu avant que le SOS ne relève le sien.
+        private var preview: Siren? = null
+
+        fun stopPreview() {
+            preview?.stop()
+            preview = null
+        }
+    }
+
     override fun load() {
         SosRun.listener = { state -> notifyListeners("sosUpdate", JSObject.fromJSONObject(state)) }
     }
 
     override fun handleOnDestroy() {
         SosRun.listener = null
+        Handler(Looper.getMainLooper()).post { stopPreview() }
     }
 
     /**
@@ -206,6 +222,70 @@ class SosPlugin : Plugin() {
         if (runId.isNullOrEmpty()) { call.reject("runId"); return }
         SosService.dropRun(context, runId)
         call.resolve()
+    }
+
+    // Son de la sirène (NAR-331) : choisi en mode parent seulement (téléphone ouvert), jamais
+    // pendant le verrou ; l'adresse ne part jamais vers l'écran, seulement le nom du son.
+    private fun phoneLocked() = Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)
+
+    private fun soundState(): JSObject =
+        JSObject().put("custom", SirenSound.get(context) != null).put("title", SirenSound.title(context))
+
+    @PluginMethod
+    fun sirenSound(call: PluginCall) = call.resolve(soundState())
+
+    /**
+     * Sélecteur de sons d'Android (sons d'alarme, avec écoute), sans « Silencieux » ni « Par défaut ».
+     * Un seul type : le sélecteur de Google (Android 14) plante sur un masque (ALARM | RINGTONE).
+     */
+    @PluginMethod
+    fun pickSirenSound(call: PluginCall) {
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+        try { startActivityForResult(call, intent, "onSirenPicked") }
+        catch (e: Exception) { call.reject("Sélecteur de sons indisponible.", "no_picker") }
+    }
+
+    @ActivityCallback
+    private fun onSirenPicked(call: PluginCall, result: ActivityResult) {
+        @Suppress("DEPRECATION")
+        val picked = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString()
+        // Son refusé (adresse inattendue, illisible, trop lourd) : rien ne change, l'écran le dit.
+        // Copie hors du fil principal (un son de quelques Mo).
+        if (result.resultCode != android.app.Activity.RESULT_OK || picked == null) { call.resolve(soundState()); return }
+        // Verrou revenu pendant le sélecteur (échéance de la sortie, reverrouillage à distance) : rien n'est retenu.
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        Thread {
+            val ok = SirenSound.adopt(context, picked)
+            call.resolve(soundState().put("rejected", !ok))
+        }.start()
+    }
+
+    @PluginMethod
+    fun resetSirenSound(call: PluginCall) {
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        SirenSound.clear(context)
+        call.resolve(soundState())
+    }
+
+    // « Écouter » : 3 s de la sirène telle qu'un SOS la jouerait (volume de l'alarme au maximum, puis
+    // rendu), téléphone ouvert et sans SOS en cours. Rend la source jouée (`sound` ou `synth`).
+    @PluginMethod
+    fun previewSiren(call: PluginCall) {
+        if (phoneLocked()) { call.reject("Téléphone verrouillé.", "locked"); return }
+        if (SosService.running != null) { call.reject("SOS en cours.", "busy"); return }
+        val main = Handler(Looper.getMainLooper())
+        main.post {
+            if (SosService.running != null) { call.reject("SOS en cours.", "busy"); return@post }
+            stopPreview()
+            val s = Siren(context).also { it.start() }
+            preview = s
+            main.postDelayed({ if (preview === s) stopPreview() }, 3_000)
+            call.resolve(JSObject().put("source", s.source))
+        }
     }
 
     /** « Appeler les secours » pendant le SOS : cascade arrêtée, composeur ouvert par le service. */

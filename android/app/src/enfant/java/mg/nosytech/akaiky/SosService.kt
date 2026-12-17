@@ -241,6 +241,7 @@ class SosService : Service() {
 
     private fun startSiren(durationMs: Long) {
         if (!config.optBoolean("siren", false) || durationMs <= 0) return
+        SosPlugin.stopPreview()
         siren = Siren(this).also { it.start() }
         handler.postDelayed({ siren?.stop(); publish(); finishIfQuiet() }, durationMs)
     }

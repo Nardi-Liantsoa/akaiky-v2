@@ -1049,6 +1049,18 @@ const fr = {
       compactAll: 'Tout est actif',
       phoneSettings: 'Réglages du téléphone'
     },
+    sirenSound: {
+      title: 'Son de la sirène SOS',
+      akaiky: 'Sirène Akaiky',
+      chosen: 'Son choisi',
+      hint: 'La sirène Akaiky porte le plus loin.',
+      off: 'Sirène coupée par les parents : aucun son pendant un SOS.',
+      listen: 'Écouter',
+      change: 'Changer',
+      reset: 'Revenir à la sirène Akaiky',
+      rejected: 'Ce son ne peut pas servir de sirène. Choisis un son du téléphone.',
+      failed: 'Le choix du son n’a pas marché.'
+    },
     lock: {
       open: 'Code parent',
       title: 'Code parent',
@@ -2582,6 +2594,18 @@ const mg: Messages = {
       compactAll: 'Mandeha daholo',
       phoneSettings: 'Fikirana ny finday'
     },
+    sirenSound: {
+      title: 'Feon’ny sirenina SOS',
+      akaiky: 'Sirenina Akaiky',
+      chosen: 'Feo nofidiana',
+      hint: 'Ny sirenina Akaiky no re lavitra indrindra.',
+      off: 'Novonoin’ny ray aman-dreny ny sirenina : tsy misy feo mandritra ny SOS.',
+      listen: 'Henoy',
+      change: 'Ovay',
+      reset: 'Miverena amin’ny sirenina Akaiky',
+      rejected: 'Tsy azo atao sirenina io feo io. Misafidiana feo ao amin’ny finday.',
+      failed: 'Tsy nety ny fisafidianana ny feo.'
+    },
     lock: {
       open: 'Kaody ray aman-dreny',
       title: 'Kaody ray aman-dreny',
@@ -4082,6 +4106,18 @@ const en: Messages = {
       compactOff: (n: number) => `${n} protection${n > 1 ? 's' : ''} off`,
       compactAll: 'Everything is on',
       phoneSettings: 'Phone settings'
+    },
+    sirenSound: {
+      title: 'SOS siren sound',
+      akaiky: 'Akaiky siren',
+      chosen: 'Chosen sound',
+      hint: 'The Akaiky siren carries the furthest.',
+      off: 'Siren turned off by the parents: no sound during an SOS.',
+      listen: 'Listen',
+      change: 'Change',
+      reset: 'Back to the Akaiky siren',
+      rejected: 'This sound can’t be used as a siren. Pick a sound from the phone.',
+      failed: 'Choosing the sound didn’t work.'
     },
     lock: {
       open: 'Parent code',
