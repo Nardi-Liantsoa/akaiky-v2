@@ -450,9 +450,10 @@ class KioskPlugin : Plugin() {
 
     private fun unlockPrefs() = context.applicationContext.getSharedPreferences("akaiky.unlock", android.content.Context.MODE_PRIVATE)
 
+    // Illisible (rare) : une valeur fixe, pour que les marques comptent quand même.
     private fun installedAt(): Long = try {
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-    } catch (e: Exception) { 0L }
+    } catch (e: Exception) { 1L }
 
     /** Marque « boîte montrée » ou « page de l'app ouverte » pour cette installation. */
     private fun markUnlock(key: String) {
@@ -535,8 +536,9 @@ class KioskPlugin : Plugin() {
                 "dialog" -> {
                     try { startActivityForResult(call, restrictedDialogIntent(), "onUnlockDialog") }
                     catch (e: Exception) {
-                        // Boîte absente chez ce constructeur : la tentative refusée par la liste Accessibilité.
-                        try { startActivityForResult(call, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "onUnlockDialog") }
+                        // Boîte absente chez ce constructeur : la tentative refusée par la liste Accessibilité. Rien
+                        // n'y prouve que la boîte a été vue : aucune marque, l'état reste `blocked` (revue du 18/12/2026).
+                        try { startActivityForResult(call, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "onUnlockFallback") }
                         catch (e2: Exception) { call.reject("Réglages indisponibles.", "no_settings") }
                     }
                     return
@@ -601,6 +603,15 @@ class KioskPlugin : Plugin() {
             } catch (e: Exception) { /* page absente : état relu tel quel */ }
         }
         call.resolve(protectionState())
+    }
+
+    /** Retour du repli (liste Accessibilité) : la page de l'app, sans marque (rien ne dit que la boîte a été vue). */
+    @ActivityCallback
+    private fun onUnlockFallback(call: PluginCall, result: ActivityResult) {
+        if (restrictedState() == "allowed") { call.resolve(protectionState()); return }
+        try {
+            startActivityForResult(call, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "onProtectionStep")
+        } catch (e: Exception) { call.resolve(protectionState()) }
     }
 
     /** Retour de la page de l'app : le menu a pu être touché (la garde le confirmera en s'activant). */
@@ -758,12 +769,8 @@ class KioskPlugin : Plugin() {
         // Écran NAR-344 (`guard: true`) : la protection des réglages est le premier réglage de la file, une fois
         // Android débloqué (13+). Écran antérieur : garde faite à la main d'abord, jamais dans la file.
         val withGuard = if (resumed != null) QueueStore.withGuard(context) else call.getBoolean("guard") == true
-        // Android 13+ : page de l'app ouverte après la boîte au moins (l'opération est illisible ; un menu
-        // pas touché se voit à la garde refusée, que le bilan montre).
-        if (withGuard && restrictedState().let { it == "blocked" || it == "seen" }) {
-            call.reject("Android à débloquer d'abord.", "restricted")
-            return
-        }
+        // Avec la garde dans la file, rien n'est exigé : l'opération d'Android est illisible (une app installée sans
+        // restriction n'a rien à débloquer) ; une garde refusée se voit au bilan, qui renvoie au déblocage.
         // Revue du 17/12/2026 : sans protection des réglages, rien n'est enchaîné.
         if (!withGuard && !AkaikyGuardService.isEnabled(context)) {
             call.reject("Protection des réglages à faire d'abord.", "guard")

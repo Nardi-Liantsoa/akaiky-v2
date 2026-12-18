@@ -1081,7 +1081,7 @@ const fr = {
         permsOld: 'Appels et SMS',
         chips: { guard: 'Activer', home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Toujours autoriser', filter: 'Définir par défaut', battery: 'Autoriser' },
         buttons: {
-          guardApp: 'Akaiky Enfant', guardAllow: 'Autoriser', home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Autoriser', location29: 'Seulement si l’appli est en cours d’utilisation',
+          guardApp: 'Akaiky : protection des réglages', guardAllow: 'Autoriser', guardOk: 'OK', home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Autoriser', location29: 'Seulement si l’appli est en cours d’utilisation',
           location30: 'Lorsque l’appli est utilisée', background: 'Toujours autoriser', screening: 'Définir par défaut',
           redirection: 'Définir par défaut', battery: 'Autoriser', batteryList: 'Ne pas optimiser', setDefault: 'Définir par défaut', back: 'Retour'
         },
@@ -2708,7 +2708,7 @@ const mg: Messages = {
         permsOld: 'Antso sy SMS',
         chips: { guard: 'Alefa', home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela foana', filter: 'Ataovy ho fototra', battery: 'Avela' },
         buttons: {
-          guardApp: 'Akaiky Enfant', guardAllow: 'Avela', home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Rehefa ampiasaina ny app ihany',
+          guardApp: 'Akaiky : fiarovana ny fikirana', guardAllow: 'Avela', guardOk: 'OK', home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Rehefa ampiasaina ny app ihany',
           location30: 'Rehefa ampiasaina ny app', background: 'Avela foana', screening: 'Ataovy ho fototra',
           redirection: 'Ataovy ho fototra', battery: 'Avela', batteryList: 'Aza hatsaraina', setDefault: 'Ataovy ho fototra', back: 'Hiverina'
         },
@@ -4303,7 +4303,7 @@ const en: Messages = {
         permsOld: 'Calls and SMS',
         chips: { guard: 'Turn on', home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow all the time', filter: 'Set as default', battery: 'Allow' },
         buttons: {
-          guardApp: 'Akaiky Enfant', guardAllow: 'Allow', home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow', location29: 'Allow only while using the app',
+          guardApp: 'Akaiky: settings protection', guardAllow: 'Allow', guardOk: 'OK', home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow', location29: 'Allow only while using the app',
           location30: 'While using the app', background: 'Allow all the time', screening: 'Set as default',
           redirection: 'Set as default', battery: 'Allow', batteryList: 'Don’t optimize', setDefault: 'Set as default', back: 'Back'
         },

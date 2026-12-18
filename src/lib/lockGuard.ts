@@ -82,6 +82,11 @@ export function unlockFlow(p: ProtectionState | null | undefined): boolean {
   return restrictedSdk(p?.sdk) && p?.restrictedState !== undefined
 }
 
+/** Paramètres restreints levés pour sûr (13+ : garde active) ; toujours vrai avant Android 13. */
+export function unlockedSure(p: ProtectionState | null | undefined): boolean {
+  return !restrictedSdk(p?.sdk) || !!p?.guard || p?.restricted === true || p?.restrictedState === 'allowed'
+}
+
 /**
  * Android débloqué (13+), ou du moins page de l'app ouverte après la boîte (`visited` : le natif ne peut
  * pas lire l'opération ; la garde, premier réglage de la file, le confirme) ; toujours vrai avant 13.
@@ -95,7 +100,8 @@ export function protectionSteps(p: ProtectionState | null | undefined, screening
   const ids: [StepId, boolean][] = [['home', !!p?.home]]
   if (unlockFlow(p)) {
     // NAR-344 : débloquer d'abord, puis la protection des réglages comme une étape ordinaire.
-    ids.push(['unlock', unlocked(p)], ['guard', !!p?.guard])
+    // Faite pour sûr seulement (garde active) : page de l'app ouverte sans menu touché, le bouton reste là.
+    ids.push(['unlock', unlockedSure(p)], ['guard', !!p?.guard])
   } else {
     ids.push(['guard', !!p?.guard])
     // Faite dès que la garde a pu être activée (elle ne l'est jamais sans elle sur 13+).
@@ -205,15 +211,16 @@ export function guardReady(p: ProtectionState | null | undefined): boolean {
 }
 
 /**
- * « Tout configurer » possible : coque NAR-344, Android débloqué (la garde est alors dans la file) ;
- * coque antérieure, protection des réglages faite à la main (`guardReady`).
+ * « Tout configurer » possible : coque NAR-344, toujours (la garde est dans la file ; l'opération d'Android
+ * est illisible, une app installée sans restriction n'a rien à débloquer, et une garde refusée renvoie au
+ * déblocage depuis le bilan) ; coque antérieure, protection des réglages faite à la main (`guardReady`).
  */
 export function canConfigure(p: ProtectionState | null | undefined): boolean {
-  return p?.queueGuard ? unlocked(p) : guardReady(p)
+  return p?.queueGuard ? true : guardReady(p)
 }
 
 /** Boutons nommés dans le bandeau (clés de `quick.buttons`), d'après la fenêtre que la version d'Android montre. */
-export type TouchButton = 'guardApp' | 'guardAllow' | 'home' | 'admin' | 'perms' | 'location' | 'location29' | 'location30' | 'background' | 'screening'
+export type TouchButton = 'guardApp' | 'guardAllow' | 'guardOk' | 'home' | 'admin' | 'perms' | 'location' | 'location29' | 'location30' | 'background' | 'screening'
   | 'redirection' | 'battery' | 'batteryList' | 'setDefault' | 'back'
 
 /**
@@ -227,8 +234,9 @@ export type TouchButton = 'guardApp' | 'guardAllow' | 'home' | 'admin' | 'perms'
  */
 export function touchButtons(a: ConfigAction, sdk: number, variant?: ConfigVariant): TouchButton[] {
   switch (a) {
-    // Liste Accessibilité : Akaiky, puis l'interrupteur et « Autoriser ».
-    case 'guard': return ['guardApp', 'guardAllow']
+    // Liste Accessibilité : le service (son libellé, pas le nom de l'app), puis l'interrupteur et la
+    // confirmation (« Autoriser » depuis Android 12, « OK » avant).
+    case 'guard': return ['guardApp', sdk >= 31 ? 'guardAllow' : 'guardOk']
     case 'home': return sdk >= 29 && variant !== 'list' ? ['home', 'setDefault'] : ['home']
     case 'screening':
     case 'redirection': return ['home', 'setDefault']

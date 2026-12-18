@@ -91,10 +91,8 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
             calls.push(o)
             const run = s.configure?.shift()
             if (!run) throw new Error('unexpected configureAll')
-            // Comme le natif : avec la garde dans la file (NAR-344), Android débloqué (13+) ; sinon, la garde active.
-            if ((o as { guard?: boolean }).guard) {
-              if ((s.protection?.sdk as number) >= 33 && !['visited', 'allowed'].includes(s.protection?.restrictedState as string)) throw new Error('restricted')
-            } else if (!s.protection?.guard) throw new Error('guard')
+            // Comme le natif : sans la garde dans la file (coque antérieure), la garde active d'abord.
+            if (!(o as { guard?: boolean }).guard && !s.protection?.guard) throw new Error('guard')
             // Comme le natif : reprise et « Refaire » gardent l'heure de départ et cumulent les touchers.
             const opts = o as unknown as { resume?: boolean, startedAt?: number, touches?: number }
             const kept = opts.resume ? s.protection.configureRun as { startedAt: number, touches: number } | undefined : opts.startedAt ? { startedAt: opts.startedAt, touches: opts.touches ?? 0 } : undefined
@@ -847,7 +845,8 @@ test('« Débloquer Android » : un bouton, puis « Tout configurer » enchaîne
   await expect(sheet.locator('.q-list li')).toHaveCount(7)
   await expect(sheet.locator('.q-list li').first()).toHaveAttribute('data-item', 'guard')
   await expect(sheet.locator('.q-list li[data-item="guard"]')).toContainText('Protection des réglages')
-  await expect(sheet.getByRole('button', { name: 'Tout configurer' })).toBeDisabled()
+  // Toujours possible : l'opération d'Android est illisible ; une garde refusée renverra au déblocage.
+  await expect(sheet.getByRole('button', { name: 'Tout configurer' })).toBeEnabled()
   for (const h of await heights(page, '.protect .q-unlock')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/u1-debloquer.png`, fullPage: true })
   await sheet.getByRole('button', { name: 'Débloquer Android' }).click()

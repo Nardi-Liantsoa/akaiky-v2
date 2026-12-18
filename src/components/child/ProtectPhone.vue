@@ -173,7 +173,7 @@ async function configure(only?: ConfigItemId[], resume = false) {
 // « Refaire » la garde refusée (13+, coque NAR-344) : le menu n'a sans doute pas été touché ; la page de
 // l'app d'abord, puis l'accessibilité.
 async function redo(id: ConfigItemId) {
-  if (id === 'guard' && unlockMode.value) await open('unlock')
+  if (id === 'guard' && unlockMode.value && !unlockSure.value) await open('unlock')
   await configure([id])
 }
 
@@ -333,7 +333,7 @@ onBeforeUnmount(() => {
             <span class="q-mark" aria-hidden="true"><AppIcon :name="i.done ? 'check' : 'cross'" :size="20" /></span>
             <span class="q-result-text">
               <strong>{{ itemLabel(i.id) }}</strong>
-              <span>{{ i.done ? t.child.protect.quick.ok[i.id] : i.id === 'guard' && unlockMode ? t.child.protect.quick.guardLocked : t.child.protect.quick.refused[i.id] }}</span>
+              <span>{{ i.done ? t.child.protect.quick.ok[i.id] : i.id === 'guard' && unlockMode && !unlockSure ? t.child.protect.quick.guardLocked : t.child.protect.quick.refused[i.id] }}</span>
             </span>
           </li>
         </ul>
