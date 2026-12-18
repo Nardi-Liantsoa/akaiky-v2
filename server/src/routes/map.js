@@ -5,7 +5,9 @@
 //
 //   GET /api/map/tiles.pmtiles             fichier MAP_TILES_FILE (volume, hors image et hors base),
 //                                          un seul intervalle d'octets par requête (206), sinon le
-//                                          fichier entier (200) ; ETag fort = taille + date + inode.
+//                                          fichier entier (200) ; ETag fort = taille + empreinte de
+//                                          l'en-tête et du répertoire racine (16 Kio), le même sur
+//                                          chaque instance pour un même fichier.
 //   GET /api/map/fonts/:stack/:range.pbf   polices de server/map/fonts (Noto Sans, OFL), liste fermée ;
 //                                          noms sans espace (noto-sans-regular) : un chemin d'API encodé
 //                                          (%20) est refusé, l'app réécrit le nom de la police.
@@ -16,8 +18,8 @@
 // + ETag, 304 sans contenu, Range compris) : un fichier remplacé sur le volume n'est jamais mélangé
 // avec des morceaux de l'ancien (NAR-346). Polices : immuables, gardées une journée.
 // Pas de fichier configuré : 404, l'app montre la position en texte.
-import { createReadStream } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { open as openFile, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createLimiter, rateLimitKey } from '../security.js'
 
@@ -30,6 +32,21 @@ export const MAP_CACHE = 'private, max-age=86400'
 // revalidation, sinon l'en-tête de l'ancien fichier (zone couverte, répertoires) serait lu avec les
 // octets du nouveau pendant toute la durée du cache.
 export const TILES_CACHE = 'private, no-cache'
+
+// Empreinte des 16 premiers Kio (en-tête PMTiles et répertoire racine : ce que l'app lit d'abord),
+// calculée une fois par fichier (inode, date, taille) : un ETag qui ne dépend que du contenu, donc le
+// même sur toutes les instances qui servent une copie du même fichier.
+const HEAD_BYTES = 16384
+let etagMemo = { key: '', etag: '' }
+async function fileEtag(handle, info) {
+  const key = `${info.ino}-${info.mtimeMs}-${info.size}`
+  if (etagMemo.key === key) return etagMemo.etag
+  const head = Buffer.alloc(Math.min(HEAD_BYTES, info.size))
+  await handle.read(head, 0, head.length, 0)
+  const etag = `"${info.size.toString(36)}-${createHash('sha256').update(head).digest('base64url').slice(0, 22)}"`
+  etagMemo = { key, etag }
+  return etag
+}
 
 // Liste d'ETag d'un If-None-Match (« * » compris) ; comparaison faible tolérée (W/ d'un proxy).
 function etagMatches(header, etag) {
@@ -61,28 +78,35 @@ export async function mapRoutes(app) {
   app.get('/map/tiles.pmtiles', open, async (req, reply) => {
     if (!guard(req, reply)) return reply
     const file = config.mapTilesFile
-    const info = file ? await stat(file).catch(() => null) : null
-    if (!info?.isFile()) return reply.code(404).send({ error: 'Carte indisponible.', code: 'map_unavailable' })
-    // Inode compris : un fichier déposé puis renommé (même taille, même date par cp -p) change d'ETag.
-    const etag = `"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}-${info.ino.toString(36)}"`
+    // Un seul descripteur pour l'ETag, la taille et les octets envoyés : un fichier renommé par-dessus
+    // pendant la requête ne mêle jamais l'ETag de l'ancien aux octets du nouveau.
+    const handle = file ? await openFile(file, 'r').catch(() => null) : null
+    const info = handle ? await handle.stat().catch(() => null) : null
+    if (!info?.isFile()) {
+      await handle?.close()
+      return reply.code(404).send({ error: 'Carte indisponible.', code: 'map_unavailable' })
+    }
+    let etag
+    try { etag = await fileEtag(handle, info) } catch (err) { await handle.close(); throw err }
     reply.header('etag', etag).header('accept-ranges', 'bytes').header('cache-control', TILES_CACHE)
     // Revalidation d'un morceau gardé (avec ou sans Range) : 304, aucun octet.
-    if (etagMatches(req.headers['if-none-match'], etag)) return reply.code(304).send()
+    if (etagMatches(req.headers['if-none-match'], etag)) { await handle.close(); return reply.code(304).send() }
     const bytes = 'application/octet-stream'
     const range = req.headers.range
     if (!range) {
-      return reply.type(bytes).header('content-length', info.size).send(createReadStream(file))
+      return reply.type(bytes).header('content-length', info.size).send(handle.createReadStream())
     }
     const m = RANGE.exec(range)
     const start = m ? Number(m[1]) : NaN
     const end = m ? (m[2] === '' ? info.size - 1 : Math.min(Number(m[2]), info.size - 1)) : NaN
     if (!m || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= info.size) {
+      await handle.close()
       return reply.code(416).header('content-range', `bytes */${info.size}`).type('application/json').send({ error: 'Intervalle invalide.' })
     }
     return reply.code(206).type(bytes)
       .header('content-range', `bytes ${start}-${end}/${info.size}`)
       .header('content-length', end - start + 1)
-      .send(createReadStream(file, { start, end }))
+      .send(handle.createReadStream({ start, end }))
   })
 
   app.get('/map/fonts/:stack/:range', open, async (req, reply) => {

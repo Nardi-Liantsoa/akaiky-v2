@@ -94,10 +94,19 @@ test('tuiles : fichier remplacé, nouvel ETag et nouveau contenu ; Range revalid
     const old = statSync(live)
     utimesSync(staged, old.atime, old.mtime)
     renameSync(staged, live)
-    const after = await get(app.app, '/api/map/tiles.pmtiles', { range: 'bytes=190-210', 'if-none-match': first.headers.etag })
-    assert.equal(after.statusCode, 206)
-    assert.notEqual(after.headers.etag, first.headers.etag)
-    assert.deepEqual(after.rawPayload, next.subarray(190, 211))
+    const replaced = await get(app.app, '/api/map/tiles.pmtiles', { range: 'bytes=190-210', 'if-none-match': first.headers.etag })
+    assert.equal(replaced.statusCode, 206)
+    assert.notEqual(replaced.headers.etag, first.headers.etag)
+    assert.deepEqual(replaced.rawPayload, next.subarray(190, 211))
+    // Plusieurs instances, chacune avec sa copie du même fichier (autre chemin, autre inode, autre
+    // date) : même ETag, sinon pmtiles verrait un fichier changé entre deux morceaux.
+    const copy = join(dir, 'copie.pmtiles')
+    copyFileSync(live, copy)
+    const other = await startApp(dbh.url, { MAP_TILES_FILE: copy })
+    try {
+      const twin = await get(other.app, '/api/map/tiles.pmtiles', { range: 'bytes=0-9' })
+      assert.equal(twin.headers.etag, replaced.headers.etag)
+    } finally { await other.close() }
     // Polices : elles ne changent pas, gardées une journée.
     const font = await get(app.app, '/api/map/fonts/noto-sans-regular/0-255.pbf')
     assert.equal(font.headers['cache-control'], 'private, max-age=86400')
