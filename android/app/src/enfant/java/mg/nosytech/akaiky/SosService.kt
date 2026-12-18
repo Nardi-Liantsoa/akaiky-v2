@@ -98,6 +98,11 @@ class SosService : Service() {
     private var checking: Call? = null
     /** Attente d'une ligne libre (whenIdle) : relancée tout de suite à CALL_STATE_IDLE. */
     private var idleCheck: Runnable? = null
+    /** État des appels vu par l'écouteur (null : illisible) ; décide de la sirène (SirenGate). */
+    private var line: SirenGate.Line? = null
+    /** Dernière fois que la sirène s'est tue pour un appel (0 : jamais). */
+    private var sirenSilencedAt = 0L
+    private val sirenSync = Runnable { syncSiren() }
     private var telephonyCallback: Any? = null
     private var smsReceiver: BroadcastReceiver? = null
     private var locationListener: LocationListener? = null
@@ -188,6 +193,8 @@ class SosService : Service() {
         lastCall = null
         checking = null
         idleCheck = null
+        line = null
+        sirenSilencedAt = 0L
         callStateKnown = false
         journal = org.json.JSONArray()
         startedAt = System.currentTimeMillis()
@@ -242,8 +249,30 @@ class SosService : Service() {
     private fun startSiren(durationMs: Long) {
         if (!config.optBoolean("siren", false) || durationMs <= 0) return
         SosPlugin.stopPreview()
-        siren = Siren(this).also { it.start() }
+        val saved = prefs.getString(KEY_VOLUME, null)?.let { JSONObject(it) }?.takeIf { it.optString("runId") == runId }?.optInt("volume", -1)?.takeIf { it >= 0 }
+        siren = Siren(this, savedVolume = saved).also { it.start() }
+        siren?.previousVolume?.takeIf { saved == null && it >= 0 }?.let { prefs.edit().putString(KEY_VOLUME, JSONObject().put("runId", runId).put("volume", it).toString()).apply() }
+        syncSiren()
         handler.postDelayed({ siren?.stop(); publish(); finishIfQuiet() }, durationMs)
+    }
+
+    /**
+     * Sirène selon les appels (SirenGate) : muette pendant qu'un appel sonne, est en ligne ou se
+     * compose ; reprise seulement si la cascade attend vraiment. Seul endroit qui la met en pause
+     * ou la relance pendant un SOS (arrêt : StopSiren, annulation, 2 min).
+     */
+    private fun syncSiren() {
+        handler.removeCallbacks(sirenSync)
+        val s = siren ?: return
+        if (s.isStopped || finished) return
+        val pending = current != null || checking != null || idleCheck != null
+        val quietFor = if (sirenSilencedAt == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - sirenSilencedAt
+        val wait = SirenGate.wait(line, pending, state?.status == SosCascade.Status.CALLING, quietFor)
+        when {
+            wait == null -> { sirenSilencedAt = SystemClock.elapsedRealtime(); s.pause() }
+            wait > 0L -> { s.pause(); handler.postDelayed(sirenSync, wait) }
+            else -> s.resume()
+        }
     }
 
     private fun begin() {
@@ -304,7 +333,7 @@ class SosService : Service() {
         checking = call
         lastCall = call
         // Peut-être encore en ligne : sirène en pause, comme pendant tout appel.
-        if (!callStateKnown) siren?.pause()
+        syncSiren()
         // Jamais coupé par nous : sans état des appels lisible, fini seulement quand le journal le montre.
         awaitCallEnd(call, true) { found ->
             if (checking === call) checking = null
@@ -460,7 +489,8 @@ class SosService : Service() {
         when (s) {
             // Tout appel en ligne (cascade, secours composés par l'enfant) : sirène en pause.
             TelephonyManager.CALL_STATE_OFFHOOK -> {
-                siren?.pause()
+                line = SirenGate.Line.OFFHOOK
+                syncSiren()
                 if (call == null || call.offhookAt != 0L) return
                 call.offhookAt = System.currentTimeMillis()
                 handler.removeCallbacks(dialTimeout)
@@ -469,27 +499,35 @@ class SosService : Service() {
                 publish()
             }
             TelephonyManager.CALL_STATE_IDLE -> {
-                siren?.resume()
+                line = SirenGate.Line.IDLE
+                syncSiren()
                 // Une attente de ligne libre est revérifiée tout de suite.
                 idleCheck?.let { handler.removeCallbacks(it); handler.post(it) }
                 if (call == null || call.offhookAt == 0L) return
                 handler.removeCallbacks(noAnswer)
                 current = null
+                syncSiren()
                 Log.i(TAG, "Appel ${call.index + 1} terminé (coupé par nous : ${call.endedByUs})")
                 connectedSeconds(call) { d ->
                     Log.i(TAG, "Appel ${call.index + 1} : $d s connectées")
                     onEvent(SosCascade.Event.Ended(d, call.endedByUs))
                 }
             }
-            // Le téléphone sonne : seul un contact joignable prend le relais ; un inconnu est
-            // ignoré (le filtre le rejette, la cascade continue).
-            TelephonyManager.CALL_STATE_RINGING -> if (call == null) {
-                val readings = number?.takeIf { it.isNotBlank() }?.let { IncomingCalls.candidates(it, IncomingCalls.countries(this)) }
-                val from = SosCascade.ringFromContact(readings, IncomingCalls.reachable(this), IncomingCalls.screenedAllowedAt(this), System.currentTimeMillis())
-                Log.i(TAG, "Appel entrant pendant le SOS : ${if (from) "contact" else "inconnu, ignoré"}")
-                onEvent(SosCascade.Event.Ring(from))
+            // Le téléphone sonne : on entend la sonnerie, pas la sirène (contact ou inconnu).
+            TelephonyManager.CALL_STATE_RINGING -> {
+                line = SirenGate.Line.RINGING
+                syncSiren()
+                if (call == null) onRing(number)
             }
         }
+    }
+
+    /** Seul un contact joignable prend le relais ; un inconnu est ignoré (le filtre le rejette, la cascade continue). */
+    private fun onRing(number: String?) {
+        val readings = number?.takeIf { it.isNotBlank() }?.let { IncomingCalls.candidates(it, IncomingCalls.countries(this)) }
+        val from = SosCascade.ringFromContact(readings, IncomingCalls.reachable(this), IncomingCalls.screenedAllowedAt(this), System.currentTimeMillis())
+        Log.i(TAG, "Appel entrant pendant le SOS : ${if (from) "contact" else "inconnu, ignoré"}")
+        onEvent(SosCascade.Event.Ring(from))
     }
 
     private val dialTimeout = Runnable {
@@ -550,8 +588,6 @@ class SosService : Service() {
             handler.postDelayed({ awaitCallEnd(call, logRequired, done) }, LINE_POLL_MS)
             return
         }
-        // Sans état des appels, la sirène était en pause depuis le lancement de l'appel.
-        if (!callStateKnown) siren?.resume()
         if (log != null) done(log)
         else readCallLogRetry(call, 0) { found -> if (found != null) call.logSeen = true; done(found) }
     }
@@ -574,9 +610,10 @@ class SosService : Service() {
         val required = prev != null && !prev.logSeen && !prev.endedByUs
         val seen = required && inCall == null && readCallLog(prev!!)?.also { prev.logSeen = true } != null
         val waited = if (prev != null) System.currentTimeMillis() - prev.placedAt else 0L
-        if (SosCascade.lineFree(inCall, seen, required, waited)) { idleCheck = null; then(); return }
+        if (SosCascade.lineFree(inCall, seen, required, waited)) { idleCheck = null; then(); syncSiren(); return }
         val retry = Runnable { whenIdle(then) }
         idleCheck = retry
+        syncSiren()
         handler.postDelayed(retry, 1000)
     }
 
@@ -640,8 +677,8 @@ class SosService : Service() {
         val call = Call(index, target.number, System.currentTimeMillis(), timeout)
         current = call
         lastCall = call
-        // Sans état des appels, aucun « en ligne » ne viendra : sirène en pause jusqu'à la fin connue.
-        if (!callStateKnown) siren?.pause()
+        // Sirène muette dès la composition, jusqu'à la fin connue de l'appel.
+        syncSiren()
         // Mode simple (NAR-317) : l'app se désépingle pour que l'écran d'appel s'affiche ; placeCall
         // part même épinglée (essai NAR-315), sans attendre. Rien ne ré-épingle avant la fin du SOS.
         if (Kiosk.needsCallExit(this)) Kiosk.exitForCall(this, KioskPolicy.Exit.CALL) {}
@@ -658,7 +695,7 @@ class SosService : Service() {
             Log.w(TAG, "Appel ${index + 1} impossible : ${e.javaClass.simpleName}")
             current = null
             lastCall = null
-            if (!callStateKnown) siren?.resume()
+            syncSiren()
             handler.post { onEvent(SosCascade.Event.Failed) }
         }
     }
@@ -779,13 +816,12 @@ class SosService : Service() {
                 handler.removeCallbacks(noAnswer); handler.removeCallbacks(dialTimeout); handler.removeCallbacks(slotEnd)
                 val ended = endCall()
                 current?.endedByUs = ended
-                // Sans état des appels : sirène reprise seulement si l'appel est bien coupé.
-                if (!callStateKnown && ended) siren?.resume()
                 current = null
             }
             SosCascade.Action.DialEmergency -> dialEmergency()
             SosCascade.Action.StopSiren -> siren?.stop()
         }
+        syncSiren()
         persist()
         publish()
         finishIfQuiet()
@@ -917,6 +953,8 @@ class SosService : Service() {
         private const val KEY_HANDLED = "handledRunId"
         /** Déroulé du SOS en cours ({ runId, startedAt, steps }) et SOS finis à envoyer (NAR-255). */
         private const val KEY_JOURNAL = "journal"
+        /** Volume du flux alarme d'avant le SOS en cours ({ runId, volume }) : rendu une seule fois. */
+        private const val KEY_VOLUME = "sirenVolume"
         private const val KEY_RUNS = "runsToSend"
         @Volatile var running: SosService? = null
 

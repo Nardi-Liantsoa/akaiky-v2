@@ -22,8 +22,10 @@ import kotlin.math.sin
  * volume et règles ; toute erreur (préparation, lecture) bascule aussitôt sur le son synthétisé,
  * un SOS n'est jamais muet. `sound` : copie privée à jouer (défaut : celle gardée ; null : synthétisé).
  * `uri` (NAR-336, écoute seulement) : son du téléphone lu directement, avant tout choix.
+ * `savedVolume` : volume d'avant ce SOS, gardé par le service pour une reprise après la mort du
+ * processus (sinon le maximum poussé serait « rendu »). Une seule source joue à la fois.
  */
-class Siren(context: Context, private val sound: File? = SirenSound.get(context), private val uri: android.net.Uri? = null) {
+class Siren(context: Context, private val sound: File? = SirenSound.get(context), private val uri: android.net.Uri? = null, private val savedVolume: Int? = null) {
     private val app = context.applicationContext
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var track: AudioTrack? = null
@@ -31,7 +33,9 @@ class Siren(context: Context, private val sound: File? = SirenSound.get(context)
     /** Source réellement jouée : "sound" (son choisi) ou "synth" (sirène Akaiky) ; null avant start. */
     var source: String? = null
         private set
-    private var previousVolume = -1
+    /** Volume du flux alarme rendu à l'arrêt (celui d'avant le SOS, gardé par le service). */
+    var previousVolume = -1
+        private set
     var playing = false
         private set
     private var stopped = false
@@ -40,7 +44,7 @@ class Siren(context: Context, private val sound: File? = SirenSound.get(context)
     fun start() {
         if (track != null || player != null || stopped) return
         try {
-            previousVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            previousVolume = SirenGate.volumeToRestore(savedVolume, audio.getStreamVolume(AudioManager.STREAM_ALARM))
             audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
         } catch (e: Exception) {
             Log.w(TAG, "Volume de l'alarme illisible", e)

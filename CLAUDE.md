@@ -253,6 +253,11 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   15 s) ; un inconnu est ignoré, la cascade continue. Numéros appelés revérifiés contre la même liste native.
   Sirène (`children.sos_siren`) : ton synthétisé (aucun fichier), flux alarme au maximum (volume rendu ensuite), en
   pause pendant tout appel, arrêtée au décroché, à l'annulation ou à 2 min (maintenue sur le composeur des secours).
+  **Sirène et appels (NAR-340)** : règle pure `SirenGate` (seul point de pause et de reprise, `syncSiren()` de `SosService`) :
+  muette pendant qu'un appel sonne (entrant compris), est en ligne, se compose, attend une ligne libre ou un appel repris ;
+  entre deux appels de la cascade, reprise seulement après 8 s sans appel ; plus d'appel prévu (composeur des secours) :
+  2 s. Volume de l'alarme d'avant le SOS gardé dans les préférences du SOS (`sirenVolume`, par `runId`), rendu une seule
+  fois à la fin, même après la mort du processus.
   **Son de la sirène (NAR-331, 17/12/2026, décision utilisateur)** : choisi sur le téléphone de l'enfant, téléphone ouvert
   (pas encore verrouillé ou sortie du parent), carte « Son de la sirène SOS » (`SirenSoundCard.vue`) : « Changer » ouvre le
   sélecteur de sons d'alarme d'Android (`TYPE_ALARM` seul : celui de Google plante sur un masque de types), « Écouter » (3 s,
