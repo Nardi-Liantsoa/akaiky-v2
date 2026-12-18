@@ -309,4 +309,29 @@ describe('createSosOnline', () => {
     await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
     expect(t.onHandled).toHaveBeenCalledTimes(2)
   })
+
+  it('retiré puis « en sécurité » (réponse sans `coming`) : onReleased(false), plus « personne en route »', async () => {
+    let res: Record<string, unknown> = { status: 'handled', tracking: true, coming: { name: 'Papa' } }
+    const t = setup({ get: async () => res })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    res = { status: 'active', coming: null }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onReleased).toHaveBeenLastCalledWith(true)
+    res = { status: 'handled', resolved: true }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onReleased).toHaveBeenLastCalledWith(false)
+    expect(t.s.active()).toBe(false)
+  })
+
+  it('relevé rapide : aucun minuteur de 5 s laissé derrière lui ; arrêt pendant un relevé : fini tout de suite', async () => {
+    const t = setup({ fix: () => new Promise((r) => setTimeout(() => r(FIX), 20_000)) })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(1_000)
+    t.s.stop()
+    await flush()
+    expect(vi.getTimerCount()).toBe(1) // le seul relevé encore en cours (simulé)
+  })
 })

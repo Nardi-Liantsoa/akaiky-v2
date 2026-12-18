@@ -56,10 +56,15 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
   const sleep = (ms: number, gen: number) => new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(gen === generation), ms)
   })
+  // Attente de 5 s pendant un relevé de position (fixWatching) : effacée et réveillée par finish().
+  let fixTimer: ReturnType<typeof setTimeout> | undefined
+  let fixWake: (() => void) | undefined
   const finish = () => {
     generation++
     running = false
     clearTimeout(timer)
+    clearTimeout(fixTimer)
+    fixWake?.()
     void cancelFix().catch(() => {})
   }
   // Alerte finie pour le serveur (prise en charge, annulée, échue, inconnue) ou session perdue ;
@@ -96,6 +101,9 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
         onComing?.(coming)
         if (coming || res.status === 'handled') taken = true
         if (taken) onReleased?.(!coming && res.status === 'active')
+      } else if (taken && res?.resolved === true) {
+        // « En sécurité » (réponse sans `coming`) : plus « personne en route ».
+        onReleased?.(false)
       }
       if (res?.status === 'active') return false
       if (res?.status === 'handled') {
@@ -126,7 +134,9 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
     let reading: Fix | null = null
     const pending = fix().then((f) => { reading = f }, () => { /* relevé impossible : ce tour n'envoie rien */ }).finally(() => { done = true })
     while (!done) {
-      await Promise.race([pending, new Promise<void>((resolve) => { setTimeout(resolve, STATUS_EVERY_MS) })])
+      await Promise.race([pending, new Promise<void>((resolve) => { fixWake = resolve; fixTimer = setTimeout(resolve, STATUS_EVERY_MS) })])
+      clearTimeout(fixTimer)
+      fixWake = undefined
       if (gen !== generation) return 'stop'
       if (!done && await check(gen)) return 'stop'
     }
