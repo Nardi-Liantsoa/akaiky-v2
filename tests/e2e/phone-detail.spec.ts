@@ -39,12 +39,27 @@ async function open(page: Page, status: Record<string, unknown>, { events = EVEN
   })
   await page.goto(`/espace/enfant/${FY.id}/telephone`)
 }
-const tiles = (page: Page) => page.getByRole('list', { name: 'État du téléphone' })
+const tiles = (page: Page) => page.getByRole('region', { name: 'État du téléphone' })
 const tile = (page: Page, key: string) => page.locator(`[data-tile="${key}"]`)
+const calm = (page: Page) => page.locator('[data-calm]')
+// NAR-329 : les tuiles normales sont regroupées sur une ligne ; « Voir le détail » les rend en pleine taille.
+async function detail(page: Page) {
+  const button = page.getByRole('button', { name: 'Voir le détail' })
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await button.click()
+  await expect(page.getByRole('button', { name: 'Masquer' })).toHaveAttribute('aria-expanded', 'true')
+}
 
 test('six tuiles, réglages à faire, « Aujourd’hui », trois niveaux sur 12 jours, versions en pied de page', async ({ page }) => {
   await open(page, { ...base, ...DETAIL })
-  await expect(tiles(page).getByRole('listitem')).toHaveCount(6)
+  // Sonnerie coupée : seule tuile pleine taille, en tête ; le reste sur la ligne « Le reste va bien ».
+  await expect(page.locator('[data-tile]')).toHaveCount(1)
+  await expect(page.locator('[data-tile]').first()).toHaveAttribute('data-tile', 'ringer')
+  await expect(page.locator('.calm-title')).toHaveText('Le reste va bien')
+  await expect(calm(page)).toHaveText(['40\u00a0%', 'Wi-Fi bon', 'Telma 4G', 'Pas en mode avion', '3 Go libres'])
+  await detail(page)
+  await expect(page.locator('[data-tile]')).toHaveCount(6)
+  await expect(calm(page)).toHaveCount(0)
   await expect(tile(page, 'battery')).toHaveAttribute('data-state', 'charging')
   await expect(tile(page, 'battery')).toContainText('En charge')
   await expect(tile(page, 'battery')).toContainText('Branché · secteur')
@@ -77,6 +92,7 @@ test('six tuiles, réglages à faire, « Aujourd’hui », trois niveaux sur 12 
 
 test('batterie : chargée, faible ; stockage presque plein puis plein avec sa carte, sans applications', async ({ page }) => {
   await open(page, { ...base, ...DETAIL, batteryPct: 100, batteryFull: true, storageFreeBytes: 9e8 })
+  await detail(page)
   await expect(tile(page, 'battery')).toHaveAttribute('data-state', 'full')
   await expect(tile(page, 'battery')).toContainText('Peut être débranché')
   await expect(tile(page, 'storage')).toContainText('Presque plein')
@@ -85,7 +101,10 @@ test('batterie : chargée, faible ; stockage presque plein puis plein avec sa ca
   await expect(page.getByRole('note')).toHaveCount(0)
 
   await open(page, { ...base, ...DETAIL, batteryPct: 11, charging: false, chargingSource: null, storageFreeBytes: 1.2e8 })
+  // Batterie faible et stockage plein : en tête, rouges, avant toute tuile normale.
+  await expect(page.locator('[data-tile]')).toHaveCount(3)
   await expect(tile(page, 'battery')).toHaveAttribute('data-state', 'low')
+  await expect(tile(page, 'battery')).toHaveClass(/bad/)
   await expect(tile(page, 'battery')).toContainText('À brancher')
   await expect(tile(page, 'storage')).toContainText('Stockage plein')
   await expect(tile(page, 'storage')).toContainText('120 Mo libres')
@@ -93,6 +112,24 @@ test('batterie : chargée, faible ; stockage presque plein puis plein avec sa ca
   await expect(note).toContainText('Stockage plein · 120 Mo libres')
   await expect(note).toContainText('Photos, messages et mises à jour peuvent échouer.')
   await expect(note).not.toContainText('Le plus lourd')
+})
+
+test('mode avion en tête, rouge ; tout normal : ligne compacte seule, détail dépliable (NAR-329)', async ({ page }) => {
+  await open(page, { ...base, ...DETAIL, ringerMode: 'normal', network: 'none', airplaneMode: true, airplaneSince: ago(20) })
+  const first = page.locator('[data-tile]').first()
+  await expect(first).toHaveClass(/bad/)
+  await expect(page.locator('[data-tile].bad, [data-tile].warn')).toHaveCount(await page.locator('[data-tile]').count())
+  await expect(tile(page, 'airplane')).toHaveClass(/bad/)
+
+  await open(page, { ...base, ...DETAIL, ringerMode: 'normal', charging: false, chargingSource: null, batteryPct: 81, carrier: 'Yas' })
+  await expect(page.locator('[data-tile]')).toHaveCount(0)
+  await expect(page.locator('.calm-title')).toHaveText('Tout va bien')
+  await expect(calm(page)).toHaveText(['81\u00a0%', 'Wi-Fi bon', 'Yas 4G', 'Sonnerie', 'Pas en mode avion', '3 Go libres'])
+  await detail(page)
+  await expect(page.locator('[data-tile]')).toHaveCount(6)
+  await expect(page.locator('[data-tile].bad, [data-tile].warn')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Masquer' }).click()
+  await expect(page.locator('[data-tile]')).toHaveCount(0)
 })
 
 test('Wi-Fi coupé → données mobiles ; carte SIM retirée depuis son heure', async ({ page }) => {
@@ -123,12 +160,16 @@ test('mode avion sans Wi-Fi : carte rouge « Mode avion depuis 1 h » ; avec Wi-
 
 test('coque et serveur antérieurs : trois tuiles comme avant, ni réglages, ni « Aujourd’hui », jours actifs', async ({ page }) => {
   await open(page, { ...base, charging: false }, { events: null, days: false })
+  await expect(page.locator('[data-tile]')).toHaveCount(0)
+  await expect(page.locator('.calm-title')).toHaveText('Tout va bien')
+  await expect(calm(page)).toHaveText(['40\u00a0%', 'Wi-Fi', 'SIM OK'])
+  await detail(page)
   await expect(tiles(page).getByRole('listitem')).toHaveCount(3)
   await expect(tile(page, 'battery')).toContainText('Sur batterie')
   await expect(page.getByRole('region', { name: 'À régler sur son téléphone' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Aujourd’hui' })).toHaveCount(0)
   await expect(page.locator('.reach')).toHaveCount(0)
-  await expect(page.getByText('Tout va bien')).toBeVisible()
+  await expect(page.locator('.verdict .v-title')).toHaveText('Tout va bien')
   await expect(page.getByText(/^App v1\.0 · Android 13 · mis à jour il y a 3 min$/)).toBeVisible()
 })
 

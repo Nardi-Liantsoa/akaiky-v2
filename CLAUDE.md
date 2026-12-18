@@ -705,7 +705,10 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   avion, « Avion + Wi-Fi » ; stockage : « Presque plein » sous 1 Go, « Stockage plein » sous 300 Mo, avec barre), carte du haut
   « Mode avion depuis … » (rouge) ou « En ligne, mode avion » (ambre), « À régler sur son téléphone » (économie de batterie,
   localisation coupée), carte « Stockage plein » (sans applications), « Aujourd'hui », « Toujours joignable ? » sur trois niveaux,
-  pied « App v… · Android … · mis à jour il y a … ». Coque antérieure : trois tuiles comme avant ; serveur antérieur : jours actifs
+  pied « App v… · Android … · mis à jour il y a … ». **Tuiles anormales en tête (NAR-329)** : rouges puis
+  ambres en pleine taille (une ou deux : toute la largeur), le reste sur une ligne compacte « Tout va bien » (« Le reste va bien »
+  s'il y a une anomalie : valeurs courtes, « Voir le détail » rend les tuiles, état non gardé ; `splitTiles` de `phoneState.ts`),
+  mêmes règles en protection complète et partielle. Coque antérieure : trois tuiles comme avant ; serveur antérieur : jours actifs
   comme avant. Limite : en mode avion sans Wi-Fi, le signal ne part qu'au retour d'un réseau (le relevé le plus récent remplace
   l'attente) : « Mode avion depuis » n'apparaît que si un signal est parti en mode avion. Livraison : **serveur d'abord**,
   **nouvelle coque enfant** (récepteurs, `ACCESS_WIFI_STATE`), OTA parent et enfant.
