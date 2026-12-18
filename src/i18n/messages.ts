@@ -1002,7 +1002,7 @@ const fr = {
       remove: {
         open: 'Retirer la protection',
         openHint: 'Pour rendre le téléphone ou désinstaller Akaiky',
-        title: 'Retirer la protection',
+        afterPin: 'Retire d’abord l’épinglage : l’administrateur et la protection des réglages viennent ensuite.',
         sub: 'Retire une protection, ou tout pour désinstaller Akaiky. Le téléphone reste relié à la famille.',
         action: 'Retirer',
         actionOpen: 'Ouvrir',
@@ -2676,7 +2676,7 @@ const mg: Messages = {
       remove: {
         open: 'Esory ny fiarovana',
         openHint: 'Hamerenana ny finday na hanesorana an’i Akaiky',
-        title: 'Esory ny fiarovana',
+        afterPin: 'Esory aloha ny fanindronana : avy eo ny mpitantana sy ny fiarovana ny fikirakirana.',
         sub: 'Esory ny fiarovana iray, na izy rehetra mba hanesorana an’i Akaiky. Mbola mifandray amin’ny fianakaviana ny finday.',
         action: 'Esory',
         actionOpen: 'Sokafy',
@@ -2691,7 +2691,7 @@ const mg: Messages = {
           battery: 'Safidio i Akaiky, avy eo « Optimiser ». Mety ho tara ny fampandrenesana.'
         },
         all: 'Esory daholo mba hanesorana an’i Akaiky',
-        allHint: 'Esorina indray mandeha ny fanombohana, ny mpitantana ary ny fiarovana ny fikirakirana. Ny sisa miaraka amin’ny fampiharana.',
+        allHint: 'Esorina indray mandeha ny fanindronana, ny mpitantana ary ny fiarovana ny fikirakirana. Ny sisa miaraka amin’ny fampiharana.',
         confirmTitle: (what: string) => `Esorina ve « ${what} » ?`,
         confirmAllTitle: 'Esorina daholo ve ?',
         confirmAll: 'Tsy ho voaaro intsony ny finday: afaka mivoaka amin’i Akaiky, manokatra ny fikirakirana ary manala ny fampiharana ny zaza. Mandeha foana ny antso sy SOS raha mbola eo i Akaiky.',
@@ -4317,7 +4317,7 @@ const en: Messages = {
       remove: {
         open: 'Remove protection',
         openHint: 'To give the phone back or uninstall Akaiky',
-        title: 'Remove protection',
+        afterPin: 'Remove pinning first: the administrator and settings protection come next.',
         sub: 'Remove one protection, or all of them to uninstall Akaiky. The phone stays linked to the family.',
         action: 'Remove',
         actionOpen: 'Open',

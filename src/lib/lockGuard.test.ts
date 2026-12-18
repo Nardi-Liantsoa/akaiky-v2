@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProtectionState } from '../native/kiosk'
-import { androidRelease, canAskGuard, canConfigure, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons, unlockFlow, canRemove, removableItems, canRemoveAll } from './lockGuard'
+import { androidRelease, canAskGuard, canConfigure, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons, unlockFlow, canRemove, removableItems, canRemoveAll, removeAfterPin, canUninstall } from './lockGuard'
 
 const status = (over = {}) => ({ deviceOwner: true, armed: true, locked: true, guardEnabled: false, ...over })
 
@@ -247,8 +247,12 @@ describe('retrait de la protection (NAR-347)', () => {
     expect(canRemove({ ...on, removable: undefined })).toBe(false)
   })
 
-  it('liste les protections actives, sans geste d’abord', () => {
-    expect(removableItems(on)).toEqual(['pin', 'admin', 'guard', 'home', 'permissions', 'battery'])
+  it('liste les protections actives ; administrateur et garde seulement après l’épinglage', () => {
+    expect(removableItems(on)).toEqual(['pin', 'home', 'permissions', 'battery'])
+    expect(removeAfterPin(on)).toBe(true)
+    const unpinned = { ...on, armed: false }
+    expect(removableItems(unpinned)).toEqual(['admin', 'guard', 'home', 'permissions', 'battery'])
+    expect(removeAfterPin(unpinned)).toBe(false)
     expect(removableItems({ ...on, armed: false, unlockedUntil: undefined, admin: false, battery: false, permissions: false, perms: { calls: true, sms: false } }))
       .toEqual(['guard', 'home', 'permissions'])
   })
@@ -256,5 +260,11 @@ describe('retrait de la protection (NAR-347)', () => {
   it('« Tout retirer » seulement s’il reste épinglage, administrateur ou garde', () => {
     expect(canRemoveAll(on)).toBe(true)
     expect(canRemoveAll({ ...on, armed: false, unlockedUntil: undefined, admin: false, guard: false })).toBe(false)
+  })
+
+  it('désinstallation proposée sans épinglage ni administrateur', () => {
+    expect(canUninstall(on)).toBe(false)
+    expect(canUninstall({ ...on, armed: false })).toBe(false)
+    expect(canUninstall({ ...on, armed: false, admin: false })).toBe(true)
   })
 })

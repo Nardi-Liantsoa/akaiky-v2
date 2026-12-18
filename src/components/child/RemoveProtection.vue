@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useT } from '../../composables/useT'
 import { removeProtection } from '../../composables/useKiosk'
-import { AUTO_REMOVE, canRemoveAll, removableItems, type RemoveItem } from '../../lib/lockGuard'
+import { AUTO_REMOVE, canRemoveAll, canUninstall, removableItems, removeAfterPin, type RemoveItem } from '../../lib/lockGuard'
 import { AkaikyKiosk, type ProtectionState, type RemovableId } from '../../native/kiosk'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -26,6 +26,8 @@ const box = ref<HTMLElement | null>(null)
 
 const items = computed(() => removableItems(props.state))
 const allOk = computed(() => canRemoveAll(props.state))
+const afterPin = computed(() => removeAfterPin(props.state))
+const uninstallOk = computed(() => canUninstall(props.state))
 const isAuto = (id: RemoveItem) => AUTO_REMOVE.includes(id)
 const confirmTitle = computed(() => {
   const id = confirming.value
@@ -33,10 +35,19 @@ const confirmTitle = computed(() => {
   return id === 'all' ? t.value.child.protect.remove.confirmAllTitle : t.value.child.protect.remove.confirmTitle(t.value.child.protect.steps[id].title)
 })
 
+// Bouton qui a ouvert la confirmation : il reprend le focus à sa fermeture.
+let opener: HTMLElement | null = null
+function closeConfirm() {
+  confirming.value = null
+  void nextTick(() => opener?.isConnected && opener.focus())
+}
+
 function ask(id: RemovableId) {
   failed.value = false
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   confirming.value = id
-  void nextTick(() => box.value?.querySelector<HTMLElement>('.rp-confirm-btn')?.focus())
+  // Focus sur « Annuler », l'action sans effet (jamais un retrait par un Entrée réflexe).
+  void nextTick(() => box.value?.querySelector<HTMLElement>('.rp-cancel-btn')?.focus())
 }
 
 async function run() {
@@ -46,9 +57,14 @@ async function run() {
   failed.value = false
   try {
     const res = await removeProtection(id)
-    if (res) emit('changed', res)
-    confirming.value = null
-    if (id === 'all') done.value = true
+    if (!res) throw new Error('no plugin')
+    emit('changed', res)
+    closeConfirm()
+    // « Protection retirée » seulement si rien n'empêche plus la désinstallation (épinglage, administrateur).
+    if (id === 'all') {
+      if (res.armed || res.admin) failed.value = true
+      else done.value = true
+    }
   } catch {
     failed.value = true
   } finally {
@@ -57,17 +73,30 @@ async function run() {
 }
 
 async function uninstall() {
+  if (busy.value) return
+  busy.value = true
+  failed.value = false
   await AkaikyKiosk.uninstallSelf().catch(() => { failed.value = true })
+  busy.value = false
 }
 
 async function otherHome() {
-  const res = await removeProtection('home').catch(() => null)
-  if (res) emit('changed', res)
+  if (busy.value) return
+  busy.value = true
+  failed.value = false
+  try {
+    const res = await removeProtection('home')
+    if (res) emit('changed', res)
+  } catch {
+    failed.value = true
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
-  <section v-if="items.length || done" class="rp">
+  <section v-if="items.length || uninstallOk || done" class="rp">
     <button type="button" class="rp-open" :aria-expanded="open" @click="open = !open">
       <AppIcon name="shield-alert" :size="22" />
       <span class="rp-open-text">
@@ -90,13 +119,17 @@ async function otherHome() {
           </AppButton>
         </li>
       </ul>
+      <p v-if="afterPin" class="rp-hint">{{ t.child.protect.remove.afterPin }}</p>
       <template v-if="allOk">
         <AppButton block variant="danger" class="rp-all" :disabled="busy" @click="ask('all')">
           <AppIcon name="trash" :size="22" />{{ t.child.protect.remove.all }}
         </AppButton>
         <p class="rp-hint">{{ t.child.protect.remove.allHint }}</p>
       </template>
-      <p v-if="failed && !confirming" class="rp-error" role="alert">{{ t.child.protect.remove.failed }}</p>
+      <AppButton v-else-if="uninstallOk" block variant="danger" class="rp-all" :disabled="busy" @click="uninstall">
+        <AppIcon name="trash" :size="22" />{{ t.child.protect.remove.uninstall }}
+      </AppButton>
+      <p v-if="failed && !confirming && !done" class="rp-error" role="alert">{{ t.child.protect.remove.failed }}</p>
     </div>
 
     <Teleport to="body">
@@ -107,7 +140,7 @@ async function otherHome() {
           <p>{{ confirming === 'all' ? t.child.protect.remove.confirmAll : t.child.protect.remove.effects[confirming] }}</p>
           <p v-if="failed" class="rp-error" role="alert">{{ t.child.protect.remove.failed }}</p>
           <AppButton block variant="danger" class="rp-confirm-btn" :disabled="busy" @click="run">{{ t.child.protect.remove.confirm }}</AppButton>
-          <AppButton block variant="ghost" :disabled="busy" @click="confirming = null">{{ t.child.protect.remove.cancel }}</AppButton>
+          <AppButton block variant="ghost" class="rp-cancel-btn" :disabled="busy" @click="closeConfirm">{{ t.child.protect.remove.cancel }}</AppButton>
         </div>
       </div>
       <div v-else-if="done" class="rp-layer rp-done" role="dialog" aria-modal="true" aria-labelledby="rp-done-title">
@@ -116,10 +149,10 @@ async function otherHome() {
           <h3 id="rp-done-title">{{ t.child.protect.remove.doneTitle }}</h3>
           <p class="rp-done-sub">{{ t.child.protect.remove.doneSub }}</p>
           <p>{{ t.child.protect.remove.doneText }}</p>
-          <AppButton block variant="danger" class="rp-uninstall" @click="uninstall">
+          <AppButton block variant="danger" class="rp-uninstall" :disabled="busy" @click="uninstall">
             <AppIcon name="trash" :size="22" />{{ t.child.protect.remove.uninstall }}
           </AppButton>
-          <AppButton v-if="state?.home" block variant="ghost" @click="otherHome">{{ t.child.protect.remove.otherHome }}</AppButton>
+          <AppButton v-if="state?.home" block variant="ghost" :disabled="busy" @click="otherHome">{{ t.child.protect.remove.otherHome }}</AppButton>
           <p class="rp-note">{{ t.child.protect.remove.parentNote }}</p>
           <p v-if="failed" class="rp-error" role="alert">{{ t.child.protect.remove.failed }}</p>
           <button type="button" class="rp-close" @click="done = false; open = false">{{ t.child.protect.remove.close }}</button>

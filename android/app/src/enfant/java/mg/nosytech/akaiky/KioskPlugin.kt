@@ -967,7 +967,7 @@ class KioskPlugin : Plugin() {
      * Mode simple, téléphone ouvert (sortie du parent ou pas encore protégé) : retire une protection, ou
      * tout (`all`). Sans geste : épinglage (`pin`), administrateur d'appareil (`admin`), protection des
      * réglages (`guard`, qui se coupe elle-même). Avec un geste dans Android : écran d'accueil (`home`, choix
-     * d'un autre), autorisations et rôles d'appel (`permissions`, page de l'app), batterie (`battery`, liste
+     * d'un autre), autorisations (`permissions`, page de l'app ; les rôles d'appel partent avec l'app), batterie (`battery`, liste
      * des optimisations). `all` : épinglage, administrateur et garde, sans geste ; le reste part avec la
      * désinstallation. Le relevé des pertes (EscapeReporter) est refait aussitôt, verrou levé ou ouvert :
      * aucune alerte de contournement n'en sort, ni maintenant ni au reverrouillage.
@@ -981,22 +981,34 @@ class KioskPlugin : Plugin() {
         val settings: List<Intent> = when (item) {
             "all", "pin", "admin", "guard" -> {
                 activity.runOnUiThread {
+                    var guardAsked = false
                     try {
                         when (item) {
-                            "all" -> { Kiosk.disarm(context, activity); AkaikyGuardService.disable() }
+                            "all" -> { Kiosk.disarm(context, activity); guardAsked = AkaikyGuardService.disable() }
                             "pin" -> Kiosk.unarmPartial(context, activity)
                             "admin" -> Kiosk.removeAdmin(context)
-                            "guard" -> AkaikyGuardService.disable()
+                            "guard" -> guardAsked = AkaikyGuardService.disable()
                         }
                     } catch (e: Exception) {
                         Logger.error("AkaikyKiosk", "Retrait en échec", e)
                     }
                     EscapeReporter.checkLosses(context)
-                    // La garde se coupe en quelques dizaines de millisecondes : état relu juste après.
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        EscapeReporter.checkLosses(context)
-                        call.resolve(protectionState())
-                    }, REMOVE_SETTLE_MS)
+                    // `removeActiveAdmin` et `disableSelf` aboutissent un peu plus tard (diffusion traitée sur ce fil) :
+                    // état relu toutes les 100 ms jusqu'à ce qu'ils soient faits, 3 s au plus.
+                    val wantAdminOff = item == "all" || item == "admin"
+                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    val check = object : Runnable {
+                        override fun run() {
+                            val pending = (wantAdminOff && adminActive()) || (guardAsked && AkaikyGuardService.isSwitchedOn(context))
+                            if (pending && android.os.SystemClock.elapsedRealtime() - started < REMOVE_WAIT_MS) {
+                                handler.postDelayed(this, REMOVE_POLL_MS); return
+                            }
+                            EscapeReporter.checkLosses(context)
+                            call.resolve(protectionState())
+                        }
+                    }
+                    handler.postDelayed(check, REMOVE_POLL_MS)
                 }
                 return
             }
@@ -1029,7 +1041,19 @@ class KioskPlugin : Plugin() {
     @PluginMethod
     fun uninstallSelf(call: PluginCall) {
         if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) { call.reject("Téléphone verrouillé.", "locked"); return }
-        if (adminActive()) { call.reject("Administrateur encore actif.", "admin"); return }
+        // Administrateur retiré à l'instant : son retrait aboutit un peu plus tard, attendu 3 s au plus.
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val started = android.os.SystemClock.elapsedRealtime()
+        handler.post(object : Runnable {
+            override fun run() {
+                if (!adminActive()) { openUninstall(call); return }
+                if (android.os.SystemClock.elapsedRealtime() - started >= REMOVE_WAIT_MS) { call.reject("Administrateur encore actif.", "admin"); return }
+                handler.postDelayed(this, REMOVE_POLL_MS)
+            }
+        })
+    }
+
+    private fun openUninstall(call: PluginCall) {
         val tries = listOf(
             Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)),
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
@@ -1162,8 +1186,9 @@ class KioskPlugin : Plugin() {
     private companion object {
         /** Attente de l'épinglage après l'appui (boîte d'Android touchée par la garde, sinon à la main). */
         const val PIN_WAIT_MS = 10_000L
-        /** Retrait (NAR-347) : délai avant de relire l'état (garde coupée, administrateur retiré). */
-        const val REMOVE_SETTLE_MS = 400L
+        /** Retrait (NAR-347) : relecture de l'état jusqu'à l'administrateur retiré et la garde coupée, bornée. */
+        const val REMOVE_POLL_MS = 100L
+        const val REMOVE_WAIT_MS = 3_000L
 
         /** Boîte d'Android de chaque permission (une boîte par groupe) ; les autres ont la leur. */
         val PERMISSION_DIALOG = mapOf(

@@ -259,13 +259,17 @@ export function canRemove(p: ProtectionState | null | undefined): boolean {
   return !!p?.removable && p.mode === 'partial' && (!p.armed || p.unlockedUntil !== undefined)
 }
 
-/** Protections actives qu'on peut retirer, dans l'ordre de l'écran (sans geste d'abord). */
+/**
+ * Protections actives qu'on peut retirer une à une, dans l'ordre de l'écran (sans geste d'abord).
+ * Administrateur et protection des réglages seulement une fois l'épinglage retiré (revue du 18/12/2026) :
+ * sans eux, un téléphone reverrouillé ne serait plus ni ré-épinglé ni surveillé, sans aucune alerte.
+ */
 export function removableItems(p: ProtectionState | null | undefined): RemoveItem[] {
   if (!canRemove(p)) return []
   const on: Record<RemoveItem, boolean> = {
     pin: !!p!.armed,
-    admin: !!p!.admin,
-    guard: !!p!.guard,
+    admin: !p!.armed && !!p!.admin,
+    guard: !p!.armed && !!p!.guard,
     home: !!p!.home,
     permissions: !!p!.permissions || Object.values(p!.perms ?? {}).some(Boolean),
     battery: !!p!.battery
@@ -273,7 +277,17 @@ export function removableItems(p: ProtectionState | null | undefined): RemoveIte
   return (['pin', 'admin', 'guard', 'home', 'permissions', 'battery'] as const).filter((id) => on[id])
 }
 
-/** « Tout retirer » utile : au moins une protection qui bloque la désinstallation ou l'enfant (sans geste). */
+/** « Tout retirer » utile : épinglage, administrateur ou protection des réglages encore là. */
 export function canRemoveAll(p: ProtectionState | null | undefined): boolean {
-  return removableItems(p).some((id) => AUTO_REMOVE.includes(id))
+  return canRemove(p) && (!!p!.armed || !!p!.admin || !!p!.guard)
+}
+
+/** Administrateur et protection des réglages retirables seulement après l'épinglage (dit à l'écran). */
+export function removeAfterPin(p: ProtectionState | null | undefined): boolean {
+  return canRemove(p) && !!p!.armed && (!!p!.admin || !!p!.guard)
+}
+
+/** Désinstallation possible : plus d'épinglage ni d'administrateur (Android la refuserait). */
+export function canUninstall(p: ProtectionState | null | undefined): boolean {
+  return canRemove(p) && !p!.armed && !p!.admin
 }
