@@ -12,7 +12,7 @@ import { getUsage } from '../../api/journal'
 import PhoneTiles from './PhoneTiles.vue'
 import PhoneToday from './PhoneToday.vue'
 import { usePhoneTiles } from '../../composables/usePhoneTiles'
-import { airplaneState, formatBytes, storageLevel, toFix } from '../../lib/phoneState'
+import { airplaneState, formatBytes, storageLevel, toFix, verdictTile } from '../../lib/phoneState'
 import { phoneState, toneOf, type PhoneState } from '../../lib/phoneTone'
 import type { IconName } from '../ui/icons'
 import { netOnline } from '../../lib/netOnline'
@@ -129,7 +129,8 @@ const verdictSub = computed(() => {
   if (st.value.state === 'parentOffline') return s.beforeCut
   if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplaneSub(agoText(lastSign.value))
   if (airplaneKind.value === 'off') return pd.value.verdict.airplaneAt(formatClock(new Date(airplaneSince.value)))
-  if (attention.value) return attention.value.sub
+  // Carte SIM retirée sans alerte encore ouverte : pas d'heure à donner, la conséquence à la place.
+  if (attention.value) return attention.value.key === 'sim' ? s.simSub : attention.value.sub
   switch (st.value.state) {
     case 'battery': return (props.status?.batteryPct ?? 0) >= 15 ? s.liftsAt20 : last
     case 'charging': return s.liftsAt20
@@ -167,10 +168,10 @@ const footer = computed(() => {
 const events = ref<PhoneEvent[] | null>(null)
 // Mêmes tuiles pour la grille et la carte du haut (NAR-349).
 const { groups: tileGroups } = usePhoneTiles(() => props.status, () => events.value ?? [])
-// NAR-350 : téléphone qui répond, sans alerte du serveur, mais une tuile anormale (silencieux, 12 % sans alerte
-// ouverte, aucun réseau, stockage plein…) : la carte du haut la nomme au lieu de « Tout va bien ». Le mode avion a
-// sa propre carte ; la pastille de présence garde la règle de l'accueil (phoneTone).
-const attention = computed(() => (st.value.state === 'ok' && !showAirplane.value ? tileGroups.value.alerts.find((x) => x.key !== 'airplane') ?? null : null))
+// NAR-350 : téléphone qui répond, sans alerte du serveur, mais une tuile rouge (silencieux, 12 % sans alerte
+// ouverte, aucun réseau, carte SIM retirée…) : la carte du haut la nomme au lieu de « Tout va bien » (verdictTile).
+// La pastille garde la couleur de l'accueil (phoneTone), avec un avertissement au lieu de la coche.
+const attention = computed(() => (st.value.state === 'ok' && !showAirplane.value ? verdictTile(tileGroups.value.alerts) : null))
 // Contournements du mode simple (NAR-318) : absents d'un serveur antérieur (liste vide).
 const escapes = ref<EscapeEvent[]>([])
 const phoneDays = ref<{ day: string, state: PhoneDayState }[] | null>(null)
@@ -205,8 +206,8 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
     <span v-if="showAirplane" class="mini plane" aria-hidden="true"><AppIcon name="plane" :size="34" /></span>
     <span v-else class="mini" :class="`ring-${presence}`" aria-hidden="true">
       <ChildAvatar :name="childName || '?'" :color="childColor" :size="36" />
-      <span v-if="shown !== 'unknown'" class="sig" :class="[presence, { live: presence === 'on' && st.state !== 'parentOffline' }]">
-        <AppIcon v-if="DOT_ICON[shown]" :name="DOT_ICON[shown]!" :size="14" /><b v-else>{{ DOT_TEXT[shown] }}</b>
+      <span v-if="shown !== 'unknown'" class="sig" :class="[presence, { live: presence === 'on' && st.state !== 'parentOffline' && !attention }]">
+        <AppIcon v-if="attention" name="warning" :size="14" /><AppIcon v-else-if="DOT_ICON[shown]" :name="DOT_ICON[shown]!" :size="14" /><b v-else>{{ DOT_TEXT[shown] }}</b>
       </span>
     </span>
     <span class="v-text">

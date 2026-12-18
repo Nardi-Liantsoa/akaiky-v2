@@ -96,3 +96,11 @@ export function splitTiles<T extends { tone: TileTone }>(tiles: readonly T[]): {
     calm: tiles.filter((t) => t.tone === 'plain')
   }
 }
+
+// Tuile que la carte du haut nomme quand le téléphone répond sans alerte du serveur (NAR-350) : la première rouge
+// seulement (une ambre, vibreur ou stockage presque plein, est un réglage ordinaire), hors mode avion (sa propre
+// carte), stockage plein (son encadré à part) et Wi-Fi coupé (joignable par les données mobiles ; il dépend aussi
+// des événements, lus après coup : le verdict changerait tout seul à l'ouverture).
+export function verdictTile<T extends { key: string, tone: TileTone, icon: string }>(alerts: readonly T[]): T | null {
+  return alerts.find((t) => t.tone === 'bad' && t.key !== 'airplane' && t.key !== 'storage' && t.icon !== 'wifi-off') ?? null
+}

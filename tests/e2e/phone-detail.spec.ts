@@ -188,9 +188,10 @@ for (const c of [
   // NAR-350 : la carte du haut nomme la tuile rouge ; la pastille garde la règle de l'accueil (en ligne).
   { name: '12 % sans alerte (pas encore ouverte)', status: { ...base, ...DETAIL, batteryPct: 12, charging: false, alerts: [] }, title: /^Batterie faible$/, tone: 'on' },
   { name: 'silencieux', status: { ...base, ...DETAIL, ringerMode: 'silent', alerts: [] }, title: /^Silencieux$/, tone: 'on' },
+  { name: 'vibreur (ambre) : tout va bien', status: { ...base, ...DETAIL, ringerMode: 'vibrate', alerts: [] }, title: /^Tout va bien$/, tone: 'on' },
   { name: 'tout normal', status: { ...base, ...DETAIL, ringerMode: 'normal', batteryPct: 81, charging: false, chargingSource: null, alerts: [] }, title: /^Tout va bien$/, tone: 'on' }
 ]) {
-  test(`même état sur « Son téléphone » et l’accueil : ${c.name}`, async ({ page }) => {
+  test(`même pastille sur « Son téléphone » et l’accueil, verdict d’après les tuiles rouges : ${c.name}`, async ({ page }) => {
     const linked = { ...FY, phoneLastSeenAt: ago(3) }
     await mockApi(page, {
       ...me,
