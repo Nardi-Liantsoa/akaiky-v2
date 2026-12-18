@@ -25,7 +25,7 @@ const readComing = (c: unknown): { name: string | null } | null => {
   return { name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : null }
 }
 
-export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, onOpened, onComing }: {
+export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, onOpened, onComing, onReleased }: {
   post(path: string, body?: unknown): Promise<unknown>
   get(path: string): Promise<unknown>
   onHandled(): void
@@ -34,6 +34,11 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
   // Qui arrive (« Papa arrive », revue « SOS pris en charge ») : nom de son contact, null = un parent sans contact lié ;
   // null pour l'objet = personne. Serveur antérieur : jamais appelé.
   onComing?(coming: { name: string | null } | null): void
+  // « Je ne peux plus y aller » (revue du 18/12/2026) : vrai quand un parent avait pris en charge ou dit « J'arrive »
+  // et que plus personne n'est en route (l'alerte est redevenue « en cours ») ; faux dès qu'un parent est en route.
+  // Le service natif garde la cascade arrêtée (CLAUDE.md) : l'écran ne dit plus « Un parent s'en occupe ».
+  // Serveur antérieur (sans `coming`) : jamais appelé.
+  onReleased?(released: boolean): void
   fix(): Promise<Fix>
   cancelFix(): Promise<unknown>
   uuid(): string
@@ -51,10 +56,15 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
   const sleep = (ms: number, gen: number) => new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(gen === generation), ms)
   })
+  // Attente de 5 s pendant un relevé de position (fixWatching) : effacée et réveillée par finish().
+  let fixTimer: ReturnType<typeof setTimeout> | undefined
+  let fixWake: (() => void) | undefined
   const finish = () => {
     generation++
     running = false
     clearTimeout(timer)
+    clearTimeout(fixTimer)
+    fixWake?.()
     void cancelFix().catch(() => {})
   }
   // Alerte finie pour le serveur (prise en charge, annulée, échue, inconnue) ou session perdue ;
@@ -80,11 +90,21 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
   // charge et encore suivie (`tracking`, revue « SOS pris en charge ») : la position continue jusqu'à
   // « en sécurité » (`resolved`) ou la fin des 15 min. Réseau en échec : faux, relue au tour suivant.
   let handledSent = false
+  // Un parent a été en route (J'arrive ou prise en charge) pendant cette alerte.
+  let taken = false
   async function check(gen: number): Promise<boolean> {
     try {
       const res = await get(`/device/sos/${id}`) as { status?: unknown, tracking?: unknown, resolved?: unknown, coming?: unknown }
       if (gen !== generation) return true
-      if (res && 'coming' in res) onComing?.(readComing(res.coming))
+      if (res && 'coming' in res) {
+        const coming = readComing(res.coming)
+        onComing?.(coming)
+        if (coming || res.status === 'handled') taken = true
+        if (taken) onReleased?.(!coming && res.status === 'active')
+      } else if (taken && res?.resolved === true) {
+        // « En sécurité » (réponse sans `coming`) : plus « personne en route ».
+        onReleased?.(false)
+      }
       if (res?.status === 'active') return false
       if (res?.status === 'handled') {
         if (!handledSent) { handledSent = true; onHandled() }
@@ -107,6 +127,22 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
     return true
   }
 
+  // Relevé de position (jusqu'à 20 s) : l'état est relu toutes les 5 s pendant qu'il cherche, pour qu'un retrait
+  // ou une prise en charge se voie aussi vite qu'entre deux relevés. 'stop' : l'alerte est finie.
+  async function fixWatching(gen: number): Promise<Fix | null | 'stop'> {
+    let done = false
+    let reading: Fix | null = null
+    const pending = fix().then((f) => { reading = f }, () => { /* relevé impossible : ce tour n'envoie rien */ }).finally(() => { done = true })
+    while (!done) {
+      await Promise.race([pending, new Promise<void>((resolve) => { fixWake = resolve; fixTimer = setTimeout(resolve, STATUS_EVERY_MS) })])
+      clearTimeout(fixTimer)
+      fixWake = undefined
+      if (gen !== generation) return 'stop'
+      if (!done && await check(gen)) return 'stop'
+    }
+    return reading
+  }
+
   let closedSeen = false
   async function run(gen: number) {
     const clientId = uuid()
@@ -123,7 +159,11 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
     while (gen === generation && Date.now() < endAt) {
       let reading: Fix | null = null
       // Position refusée (alerte close) : plus de relevé, l'état seul est relu jusqu'à le connaître.
-      if (!closedSeen) try { reading = await fix() } catch { /* relevé impossible : ce tour n'envoie rien */ }
+      if (!closedSeen) {
+        const got = await fixWatching(gen)
+        if (got === 'stop') return
+        reading = got
+      }
       if (gen !== generation) return
       if (reading) {
         try { await post(`/device/sos/${id}/positions`, reading) } catch (e) {
@@ -162,6 +202,8 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
       running = true
       wantCancel = false
       closedSeen = false
+      taken = false
+      handledSent = false
       id = null
       startedAt = Date.now()
       endAt = startedAt + SOS_ONLINE_MS

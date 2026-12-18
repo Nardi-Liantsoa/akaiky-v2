@@ -9,14 +9,15 @@ function setup(over: { post?: (path: string, body?: unknown) => Promise<unknown>
   const get = vi.fn(over.get ?? (async () => ({ status: 'active' })))
   const onHandled = vi.fn()
   const onComing = vi.fn()
+  const onReleased = vi.fn()
   const post = vi.fn(over.post ?? (async (path: string) => (path === '/device/sos' ? { id: 'sos-1', status: 'active' } : { ok: true })))
   const fix = vi.fn(over.fix ?? (async () => FIX))
   const s = createSosOnline({
     post: async (path, body) => { calls.push([path, body]); return post(path, body) },
-    get, onHandled, onComing,
+    get, onHandled, onComing, onReleased,
     fix, cancelFix: vi.fn(async () => {}), uuid: () => 'c-1'
   })
-  return { s, post, get, onHandled, onComing, fix, calls, paths: () => calls.map(([p]) => p) }
+  return { s, post, get, onHandled, onComing, onReleased, fix, calls, paths: () => calls.map(([p]) => p) }
 }
 const flush = () => vi.advanceTimersByTimeAsync(0)
 
@@ -246,5 +247,91 @@ describe('createSosOnline', () => {
     expect(t.onHandled).toHaveBeenCalledTimes(1)
     expect(t.s.active()).toBe(false)
     expect(t.fix).toHaveBeenCalledTimes(1)
+  })
+
+  it('« Je ne peux plus y aller » : après une prise en charge ou un « J’arrive », plus personne en route → onReleased(true) ; un autre arrive → false', async () => {
+    let res: Record<string, unknown> = { status: 'active', coming: null }
+    const t = setup({ get: async () => res })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    // Personne n'est encore venu : rien n'est « retiré ».
+    expect(t.onReleased).not.toHaveBeenCalledWith(true)
+    res = { status: 'handled', tracking: true, coming: { name: 'Papa' } }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.onReleased).toHaveBeenLastCalledWith(false)
+    // Papa se retire : l'alerte redevient « en cours », personne n'arrive.
+    res = { status: 'active', coming: null }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onComing).toHaveBeenLastCalledWith(null)
+    expect(t.onReleased).toHaveBeenLastCalledWith(true)
+    expect(t.s.active()).toBe(true)
+    // Maman arrive : plus « retiré ».
+    res = { status: 'active', coming: { name: 'Maman' } }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onReleased).toHaveBeenLastCalledWith(false)
+  })
+
+  it('serveur antérieur (sans `coming`) : onReleased jamais appelé', async () => {
+    let res: Record<string, unknown> = { status: 'handled', tracking: true }
+    const t = setup({ get: async () => res })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    res = { status: 'active' }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS * 2)
+    expect(t.onReleased).not.toHaveBeenCalled()
+  })
+
+  it('relevé de position lent (20 s) : l’état est quand même relu toutes les 5 s', async () => {
+    let res: Record<string, unknown> = { status: 'active', coming: { name: 'Papa' } }
+    const t = setup({ get: async () => res, fix: () => new Promise((r) => setTimeout(() => r(FIX), 20_000)) })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(20_000)
+    // Second relevé en cours (20 s) : un retrait doit se voir en moins de 5 s.
+    await vi.advanceTimersByTimeAsync(POSITION_EVERY_MS + 1_000)
+    res = { status: 'active', coming: null }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS + 100)
+    expect(t.onComing).toHaveBeenLastCalledWith(null)
+  })
+
+  it('second SOS sur le même écran : sa prise en charge est aussi transmise', async () => {
+    const t = setup({ get: async () => ({ status: 'handled' }) })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onHandled).toHaveBeenCalledTimes(1)
+    expect(t.s.active()).toBe(false)
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onHandled).toHaveBeenCalledTimes(2)
+  })
+
+  it('retiré puis « en sécurité » (réponse sans `coming`) : onReleased(false), plus « personne en route »', async () => {
+    let res: Record<string, unknown> = { status: 'handled', tracking: true, coming: { name: 'Papa' } }
+    const t = setup({ get: async () => res })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    res = { status: 'active', coming: null }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onReleased).toHaveBeenLastCalledWith(true)
+    res = { status: 'handled', resolved: true }
+    await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS)
+    expect(t.onReleased).toHaveBeenLastCalledWith(false)
+    expect(t.s.active()).toBe(false)
+  })
+
+  it('relevé rapide : aucun minuteur de 5 s laissé derrière lui ; arrêt pendant un relevé : fini tout de suite', async () => {
+    const t = setup({ fix: () => new Promise((r) => setTimeout(() => r(FIX), 20_000)) })
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(1_000)
+    t.s.stop()
+    await flush()
+    expect(vi.getTimerCount()).toBe(1) // le seul relevé encore en cours (simulé)
   })
 })

@@ -41,7 +41,7 @@ function schoolNow() {
   return [{ label: 'École', days: 127, startMin: (min + 1380) % 1440, endMin: (min + 120) % 1440 }]
 }
 
-async function openChild(page: Page, scenario: Scenario, opts: { school?: boolean, offline?: boolean, locate?: boolean, contacts?: typeof CONTACTS } = {}) {
+async function openChild(page: Page, scenario: Scenario, opts: { school?: boolean, offline?: boolean, locate?: boolean, contacts?: typeof CONTACTS, sosReads?: Record<string, unknown>[] } = {}) {
   const positions: unknown[] = []
   await page.addInitScript((s: Scenario) => {
     const store: Record<string, string> = {
@@ -166,6 +166,9 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
       return json({ pending: positions.length === 0, watchers: [{ name: 'Papa' }], watchingUntil: new Date(Date.now() + 120_000).toISOString(), watchingForMs: 120_000 })
     }
     if (path === '/device/positions') { positions.push(route.request().postDataJSON()); return json({ ok: true }) }
+    // SOS en ligne : alerte ouverte, puis son état relu toutes les 5 s (le dernier état reste).
+    if (opts.sosReads && path === '/device/sos') return json({ id: 'sos-1', status: 'active' }, 201)
+    if (opts.sosReads && path === '/device/sos/sos-1') return json(opts.sosReads.length > 1 ? opts.sosReads.shift() : opts.sosReads[0])
     return json({})
   })
   await page.goto('/')
@@ -490,6 +493,28 @@ test('alerte envoyée, personne n’a répondu (planche 12) : coches, carte blan
   await view.getByRole('button', { name: 'Fermer' }).click()
   await expect(view).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { sosCancels?: number }).sosCancels ?? 0)).toBe(0)
+})
+
+// « Je ne peux plus y aller » (18/12/2026) : Papa avait pris en charge, puis se retire ; personne d'autre n'arrive.
+// L'écran ne dit plus « Papa arrive » ni « Un parent s'en occupe », il dit que personne n'est en route (secours visibles).
+test('SOS pris en charge puis parent retiré : « Personne n’est en route », plus « Un parent s’en occupe »', async ({ page }) => {
+  test.setTimeout(60_000)
+  const sos = { active: true, status: 'handled', runId: 'r1', index: 1, calls: CALLS, sms: SMS, positionKnown: true }
+  const sosReads = [
+    { status: 'handled', tracking: true, coming: { name: 'Papa' } },
+    { status: 'active', coming: null }
+  ]
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos }, { sosReads })
+  await holdSos(page, 3300)
+  await page.mouse.up()
+  const view = page.getByRole('dialog', { name: 'Alerte envoyée' })
+  await expect(view.locator('.oks')).toContainText('Papa arrive', { timeout: 8_000 })
+  await expect(view.locator('.oks')).toContainText('Un parent s’en occupe')
+  await expect(view.locator('.oks')).toContainText('Personne n’est en route pour l’instant', { timeout: 8_000 })
+  await expect(view.locator('.oks')).not.toContainText('Papa arrive')
+  await expect(view.locator('.oks')).not.toContainText('Un parent s’en occupe')
+  await expect(view.getByRole('button', { name: 'Appeler les secours · 117' })).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/sos-parent-retire.png` })
 })
 
 // NAR-240, planche 08 : code faux, points rouges et message juste dessous ; retour (Échap, comme

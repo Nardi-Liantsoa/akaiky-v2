@@ -542,6 +542,11 @@ test('téléphone de l’enfant : qui arrive, nommé par son contact lié (sinon
   assert.doesNotMatch(res.body, /261|@/)
   await act(manager, a.id, 'release')
   assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'active', coming: null })
+  // Prise en charge puis retrait (NAR-338) : l'alerte redevient « en cours » pour le téléphone, personne n'arrive.
+  assert.equal((await act(manager, a.id, 'handle')).statusCode, 200)
+  assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'handled', tracking: true, coming: { name: 'Papa' } })
+  await act(manager, a.id, 'release')
+  assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'active', coming: null })
 })
 
 test('localisation coupée sur le téléphone (NAR-332) : `locationOff` d’après le dernier relevé, inconnu = null ; autre famille 404', async () => {
