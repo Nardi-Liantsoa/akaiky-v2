@@ -118,18 +118,26 @@ test('mode avion en tête, rouge ; tout normal : ligne compacte seule, détail d
   await open(page, { ...base, ...DETAIL, ringerMode: 'normal', network: 'none', airplaneMode: true, airplaneSince: ago(20) })
   const first = page.locator('[data-tile]').first()
   await expect(first).toHaveClass(/bad/)
-  await expect(page.locator('[data-tile].bad, [data-tile].warn')).toHaveCount(await page.locator('[data-tile]').count())
+  await expect(page.locator('[data-tile]')).toHaveCount(2)
+  await expect(page.locator('[data-tile].plain')).toHaveCount(0)
   await expect(tile(page, 'airplane')).toHaveClass(/bad/)
 
   await open(page, { ...base, ...DETAIL, ringerMode: 'normal', charging: false, chargingSource: null, batteryPct: 81, carrier: 'Yas' })
   await expect(page.locator('[data-tile]')).toHaveCount(0)
-  await expect(page.locator('.calm-title')).toHaveText('Tout va bien')
+  await expect(page.locator('.calm-title')).toHaveText('Rien à signaler')
   await expect(calm(page)).toHaveText(['81\u00a0%', 'Wi-Fi bon', 'Yas 4G', 'Sonnerie', 'Pas en mode avion', '3 Go libres'])
   await detail(page)
   await expect(page.locator('[data-tile]')).toHaveCount(6)
   await expect(page.locator('[data-tile].bad, [data-tile].warn')).toHaveCount(0)
   await page.getByRole('button', { name: 'Masquer' }).click()
   await expect(page.locator('[data-tile]')).toHaveCount(0)
+})
+
+test('téléphone muet : relevés normaux sous « Dernier relevé », jamais « Rien à signaler » (NAR-329)', async ({ page }) => {
+  await open(page, { ...base, ...DETAIL, ringerMode: 'normal', statusAt: ago(90), alerts: [{ kind: 'silent', openedAt: ago(30) }] })
+  await expect(page.locator('[data-tile]')).toHaveCount(0)
+  await expect(page.locator('.calm-title')).toHaveText('Dernier relevé')
+  await expect(page.getByText('Rien à signaler')).toHaveCount(0)
 })
 
 test('Wi-Fi coupé → données mobiles ; carte SIM retirée depuis son heure', async ({ page }) => {
@@ -161,7 +169,7 @@ test('mode avion sans Wi-Fi : carte rouge « Mode avion depuis 1 h » ; avec Wi-
 test('coque et serveur antérieurs : trois tuiles comme avant, ni réglages, ni « Aujourd’hui », jours actifs', async ({ page }) => {
   await open(page, { ...base, charging: false }, { events: null, days: false })
   await expect(page.locator('[data-tile]')).toHaveCount(0)
-  await expect(page.locator('.calm-title')).toHaveText('Tout va bien')
+  await expect(page.locator('.calm-title')).toHaveText('Rien à signaler')
   await expect(calm(page)).toHaveText(['40\u00a0%', 'Wi-Fi', 'SIM OK'])
   await detail(page)
   await expect(tiles(page).getByRole('listitem')).toHaveCount(3)

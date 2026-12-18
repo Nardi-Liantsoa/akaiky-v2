@@ -12,5 +12,7 @@ export interface PhoneTileData {
   short: string
   tone: TileTone
   bar?: number
+  // Relevé inconnu (coque antérieure, rien reçu) : jamais compté comme « normal ».
+  unknown?: boolean
   battery?: { state: BatteryState, pct: number | null }
 }

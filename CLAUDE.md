@@ -706,8 +706,9 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   « Mode avion depuis … » (rouge) ou « En ligne, mode avion » (ambre), « À régler sur son téléphone » (économie de batterie,
   localisation coupée), carte « Stockage plein » (sans applications), « Aujourd'hui », « Toujours joignable ? » sur trois niveaux,
   pied « App v… · Android … · mis à jour il y a … ». **Tuiles anormales en tête (NAR-329)** : rouges puis
-  ambres en pleine taille (une ou deux : toute la largeur), le reste sur une ligne compacte « Tout va bien » (« Le reste va bien »
-  s'il y a une anomalie : valeurs courtes, « Voir le détail » rend les tuiles, état non gardé ; `splitTiles` de `phoneState.ts`),
+  ambres en pleine taille (une ou deux : toute la largeur), le reste sur une ligne compacte « Rien à signaler » (« Le reste va bien »
+  s'il y a une anomalie ; « Dernier relevé », neutre, si le téléphone ne répond pas, SOS, parent hors ligne ou relevés tous
+  inconnus : valeurs courtes, « Voir le détail » rend les tuiles, état non gardé ; `splitTiles` de `phoneState.ts`),
   mêmes règles en protection complète et partielle. Coque antérieure : trois tuiles comme avant ; serveur antérieur : jours actifs
   comme avant. Limite : en mode avion sans Wi-Fi, le signal ne part qu'au retour d'un réseau (le relevé le plus récent remplace
   l'attente) : « Mode avion depuis » n'apparaît que si un signal est parti en mode avion. Livraison : **serveur d'abord**,

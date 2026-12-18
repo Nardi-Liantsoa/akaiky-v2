@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
 import PhoneTile from './PhoneTile.vue'
 import type { PhoneTileData } from './phoneTile'
@@ -14,7 +14,9 @@ import { airplaneState, batteryState, formatBytes, netTile, splitTiles, storageL
 // seulement, comme avant ; jamais un faux état. Jamais le nom du Wi-Fi ni l'usage des applications.
 // NAR-329 : ce qui n'est pas normal en tête, en pleine taille (rouge puis ambre) ; le reste sur une ligne
 // compacte « Tout va bien », dépliable (état non gardé). Mêmes règles en protection complète et partielle.
-const props = defineProps<{ status: DeviceStatusInfo | null, events: PhoneEvent[] }>()
+// `fresh` : le téléphone répond en ce moment (ni silence, ni SOS, ni parent hors ligne) ; sinon la ligne compacte
+// dit « Dernier relevé », jamais un « Rien à signaler » vert sous un téléphone qui ne répond plus.
+const props = defineProps<{ status: DeviceStatusInfo | null, events: PhoneEvent[], fresh?: boolean }>()
 const t = useT()
 const d = computed(() => t.value.phoneDetail)
 
@@ -31,7 +33,8 @@ const battery = computed(() => {
   }[state]
   return {
     key: 'battery', icon: state === 'charging' || state === 'full' ? 'bolt' : 'battery', title: text[0], sub: text[1],
-    short: pct === null ? b.normal : `${pct}\u00a0%`, tone: state === 'low' ? 'bad' : 'plain', battery: { state, pct }
+    short: pct === null ? `${b.normal} · ${b.unknownSub}` : state === 'full' ? b.full : `${pct}\u00a0%`, tone: state === 'low' ? 'bad' : 'plain',
+    unknown: state === 'unknown' || undefined, battery: { state, pct }
   } satisfies Tile
 })
 
@@ -44,7 +47,7 @@ const tiles = computed<Tile[]>(() => {
   else if (net === 'wifiCut') out.push({ key: 'net', icon: 'wifi-off', title: d.value.wifiCut, sub: d.value.mobileData, short: d.value.wifiCut, tone: 'bad' })
   else if (net === 'mobile') out.push({ key: 'net', icon: 'signal', title: d.value.mobileData, sub: s?.mobileGen ?? d.value.connected, short: d.value.mobileData, tone: 'plain' })
   else if (net === 'none') out.push({ key: 'net', icon: 'signal-off', title: d.value.noNetwork, sub: d.value.noNetworkSub, short: d.value.noNetwork, tone: 'bad' })
-  else out.push({ key: 'net', icon: 'signal', title: d.value.network, sub: d.value.unknown, short: d.value.network, tone: 'plain' })
+  else out.push({ key: 'net', icon: 'signal', title: d.value.network, sub: d.value.unknown, short: `${d.value.network} · ${d.value.unknown}`, tone: 'plain', unknown: true })
 
   const sim = s?.simState ?? 'unknown'
   if (sim === 'absent') {
@@ -58,7 +61,7 @@ const tiles = computed<Tile[]>(() => {
       ? { key: 'sim', icon: 'sim', iconClass: 'sim', title: s.carrier, sub: radio || d.value.simOk, short: [s.carrier, s.mobileGen].filter(Boolean).join(' '), tone: 'plain' }
       : { key: 'sim', icon: 'sim', iconClass: 'sim', title: d.value.simOk, sub: radio || d.value.connected, short: d.value.simOk, tone: 'plain' })
   } else {
-    out.push({ key: 'sim', icon: 'sim', title: d.value.simUnknown, sub: d.value.unknown, short: d.value.simUnknown, tone: 'plain' })
+    out.push({ key: 'sim', icon: 'sim', title: d.value.simUnknown, sub: d.value.unknown, short: d.value.simUnknown, tone: 'plain', unknown: true })
   }
 
   const r = d.value.ringer
@@ -89,6 +92,10 @@ const tiles = computed<Tile[]>(() => {
 
 const groups = computed(() => splitTiles(tiles.value))
 const open = ref(false)
+const detailId = useId()
+// « Rien à signaler » seulement si le téléphone répond et qu'au moins un relevé normal est connu.
+const calmOk = computed(() => props.fresh !== false && groups.value.calm.some((t) => !t.unknown))
+const calmTitle = computed(() => (!calmOk.value ? d.value.calm.lastReading : groups.value.alerts.length ? d.value.calm.restOk : d.value.calm.allOk))
 </script>
 
 <template>
@@ -98,19 +105,21 @@ const open = ref(false)
     </ul>
     <div v-if="groups.calm.length" class="calm">
       <div class="calm-head">
-        <span class="calm-title"><AppIcon name="check" :size="18" />{{ groups.alerts.length ? d.calm.restOk : d.calm.allOk }}</span>
-        <button type="button" class="calm-toggle" :aria-expanded="open" aria-controls="phone-calm-detail" @click="open = !open">
+        <span class="calm-title" :class="{ neutral: !calmOk }"><AppIcon v-if="calmOk" name="check" :size="18" />{{ calmTitle }}</span>
+        <button type="button" class="calm-toggle" :aria-expanded="open" :aria-controls="detailId" @click="open = !open">
           {{ open ? d.calm.hide : d.calm.show }}<AppIcon :name="open ? 'chevron-up' : 'chevron-down'" :size="18" />
         </button>
       </div>
+      <div :id="detailId">
       <ul v-if="!open" class="calm-list">
         <li v-for="tile in groups.calm" :key="tile.key" :data-calm="tile.key">
           <AppIcon :name="tile.icon" :size="18" />{{ tile.short }}
         </li>
       </ul>
-      <ul v-else id="phone-calm-detail" class="tiles">
+      <ul v-else class="tiles">
         <PhoneTile v-for="tile in groups.calm" :key="tile.key" :tile="tile" />
       </ul>
+      </div>
     </div>
   </section>
 </template>
@@ -151,6 +160,9 @@ const open = ref(false)
   color: var(--k-green-ink, #206b4a);
   font-size: 15px;
   font-weight: 900;
+}
+.calm-title.neutral {
+  color: var(--k-soft, #464a55);
 }
 .calm-title :deep(svg),
 .calm-toggle :deep(svg) {

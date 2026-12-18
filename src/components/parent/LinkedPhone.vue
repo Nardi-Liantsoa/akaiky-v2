@@ -224,7 +224,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
     </button>
     <p class="retry-note" role="status">{{ triedAt ? p.stillNothing(formatClock(new Date(triedAt))) : p.lastAnswer(when(lastSign)) }}</p>
   </template>
-  <PhoneTiles :status="status" :events="events ?? []" />
+  <PhoneTiles :status="status" :events="events ?? []" :fresh="online && !['sos', 'parentOffline', 'lost', 'quiet', 'dead'].includes(st.state)" />
   <section v-if="fixes.length" class="card fix" :aria-label="pd.fix.title">
     <p class="fix-head"><AppIcon name="warning" :size="20" />{{ pd.fix.title }}</p>
     <p v-for="f in fixes" :key="f">{{ f === 'powerSaver' ? pd.fix.powerSaver : pd.fix.location }}</p>

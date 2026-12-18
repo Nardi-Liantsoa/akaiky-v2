@@ -1716,7 +1716,7 @@ const fr = {
       plusSim: '+1 · Carte SIM absente'
     },
     tiles: 'État du téléphone',
-    calm: { allOk: 'Tout va bien', restOk: 'Le reste va bien', show: 'Voir le détail', hide: 'Masquer', airplaneOff: 'Pas en mode avion' },
+    calm: { allOk: 'Rien à signaler', restOk: 'Le reste va bien', lastReading: 'Dernier relevé', show: 'Voir le détail', hide: 'Masquer', airplaneOff: 'Pas en mode avion' },
     battery: {
       full: 'Chargée', fullSub: 'Peut être débranché', charging: 'En charge', plugged: (source: string): string => `Branché · ${source}`, pluggedAny: 'Branché',
       sources: { ac: 'secteur', usb: 'USB', wireless: 'sans fil' }, normal: 'Batterie', normalSub: 'Sur batterie', low: 'Batterie faible', lowSub: 'À brancher',
@@ -3382,7 +3382,7 @@ const mg: Messages = {
       plusSim: '+1 · Tsy misy karatra SIM'
     },
     tiles: 'Toetry ny finday',
-    calm: { allOk: 'Tsara daholo', restOk: 'Tsara ny ambiny', show: 'Jereo ny antsipiriany', hide: 'Afeno', airplaneOff: 'Tsy mode fiaramanidina' },
+    calm: { allOk: 'Tsy misy olana', restOk: 'Tsara ny ambiny', lastReading: 'Toetra farany voaray', show: 'Jereo ny antsipiriany', hide: 'Afeno', airplaneOff: 'Tsy mode fiaramanidina' },
     battery: {
       full: 'Feno', fullSub: 'Azo esorina', charging: 'Am-pamenoana', plugged: (source: string): string => `Mifandray · ${source}`, pluggedAny: 'Mifandray',
       sources: { ac: 'herinaratra', usb: 'USB', wireless: 'tsy misy tariby' }, normal: 'Bateria', normalSub: 'Mandeha amin’ny bateria', low: 'Lany ny bateria',
@@ -5045,7 +5045,7 @@ const en: Messages = {
       plusSim: '+1 · No SIM card'
     },
     tiles: 'Phone state',
-    calm: { allOk: 'All good', restOk: 'Everything else is fine', show: 'Show details', hide: 'Hide', airplaneOff: 'Not in airplane mode' },
+    calm: { allOk: 'Nothing to report', restOk: 'Everything else is fine', lastReading: 'Last reading', show: 'Show details', hide: 'Hide', airplaneOff: 'Not in airplane mode' },
     battery: {
       full: 'Charged', fullSub: 'Can be unplugged', charging: 'Charging', plugged: (source: string): string => `Plugged in · ${source}`, pluggedAny: 'Plugged in',
       sources: { ac: 'mains', usb: 'USB', wireless: 'wireless' }, normal: 'Battery', normalSub: 'On battery', low: 'Low battery', lowSub: 'Needs charging',
