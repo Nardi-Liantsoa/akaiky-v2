@@ -543,6 +543,8 @@ async function readSos() {
 // SOS en ligne (NAR-248) : alerte et position envoyées aux parents par le serveur, en plus
 // du SOS hors ligne et sans jamais l'attendre.
 const sosComing = ref<{ name: string | null } | null>(null)
+// « Je ne peux plus y aller » : le parent en route s'est retiré et personne d'autre n'arrive.
+const sosReleased = ref(false)
 const sosOnline = createSosOnline({
   post: (path, body) => session.post(path, body ?? {}),
   get: (path) => session.get(path),
@@ -551,6 +553,7 @@ const sosOnline = createSosOnline({
   onOpened: (id) => { onlineAlertId = id; linkOnline() },
   // « Papa arrive » sur l'écran du SOS (revue « SOS pris en charge »).
   onComing: (c) => { sosComing.value = c },
+  onReleased: (r) => { sosReleased.value = r },
   fix: () => AkaikyLocation.currentPosition(),
   cancelFix: () => AkaikyLocation.cancel(),
   uuid: uuidV4
@@ -584,7 +587,7 @@ async function runSos() {
   // relancé dans ses 15 min) : la même, c'est le même appel à l'aide.
   nativeRunId = null
   handledPending = false
-  if (!sosOnline.active()) { onlineAlertId = null; sosComing.value = null }
+  if (!sosOnline.active()) { onlineAlertId = null; sosComing.value = null; sosReleased.value = false }
   // Lancé d'abord, sans attente : rien ici ne retarde le SOS hors ligne ci-dessous. Gardé même
   // si le service natif refuse ou passe à l'appel direct : l'enfant a demandé de l'aide.
   if (Capacitor.isNativePlatform() && state.value.kind === 'paired') sosOnline.start()
@@ -931,47 +934,43 @@ const text = computed(() => {
       </div>
       <!-- Filtrage inactif, téléphone ouvert (avant l'armement ou en mode parent) : le détail et
            « Activer », derrière le cadenas pour l'enfant. -->
-      <!-- Mode simple, sortie du parent (maquette NAR-330, page 8) : où en est la protection, puis la
-           garde en pause. Pas encore protégé : l'assistant (étapes puis épinglage). -->
-      <!-- Carte compacte (NAR-334, maquettes D et B) : toute la carte ouvre l'assistant ; verte quand tout
-           est actif, orange-rouge sinon, avec l'anneau N/7 (N/6 sur Android 12 et avant). -->
-      <button
-        v-if="canProtect && unlockedUntil !== undefined && protectSteps.length" type="button" class="setup-card"
-        :class="protectNext ? 'reduced' : 'full'" @click="protectOpen = true"
-      >
-        <span class="setup-mark" aria-hidden="true"><AppIcon :name="protectNext ? 'shield-alert' : 'shield-check'" :size="26" /></span>
-        <span class="setup-text">
-          <strong>{{ protectNext ? t.child.protect.compactReduced : t.child.protect.compactFull }}</strong>
-          <span>{{ protectNext ? t.child.protect.compactOff(protectSteps.length - protectDone) : t.child.protect.compactAll }}</span>
-        </span>
-        <span class="setup-ring" aria-hidden="true">
-          <svg viewBox="0 0 48 48">
-            <circle cx="24" cy="24" r="20" class="ring-bg" />
-            <circle cx="24" cy="24" r="20" class="ring-fg" :stroke-dasharray="`${(protectDone / protectSteps.length) * RING_C} ${RING_C}`" />
-          </svg>
-          <span>{{ protectDone }}/{{ protectSteps.length }}</span>
-        </span>
-        <AppIcon name="chevron-right" :size="20" class="setup-chev" />
-      </button>
-      <section v-else-if="canProtect" class="protect-card">
-        <template v-if="unlockedUntil !== undefined">
-          <p class="protect-title">{{ t.child.protect.phoneSettings }}</p>
-        </template>
-        <template v-else>
-          <p class="protect-title">{{ t.child.protect.cardTitle }}</p>
-          <p>{{ t.child.protect.cardText }}</p>
-        </template>
-        <AppButton block :variant="unlockedUntil !== undefined ? 'ghost' : 'primary'" @click="protectOpen = true">{{ t.child.protect.title }}</AppButton>
-      </section>
-      <section v-if="partial && unlockedUntil !== undefined" class="pause-card" role="status">
-        <p class="pause-title">
-          <span class="pause-mark" aria-hidden="true"><i /><i /></span>
-          <span>{{ t.child.protect.pausedTitle }}<span class="pause-journal">{{ t.child.protect.pausedText }}</span></span>
-        </p>
-      </section>
-      <!-- Son de la sirène SOS (NAR-331, carte compacte NAR-336) : téléphone ouvert seulement (mode parent
-           ou pas encore verrouillé) ; ouvre l'écran « Son de la sirène SOS », relue à sa fermeture. -->
-      <SirenSoundCard v-if="phoneOpen" :key="sirenRev" :siren-on="sirenOn" @open="sirenOpen = true" />
+      <!-- Cartes du téléphone ouvert : resserrées entre elles (8 px au lieu des 20 px de la colonne). -->
+      <div class="open-cards">
+        <!-- Mode simple, sortie du parent (maquette NAR-330, page 8) : où en est la protection. Pas encore protégé : l'assistant (étapes puis épinglage). -->
+        <!-- Carte compacte (NAR-334, maquettes D et B) : toute la carte ouvre l'assistant ; verte quand tout
+             est actif, orange-rouge sinon, avec l'anneau N/7 (N/6 sur Android 12 et avant). -->
+        <button
+          v-if="canProtect && unlockedUntil !== undefined && protectSteps.length" type="button" class="setup-card"
+          :class="protectNext ? 'reduced' : 'full'" @click="protectOpen = true"
+        >
+          <span class="setup-mark" aria-hidden="true"><AppIcon :name="protectNext ? 'shield-alert' : 'shield-check'" :size="26" /></span>
+          <span class="setup-text">
+            <strong>{{ protectNext ? t.child.protect.compactReduced : t.child.protect.compactFull }}</strong>
+            <span>{{ protectNext ? t.child.protect.compactOff(protectSteps.length - protectDone) : t.child.protect.compactAll }}</span>
+          </span>
+          <span class="setup-ring" aria-hidden="true">
+            <svg viewBox="0 0 48 48">
+              <circle cx="24" cy="24" r="20" class="ring-bg" />
+              <circle cx="24" cy="24" r="20" class="ring-fg" :stroke-dasharray="`${(protectDone / protectSteps.length) * RING_C} ${RING_C}`" />
+            </svg>
+            <span>{{ protectDone }}/{{ protectSteps.length }}</span>
+          </span>
+          <AppIcon name="chevron-right" :size="20" class="setup-chev" />
+        </button>
+        <section v-else-if="canProtect" class="protect-card">
+          <template v-if="unlockedUntil !== undefined">
+            <p class="protect-title">{{ t.child.protect.phoneSettings }}</p>
+          </template>
+          <template v-else>
+            <p class="protect-title">{{ t.child.protect.cardTitle }}</p>
+            <p>{{ t.child.protect.cardText }}</p>
+          </template>
+          <AppButton block :variant="unlockedUntil !== undefined ? 'ghost' : 'primary'" @click="protectOpen = true">{{ t.child.protect.title }}</AppButton>
+        </section>
+        <!-- Son de la sirène SOS (NAR-331, carte compacte NAR-336) : téléphone ouvert seulement (mode parent
+             ou pas encore verrouillé) ; ouvre l'écran « Son de la sirène SOS », relue à sa fermeture. -->
+        <SirenSoundCard v-if="phoneOpen" :key="sirenRev" :siren-on="sirenOn" @open="sirenOpen = true" />
+      </div>
       <section v-if="askScreening && !partial" class="unlocked" role="status">
         <p v-if="incomingOff">{{ t.child.screening.off }}</p>
         <p v-if="outgoingOff">{{ t.child.screening.outgoingOff }}</p>
@@ -1025,7 +1024,7 @@ const text = computed(() => {
       @hold="protectHold = $event" @close="closeProtect"
     />
     <PairLinked v-if="scanLinked" :name="state.firstName" :can-protect="canProtect" @close="scanLinked = false" @protect="protectAfterLink" />
-    <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :colors="contactColors" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
+    <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :colors="contactColors" :emergency="emergency" :coming="sosComing" :released="sosReleased" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
   </main>
   <!-- Écrans sans famille (attente, erreur, téléphone retiré ; planche 09, NAR-241) : le message
        pour l'enfant au centre ; les actions des parents dans une seule carte ; les secours en bas
@@ -1420,6 +1419,15 @@ h1 {
 }
 /* Sortie du parent : avancement de la protection (7 segments : vert fait, jaune prochaine, gris à faire). */
 /* flex: none : sans lui, la colonne défilante la tasse à sa hauteur minimale (64 px). */
+.open-cards {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.open-cards:empty {
+  display: none;
+}
 .setup-card {
   display: flex;
   flex: none;
@@ -1506,53 +1514,20 @@ h1 {
   flex: none;
   color: var(--text-soft);
 }
-.pause-card,
 .protect-card {
   padding: 16px;
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
-.pause-card p,
 .protect-card p {
   margin: 0 0 10px;
 }
-.pause-card .pause-title {
-  margin: 0;
-}
-.pause-title,
 .protect-title {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 1.1rem;
   font-weight: 900;
-}
-/* Pictogramme « pause » : deux barres dans un rond beurre. */
-.pause-mark {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--warning-bg);
-}
-.pause-mark i {
-  width: 4px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--warning-ink);
-}
-.pause-title > span:last-child {
-  display: flex;
-  flex-direction: column;
-}
-.pause-journal {
-  color: var(--text-soft);
-  font-size: 0.9rem;
-  font-weight: 700;
 }
 .unlocked {
   padding: 12px 16px;

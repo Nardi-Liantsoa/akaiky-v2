@@ -11,7 +11,9 @@ import type { SosState } from '../../native/akaikySos'
 // `plannedCalls` : ordre prévu (src/lib/sosCascade.ts), montré avant le premier état natif.
 // coming : qui arrive (« Papa arrive », revue « SOS pris en charge », 12/12/2026), lu sur l'alerte en ligne.
 // colors : couleur d'avatar par nom de contact (avatar de la personne appelée, maquette du 18/12/2026).
-const props = defineProps<{ state: SosState | null, plannedCalls: string[], emergency: string, coming?: { name: string | null } | null, colors?: Record<string, string> }>()
+// released : le parent qui arrivait s'est retiré (« Je ne peux plus y aller ») et personne d'autre n'est en route ; la
+// cascade reste arrêtée (le natif la tient pour finie) : « Un parent s'en occupe » n'est plus affiché, les secours le sont.
+const props = defineProps<{ state: SosState | null, plannedCalls: string[], emergency: string, coming?: { name: string | null } | null, colors?: Record<string, string>, released?: boolean }>()
 const emit = defineEmits<{ cancel: [], close: [], emergency: [] }>()
 const t = useT()
 const comingText = computed(() => (props.coming ? (props.coming.name ? t.value.child.sos.comingName(props.coming.name) : t.value.child.sos.comingSomeone) : ''))
@@ -146,6 +148,10 @@ function guardClick(e: MouseEvent) {
             <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="18" /></span>
             <span class="txt"><span class="lb">{{ comingText }}</span></span>
           </li>
+          <li v-else-if="released" class="step released">
+            <span class="ic warn" aria-hidden="true">!</span>
+            <span class="txt"><span class="lb">{{ t.child.sos.released }}</span><span class="sm">{{ t.child.sos.releasedSub }}</span></span>
+          </li>
           <li class="step" :class="{ muted: !smsDone && !smsFailed && !smsNone }">
             <span class="ic" :class="smsDone ? 'ok' : smsFailed ? 'warn' : smsNone ? 'none' : 'wait'" aria-hidden="true">
               <AppIcon v-if="smsDone" name="check" :size="18" />
@@ -201,7 +207,11 @@ function guardClick(e: MouseEvent) {
             <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
             {{ comingText }}
           </li>
-          <li v-if="status === 'answered' || status === 'handled'">
+          <li v-else-if="released" class="released">
+            <span class="ic warn" aria-hidden="true">!</span>
+            <span class="txt"><span>{{ t.child.sos.released }}</span><span class="sm">{{ t.child.sos.releasedSub }}</span></span>
+          </li>
+          <li v-if="status === 'answered' || (status === 'handled' && !released)">
             <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
             {{ callText }}
           </li>
