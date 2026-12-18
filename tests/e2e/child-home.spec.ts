@@ -810,7 +810,7 @@ test('mode simple, sortie du parent : carte compacte « Protection réduite · 5
   await expect(card).toContainText('Protection réduite')
   await expect(card).toContainText('2 protections coupées')
   await expect(card.locator('.setup-ring')).toHaveText('5/7')
-  await expect(page.locator('.pause-card')).toContainText('Garde des réglages en pause')
+  await expect(page.getByText('Garde des réglages en pause')).toHaveCount(0)
   await expect(page.locator('.partial-badge')).toHaveCount(0)
   for (const h of await heights(page, '.setup-card')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
   if (SHOTS) await card.screenshot({ path: `${SHOTS}/c1-compacte-reduite.png` })
