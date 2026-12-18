@@ -374,7 +374,11 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   pas ; la position continue. **« Papa arrive » sur l'écran de l'enfant** (décision utilisateur du 12/12/2026) :
   `GET /api/device/sos/:id` rend `coming` = `{ name }` du premier membre actuel encore en route (J'arrive ou prise en
   charge sans retrait après), nommé par SON contact lié dans la liste de l'enfant, `name: null` sans contact lié
-  (« Un parent arrive »), null si personne ; jamais le nom du compte, d'adresse, de numéro ni de position.
+  (« Un parent arrive »), null si personne ; jamais le nom du compte, d'adresse, de numéro ni de position. **Parent retiré
+  côté enfant (NAR-338, 18/12/2026)** : un parent avait été en route et plus personne ne l'est (`status: 'active'`,
+  `coming: null`) → `onReleased(true)` de `sosOnline.ts` ; l'écran (`SosSentView.vue`) remplace « Un parent s'en
+  occupe » par « Personne n'est en route pour l'instant » (secours visibles) ; un autre en route → `false`. État relu
+  toutes les 5 s aussi pendant un relevé de position. La cascade native (`HANDLED`) ne repart pas. OTA enfant.
   Serveur, puis OTA parent et enfant.
   **Localisation coupée (NAR-332, 18/12/2026)** : `GET /api/sos/:id` (et `GET /api/children/:id/sos`) rend `locationOff`
   (`true` si le téléphone de l'alerte a `location_enabled = false` à son dernier relevé, `false` allumée, `null` inconnue :
