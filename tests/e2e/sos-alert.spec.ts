@@ -242,3 +242,26 @@ test('« Je ne peux plus y aller » : retour à l’alerte, « Je m’en occupe 
   await expect(page.getByRole('button', { name: /J’arrive/ })).toBeEnabled()
   expect(calls.filter((r) => r.method() === 'POST' && r.url().endsWith('/release'))).toHaveLength(1)
 })
+
+test('localisation coupée sur son téléphone (NAR-332) : dit sans attendre, appel mis en avant ; une position arrive → affichage normal', async ({ page }) => {
+  const { set } = await setup(page, { alert: details({ position: null, locationOff: true }) })
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  const place = page.getByRole('status').filter({ hasText: 'Localisation coupée sur son téléphone' })
+  await expect(place).toContainText('Sa position ne peut pas être envoyée. Appelez Fy.')
+  await expect(place.getByRole('link', { name: 'Appeler Fy' })).toHaveAttribute('href', 'tel:+261341234567')
+  await expect(page.getByText('Position en attente du téléphone…')).toHaveCount(0)
+  // Relue toutes les 3 s : la position arrive (localisation rallumée), le message disparaît.
+  set(details({ locationOff: true }))
+  await expect(page.getByText('Localisation coupée sur son téléphone')).toHaveCount(0, { timeout: 8_000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Position -18,91456, 47,53123' })).toBeVisible()
+})
+
+test('localisation inconnue (coque antérieure) ou allumée, sans position : « en attente » comme avant', async ({ page }) => {
+  const { set } = await setup(page, { alert: details({ position: null, locationOff: null }) })
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  await expect(page.getByText('Position en attente du téléphone…')).toBeVisible()
+  set(details({ position: null, locationOff: false }))
+  await page.waitForTimeout(3_500)
+  await expect(page.getByText('Position en attente du téléphone…')).toBeVisible()
+  await expect(page.getByText('Localisation coupée sur son téléphone')).toHaveCount(0)
+})

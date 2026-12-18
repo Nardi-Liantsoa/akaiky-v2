@@ -37,6 +37,8 @@ export interface SosDetails extends SosSummary {
   note?: string | null
   canReopen?: boolean
   position: { lat: number, lng: number, accuracyM: number, recordedAt: string } | null
+  // NAR-332 : localisation du système coupée sur le téléphone (dernier relevé) ; null : inconnue. Serveur antérieur : absent.
+  locationOff?: boolean | null
   events: SosEvent[]
   runs?: SosRun[]
 }

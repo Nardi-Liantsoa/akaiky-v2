@@ -543,3 +543,24 @@ test('téléphone de l’enfant : qui arrive, nommé par son contact lié (sinon
   await act(manager, a.id, 'release')
   assert.deepEqual((await deviceRead(fy.device, a.id)).json(), { status: 'active', coming: null })
 })
+
+test('localisation coupée sur le téléphone (NAR-332) : `locationOff` d’après le dernier relevé, inconnu = null ; autre famille 404', async () => {
+  const { owner, member, fy } = await famille()
+  const a = (await open(fy.device)).json()
+  const beat = (body) => native(ctx.app, 'POST', '/api/device/heartbeat', { token: fy.device.accessToken, body: { batteryPct: 80, charging: false, network: 'wifi', simState: 'ready', ...body } })
+  // Aucun relevé de la localisation (coque antérieure) : inconnu.
+  assert.equal((await read(owner, a.id)).json().locationOff, null)
+  assert.equal((await beat({ locationEnabled: false })).statusCode, 200)
+  assert.equal((await read(member, a.id)).json().locationOff, true)
+  assert.equal((await call(ctx.app, 'GET', `/api/children/${fy.kid.id}/sos`, { cookie: owner.cookie })).json().sos.locationOff, true)
+  // Rallumée : faux. Relevé sans le champ (coque antérieure) : la valeur gardée ne change pas.
+  await beat({ locationEnabled: true })
+  assert.equal((await read(owner, a.id)).json().locationOff, false)
+  await beat({})
+  assert.equal((await read(owner, a.id)).json().locationOff, false)
+  const stranger = await newUser(ctx)
+  await family(stranger)
+  const res = await read(stranger, a.id)
+  assert.equal(res.statusCode, 404)
+  assert.ok(!res.body.includes('locationOff'))
+})
