@@ -38,6 +38,12 @@ const allOk = computed(() => canRemoveAll(st.value))
 const uninstallOk = computed(() => canUninstall(st.value))
 const visible = computed(() => removableItems(st.value).length > 0 || uninstallOk.value || done.value)
 const permsActive = computed(() => view.value?.perms?.filter((g) => g.on).length ?? 0)
+// Mise en garde tant qu'appels, SMS ou position sont accordés (les notifications seules n'en privent pas).
+const permsWarn = computed(() => {
+  const v = view.value
+  if (!v?.permsOn) return false
+  return v.perms ? v.perms.some((g) => g.on && g.id !== 'notifications') : true
+})
 // Retirés parmi les réglages d'Android sans ligne à eux (écran d'accueil, batterie) : « Déjà retiré : … ».
 const already = computed(() => {
   const v = view.value
@@ -71,7 +77,9 @@ const confirmText = computed(() => {
 let popScreen: (() => void) | null = null
 let popSheet: (() => void) | null = null
 let popDone: (() => void) | null = null
+let screenOpener: HTMLElement | null = null
 function openScreen() {
+  screenOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   failed.value = false
   screen.value = true
   popScreen = pushSheet(closeScreen)
@@ -79,9 +87,11 @@ function openScreen() {
   void nextTick(() => document.querySelector<HTMLElement>('.rp-screen .rp-back')?.focus())
 }
 function closeScreen() {
+  if (!screen.value) return
   screen.value = false
   popScreen?.()
   popScreen = null
+  void nextTick(() => screenOpener?.isConnected && screenOpener.focus())
 }
 
 // Bouton qui a ouvert la confirmation : il reprend le focus à sa fermeture.
@@ -90,7 +100,8 @@ function closeConfirm() {
   confirming.value = null
   popSheet?.()
   popSheet = null
-  void nextTick(() => opener?.isConnected && opener.focus())
+  // Bouton retiré avec sa protection : le focus revient en tête de l'écran.
+  void nextTick(() => (opener?.isConnected ? opener : document.querySelector<HTMLElement>('.rp-screen .rp-back'))?.focus())
 }
 function ask(id: Confirming) {
   failed.value = false
@@ -233,7 +244,7 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
               <span class="rp-sub-text">
                 <strong class="rp-name">{{ r.titles.permissions }}</strong>
                 <span class="rp-effect">{{ view.perms ? r.permsCount(permsActive, view.perms.length) : view.permsOn ? r.permsOn : r.permsOff }}</span>
-                <span v-if="view.permsOn" class="rp-effect rp-warn">{{ r.permsWarn }}</span>
+                <span v-if="permsWarn" class="rp-effect rp-warn">{{ r.permsWarn }}</span>
               </span>
               <button v-if="view.permsOn" type="button" class="rp-open-android" :aria-label="r.openIn(r.titles.permissions)" :disabled="busy" @click="openAndroid('permissions')">
                 {{ r.actionOpen }}<AppIcon name="external" :size="16" />

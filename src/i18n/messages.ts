@@ -4373,7 +4373,7 @@ const en: Messages = {
           admin: 'The app can be uninstalled.',
           guard: 'Settings open.',
           home: 'Pick another home screen in Android.',
-          battery: 'Pick Akaiky, then “Optimise”. Alerts may arrive late.'
+          battery: 'Pick Akaiky, then “Optimize”. Alerts may arrive late.'
         },
         android: 'Any time, in Android',
         permsCount: (on: number, total: number) => `${on} of ${total} active · updated when you return`,
