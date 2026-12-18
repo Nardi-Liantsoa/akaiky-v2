@@ -33,15 +33,14 @@ class Siren(context: Context, private val sound: File? = SirenSound.get(context)
     /** Source réellement jouée : "sound" (son choisi) ou "synth" (sirène Akaiky) ; null avant start. */
     var source: String? = null
         private set
-    /** Volume du flux alarme rendu à l'arrêt (celui d'avant le SOS, gardé par le service). */
-    var previousVolume = -1
-        private set
+    private var previousVolume = -1
     var playing = false
         private set
     private var stopped = false
     val isStopped get() = stopped
 
-    fun start() {
+    /** `play` faux : sirène prête mais muette (un appel est peut-être en cours), `resume` la lance. */
+    fun start(play: Boolean = true) {
         if (track != null || player != null || stopped) return
         try {
             previousVolume = SirenGate.volumeToRestore(savedVolume, audio.getStreamVolume(AudioManager.STREAM_ALARM))
@@ -49,13 +48,13 @@ class Siren(context: Context, private val sound: File? = SirenSound.get(context)
         } catch (e: Exception) {
             Log.w(TAG, "Volume de l'alarme illisible", e)
         }
-        if (uri != null && startSound { it.setDataSource(app, uri) }) return
-        if (uri == null && sound != null && startSound { it.setDataSource(sound.path) }) return
-        startSynth()
+        if (uri != null && startSound(play) { it.setDataSource(app, uri) }) return
+        if (uri == null && sound != null && startSound(play) { it.setDataSource(sound.path) }) return
+        startSynth(play)
     }
 
     /** Son choisi, en boucle sur le flux alarme ; faux (rien ne joue) au moindre échec. */
-    private fun startSound(setSource: (MediaPlayer) -> Unit): Boolean {
+    private fun startSound(play: Boolean, setSource: (MediaPlayer) -> Unit): Boolean {
         val p = MediaPlayer()
         return try {
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -71,9 +70,9 @@ class Siren(context: Context, private val sound: File? = SirenSound.get(context)
                 true
             }
             p.prepare()
-            p.start()
+            if (play) p.start()
             player = p
-            playing = true
+            playing = play
             source = "sound"
             Log.i(TAG, "Sirène lancée (son choisi)")
             true

@@ -103,6 +103,8 @@ class SosService : Service() {
     /** Dernière fois que la sirène s'est tue pour un appel (0 : jamais). */
     private var sirenSilencedAt = 0L
     private val sirenSync = Runnable { syncSiren() }
+    /** Appel qu'on n'a pas pu couper, état des appels illisible : en cours jusqu'à son entrée au journal. */
+    private var lingering: Call? = null
     private var telephonyCallback: Any? = null
     private var smsReceiver: BroadcastReceiver? = null
     private var locationListener: LocationListener? = null
@@ -195,6 +197,7 @@ class SosService : Service() {
         idleCheck = null
         line = null
         sirenSilencedAt = 0L
+        lingering = null
         callStateKnown = false
         journal = org.json.JSONArray()
         startedAt = System.currentTimeMillis()
@@ -249,10 +252,12 @@ class SosService : Service() {
     private fun startSiren(durationMs: Long) {
         if (!config.optBoolean("siren", false) || durationMs <= 0) return
         SosPlugin.stopPreview()
-        val saved = prefs.getString(KEY_VOLUME, null)?.let { JSONObject(it) }?.takeIf { it.optString("runId") == runId }?.optInt("volume", -1)?.takeIf { it >= 0 }
-        siren = Siren(this, savedVolume = saved).also { it.start() }
-        siren?.previousVolume?.takeIf { saved == null && it >= 0 }?.let { prefs.edit().putString(KEY_VOLUME, JSONObject().put("runId", runId).put("volume", it).toString()).apply() }
-        syncSiren()
+        // Volume d'avant ce SOS gardé AVANT de le pousser au maximum (reprise après la mort du processus).
+        var saved = savedVolume(this, runId)
+        if (saved == null) saved = alarmVolume(this)?.also { prefs.edit().putString(KEY_VOLUME, JSONObject().put("runId", runId).put("volume", it).toString()).commit() }
+        // Prête mais muette : la règle décide après ce passage (appel repris, ligne pas encore lue).
+        siren = Siren(this, savedVolume = saved).also { it.start(play = false) }
+        handler.post(sirenSync)
         handler.postDelayed({ siren?.stop(); publish(); finishIfQuiet() }, durationMs)
     }
 
@@ -265,7 +270,7 @@ class SosService : Service() {
         handler.removeCallbacks(sirenSync)
         val s = siren ?: return
         if (s.isStopped || finished) return
-        val pending = current != null || checking != null || idleCheck != null
+        val pending = current != null || checking != null || idleCheck != null || lingering != null
         val quietFor = if (sirenSilencedAt == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - sirenSilencedAt
         val wait = SirenGate.wait(line, pending, state?.status == SosCascade.Status.CALLING, quietFor)
         when {
@@ -306,6 +311,8 @@ class SosService : Service() {
         if (s == null || s.status == SosCascade.Status.CALLING || s.status == SosCascade.Status.EMERGENCY) {
             startSiren(SosCascade.SIREN_MAX_S * 1000L - (System.currentTimeMillis() - startedAt))
         }
+        // Sirène pas relancée (2 min passées, SOS fini) : le volume d'avant le SOS est rendu ici.
+        if (siren == null) restoreAlarmVolume(this, runId)
         persist()
         publish()
         when (r.kind) {
@@ -815,8 +822,14 @@ class SosService : Service() {
             SosCascade.Action.EndCall -> {
                 handler.removeCallbacks(noAnswer); handler.removeCallbacks(dialTimeout); handler.removeCallbacks(slotEnd)
                 val ended = endCall()
-                current?.endedByUs = ended
+                val call = current
+                call?.endedByUs = ended
                 current = null
+                // Pas coupé et état des appels illisible : la sirène se tait jusqu'à sa fin au journal.
+                if (call != null && !ended && !callStateKnown) {
+                    lingering = call
+                    awaitCallEnd(call, true) { if (lingering === call) { lingering = null; syncSiren() } }
+                }
             }
             SosCascade.Action.DialEmergency -> dialEmergency()
             SosCascade.Action.StopSiren -> siren?.stop()
@@ -868,7 +881,8 @@ class SosService : Service() {
 
     /** SOS fini : avancement effacé, son identifiant gardé pour ne jamais le rejouer. */
     private fun clearProgress() {
-        prefs.edit().remove(KEY_PROGRESS).putString(KEY_DONE, runId).commit()
+        // Volume gardé oublié : la sirène l'a rendu à son arrêt (stop), une seule fois.
+        prefs.edit().remove(KEY_PROGRESS).putString(KEY_DONE, runId).remove(KEY_VOLUME).commit()
     }
 
     /** Écouteurs, minuteries, sirène et récepteur libérés (le SOS en cours garde son appel). */
@@ -986,6 +1000,24 @@ class SosService : Service() {
 
         private fun prefsOf(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+        private fun alarmVolume(context: Context): Int? = try {
+            (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).getStreamVolume(android.media.AudioManager.STREAM_ALARM)
+        } catch (e: Exception) { null }
+
+        /** Volume du flux alarme d'avant ce SOS, gardé au premier lancement de la sirène. */
+        private fun savedVolume(context: Context, runId: String): Int? = try {
+            prefsOf(context).getString(KEY_VOLUME, null)?.let { JSONObject(it) }?.takeIf { it.optString("runId") == runId }?.optInt("volume", -1)?.takeIf { it >= 0 }
+        } catch (e: Exception) { null }
+
+        /** SOS qui ne relancera pas sa sirène (interrompu, redémarrage, 2 min passées) : volume rendu, puis oublié. */
+        fun restoreAlarmVolume(context: Context, runId: String) {
+            val v = savedVolume(context, runId) ?: return
+            try {
+                (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).setStreamVolume(android.media.AudioManager.STREAM_ALARM, v, 0)
+            } catch (e: Exception) { }
+            prefsOf(context).edit().remove(KEY_VOLUME).commit()
+        }
+
         /** SOS gardé sur le téléphone (processus tué, service pas encore relancé). */
         fun persistedRun(context: Context): SosCascade.Progress? =
             SosCascade.Progress.fromJson(prefsOf(context).getString(KEY_PROGRESS, null))
@@ -995,6 +1027,7 @@ class SosService : Service() {
 
         /** SOS gardé jamais repris : effacé, jamais rejoué (identifiant gardé), « interrompu » publié. */
         fun interruptPersisted(context: Context, runId: String): JSONObject {
+            restoreAlarmVolume(context, runId)
             persistedRun(context)?.takeIf { it.runId == runId }?.let { archiveInterrupted(context, it) }
             prefsOf(context).edit().remove(KEY_PROGRESS).putString(KEY_DONE, runId).remove(KEY_INTERRUPTED).commit()
             Log.w(TAG, "SOS gardé sans service : interrompu")
@@ -1004,6 +1037,7 @@ class SosService : Service() {
         /** Redémarrage du téléphone : aucun SOS n'y survit (ni service ni appel) ; l'écran le dira. */
         fun onBoot(context: Context) {
             val p = persistedRun(context) ?: return
+            restoreAlarmVolume(context, p.runId)
             archiveInterrupted(context, p)
             prefsOf(context).edit().remove(KEY_PROGRESS).putString(KEY_DONE, p.runId).putString(KEY_INTERRUPTED, p.runId).commit()
             Log.w(TAG, "SOS perdu au redémarrage : interrompu")

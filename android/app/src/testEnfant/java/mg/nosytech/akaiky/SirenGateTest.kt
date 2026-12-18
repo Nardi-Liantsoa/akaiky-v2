@@ -28,7 +28,7 @@ class SirenGateTest {
         // Raccroché, la cascade lit le journal puis appelle le suivant (quelques secondes) : pas de rafale.
         assertEquals(SirenGate.BETWEEN_CALLS_MS, SirenGate.wait(Line.IDLE, callPending = false, moreCalls = true, quietForMs = 0))
         assertEquals(SirenGate.BETWEEN_CALLS_MS - 3000, SirenGate.wait(Line.IDLE, callPending = false, moreCalls = true, quietForMs = 3000))
-        // La cascade attend vraiment (ligne occupée, journal lent) : la sirène revient.
+        // La cascade attend vraiment (journal d'appels lent à lire) : la sirène revient.
         assertEquals(0L, SirenGate.wait(Line.IDLE, callPending = false, moreCalls = true, quietForMs = SirenGate.BETWEEN_CALLS_MS))
         assertEquals(0L, SirenGate.wait(null, callPending = false, moreCalls = true, quietForMs = SirenGate.BETWEEN_CALLS_MS + 1))
     }
