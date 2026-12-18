@@ -88,6 +88,10 @@ export const ICONS = {
   // Page d'accueil publique (NAR-225) : choix de la langue, applications bloquées.
   // Page Mon compte (NAR-228) : notifications, sortie, nouveaux codes, suppression, appareils.
   bell: { shapes: [path('M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'), path('M10 20a2 2 0 0 0 4 0')] },
+  // Aucune alerte envoyée (retrait de la protection, NAR-348).
+  'bell-off': { shapes: [path('M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8'), path('M10 20a2 2 0 0 0 4 0'), path('M4 4l16 16')] },
+  // Ouvre un réglage d'Android (hors de l'app).
+  external: { shapes: [path('M8 16L17 7M9 7h8v8')] },
   logout: { shapes: [path('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4'), path('M10 16l-4-4 4-4M6 12h10')] },
   refresh: { shapes: [path('M20 11a8 8 0 0 0-14.5-4.5L4 8'), path('M4 4v4h4'), path('M4 13a8 8 0 0 0 14.5 4.5L20 16'), path('M20 20v-4h-4')] },
   trash: { shapes: [path('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')] },

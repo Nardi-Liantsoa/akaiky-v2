@@ -584,7 +584,7 @@ onBeforeUnmount(() => {
       </section>
       </template>
       <!-- Retrait de la protection (NAR-347) : au bas des deux vues, replié. -->
-      <RemoveProtection :state="state" @changed="state = $event" />
+      <RemoveProtection :state="state" :child-name="childName" @changed="state = $event" />
       </template>
     </div>
   </Teleport>

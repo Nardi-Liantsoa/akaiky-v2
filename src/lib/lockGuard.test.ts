@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProtectionState } from '../native/kiosk'
-import { androidRelease, canAskGuard, canConfigure, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons, unlockFlow, canRemove, removableItems, canRemoveAll, removeAfterPin, canUninstall } from './lockGuard'
+import { androidRelease, canAskGuard, canConfigure, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons, unlockFlow, canRemove, removableItems, canRemoveAll, removeAfterPin, canUninstall, removalView } from './lockGuard'
 
 const status = (over = {}) => ({ deviceOwner: true, armed: true, locked: true, guardEnabled: false, ...over })
 
@@ -266,5 +266,20 @@ describe('retrait de la protection (NAR-347)', () => {
     expect(canUninstall(on)).toBe(false)
     expect(canUninstall({ ...on, armed: false })).toBe(false)
     expect(canUninstall({ ...on, armed: false, admin: false })).toBe(true)
+  })
+
+  it('écran en étapes (NAR-348) : état de chaque protection et « N sur M retirées »', () => {
+    expect(removalView({ ...on, unlockedUntil: undefined })).toBeNull()
+    const v = removalView({ ...on, home: false, perms: { calls: true, sms: true, location: false, notifications: true } })!
+    expect(v.perms).toEqual([{ id: 'calls', on: true }, { id: 'sms', on: true }, { id: 'notifications', on: true }, { id: 'location', on: false }])
+    expect([v.pin, v.admin, v.guard, v.home, v.battery, v.permsOn]).toEqual([true, true, true, false, true, true])
+    expect([v.done, v.total]).toEqual([2, 9])
+    // Coque sans détail des permissions : une seule ligne ; Android 12 : pas de notifications.
+    const old = removalView({ ...on, permissions: false })!
+    expect(old.perms).toBeNull()
+    expect([old.permsOn, old.done, old.total]).toEqual([false, 1, 6])
+    expect(removalView({ ...on, perms: { calls: true, sms: true, location: true } })!.perms!.map((g) => g.id)).toEqual(['calls', 'sms', 'location'])
+    const all = removalView({ ...on, armed: false, admin: false, guard: false, home: false, battery: false, perms: { calls: false, sms: false } })!
+    expect([all.done, all.total]).toEqual([7, 7])
   })
 })

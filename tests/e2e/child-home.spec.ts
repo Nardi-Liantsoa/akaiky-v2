@@ -984,49 +984,101 @@ test('mode simple, sortie du parent, tout actif : carte compacte « Téléphone 
   await expect(page.locator('.protect')).toBeVisible()
 })
 
-test('retrait de la protection (NAR-347) : un par un avec sa conséquence, puis tout retirer et désinstaller', async ({ page }) => {
+test('retrait de la protection (NAR-347, écrans NAR-348) : étapes dans l’ordre, feuille « Tout retirer », fin en deux gestes', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: { ...STEPS_ALL, home: false, battery: false, removable: true, perms: { calls: true, sms: true, notifications: true, location: false } }
+  })
+  // Captures à la taille des maquettes (390 × 844).
+  if (SHOTS) await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('.setup-card').click()
+  await page.locator('.rp').getByRole('button', { name: /Retirer la protection/ }).click()
+  const scr = page.getByRole('dialog', { name: 'Retirer la protection' })
+  await expect(scr).toContainText('Sur le téléphone de Fy')
+  // Épinglage, administrateur, garde, 4 permissions, écran d'accueil, batterie : accueil et batterie retirés.
+  await expect(scr.locator('.rp-progress')).toHaveText('3 sur 9 retirées')
+  await expect(scr.locator('[data-remove="pin"]')).toContainText('À faire maintenant')
+  await expect(scr.locator('[data-remove="pin"]')).toContainText('Une fois retiré, Fy peut quitter Akaiky.')
+  await expect(scr).toContainText('Après l’étape 1')
+  // Administrateur et protection des réglages : grisés tant que l'épinglage tient.
+  await expect(scr.locator('[data-remove="admin"]').getByRole('button', { name: 'Retirer' })).toBeDisabled()
+  await expect(scr.locator('[data-remove="guard"]').getByRole('button', { name: 'Retirer' })).toBeDisabled()
+  await expect(scr.locator('[data-remove="permissions"]')).toContainText('3 sur 4 actives · mises à jour au retour')
+  await expect(scr.locator('[data-perm]')).toHaveText([/Appels\s*Active/, /SMS du SOS\s*Active/, /Notifications\s*Active/, /Position\s*Retirée/])
+  await expect(scr.locator('.rp-already')).toHaveText('Déjà retiré : écran d’accueil, batterie sans limite')
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/r1-liste.png` })
+    await scr.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await page.screenshot({ path: `${SHOTS}/r1-liste-bas.png` })
+    await scr.evaluate((el) => el.scrollTo(0, 0))
+  }
+  // « Tout retirer » : ce qui change, ce qui continue ; focus sur « Annuler », qui ne retire rien.
+  await scr.getByRole('button', { name: 'Tout retirer pour désinstaller' }).click()
+  const sheet = page.getByRole('alertdialog')
+  await expect(sheet).toContainText('Tout retirer ?')
+  await expect(sheet).toContainText('Fy pourra quitter Akaiky et le désinstaller.')
+  await expect(sheet.locator('.rp-effects').first().locator('li')).toHaveText([/Fy peut quitter Akaiky/, /L’app devient désinstallable/, /Les Réglages s’ouvrent/])
+  await expect(sheet).toContainText('Pas d’alerte de contournement')
+  await expect(sheet).toContainText('rendus à la désinstallation')
+  await expect(sheet.getByRole('button', { name: 'Annuler' })).toBeFocused()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/r2-tout-retirer.png` })
+  await sheet.getByRole('button', { name: 'Annuler' }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { removed?: string[] }).removed ?? [])).toEqual([])
+  // Un par un, dans l'ordre : épinglage, puis l'administrateur se débloque.
+  await scr.locator('[data-remove="pin"]').getByRole('button', { name: 'Retirer' }).click()
+  await expect(sheet).toContainText('Retirer « Épinglage de l’app » ?')
+  await expect(sheet.getByRole('button', { name: 'Annuler' })).toBeFocused()
+  await sheet.getByRole('button', { name: 'Retirer' }).click()
+  await expect(scr.locator('[data-remove="pin"]')).toContainText('Retirée')
+  await expect(scr.locator('.rp-progress')).toHaveText('4 sur 9 retirées')
+  await scr.locator('[data-remove="admin"]').getByRole('button', { name: 'Retirer' }).click()
+  await expect(sheet).toContainText('L’app devient désinstallable.')
+  await sheet.getByRole('button', { name: 'Retirer' }).click()
+  await expect(scr.locator('[data-remove="admin"]')).toContainText('Retirée')
+  // Réglage d'Android : ouvert directement, sans confirmation.
+  await scr.getByRole('button', { name: 'Ouvrir « Permissions » dans Android' }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { removed?: string[] }).removed)).toEqual(['pin', 'admin', 'permissions'])
+  await scr.getByRole('button', { name: 'Tout retirer pour désinstaller' }).click()
+  await expect(sheet.locator('.rp-effects').first().locator('li')).toHaveText([/Les Réglages s’ouvrent/])
+  await sheet.getByRole('button', { name: 'Tout retirer' }).click()
+  const done = page.getByRole('dialog', { name: 'Protection retirée' })
+  await expect(done).toContainText('Encore deux gestes pour libérer ce téléphone.')
+  await expect(done).toContainText('Retirer le téléphone de Fy')
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/r3-retiree.png` })
+  expect(await page.evaluate(() => (window as unknown as { removed?: string[] }).removed)).toEqual(['pin', 'admin', 'permissions', 'all'])
+  await done.getByRole('button', { name: 'Désinstaller Akaiky' }).click()
+  expect(await page.evaluate(() => (window as unknown as { uninstalls?: number }).uninstalls)).toBe(1)
+  for (const h of await heights(page, '.rp-done button')) expect(h).toBeGreaterThanOrEqual(44)
+  await done.getByRole('button', { name: 'Garder Akaiky sans protection' }).click()
+  await expect(done).toHaveCount(0)
+  await expect(scr).toHaveCount(0)
+  await expect(page.locator('.protect')).toBeVisible()
+})
+
+test('retrait de la protection : le bouton retour d’Android referme la feuille, puis l’écran', async ({ page }) => {
   await openChild(page, {
     kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
     screening: { available: true, held: true },
     protection: { ...STEPS_ALL, removable: true }
   })
   await page.locator('.setup-card').click()
-  const rp = page.locator('.rp')
-  await expect(rp.locator('.rp-list')).toHaveCount(0)
-  await rp.getByRole('button', { name: /Retirer la protection/ }).click()
-  // Épinglé : administrateur et protection des réglages viennent après l'épinglage.
-  await expect(rp.locator('[data-remove]')).toHaveCount(4)
-  await expect(rp.locator('[data-remove="admin"]')).toHaveCount(0)
-  await expect(rp).toContainText('Retire d’abord l’épinglage')
-  await expect(rp.locator('[data-remove="home"]')).toContainText('À faire dans Android')
-  if (SHOTS) await rp.screenshot({ path: `${SHOTS}/r1-liste.png` })
-  // Un par un : confirmation qui dit la conséquence, focus sur « Annuler », qui ne retire rien.
-  await rp.locator('[data-remove="pin"]').getByRole('button', { name: 'Retirer' }).click()
-  const box = page.getByRole('alertdialog')
-  await expect(box).toContainText('Retirer « Épinglage de l’app » ?')
-  await expect(box.getByRole('button', { name: 'Annuler' })).toBeFocused()
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/r2-confirmer.png` })
-  await box.getByRole('button', { name: 'Annuler' }).click()
+  await page.locator('.rp').getByRole('button', { name: /Retirer la protection/ }).click()
+  const scr = page.getByRole('dialog', { name: 'Retirer la protection' })
+  // Coque sans détail des permissions : une ligne « Actives », sans groupes.
+  await expect(scr.locator('[data-remove="permissions"]')).toContainText('Actives · mises à jour au retour')
+  await expect(scr.locator('[data-perm]')).toHaveCount(0)
+  await expect(scr.locator('[data-remove="home"]')).toBeVisible()
+  for (const h of await heights(page, '.rp-screen button')) expect(h).toBeGreaterThanOrEqual(44)
+  await scr.getByRole('button', { name: 'Tout retirer pour désinstaller' }).click()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(scr).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(scr).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { removed?: string[] }).removed ?? [])).toEqual([])
-  await rp.locator('[data-remove="pin"]').getByRole('button', { name: 'Retirer' }).click()
-  await box.getByRole('button', { name: 'Retirer' }).click()
-  await expect(rp.locator('[data-remove="pin"]')).toHaveCount(0)
-  await expect(rp.locator('[data-remove="admin"]')).toContainText('Akaiky peut être désinstallée sans prévenir.')
-  await rp.locator('[data-remove="admin"]').getByRole('button', { name: 'Retirer' }).click()
-  await box.getByRole('button', { name: 'Retirer' }).click()
-  await expect(rp.locator('[data-remove="admin"]')).toHaveCount(0)
-  // Tout retirer : confirmation, puis « Protection retirée » et la désinstallation.
-  await rp.getByRole('button', { name: /Tout retirer pour désinstaller/ }).click()
-  await expect(box).toContainText('Tout retirer ?')
-  await box.getByRole('button', { name: 'Retirer' }).click()
-  const done = page.getByRole('dialog', { name: 'Protection retirée' })
-  await expect(done).toContainText('Tu peux désinstaller Akaiky')
-  await expect(done).toContainText('retirez ce téléphone dans l’app parent')
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/r3-retiree.png` })
-  expect(await page.evaluate(() => (window as unknown as { removed?: string[] }).removed)).toEqual(['pin', 'admin', 'all'])
-  await done.getByRole('button', { name: /Désinstaller Akaiky/ }).click()
-  expect(await page.evaluate(() => (window as unknown as { uninstalls?: number }).uninstalls)).toBe(1)
-  for (const h of await heights(page, '.rp-box button')) expect(h).toBeGreaterThanOrEqual(44)
 })
 
 test('retrait de la protection : absent d’une coque antérieure', async ({ page }) => {
