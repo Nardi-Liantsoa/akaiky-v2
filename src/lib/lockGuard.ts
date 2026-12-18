@@ -291,3 +291,33 @@ export function removeAfterPin(p: ProtectionState | null | undefined): boolean {
 export function canUninstall(p: ProtectionState | null | undefined): boolean {
   return canRemove(p) && !p!.armed && !p!.admin
 }
+
+/** Ce que l'écran « Retirer la protection » montre (NAR-348) : protections et leur état réel. */
+export interface RemovalView {
+  // Étape 1 (épinglage) et étape 2 (administrateur, protection des réglages) : encore actives ?
+  pin: boolean
+  admin: boolean
+  guard: boolean
+  // Permissions par groupe, dans l'ordre de la maquette ; coque sans détail (`perms` absent) : null.
+  perms: Array<{ id: PermGroup, on: boolean }> | null
+  // Au moins une permission encore accordée (détail ou, coque antérieure, le résumé `permissions`).
+  permsOn: boolean
+  home: boolean
+  battery: boolean
+  // « N sur M retirées » : épinglage, administrateur, garde, chaque groupe de permissions (ou un seul sans
+  // détail), écran d'accueil, batterie.
+  done: number
+  total: number
+}
+
+export function removalView(p: ProtectionState | null | undefined): RemovalView | null {
+  if (!canRemove(p)) return null
+  const order: PermGroup[] = ['calls', 'sms', 'notifications', 'location']
+  const perms = p!.perms ? order.filter((g) => p!.perms![g] !== undefined).map((id) => ({ id, on: !!p!.perms![id] })) : null
+  const permsOn = perms ? perms.some((g) => g.on) : !!p!.permissions
+  const flags = [!!p!.armed, !!p!.admin, !!p!.guard, ...(perms ? perms.map((g) => g.on) : [permsOn]), !!p!.home, !!p!.battery]
+  return {
+    pin: !!p!.armed, admin: !!p!.admin, guard: !!p!.guard, perms, permsOn, home: !!p!.home, battery: !!p!.battery,
+    done: flags.filter((on) => !on).length, total: flags.length
+  }
+}

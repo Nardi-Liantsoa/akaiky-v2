@@ -860,6 +860,17 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   qu'il est installé ; le retirer reste un geste du parent dans son app, « Son téléphone ») : après la désinstallation, la
   veille de présence (NAR-316) dira « ne répond plus » tant qu'il n'est pas retiré, ce que l'écran annonce. Mode complet :
   « Libérer » (inchangé). Coque antérieure : carte absente. Nouvelle coque enfant, puis OTA enfant.
+  **Écrans refaits (NAR-348, 18/12/2026, maquettes S1 à S3 validées par l'utilisateur)** : la carte ouvre un écran plein
+  « Retirer la protection · Sur le téléphone de Fy » (retour, barre « N sur M retirées » : épinglage, administrateur, garde,
+  chaque groupe de permissions, écran d'accueil, batterie ; `removalView` de `lockGuard.ts`). Étape 1 l'épinglage, étape 2
+  « Après l'étape 1 » administrateur et protection des réglages (boutons grisés tant que l'épinglage tient) ; « À tout moment,
+  dans Android » : permissions groupe par groupe (« 3 sur 4 actives · mises à jour au retour », coque sans `perms` : une ligne),
+  écran d'accueil et batterie s'ils sont actifs, « Ouvrir ↗ » sans confirmation (une page d'Android, rien n'est retiré par
+  l'app), état relu au retour ; « Déjà retiré : … » pour l'accueil et la batterie. Confirmations en feuille du bas (focus sur
+  « Annuler ») : « Tout retirer ? » dit ce qui change maintenant (seulement ce qui est encore actif), ce qui continue (appels et
+  SOS, pas d'alerte) et ce qui est rendu à la désinstallation. Fin : « Encore deux gestes » (1. Désinstaller Akaiky, 2. Retirer le
+  téléphone de Fy dans l'app parent), « Choisir un autre écran d'accueil », « Garder Akaiky sans protection ». Écran, feuille et
+  fin dans `useSheetStack` (retour d'Android, Échap). OTA enfant (aucun natif).
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
