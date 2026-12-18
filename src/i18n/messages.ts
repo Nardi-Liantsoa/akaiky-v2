@@ -985,6 +985,7 @@ const fr = {
       fold: 'Replier',
       unfold: 'Voir',
       steps: {
+        unlock: { title: 'Débloquer Android', hint: 'Android 13+ · une seule fois', text: 'Android bloque certains réglages des applis installées hors Play Store. Akaiky ouvre la bonne page : il ne reste qu’un menu à toucher.' },
         home: { title: 'Écran d’accueil par défaut', hint: 'Akaiky remplace l’accueil', text: 'Akaiky devient l’écran d’accueil : le bouton Accueil ramène toujours ici.' },
         guard: { title: 'Protection des réglages', hint: 'Accessibilité · referme les réglages', text: 'Akaiky utilise l’accessibilité pour refermer les réglages du téléphone si l’enfant les ouvre.' },
         restricted: { title: 'Paramètres restreints', hint: 'Android 13+ · débloque la protection des réglages', text: 'Depuis Android 13, l’accessibilité est bloquée pour les applis installées hors Play Store, tant qu’un adulte ne l’autorise pas.' },
@@ -995,7 +996,9 @@ const fr = {
       },
       guardText13: 'Android 13+ bloque d’abord cette protection. Une petite manip en 3 temps la débloque.',
       restrictedDone: 'Android 13+ · autorisés',
+      unlockDone: 'Android 13+ · débloqué',
       actions: {
+        unlock: 'Débloquer Android',
         home: 'Choisir l’écran d’accueil',
         guard: 'Ouvrir l’accessibilité',
         restricted: 'Ouvrir les infos de l’appli',
@@ -1005,6 +1008,7 @@ const fr = {
         battery: 'Autoriser'
       },
       howTo: {
+        unlock: ['Touche « Débloquer Android ». Android affiche « Paramètre restreint » : touche OK.', 'La page de l’appli s’ouvre : ⋮ en haut à droite › « Autoriser les paramètres restreints », puis le code du téléphone.', 'Reviens ici : c’est fini.'],
         home: ['Touche « Choisir l’écran d’accueil ».', 'Choisis « Akaiky Enfant » dans la liste.', 'Si Android demande, touche « Toujours » ou « Définir par défaut ».'],
         guard: ['Touche « Ouvrir l’accessibilité ».', 'Va dans « Applis installées » (ou « Services téléchargés »), puis touche Akaiky.', 'Active l’interrupteur, puis touche « Autoriser ». Reviens ici : c’est fini.'],
         admin: ['Touche « Ouvrir les réglages ».', 'Lis le message, puis touche « Activer cette application d’administration ».', 'Reviens ici : la case se coche toute seule.'],
@@ -1058,6 +1062,13 @@ const fr = {
       phoneSettings: 'Réglages du téléphone',
       // « Tout configurer » en un bouton (NAR-335, maquettes du 17/12/2026).
       quick: {
+        unlockTitle: '1. Débloquer Android',
+        unlockTodo: 'À faire d’abord · un menu à toucher',
+        unlockDone: 'Fait · Android débloqué',
+        unlockVisited: 'Page ouverte · « Tout configurer » le confirmera',
+        unlockAgain: 'Rouvrir la page de l’appli',
+        guardLocked: 'Refusée · « Autoriser les paramètres restreints » pas encore touché',
+        unlockHint: '⋮ en haut à droite › « Autoriser les paramètres restreints » › code du téléphone',
         guardTitle: '1. Protection des réglages',
         guardDone: 'Faite à la main · 3 temps',
         guardTodo: 'À faire d’abord, à la main · 3 temps',
@@ -1066,11 +1077,11 @@ const fr = {
         restSub: (n: number, min: number) => (n === 0 ? 'Déjà fait' : `${n} réglage${n > 1 ? 's' : ''} · environ ${min} minute${min > 1 ? 's' : ''}`),
         listTitle: (n: number) => `${n} fenêtre${n > 1 ? 's' : ''} Android ${n > 1 ? 'vont' : 'va'} s’ouvrir`,
         listHint: 'Dans chacune, touchez seulement ce bouton :',
-        items: { home: 'Écran d’accueil', admin: 'Administrateur', perms: 'Appels, SMS, notifications', location: 'Position', filter: 'Filtrage des appels', battery: 'Batterie' },
+        items: { guard: 'Protection des réglages', home: 'Écran d’accueil', admin: 'Administrateur', perms: 'Appels, SMS, notifications', location: 'Position', filter: 'Filtrage des appels', battery: 'Batterie' },
         permsOld: 'Appels et SMS',
-        chips: { home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Toujours autoriser', filter: 'Définir par défaut', battery: 'Autoriser' },
+        chips: { guard: 'Activer', home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Toujours autoriser', filter: 'Définir par défaut', battery: 'Autoriser' },
         buttons: {
-          home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Autoriser', location29: 'Seulement si l’appli est en cours d’utilisation',
+          guardApp: 'Akaiky Enfant', guardAllow: 'Autoriser', home: 'Akaiky', admin: 'Activer', perms: 'Autoriser', location: 'Autoriser', location29: 'Seulement si l’appli est en cours d’utilisation',
           location30: 'Lorsque l’appli est utilisée', background: 'Toujours autoriser', screening: 'Définir par défaut',
           redirection: 'Définir par défaut', battery: 'Autoriser', batteryList: 'Ne pas optimiser', setDefault: 'Définir par défaut', back: 'Retour'
         },
@@ -1087,8 +1098,9 @@ const fr = {
         summaryTitle: (done: number, total: number) => `${done} réglage${done > 1 ? 's' : ''} sur ${total} fait${done > 1 ? 's' : ''}`,
         summaryRefused: (n: number) => (n === 1 ? 'Un réglage a été refusé. Le reste continue de marcher.' : `${n} réglages ont été refusés. Le reste continue de marcher.`),
         summaryAll: 'Tous les réglages sont faits.',
-        ok: { home: 'Akaiky', admin: 'Activé', perms: 'Autorisés', location: 'Toujours autorisée', filter: 'Autorisé', battery: 'Sans restriction' },
+        ok: { guard: 'Active', home: 'Akaiky', admin: 'Activé', perms: 'Autorisés', location: 'Toujours autorisée', filter: 'Autorisé', battery: 'Sans restriction' },
         refused: {
+          guard: 'Refusée · l’enfant peut ouvrir les réglages',
           home: 'Refusé · le bouton Accueil quitte Akaiky',
           admin: 'Refusé · l’app se désinstalle d’un geste',
           perms: 'Refusées · appels et SMS du SOS bloqués',
@@ -2601,6 +2613,7 @@ const mg: Messages = {
       fold: 'Aforony',
       unfold: 'Jereo',
       steps: {
+        unlock: { title: 'Sokafy ny Android', hint: 'Android 13+ · indray mandeha monja', text: 'Manakana fikirana sasany ho an’ny app tsy avy amin’ny Play Store i Android. Sokafan’i Akaiky ny pejy mety : menu iray sisa no tsindriana.' },
         home: { title: 'Efijery fandraisana', hint: 'Akaiky no soloin’ny fandraisana', text: 'Akaiky no lasa efijery fandraisana : mamerina eto foana ny bokotra Fandraisana.' },
         guard: { title: 'Fiarovana ny fikirana', hint: 'Accessibilité · manakatona ny fikirana', text: 'Mampiasa ny accessibilité i Akaiky hanakatonana ny fikirana raha sokafan’ny ankizy.' },
         restricted: { title: 'Fikirana voafetra', hint: 'Android 13+ · manokatra ny fiarovana ny fikirana', text: 'Hatramin’ny Android 13, voasakana ny accessibilité ho an’ny app tsy avy amin’ny Play Store, raha tsy avelan’olon-dehibe.' },
@@ -2611,7 +2624,9 @@ const mg: Messages = {
       },
       guardText13: 'Sakanan’ny Android 13+ aloha ity fiarovana ity. Fomba kely misy fotoana 3 no manokatra azy.',
       restrictedDone: 'Android 13+ · navela',
+      unlockDone: 'Android 13+ · voasokatra',
       actions: {
+        unlock: 'Sokafy ny Android',
         home: 'Safidio ny efijery fandraisana',
         guard: 'Sokafy ny accessibilité',
         restricted: 'Sokafy ny momba ny app',
@@ -2621,6 +2636,7 @@ const mg: Messages = {
         battery: 'Avelao'
       },
       howTo: {
+        unlock: ['Tsindrio « Sokafy ny Android ». Mampiseho « Paramètre restreint » i Android : tsindrio OK.', 'Misokatra ny pejin’ny app : ⋮ ambony ankavanana › « Autoriser les paramètres restreints », avy eo ny kaodin’ny finday.', 'Miverena eto : vita.'],
         home: ['Tsindrio « Safidio ny efijery fandraisana ».', 'Safidio ny « Akaiky Enfant » ao amin’ny lisitra.', 'Raha manontany i Android, tsindrio « Toujours » na « Définir par défaut ».'],
         guard: ['Tsindrio « Sokafy ny accessibilité ».', 'Mandehana any amin’ny « Applis installées » (na « Services téléchargés »), avy eo tsindrio Akaiky.', 'Alefaso ny bokotra, avy eo tsindrio « Autoriser ». Miverena eto : vita.'],
         admin: ['Tsindrio « Sokafy ny fikirana ».', 'Vakio ny hafatra, avy eo tsindrio « Activer cette application d’administration ».', 'Miverena eto : voamarika ho azy ny boaty.'],
@@ -2673,6 +2689,13 @@ const mg: Messages = {
       compactAll: 'Mandeha daholo',
       phoneSettings: 'Fikirana ny finday',
       quick: {
+        unlockTitle: '1. Sokafy ny Android',
+        unlockTodo: 'Ataovy aloha · menu iray tsindriana',
+        unlockDone: 'Vita · voasokatra ny Android',
+        unlockVisited: 'Nisokatra ny pejy · « Amboary daholo » no hanamarina',
+        unlockAgain: 'Sokafy indray ny pejin’ny app',
+        guardLocked: 'Nolavina · mbola tsy voatsindry « Autoriser les paramètres restreints »',
+        unlockHint: '⋮ ambony ankavanana › « Autoriser les paramètres restreints » › kaodin’ny finday',
         guardTitle: '1. Fiarovana ny fikirana',
         guardDone: 'Natao tanana · in-3',
         guardTodo: 'Ataovy tanana aloha · in-3',
@@ -2681,11 +2704,11 @@ const mg: Messages = {
         restSub: (n: number, min: number) => (n === 0 ? 'Vita sahady' : `Fikirana ${n} · eo amin’ny ${min} minitra eo`),
         listTitle: (n: number) => `Varavarankely Android ${n} no hisokatra`,
         listHint: 'Amin’ny tsirairay, ity bokotra ity ihany no tsindrio :',
-        items: { home: 'Efijery fandraisana', admin: 'Mpitantana', perms: 'Antso, SMS, fampahafantarana', location: 'Toerana', filter: 'Fanivanana antso', battery: 'Bateria' },
+        items: { guard: 'Fiarovana ny fikirana', home: 'Efijery fandraisana', admin: 'Mpitantana', perms: 'Antso, SMS, fampahafantarana', location: 'Toerana', filter: 'Fanivanana antso', battery: 'Bateria' },
         permsOld: 'Antso sy SMS',
-        chips: { home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela foana', filter: 'Ataovy ho fototra', battery: 'Avela' },
+        chips: { guard: 'Alefa', home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela foana', filter: 'Ataovy ho fototra', battery: 'Avela' },
         buttons: {
-          home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Rehefa ampiasaina ny app ihany',
+          guardApp: 'Akaiky Enfant', guardAllow: 'Avela', home: 'Akaiky', admin: 'Alefa', perms: 'Avela', location: 'Avela', location29: 'Rehefa ampiasaina ny app ihany',
           location30: 'Rehefa ampiasaina ny app', background: 'Avela foana', screening: 'Ataovy ho fototra',
           redirection: 'Ataovy ho fototra', battery: 'Avela', batteryList: 'Aza hatsaraina', setDefault: 'Ataovy ho fototra', back: 'Hiverina'
         },
@@ -2702,8 +2725,9 @@ const mg: Messages = {
         summaryTitle: (done: number, total: number) => `Fikirana ${done} amin’ny ${total} no vita`,
         summaryRefused: (n: number) => (n === 1 ? 'Nisy fikirana iray nolavina. Mbola mandeha ny ambiny.' : `Fikirana ${n} no nolavina. Mbola mandeha ny ambiny.`),
         summaryAll: 'Vita daholo ny fikirana.',
-        ok: { home: 'Akaiky', admin: 'Mandeha', perms: 'Navela', location: 'Navela foana', filter: 'Navela', battery: 'Tsy voafetra' },
+        ok: { guard: 'Mandeha', home: 'Akaiky', admin: 'Mandeha', perms: 'Navela', location: 'Navela foana', filter: 'Navela', battery: 'Tsy voafetra' },
         refused: {
+          guard: 'Nolavina · afaka manokatra ny fikirana ny ankizy',
           home: 'Nolavina · ny bokotra Fandraisana dia mivoaka amin’i Akaiky',
           admin: 'Nolavina · azo esorina mora foana ny app',
           perms: 'Nolavina · voasakana ny antso sy SMS amin’ny SOS',
@@ -4184,6 +4208,7 @@ const en: Messages = {
       fold: 'Collapse',
       unfold: 'Show',
       steps: {
+        unlock: { title: 'Unlock Android', hint: 'Android 13+ · only once', text: 'Android blocks some settings for apps installed outside the Play Store. Akaiky opens the right page: only one menu is left to tap.' },
         home: { title: 'Default home screen', hint: 'Akaiky replaces the home screen', text: 'Akaiky becomes the home screen: the Home button always comes back here.' },
         guard: { title: 'Settings protection', hint: 'Accessibility · closes settings', text: 'Akaiky uses accessibility to close the phone settings if the child opens them.' },
         restricted: { title: 'Restricted settings', hint: 'Android 13+ · unlocks settings protection', text: 'Since Android 13, accessibility is blocked for apps installed outside the Play Store until an adult allows it.' },
@@ -4194,7 +4219,9 @@ const en: Messages = {
       },
       guardText13: 'Android 13+ blocks this protection at first. A short 3-part trick unlocks it.',
       restrictedDone: 'Android 13+ · allowed',
+      unlockDone: 'Android 13+ · unlocked',
       actions: {
+        unlock: 'Unlock Android',
         home: 'Choose the home screen',
         guard: 'Open accessibility',
         restricted: 'Open app info',
@@ -4204,6 +4231,7 @@ const en: Messages = {
         battery: 'Allow'
       },
       howTo: {
+        unlock: ['Tap “Unlock Android”. Android shows “Restricted setting”: tap OK.', 'The app page opens: ⋮ at the top right › “Allow restricted settings”, then the phone’s code.', 'Come back here: done.'],
         home: ['Tap “Choose the home screen”.', 'Pick “Akaiky Enfant” in the list.', 'If Android asks, tap “Always” or “Set as default”.'],
         guard: ['Tap “Open accessibility”.', 'Go to “Installed apps” (or “Downloaded services”), then tap Akaiky.', 'Turn the switch on, then tap “Allow”. Come back here: done.'],
         admin: ['Tap “Open settings”.', 'Read the message, then tap “Activate this device admin app”.', 'Come back here: the box ticks itself.'],
@@ -4256,6 +4284,13 @@ const en: Messages = {
       compactAll: 'Everything is on',
       phoneSettings: 'Phone settings',
       quick: {
+        unlockTitle: '1. Unlock Android',
+        unlockTodo: 'Do this first · one menu to tap',
+        unlockDone: 'Done · Android unlocked',
+        unlockVisited: 'Page opened · “Set up everything” will confirm',
+        unlockAgain: 'Reopen the app page',
+        guardLocked: 'Refused · “Allow restricted settings” not tapped yet',
+        unlockHint: '⋮ at the top right › “Allow restricted settings” › phone’s code',
         guardTitle: '1. Settings protection',
         guardDone: 'Done by hand · 3 steps',
         guardTodo: 'Do this first, by hand · 3 steps',
@@ -4264,11 +4299,11 @@ const en: Messages = {
         restSub: (n: number, min: number) => (n === 0 ? 'Already done' : `${n} setting${n > 1 ? 's' : ''} · about ${min} minute${min > 1 ? 's' : ''}`),
         listTitle: (n: number) => `${n} Android window${n > 1 ? 's' : ''} will open`,
         listHint: 'In each one, tap only this button:',
-        items: { home: 'Home screen', admin: 'Administrator', perms: 'Calls, SMS, notifications', location: 'Location', filter: 'Call filtering', battery: 'Battery' },
+        items: { guard: 'Settings protection', home: 'Home screen', admin: 'Administrator', perms: 'Calls, SMS, notifications', location: 'Location', filter: 'Call filtering', battery: 'Battery' },
         permsOld: 'Calls and SMS',
-        chips: { home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow all the time', filter: 'Set as default', battery: 'Allow' },
+        chips: { guard: 'Turn on', home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow all the time', filter: 'Set as default', battery: 'Allow' },
         buttons: {
-          home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow', location29: 'Allow only while using the app',
+          guardApp: 'Akaiky Enfant', guardAllow: 'Allow', home: 'Akaiky', admin: 'Activate', perms: 'Allow', location: 'Allow', location29: 'Allow only while using the app',
           location30: 'While using the app', background: 'Allow all the time', screening: 'Set as default',
           redirection: 'Set as default', battery: 'Allow', batteryList: 'Don’t optimize', setDefault: 'Set as default', back: 'Back'
         },
@@ -4285,8 +4320,9 @@ const en: Messages = {
         summaryTitle: (done: number, total: number) => `${done} of ${total} settings done`,
         summaryRefused: (n: number) => (n === 1 ? 'One setting was refused. Everything else still works.' : `${n} settings were refused. Everything else still works.`),
         summaryAll: 'All settings are done.',
-        ok: { home: 'Akaiky', admin: 'Activated', perms: 'Allowed', location: 'Allowed all the time', filter: 'Allowed', battery: 'Unrestricted' },
+        ok: { guard: 'On', home: 'Akaiky', admin: 'Activated', perms: 'Allowed', location: 'Allowed all the time', filter: 'Allowed', battery: 'Unrestricted' },
         refused: {
+          guard: 'Refused · the child can open settings',
           home: 'Refused · the Home button leaves Akaiky',
           admin: 'Refused · the app can be uninstalled in one tap',
           perms: 'Refused · SOS calls and SMS are blocked',

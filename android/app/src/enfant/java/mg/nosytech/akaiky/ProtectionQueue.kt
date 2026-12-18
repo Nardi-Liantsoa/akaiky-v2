@@ -2,19 +2,21 @@ package mg.nosytech.akaiky
 
 /**
  * « Tout configurer » (NAR-335) : enchaînement des fenêtres Android de l'assistant du mode simple,
- * une fois la protection des réglages faite à la main. Règle pure (testée sur la JVM) : quels réglages,
+ * une fois Android débloqué (paramètres restreints levés sur 13+, NAR-344 ; avant : garde faite à la main). Règle pure (testée sur la JVM) : quels réglages,
  * dans quel ordre, lesquels sont faits, et quelle fenêtre ouvrir ensuite. Le plugin ne fait qu'ouvrir
  * la fenêtre nommée et relire l'état au retour.
  *
- * Réglages, dans l'ordre : `home` (écran d'accueil), `admin` (administrateur), `perms` (appels, SMS,
+ * Réglages, dans l'ordre : `guard` (protection des réglages, service d'accessibilité, NAR-344), `home` (écran d'accueil), `admin` (administrateur), `perms` (appels, SMS,
  * notifications sur 13+, appels sortants sur 8–9), `location` (position, puis « toujours » sur 10+),
  * `filter` (rôles de filtrage et de redirection des appels, 10+ seulement), `battery`.
  * Chaque fenêtre n'est ouverte qu'une fois par passage : un refus passe au réglage suivant.
  */
 object ProtectionQueue {
-    val ORDER = listOf("home", "admin", "perms", "location", "filter", "battery")
+    val ORDER = listOf("guard", "home", "admin", "perms", "location", "filter", "battery")
 
     data class State(
+        // Garde (service d'accessibilité) en marche.
+        val guard: Boolean,
         val home: Boolean,
         val admin: Boolean,
         // Appels, SMS (et notifications sur 13+, appels sortants sur 8–9) accordés.
@@ -33,6 +35,7 @@ object ProtectionQueue {
     fun items(s: State): List<String> = ORDER.filter { it != "filter" || s.screeningAvailable || s.redirectionAvailable }
 
     fun done(item: String, s: State): Boolean = when (item) {
+        "guard" -> s.guard
         "home" -> s.home
         "admin" -> s.admin
         "perms" -> s.perms
@@ -54,6 +57,7 @@ object ProtectionQueue {
     fun nextAction(item: String, s: State, asked: Set<String>): String? {
         fun once(action: String, needed: Boolean) = if (needed && action !in asked) action else null
         return when (item) {
+            "guard" -> once("guard", !s.guard)
             "home" -> once("home", !s.home)
             "admin" -> once("admin", !s.admin)
             "perms" -> once("perms", !s.perms)
@@ -66,7 +70,7 @@ object ProtectionQueue {
     }
 
     /** Fenêtres que la file peut ouvrir (noms d'action), pour relire celles déjà ouvertes avant un relancement. */
-    val ACTIONS = setOf("home", "admin", "perms", "location", "background", "screening", "redirection", "battery", "backgroundPage")
+    val ACTIONS = setOf("guard", "home", "admin", "perms", "location", "background", "screening", "redirection", "battery", "backgroundPage")
 
     fun parseAsked(raw: String?): Set<String> = raw?.split(",")?.filter { it in ACTIONS }?.toSet() ?: emptySet()
     fun formatAsked(asked: Set<String>): String = asked.filter { it in ACTIONS }.joinToString(",")

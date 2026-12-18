@@ -19,6 +19,8 @@ interface Scenario {
   screening: { available: boolean, held: boolean, redirectionAvailable?: boolean, redirectionHeld?: boolean }
   // « Tout configurer » (NAR-335) : un passage par appel, dans l'ordre ; `after` fusionné dans l'état des étapes.
   configure?: { items: { id: string, done: boolean }[], touches: number, after: Record<string, unknown>, screening?: Scenario['screening'] }[]
+  // « Débloquer Android » (NAR-344) : état fusionné au retour de l'étape `unlock`.
+  unlockAfter?: Record<string, unknown>
   // Applications lançables et autorisées (rangée d'icônes, NAR-238).
   apps?: { package: string, label: string }[]
   // État du service SOS une fois lancé (NAR-239) ; avant le lancement : aucun SOS.
@@ -79,13 +81,20 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
           case 'AkaikyKiosk.bringToFront': return { brought: false }
           case 'AkaikyKiosk.protection': return { ...s.kiosk, ...s.protection }
           // Réglage ouvert puis refermé sans rien changer : état relu tel quel.
-          case 'AkaikyKiosk.openProtectionStep': return { ...s.kiosk, ...s.protection }
+          case 'AkaikyKiosk.openProtectionStep': {
+            ;((window as unknown as { steps?: unknown[] }).steps ??= []).push(o)
+            if ((o as { step?: string }).step === 'unlock' && s.unlockAfter) s.protection = { ...s.protection, ...s.unlockAfter }
+            return { ...s.kiosk, ...s.protection }
+          }
           case 'AkaikyKiosk.configureAll': {
             const calls = ((window as unknown as { configureCalls?: unknown[] }).configureCalls ??= [])
             calls.push(o)
             const run = s.configure?.shift()
             if (!run) throw new Error('unexpected configureAll')
-            if (!s.protection?.guard) throw new Error('guard')
+            // Comme le natif : avec la garde dans la file (NAR-344), Android débloqué (13+) ; sinon, la garde active.
+            if ((o as { guard?: boolean }).guard) {
+              if ((s.protection?.sdk as number) >= 33 && !['visited', 'allowed'].includes(s.protection?.restrictedState as string)) throw new Error('restricted')
+            } else if (!s.protection?.guard) throw new Error('guard')
             // Comme le natif : reprise et « Refaire » gardent l'heure de départ et cumulent les touchers.
             const opts = o as unknown as { resume?: boolean, startedAt?: number, touches?: number }
             const kept = opts.resume ? s.protection.configureRun as { startedAt: number, touches: number } | undefined : opts.startedAt ? { startedAt: opts.startedAt, touches: opts.touches ?? 0 } : undefined
@@ -812,6 +821,104 @@ test('« Tout configurer » : protection des réglages à faire d’abord ; éta
   await expect(sheet.getByRole('button', { name: 'Épingler maintenant' })).toBeVisible()
   await sheet.getByRole('button', { name: 'Tout configurer d’un coup' }).click()
   await expect(sheet.locator('.q-card').first()).toBeVisible()
+})
+
+// « Débloquer Android » (NAR-344) : coque qui ouvre la boîte puis Infos de l'appli, garde dans la file.
+const UNLOCK = { ...QUICK, guard: false, restricted: false, restrictedState: 'blocked', queueGuard: true }
+const ITEMS_G = ['guard', ...ITEMS]
+
+test('« Débloquer Android » : un bouton, puis « Tout configurer » enchaîne la garde et le reste ; épinglé', async ({ page }) => {
+  await openChild(page, {
+    kiosk: PARTIAL,
+    screening: ROLES_OFF,
+    protection: UNLOCK,
+    // L'app ne lit pas l'opération d'Android : page de l'app ouverte après la boîte = `visited`.
+    unlockAfter: { restrictedState: 'visited' },
+    pinned: true,
+    configure: [{ items: ITEMS_G.map((id) => ({ id, done: true })), touches: 15, after: { ...ALL_DONE, guard: true, restricted: true }, screening: ROLES_ON }]
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await expect(sheet.locator('[data-step="unlock"]')).toContainText('1. Débloquer Android')
+  await expect(sheet).toContainText('À faire d’abord · un menu à toucher')
+  await expect(sheet.locator('.q-unlock-hint')).toHaveText('⋮ en haut à droite › « Autoriser les paramètres restreints » › code du téléphone')
+  // Plus de manip en 3 temps : ni « 3 temps » ni bouton vers l'étape par étape pour la garde.
+  await expect(sheet).not.toContainText('3 temps')
+  await expect(sheet.locator('.q-list li')).toHaveCount(7)
+  await expect(sheet.locator('.q-list li').first()).toHaveAttribute('data-item', 'guard')
+  await expect(sheet.locator('.q-list li[data-item="guard"]')).toContainText('Protection des réglages')
+  await expect(sheet.getByRole('button', { name: 'Tout configurer' })).toBeDisabled()
+  for (const h of await heights(page, '.protect .q-unlock')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/u1-debloquer.png`, fullPage: true })
+  await sheet.getByRole('button', { name: 'Débloquer Android' }).click()
+  await expect(sheet).toContainText('Page ouverte · « Tout configurer » le confirmera')
+  await expect(sheet.getByRole('button', { name: 'Débloquer Android' })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: 'Rouvrir la page de l’appli' })).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { steps: unknown[] }).steps)).toEqual([{ step: 'unlock' }])
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/u2-debloque.png`, fullPage: true })
+  await sheet.getByRole('button', { name: 'Tout configurer' }).click()
+  await expect(sheet.locator('.q-success h2')).toHaveText('Téléphone protégé')
+  await expect(sheet.locator('.q-big-ring')).toHaveText('7/7')
+  expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{ guard: true }])
+})
+
+test('« Débloquer Android » : garde refusée (menu pas touché), « Refaire » rouvre la page de l’appli puis l’accessibilité', async ({ page }) => {
+  await openChild(page, {
+    kiosk: PARTIAL,
+    screening: ROLES_OFF,
+    protection: { ...UNLOCK, restrictedState: 'visited' },
+    configure: [
+      { items: ITEMS_G.map((id) => ({ id, done: id !== 'guard' })), touches: 14, after: ALL_DONE, screening: ROLES_ON },
+      { items: ITEMS_G.map((id) => ({ id, done: true })), touches: 3, after: { guard: true, restricted: true } }
+    ],
+    pinned: true
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await sheet.getByRole('button', { name: 'Tout configurer' }).click()
+  await expect(sheet.locator('.q-result.no')).toHaveAttribute('data-item', 'guard')
+  await expect(sheet.locator('.q-result.no')).toContainText('« Autoriser les paramètres restreints » pas encore touché')
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/u3-garde-refusee.png`, fullPage: true })
+  await sheet.getByRole('button', { name: 'Refaire « Protection des réglages »' }).click()
+  await expect(sheet.locator('.q-success h2')).toHaveText('Téléphone protégé')
+  expect(await page.evaluate(() => (window as unknown as { steps: unknown[] }).steps)).toEqual([{ step: 'unlock' }])
+  const calls = await page.evaluate(() => (window as unknown as { configureCalls: Record<string, unknown>[] }).configureCalls)
+  expect(calls[1]).toEqual({ guard: true, items: ['guard'], startedAt: expect.any(Number), touches: 15 })
+})
+
+test('« Débloquer Android » : étape par étape, débloquer puis la garde en étape ordinaire, sans les 3 temps', async ({ page }) => {
+  await openChild(page, { kiosk: PARTIAL, screening: ROLES_ON, protection: { ...UNLOCK, ...ALL_DONE, restrictedState: 'seen' } })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await sheet.getByRole('button', { name: 'Régler étape par étape' }).click()
+  const focus = sheet.locator('.focus')
+  await expect(focus).toHaveAttribute('data-step', 'unlock')
+  await expect(focus.locator('.phase')).toHaveCount(0)
+  await expect(focus.locator('.help')).toContainText('« Autoriser les paramètres restreints »')
+  await expect(sheet.locator('.ring-text')).toHaveText('4/7')
+  await expect(sheet.locator('.list .step[data-step="guard"]')).toContainText('Protection des réglages')
+  await sheet.locator('.list .step[data-step="guard"]').click()
+  await expect(focus).toHaveAttribute('data-step', 'guard')
+  await expect(focus.locator('.phase')).toHaveCount(0)
+  await expect(focus.getByRole('button', { name: 'Ouvrir l’accessibilité' })).toBeVisible()
+})
+
+test('« Débloquer Android » : Android 12, rien à débloquer, la garde est dans « Tout configurer »', async ({ page }) => {
+  await openChild(page, {
+    kiosk: PARTIAL,
+    screening: ROLES_OFF,
+    protection: { ...UNLOCK, sdk: 31, restrictedState: undefined, restricted: undefined, perms: { calls: false, sms: false, location: false } },
+    configure: [{ items: ITEMS_G.map((id) => ({ id, done: id !== 'guard' })), touches: 12, after: ALL_DONE }]
+  })
+  await page.getByRole('button', { name: 'Protéger ce téléphone' }).click()
+  const sheet = page.locator('.protect')
+  await expect(sheet.locator('[data-step="unlock"]')).toHaveCount(0)
+  await expect(sheet).not.toContainText('Protection des réglages · ')
+  await expect(sheet.locator('.q-list li').first()).toHaveAttribute('data-item', 'guard')
+  await sheet.getByRole('button', { name: 'Tout configurer' }).click()
+  await expect(sheet.locator('.q-result.no')).toHaveAttribute('data-item', 'guard')
+  await expect(sheet.locator('.q-result.no')).toContainText('Refusée · l’enfant peut ouvrir les réglages')
+  expect(await page.evaluate(() => (window as unknown as { configureCalls: unknown[] }).configureCalls)).toEqual([{ guard: true }])
 })
 
 test('mode simple, épinglé : badge « Protection partielle » et cadenas, sans carte ni applications', async ({ page }) => {

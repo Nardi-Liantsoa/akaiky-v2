@@ -38,6 +38,14 @@ export interface ProtectionState extends KioskStatus {
   permissions: boolean
   // « Paramètres restreints » levés (Android 13+) ; absent si sans objet ou illisible.
   restricted?: boolean
+  // « Débloquer Android » (NAR-344, Android 13+). L'app ne peut pas lire l'opération d'Android : l'état vient
+  // de ce qu'elle a ouvert depuis son installation. `blocked` boîte « Paramètre restreint » jamais montrée,
+  // `seen` boîte montrée, `visited` Infos de l'appli ouverte ensuite (le menu « Autoriser les paramètres
+  // restreints » a pu être touché : la garde le confirmera), `allowed` levés pour sûr (garde active).
+  // Absent avant Android 13 ou d'une coque antérieure (ancien parcours en 3 temps).
+  restrictedState?: RestrictedState
+  // La protection des réglages est un réglage de « Tout configurer » (NAR-344) ; coque antérieure : absent.
+  queueGuard?: boolean
   // Permissions par groupe (NAR-330 : notifications sur 13+ seulement) ; coque antérieure : absent.
   perms?: Partial<Record<PermGroup, boolean>>
   // Batterie sans restriction.
@@ -54,10 +62,11 @@ export interface ProtectionState extends KioskStatus {
 
 // « Tout configurer » (NAR-335) : réglages enchaînés par le natif, dans cet ordre. `filter` seulement
 // si un rôle d'appel peut être demandé (Android 10+).
-export type ConfigItemId = 'home' | 'admin' | 'perms' | 'location' | 'filter' | 'battery'
+// `guard` : protection des réglages, en tête de file d'une coque NAR-344 (`queueGuard`).
+export type ConfigItemId = 'guard' | 'home' | 'admin' | 'perms' | 'location' | 'filter' | 'battery'
 // Fenêtre ouverte : `location` la boîte de la position, `background` « toujours », `screening` et
 // `redirection` les deux rôles d'appel.
-export type ConfigAction = 'home' | 'admin' | 'perms' | 'location' | 'background' | 'screening' | 'redirection' | 'battery'
+export type ConfigAction = 'guard' | 'home' | 'admin' | 'perms' | 'location' | 'background' | 'screening' | 'redirection' | 'battery'
 // Forme de la fenêtre ouverte quand elle diffère de la boîte habituelle : `list`, page de liste (lanceurs
 // avant Android 10, batterie quand la boîte n'existe pas). Coque antérieure : absent.
 export type ConfigVariant = 'list'
@@ -66,7 +75,9 @@ export interface ConfigProgress { item: ConfigItemId, action: ConfigAction, inde
 // d'Android (estimation du natif : deux par rôle, une boîte par groupe de permissions…).
 export interface ConfigResult extends ProtectionState { items: { id: ConfigItemId, done: boolean }[], touches: number, startedAt: number }
 
-export type ProtectionStepId = 'home' | 'guard' | 'admin' | 'permissions' | 'restricted' | 'battery'
+// `unlock` (NAR-344) : boîte « Paramètre restreint », puis Infos de l'appli ouverte d'elle-même.
+export type ProtectionStepId = 'home' | 'guard' | 'admin' | 'permissions' | 'restricted' | 'unlock' | 'battery'
+export type RestrictedState = 'blocked' | 'seen' | 'visited' | 'allowed'
 export type PermGroup = 'calls' | 'sms' | 'location' | 'notifications'
 
 
@@ -110,7 +121,9 @@ export interface AkaikyKioskPlugin {
   // « Tout configurer » (NAR-335) : ouvre les fenêtres d'Android l'une après l'autre, réglages faits
   // sautés, un refus passe au suivant ; `items` : ces réglages seulement (« Refaire »). Refusé verrou posé.
   // `startedAt`/`touches` (« Refaire ») : heure de départ et touchers du passage d'origine, gardés.
-  configureAll(options?: { items?: ConfigItemId[], resume?: boolean, startedAt?: number, touches?: number }): Promise<ConfigResult>
+  // `guard` (coque `queueGuard`) : la protection des réglages en tête de file ; refusé (`restricted`) tant
+  // qu'Android n'est pas débloqué (13+). Sans lui : refusé (`guard`) tant que la garde n'est pas active.
+  configureAll(options?: { items?: ConfigItemId[], resume?: boolean, startedAt?: number, touches?: number, guard?: boolean }): Promise<ConfigResult>
   cancelConfigureAll(): Promise<void>
   addListener(event: 'protectionProgress', listener: (p: ConfigProgress) => void): Promise<PluginListenerHandle>
 }

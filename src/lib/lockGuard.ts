@@ -74,13 +74,33 @@ export function permRows(p: ProtectionState | null | undefined, s: ScreeningStat
   return rows
 }
 
+/**
+ * « Débloquer Android » (NAR-344) : coque qui sait ouvrir la boîte « Paramètre restreint » puis Infos de
+ * l'appli d'un seul geste, sur Android 13+. Sinon (coque antérieure) : l'ancien parcours en 3 temps.
+ */
+export function unlockFlow(p: ProtectionState | null | undefined): boolean {
+  return restrictedSdk(p?.sdk) && p?.restrictedState !== undefined
+}
+
+/**
+ * Android débloqué (13+), ou du moins page de l'app ouverte après la boîte (`visited` : le natif ne peut
+ * pas lire l'opération ; la garde, premier réglage de la file, le confirme) ; toujours vrai avant 13.
+ */
+export function unlocked(p: ProtectionState | null | undefined): boolean {
+  if (!restrictedSdk(p?.sdk) || p?.guard || p?.restricted === true) return true
+  return p?.restrictedState === 'allowed' || p?.restrictedState === 'visited'
+}
+
 export function protectionSteps(p: ProtectionState | null | undefined, screening: ScreeningState | null | undefined): Step[] {
-  const ids: [StepId, boolean][] = [
-    ['home', !!p?.home],
-    ['guard', !!p?.guard],
-  ]
-  // Faite dès que la garde a pu être activée (elle ne l'est jamais sans elle sur 13+).
-  if (restrictedSdk(p?.sdk)) ids.push(['restricted', !!p?.guard || p?.restricted === true])
+  const ids: [StepId, boolean][] = [['home', !!p?.home]]
+  if (unlockFlow(p)) {
+    // NAR-344 : débloquer d'abord, puis la protection des réglages comme une étape ordinaire.
+    ids.push(['unlock', unlocked(p)], ['guard', !!p?.guard])
+  } else {
+    ids.push(['guard', !!p?.guard])
+    // Faite dès que la garde a pu être activée (elle ne l'est jamais sans elle sur 13+).
+    if (restrictedSdk(p?.sdk)) ids.push(['restricted', !!p?.guard || p?.restricted === true])
+  }
   ids.push(
     ['admin', !!p?.admin],
     // Filtrage des appels compté seulement s'il peut être demandé (rôles sur 10+) ; sinon, rien à faire ici.
@@ -101,7 +121,7 @@ export function nextStep(steps: Step[]): StepId | null {
   return (todo.find((s) => s.id !== 'pin') ?? todo[0])?.id ?? null
 }
 
-/** Garde et paramètres restreints (13+) : une carte commune, l'autre n'est pas listée à côté. */
+/** Garde et paramètres restreints (13+, coque antérieure à NAR-344) : une carte commune, l'autre n'est pas listée à côté. */
 export const guardPair = (id: StepId | null) => id === 'guard' || id === 'restricted'
 
 export interface GuardPhases { tried: boolean, allowed: boolean, active: boolean, current: 1 | 2 | 3 | null }
@@ -153,6 +173,8 @@ export function quickSetup(p: ProtectionState | null | undefined): boolean {
 export function configItems(p: ProtectionState | null | undefined, s: ScreeningState | null | undefined): ConfigItem[] {
   const perms = p?.perms ?? {}
   const items: ConfigItem[] = [
+    // Coque NAR-344 : la protection des réglages en tête de file.
+    ...(p?.queueGuard ? [{ id: 'guard' as const, done: !!p.guard }] : []),
     { id: 'home', done: !!p?.home },
     { id: 'admin', done: !!p?.admin },
     { id: 'perms', done: !!perms.calls && !!perms.sms && perms.notifications !== false },
@@ -182,8 +204,16 @@ export function guardReady(p: ProtectionState | null | undefined): boolean {
   return !!p?.guard && (!restrictedSdk(p.sdk) || p.restricted !== false)
 }
 
+/**
+ * « Tout configurer » possible : coque NAR-344, Android débloqué (la garde est alors dans la file) ;
+ * coque antérieure, protection des réglages faite à la main (`guardReady`).
+ */
+export function canConfigure(p: ProtectionState | null | undefined): boolean {
+  return p?.queueGuard ? unlocked(p) : guardReady(p)
+}
+
 /** Boutons nommés dans le bandeau (clés de `quick.buttons`), d'après la fenêtre que la version d'Android montre. */
-export type TouchButton = 'home' | 'admin' | 'perms' | 'location' | 'location29' | 'location30' | 'background' | 'screening'
+export type TouchButton = 'guardApp' | 'guardAllow' | 'home' | 'admin' | 'perms' | 'location' | 'location29' | 'location30' | 'background' | 'screening'
   | 'redirection' | 'battery' | 'batteryList' | 'setDefault' | 'back'
 
 /**
@@ -197,6 +227,8 @@ export type TouchButton = 'home' | 'admin' | 'perms' | 'location' | 'location29'
  */
 export function touchButtons(a: ConfigAction, sdk: number, variant?: ConfigVariant): TouchButton[] {
   switch (a) {
+    // Liste Accessibilité : Akaiky, puis l'interrupteur et « Autoriser ».
+    case 'guard': return ['guardApp', 'guardAllow']
     case 'home': return sdk >= 29 && variant !== 'list' ? ['home', 'setDefault'] : ['home']
     case 'screening':
     case 'redirection': return ['home', 'setDefault']
