@@ -119,3 +119,58 @@ test('position à Madagascar mais hors de la zone des tuiles : carte factice et 
   await expect(page.getByRole('status')).toContainText('Pas de carte à cet endroit : la position est donnée en texte.')
   await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
 })
+
+// NAR-339 : pendant un SOS, la carte suit l'enfant sans se recharger ; un geste arrête le suivi, « Recentrer » le relance.
+test('alerte SOS : la pastille suit chaque nouvelle position sans recharger la carte ; glisser la carte → « Recentrer »', async ({ page }) => {
+  const ID = '6f1c2b1e-0000-4000-8000-0000000005a1'
+  let pos = { ...POS }
+  const alert = () => ({ id: ID, childId: FY.id, startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 9e5).toISOString(), cancelledAt: null, handledAt: null, status: 'active', handledBy: null, position: { ...pos, recordedAt: new Date().toISOString() }, events: [] })
+  const calls = await mockApi(page, {
+    ...me, 'GET /api/families/me': () => ({ body: FAMILY }), 'GET /api/children': () => ({ body: [FY] }),
+    [`GET /api/sos/${ID}`]: () => ({ body: alert() }), [`POST /api/sos/${ID}/seen`]: () => ({ body: alert() })
+  })
+  await serveMap(page)
+  await page.goto(`/espace/sos/${ID}`)
+  const map = page.getByRole('img', { name: 'Carte : position de Fy' })
+  await expect(map.locator('canvas')).toBeVisible()
+  await expect(page.locator('.map-pin')).toBeVisible()
+  const recenter = page.getByRole('button', { name: 'Recentrer la carte sur Fy' })
+  await expect(recenter).toHaveCount(0)
+  // Même carte du début à la fin : marquée ici, jamais recréée.
+  await map.locator('canvas').evaluate((c) => { (c as HTMLCanvasElement & { kept?: boolean }).kept = true })
+  const center = async () => { const b = (await map.boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+  // Distance entre la pastille et le centre de la carte.
+  const off = async () => { const p = (await page.locator('.map-pin').boundingBox())!, c = await center(); return Math.hypot(p.x + p.width / 2 - c.x, p.y + p.height / 2 - c.y) }
+  await expect.poll(off).toBeLessThan(6)
+  // L'enfant se déplace (relue toutes les 3 s) : la carte le suit, la pastille reste au centre.
+  pos = { ...POS, lat: POS.lat + 0.002, lng: POS.lng + 0.002 }
+  await page.waitForTimeout(5_000)
+  expect(await off()).toBeLessThan(6)
+  expect(await map.locator('canvas').evaluate((c) => (c as HTMLCanvasElement & { kept?: boolean }).kept)).toBe(true)
+  // Glisser la carte à la main : le suivi s'arrête, « Recentrer » apparaît (44 px au moins).
+  const c = await center()
+  await page.mouse.move(c.x, c.y)
+  await page.mouse.down()
+  await page.mouse.move(c.x - 80, c.y - 60, { steps: 8 })
+  await page.mouse.up()
+  await expect(recenter).toBeVisible()
+  expect((await recenter.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect.poll(off).toBeGreaterThan(40)
+  // Nouvelle position pendant la pause : la carte ne revient pas d'elle-même.
+  pos = { ...POS, lat: POS.lat + 0.001, lng: POS.lng + 0.001 }
+  await page.waitForTimeout(5_000)
+  await expect(recenter).toBeVisible()
+  expect(await off()).toBeGreaterThan(20)
+  await recenter.click()
+  await expect(recenter).toHaveCount(0)
+  await expect.poll(off).toBeLessThan(6)
+  // Flèches du clavier (ordinateur) : arrêtent aussi le suivi.
+  await map.locator('canvas').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(recenter).toBeVisible()
+  // Aucune adresse ne porte la position ; aucun tiers.
+  const urls = calls.map((r) => r.url()).join('\n')
+  expect(urls).not.toContain('18.91')
+  expect(urls).not.toContain('47.52')
+  expect(outside).toEqual([])
+})

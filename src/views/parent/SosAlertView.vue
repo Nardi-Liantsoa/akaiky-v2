@@ -88,6 +88,8 @@ const routeSince = computed(() => {
 })
 // Page 2 : rien reçu depuis 2 min (le téléphone envoie sa position toutes les 30 s) = le téléphone ne répond plus.
 const STALE_MS = 2 * 60_000
+// NAR-332 : aucune position et localisation coupée sur son téléphone : rien ne viendra, l'appel passe devant.
+const locationOff = computed(() => !alert.value?.position && alert.value?.locationOff === true && live.value)
 const stale = computed(() => live.value && !!alert.value?.position && now.value - Date.parse(alert.value.position.recordedAt) > STALE_MS)
 const story = computed(() => (alert.value ? sosStory(alert.value, name.value, t.value) : []))
 const others = computed(() => people.value.filter((p) => !p.isMe))
@@ -262,7 +264,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
             <p v-else class="meta">{{ capFirst([battery !== null ? t.sosAlert.battery(battery) : '', alert.status === 'active' && child?.sosSiren ? t.sosAlert.ringing : t.sosAlert.started(formatClock(new Date(alert.startedAt)))].filter(Boolean).join(' · ')) }}</p>
           </span>
         </div>
-        <a v-if="child?.phone && alert.status !== 'cancelled' && !done" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
+        <a v-if="child?.phone && alert.status !== 'cancelled' && !done && !locationOff" class="head-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
       </header>
 
       <!-- Carte auto-hébergée (NAR-205) ; sans position, ou carte impossible sur ce téléphone :
@@ -298,7 +300,7 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
       <div class="map">
         <MapView
           v-if="alert.position && !mapOff && inMadagascar(alert.position.lat, alert.position.lng)" :lat="alert.position.lat" :lng="alert.position.lng" :accuracy-m="alert.position.accuracyM"
-          :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" attribution="top-right" @unavailable="mapOff = true" @outside="mapOff = true; noTiles = true"
+          :name="name" :color="child?.avatarColor ?? 'yellow'" :label="t.locate.mapLabel(name)" attribution="top-right" follow class="live-map" @unavailable="mapOff = true" @outside="mapOff = true; noTiles = true"
         />
         <template v-else>
           <FakeMap class="fake" :marker="alert.position ? 'pin' : 'none'" tone="sos" />
@@ -316,8 +318,14 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
             <!-- Carte indisponible : les coordonnées, seule façon de lire la position. -->
             <span v-if="mapOff || !inMadagascar(alert.position.lat, alert.position.lng)">{{ t.sosAlert.coords(formatCoord(alert.position.lat, locale), formatCoord(alert.position.lng, locale)) }}</span>
           </div>
+          <div v-else-if="locationOff" class="loc-off">
+            <strong>{{ t.sosAlert.locationOff }}</strong>
+            <span>{{ t.sosAlert.locationOffBody(name) }}</span>
+          </div>
           <div v-else><strong>{{ t.sosAlert.waiting }}</strong></div>
         </div>
+        <!-- NAR-332 : l'appel, seul moyen de savoir où est l'enfant, passe devant (hors de la région « status »). -->
+        <a v-if="locationOff && child?.phone" class="loc-call" :href="`tel:${child.phone}`" :aria-label="t.sosAlert.callLabel(name)"><AppIcon name="phone" :size="22" />{{ t.sosAlert.callChild(name) }}</a>
       </div>
 
         <p v-if="alert.status === 'cancelled'" class="state cancelled" role="status">{{ t.sosAlert.cancelled(name) }}</p>
@@ -328,7 +336,9 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 
         <div v-if="stale" class="stale-card" role="status">
           <AppIcon name="warning" :size="24" />
-          <span><strong>{{ t.sosAlert.staleTitle(name) }}</strong><span>{{ t.sosAlert.staleBody(formatClock(new Date(alert.position!.recordedAt)), name) }}</span></span>
+          <!-- Localisation coupée après quelques positions (NAR-332) : le téléphone répond, seule la position manque. -->
+          <span v-if="alert.locationOff === true"><strong>{{ t.sosAlert.locationOff }}</strong><span>{{ t.sosAlert.locationOffBody(name) }}</span></span>
+          <span v-else><strong>{{ t.sosAlert.staleTitle(name) }}</strong><span>{{ t.sosAlert.staleBody(formatClock(new Date(alert.position!.recordedAt)), name) }}</span></span>
         </div>
 
         <section v-if="enRoute" class="card" aria-labelledby="sos-who">
@@ -700,6 +710,14 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
   background: var(--surface-muted);
   overflow: hidden;
 }
+/* NAR-339 : la carte remplit le cadre (bouton « Recentrer » au bas visible du cadre). */
+.live-map {
+  position: absolute;
+  inset: 0;
+}
+.live-map :deep(.map-view) {
+  min-height: 0;
+}
 .soon {
   position: absolute;
   top: var(--space-2);
@@ -748,6 +766,30 @@ const capFirst = (x: string) => x.charAt(0).toLocaleUpperCase() + x.slice(1)
 .dot.off {
   background: var(--text-mute);
   box-shadow: none;
+}
+.loc-off {
+  flex: 1;
+  min-width: 0;
+}
+.loc-off strong {
+  color: var(--sos);
+}
+.loc-call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  margin: 0 var(--space-4) var(--space-4);
+  border-radius: 16px;
+  background: var(--call);
+  color: var(--on-color);
+  font-size: 17px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.loc-call :deep(svg) {
+  color: inherit !important;
 }
 .people {
   list-style: none;
