@@ -26,6 +26,15 @@ describe('createDeviceSession', () => {
     vi.unstubAllGlobals()
   })
 
+  it('code tapé : envoyé comme `code`, jamais comme jeton', async () => {
+    const store = memoryStore()
+    const fetch = vi.fn(async () => json(201, { ...TOKENS, device: { id: 'd' }, child: { id: 'c' } }))
+    const s = createDeviceSession({ base: 'https://api.test/api', store, fetch })
+    await s.pair({ code: 'K7MQ2XPA' }, { model: 'Pixel' })
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual({ code: 'K7MQ2XPA', model: 'Pixel' })
+  })
+
   it('Keystore en panne après l’appairage : session gardée en mémoire pour ce lancement', async () => {
     const store = memoryStore()
     const broken = { ...store, set: async () => { throw new Error('keystore') } }

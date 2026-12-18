@@ -24,6 +24,7 @@ import { securityAlert } from '../login-guard.js'
 import { blindIndex, openField, sealField } from '../crypto-fields.js'
 import { contactAad } from './contacts.js'
 import { allowedAppAad } from './apps.js'
+import { newPairCode, normalizePairCode, pairCodeHasher } from '../pair-code.js'
 
 export const PAIRING_MINUTES = 15
 // Téléphones actifs par enfant : le sien, plus un de rechange pendant un changement.
@@ -58,12 +59,28 @@ const LABEL = { type: 'string', maxLength: 200 }
 // Texte libre envoyé par le téléphone : sans caractère de contrôle, borné.
 const clean = (v, max) => typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._()+/-]/gu, '').trim().slice(0, max) || null : null
 
+// Jeton du QR, ou code saisi (mode simple) : l'un ou l'autre, jamais les deux. Le code est validé
+// après normalisation (tirets, espaces, casse) : tout code impossible répond comme un code faux.
 const PAIR = {
   type: 'object',
   additionalProperties: false,
-  required: ['token'],
-  properties: { token: TOKEN, model: LABEL, osVersion: LABEL, appVersion: LABEL }
+  oneOf: [{ required: ['token'] }, { required: ['code'] }],
+  properties: { token: TOKEN, code: { type: 'string', maxLength: 24 }, model: LABEL, osVersion: LABEL, appVersion: LABEL }
 }
+// Code saisi : 10 échecs par réseau (IPv4, ou /48 en IPv6 : un /56 ne donne pas 256 essais de plus) et par
+// 15 min, 3000 échecs par heure pour tout le serveur ; un appairage réussi ne compte pas (plusieurs familles
+// derrière le même NAT d'un opérateur). Compteurs en base : toutes instances confondues (pair-code.js).
+const PAIR_CODE_FAILS_PER_IP = 10
+const PAIR_CODE_FAILS_PER_HOUR = 3000
+// Appairage avec réinitialisation (Device Owner) : aucun code, il ne serait jamais montré. Corps facultatif
+// (les clients antérieurs n'en envoient pas toujours) ; sinon `{ code?: boolean }` seul.
+function wantsPairCode(body) {
+  if (body === undefined || body === null) return false
+  if (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'code')
+    || (body.code !== undefined && typeof body.code !== 'boolean')) throw new HttpError(400, 'Requête invalide.', 'invalid_body')
+  return body.code === true
+}
+const pairCodeLimited = () => new HttpError(429, 'Trop d’essais. Réessayez dans quelques minutes.', 'pair_code_rate_limited')
 // Journal du téléphone (NAR-166) : lots d'événements, identifiant choisi par le téléphone.
 export const MAX_EVENTS = 50
 const EVENTS = {
@@ -110,23 +127,36 @@ const REFRESH = { type: 'object', additionalProperties: false, required: ['refre
 export async function devicesRoutes(app) {
   const { db, config } = app
   const childId = (req) => { if (!isUuid(req.params.id)) throw childNotFound(); return req.params.id }
+  const codeHash = pairCodeHasher(config.dataKey)
 
   app.post('/children/:id/pairing', async (req, reply) => {
     const id = childId(req)
     if (!config.deviceApk || app.childApkMissing) throw new HttpError(503, 'L’appairage n’est pas encore disponible sur ce serveur.', 'pairing_unavailable')
     const { token, hash } = newToken()
-    const expiresAt = await withTransaction(db, async (conn) => {
+    const { expiresAt, code } = await withTransaction(db, async (conn) => {
       const own = await lockOwnFamily(conn, req, MANAGERS)
       const { rows: [child] } = await conn.query('SELECT id FROM children WHERE id = $1 AND family_id = $2 FOR UPDATE', [id, own.familyId])
       if (!child) throw childNotFound()
+      // Droits d'abord, corps ensuite.
+      const withCode = wantsPairCode(req.body)
       // Un seul QR valable par enfant : le nouveau remplace les précédents encore inutilisés.
       await conn.query('DELETE FROM pairing_tokens WHERE child_id = $1 AND family_id = $2 AND (used_at IS NULL OR created_at < now() - interval \'1 day\')', [id, own.familyId])
-      const { rows: [row] } = await conn.query(
-        `INSERT INTO pairing_tokens(token_hash, family_id, child_id, created_by, expires_at)
-         VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5)) RETURNING expires_at`,
-        [hash, own.familyId, id, req.user.id, PAIRING_MINUTES])
-      await audit(conn, req, 'pairing_created', id)
-      return row.expires_at
+      // Même ligne : le code saisi (mode simple) et le jeton du QR. Un code déjà pris par une ligne
+      // encore inutilisée (une chance sur 8,5 × 10^11 par ligne) : on en tire un autre.
+      for (let i = 0; i < 5; i++) {
+        const code = withCode ? newPairCode() : null
+        const { rows: [row] } = await conn.query(
+          `INSERT INTO pairing_tokens(token_hash, family_id, child_id, created_by, expires_at, code_hash)
+           VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5), $6)
+           ON CONFLICT (code_hash) WHERE code_hash IS NOT NULL AND used_at IS NULL DO NOTHING
+           RETURNING expires_at`,
+          [hash, own.familyId, id, req.user.id, PAIRING_MINUTES, code && codeHash(code)])
+        if (row) {
+          await audit(conn, req, 'pairing_created', id)
+          return { expiresAt: row.expires_at, code }
+        }
+      }
+      throw new Error('pairing code collisions')
     })
     // Charge utile du QR de provisionnement Android (Device Owner). Seul secret : le
     // jeton d'appairage, 15 minutes et usage unique ; l'APK et son certificat sont publics.
@@ -139,7 +169,7 @@ export async function devicesRoutes(app) {
       'android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED': true,
       'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': { 'akaiky.pairing': token, 'akaiky.api': config.origin }
     }
-    return reply.code(201).send({ expiresAt, provisioning })
+    return reply.code(201).send({ expiresAt, provisioning, ...(code ? { code } : {}) })
   })
 
   app.get('/children/:id/devices', async (req) => {
@@ -228,6 +258,30 @@ export async function deviceSessionRoutes(app) {
   // Jeton de 256 bits : la limite par IP freine seulement un sondage aveugle. Large
   // (100 par 15 min au moins) : plusieurs téléphones s'appairent derrière un même NAT.
   const pairLimit = createLimiter({ max: Math.max(100, config.limits.perIp), windowMs: 15 * 60000 })
+  // Code saisi : 39,6 bits seulement, d'où des limites bien plus serrées que pour le jeton.
+  const pairCodeHash = pairCodeHasher(config.dataKey)
+  // Réseau de la requête, haché (aucune IP en clair dans security_quotas) ; IPv6 au /48.
+  const pairCodeNet = (ip) => {
+    const k = rateLimitKey(ip)
+    const net = k.endsWith('::/64') ? `${k.split(':').slice(0, 3).join(':')}::/48` : k
+    return `pair_code_ip:${pairCodeHash(`net:${net}`).toString('hex').slice(0, 32)}`
+  }
+  // Un essai pris d'avance sur les deux compteurs (atomique), rendu si l'appairage réussit : seuls les échecs restent.
+  async function takePairCodeTry(net) {
+    const { rows } = await db.query(
+      `INSERT INTO security_quotas(name, hits, expires_at)
+       SELECT n, 1, now() + w FROM (VALUES ($1::text, interval '15 minutes'), ('pair_code', interval '1 hour')) v(n, w)
+       ON CONFLICT (name) DO UPDATE SET
+         hits = CASE WHEN security_quotas.expires_at <= now() THEN 1 ELSE LEAST(security_quotas.hits + 1, 1000000) END,
+         expires_at = CASE WHEN security_quotas.expires_at <= now() THEN EXCLUDED.expires_at ELSE security_quotas.expires_at END
+       RETURNING name, hits`, [net])
+    const hits = Object.fromEntries(rows.map((r) => [r.name, r.hits]))
+    if (hits.pair_code === PAIR_CODE_FAILS_PER_HOUR + 1) await securityAlert(db, 'pair_code_quota')
+    if (hits[net] > PAIR_CODE_FAILS_PER_IP || hits.pair_code > PAIR_CODE_FAILS_PER_HOUR) throw pairCodeLimited()
+  }
+  const givePairCodeTryBack = (net) => db.query(
+    `UPDATE security_quotas SET hits = GREATEST(hits - 1, 0) WHERE name = ANY($1) AND expires_at > now()`,
+    [[net, 'pair_code']]).catch(() => {})
   const tokens = (access, refresh) => ({
     accessToken: access, refreshToken: refresh, expiresIn: config.native.accessMinutes * 60
   })
@@ -235,13 +289,23 @@ export async function deviceSessionRoutes(app) {
   app.post('/pair', { ...PUBLIC, schema: { body: PAIR } }, async (req, reply) => {
     if (!pairLimit(rateLimitKey(req.ip))) throw new HttpError(429, 'Trop de tentatives. Réessayez dans quelques minutes.')
     const b = req.body
+    let match, net = null
+    if (b.code !== undefined) {
+      // Essai pris avant toute lecture : la limite ne dit rien de la validité du code.
+      net = pairCodeNet(req.ip)
+      await takePairCodeTry(net)
+      const code = normalizePairCode(b.code)
+      if (!code) throw pairingInvalid()
+      match = { column: 'code_hash', value: pairCodeHash(code) }
+    } else match = { column: 'token_hash', value: tokenHash(b.token) }
     const access = newToken(), refresh = newToken()
     const result = await withTransaction(db, async (conn) => {
-      // Consommation atomique : deux échanges simultanés du même jeton, un seul succès.
+      // Consommation atomique : deux échanges simultanés du même jeton (ou code), un seul succès.
+      // Jeton et code vivent sur la même ligne : utiliser l'un consomme l'autre.
       const { rows: [used] } = await conn.query(
         `UPDATE pairing_tokens SET used_at = now()
-          WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
-          RETURNING family_id, child_id`, [tokenHash(b.token)])
+          WHERE ${match.column} = $1 AND used_at IS NULL AND expires_at > now()
+          RETURNING family_id, child_id`, [match.value])
       if (!used) throw pairingInvalid()
       // Enfant verrouillé : deux appairages simultanés ne laissent jamais deux téléphones actifs.
       const { rows: [child] } = await conn.query('SELECT id FROM children WHERE id = $1 AND family_id = $2 FOR UPDATE', [used.child_id, used.family_id])
@@ -260,6 +324,7 @@ export async function deviceSessionRoutes(app) {
       await audit(conn, req, 'device_paired', device.id, { childId: child.id })
       return { device: { id: device.id }, child: { id: child.id } }
     })
+    if (net) await givePairCodeTryBack(net)
     return reply.code(201).send({ ...result, ...tokens(access.token, refresh.token) })
   })
 

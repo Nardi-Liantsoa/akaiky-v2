@@ -13,6 +13,11 @@ export type ChildState =
   | { kind: 'offline' }      // réseau ou serveur indisponible (5xx, 429) : réessayer
   | { kind: 'failed' }       // autre refus (4xx) : réessayer, puis assistance
 
+// Issue d'un appairage par code ou QR montré par le parent : un état ordinaire, ou trop d'essais de code
+// (serveur : 10 par 15 min et par réseau) ; jamais pour le jeton du provisionnement.
+export type PairOutcome = ChildState | { kind: 'rateLimited' }
+export type PairCredential = string | { code: string }
+
 export interface ChildIdentity { childId: string, firstName: string }
 
 export interface ChildDeps {
@@ -55,7 +60,8 @@ export async function startChild(deps: ChildDeps): Promise<ChildState> {
     const token = await deps.provisioning.token()
     // Session refusée et aucun jeton : le téléphone a été retiré par un parent.
     if (!token) return hadSession ? { kind: 'revoked' } : { kind: 'waiting' }
-    return await exchange(deps, token, true)
+    const r = await exchange(deps, token, true)
+    return r.kind === 'rateLimited' ? { kind: 'offline' } : r
   } catch (e) {
     if (refused(e)) return { kind: 'revoked' }
     return transient(e) ? { kind: 'offline' } : { kind: 'failed' }
@@ -64,10 +70,12 @@ export async function startChild(deps: ChildDeps): Promise<ChildState> {
 
 // fromProvisioning : seul le jeton du provisionnement efface le stockage quand il est refusé ; un code
 // scanné refusé ne touche jamais un jeton de provisionnement encore en attente.
-async function exchange(deps: ChildDeps, token: string, fromProvisioning: boolean): Promise<ChildState> {
+async function exchange(deps: ChildDeps, credential: PairCredential, fromProvisioning: boolean): Promise<PairOutcome> {
   try {
-    await deps.session.pair(token, await deps.info())
+    await deps.session.pair(credential, await deps.info())
   } catch (e) {
+    // Code tapé : tout 429 (limite des codes ou celle de l'échange) est un « trop d'essais », jamais « pas d'Internet ».
+    if (e instanceof DeviceError && e.status === 429 && (typeof credential !== 'string' || e.code === 'pair_code_rate_limited')) return { kind: 'rateLimited' }
     if (refused(e)) { if (fromProvisioning) await deps.provisioning.clear().catch(() => {}); return { kind: 'expired' } }
     // Refus de place : la transaction serveur est annulée, le jeton reste valable.
     if (e instanceof DeviceError && e.code === 'too_many_devices') return { kind: 'tooMany' }
@@ -82,9 +90,10 @@ async function exchange(deps: ChildDeps, token: string, fromProvisioning: boolea
 // échange que celui du provisionnement. Il n'est jamais gardé : refusé ou en échec réseau,
 // l'enfant scanne à nouveau (le parent peut en afficher un nouveau). Le jeton de
 // provisionnement éventuel est effacé au succès, comme au démarrage.
-export async function pairScanned(deps: ChildDeps, token: string): Promise<ChildState> {
+// Code tapé (mode simple) : même échange, `{ code }` à la place du jeton ; jamais gardé non plus.
+export async function pairScanned(deps: ChildDeps, credential: PairCredential): Promise<PairOutcome> {
   try {
-    return await exchange(deps, token, false)
+    return await exchange(deps, credential, false)
   } catch (e) {
     if (refused(e)) return { kind: 'revoked' }
     return transient(e) ? { kind: 'offline' } : { kind: 'failed' }

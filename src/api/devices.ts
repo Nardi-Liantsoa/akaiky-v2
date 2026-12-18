@@ -5,6 +5,8 @@ import { api } from './http'
 export interface Pairing {
   expiresAt: string
   provisioning: Record<string, unknown>
+  // Code à taper sur le téléphone de l'enfant (mode simple), même ligne que le jeton ; absent d'un serveur antérieur.
+  code?: string
 }
 
 export interface ChildDevice {
@@ -32,7 +34,8 @@ export function pairingApkUrl(p: Pairing): string {
   if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('adresse de l’APK absente')
   return url
 }
-export const createPairing = (childId: string) => api.post<Pairing>(`${child(childId)}/pairing`, {})
+// withCode : mode simple, le serveur émet aussi le code à taper ; sans (réinitialisation), aucun code n'existe.
+export const createPairing = (childId: string, withCode = false) => api.post<Pairing>(`${child(childId)}/pairing`, withCode ? { code: true } : {})
 export const listDevices = (childId: string) => api.get<ChildDevice[]>(`${child(childId)}/devices`)
 export const revokeDevice = (id: string) => api.post<{ ok: true }>(`/devices/${encodeURIComponent(id)}/revoke`, {})
 

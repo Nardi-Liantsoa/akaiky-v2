@@ -79,7 +79,7 @@ test.beforeEach(({ browserName }) => {
 
 test('échange sans réponse : abandonné à 20 s, « Pas d’Internet » ; vidéo arrêtée cachée', async ({ page }) => {
   await openWaiting(page, { pair: () => { /* jamais de réponse */ } })
-  await page.getByRole('button', { name: 'Scanner le code du parent' }).click()
+  await page.getByRole('button', { name: 'Scanner un QR code plutôt' }).click()
   const status = page.getByRole('status').filter({ hasText: 'Connexion du téléphone…' })
   await expect(status).toBeVisible()
   // Caméra arrêtée : la vidéo est cachée (sinon la WebView Android montre son affiche « lecture »).
@@ -96,7 +96,7 @@ test('appairage lent : « Ça prend trop de temps » à 30 s ; relié plus tard 
   let pair: Route | null = null
   let me: Route | null = null
   await openWaiting(page, { pair: (r) => { pair = r }, me: (r) => { me = r } })
-  await page.getByRole('button', { name: 'Scanner le code du parent' }).click()
+  await page.getByRole('button', { name: 'Scanner un QR code plutôt' }).click()
   const status = page.getByRole('status').filter({ hasText: 'Connexion du téléphone…' })
   await expect(status).toBeVisible()
   await page.clock.fastForward(15_000)
@@ -116,10 +116,65 @@ test('appairage lent : « Ça prend trop de temps » à 30 s ; relié plus tard 
 
 test('« Réessayer » rouvre la caméra, qui relit le code', async ({ page }) => {
   await openWaiting(page, { pair: () => { /* jamais de réponse */ } })
-  await page.getByRole('button', { name: 'Scanner le code du parent' }).click()
+  await page.getByRole('button', { name: 'Scanner un QR code plutôt' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Connexion du téléphone…' })).toBeVisible()
   await page.clock.fastForward(21_000)
   await page.getByRole('button', { name: 'Réessayer' }).click()
   // Code relu aussitôt : de nouveau « Connexion », jamais un écran vide.
   await expect(page.getByRole('status').filter({ hasText: 'Connexion du téléphone…' })).toBeVisible()
+})
+
+// Code tapé (mode simple, NAR-345) : saisie en grand, collage avec tirets et minuscules accepté,
+// envoyé comme `code`, jamais comme jeton ; erreurs traduites.
+test('code tapé : collé avec tirets et minuscules, envoyé comme `code`, puis « Salut Fy ! »', async ({ page }) => {
+  let body: Record<string, unknown> | null = null
+  await openWaiting(page, { pair: (r) => {
+    body = r.request().postDataJSON()
+    void r.fulfill({ status: 201, json: { device: { id: 'd1' }, child: { id: 'k1' }, accessToken: 'at', refreshToken: 'rt', expiresIn: 900 } })
+  } })
+  await expect(page.getByText('Seul ton parent a ce code.')).toBeVisible()
+  await page.getByRole('button', { name: 'Taper le code du parent' }).click()
+  const input = page.getByRole('textbox', { name: 'Code du parent' })
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('autocapitalize', 'characters')
+  const submit = page.getByRole('button', { name: 'Relier ce téléphone' })
+  await input.pressSequentially('k7mq')
+  await expect(submit).toBeDisabled()
+  await input.fill('')
+  await input.pressSequentially('k7mq-2xpa')
+  await expect(input).toHaveValue('k7mq-2xpa')
+  await expect(submit).toBeEnabled()
+  if (SHOTS) { await page.clock.runFor(500); await page.screenshot({ path: `${SHOTS}/3-code.png` }) }
+  await submit.click()
+  await expect(page.getByText('Salut Fy !')).toBeVisible()
+  expect(body).toEqual({ code: 'K7MQ2XPA', model: 'test', osVersion: '14', appVersion: '1.0.0' })
+})
+
+test('code tapé : faux ou expiré, puis trop d’essais ; « Taper à nouveau » rend la saisie', async ({ page }) => {
+  let n = 0
+  await openWaiting(page, { pair: (r) => {
+    n++
+    expect(r.request().postDataJSON().code).toBe('K7MQ2XPA')
+    void r.fulfill(n === 1 ? { status: 401, json: { error: 'x', code: 'pairing_invalid' } } : { status: 429, json: { error: 'x', code: 'pair_code_rate_limited' } })
+  } })
+  await page.getByRole('button', { name: 'Taper le code du parent' }).click()
+  // Collé avec du texte autour : le code isolé est pris.
+  await page.getByRole('textbox', { name: 'Code du parent' }).fill('Code : k7mq-2xpa')
+  await page.getByRole('button', { name: 'Relier ce téléphone' }).click()
+  await expect(page.getByRole('heading', { name: 'Ce code ne marche pas' })).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/4-faux.png` })
+  await page.getByRole('button', { name: 'Taper à nouveau' }).click()
+  await expect(page.getByRole('textbox', { name: 'Code du parent' })).toHaveValue('Code : k7mq-2xpa')
+  await page.getByRole('button', { name: 'Relier ce téléphone' }).click()
+  await expect(page.getByRole('heading', { name: 'Trop d’essais' })).toBeVisible()
+})
+
+test('code tapé sans réponse : « Pas d’Internet » à 20 s', async ({ page }) => {
+  await openWaiting(page, { pair: () => { /* jamais de réponse */ } })
+  await page.getByRole('button', { name: 'Taper le code du parent' }).click()
+  await page.getByRole('textbox', { name: 'Code du parent' }).pressSequentially('K7MQ2XPA')
+  await page.getByRole('button', { name: 'Relier ce téléphone' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Connexion du téléphone…' })).toBeVisible()
+  await page.clock.fastForward(20_500)
+  await expect(page.getByRole('heading', { name: 'Pas d’Internet' })).toBeVisible()
 })

@@ -1,16 +1,23 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import { useT } from '../../composables/useT'
+import { formatPairCode } from '../../lib/pairCode'
 
 // Maquette NAR-326, écrans 2 et 3 : relier sans réinitialisation. Étape « installer » : QR de
 // l'adresse publique de l'APK (l'appareil photo ouvre le téléchargement) et l'autorisation
-// qu'Android demande. Étape « code » : QR d'appairage « akaiky-pair:1:<jeton> » (jamais une URL),
-// compte à rebours, attente du téléphone, « Nouveau code ». Les images sont faites par la vue.
-defineProps<{
-  step: 'install' | 'code', name: string, apkQr: string, apkUrl: string, qr: string, left: string | null,
+// qu'Android demande. Étape « code » : le code de 8 signes que l'enfant tape (deux groupes de quatre,
+// en grand), compte à rebours, attente du téléphone, « Nouveau code » ; en second, le QR d'appairage
+// « akaiky-pair:1:<jeton> » (jamais une URL) de la même ligne. Serveur antérieur (pas de code) : QR seul.
+// Les images sont faites par la vue.
+const props = defineProps<{
+  step: 'install' | 'code', name: string, apkQr: string, apkUrl: string, qr: string, code: string, left: string | null,
   expired: boolean, busy: boolean, error: string
 }>()
+const showQr = ref(false)
+// Nouveau code (ou code retiré) : on revient au code à taper.
+watch(() => props.code, () => { showQr.value = false })
 const emit = defineEmits<{ installed: [], renew: [], retry: [] }>()
 const t = useT()
 // Adresse raccourcie sous le QR (hôte … /chemin), pour reconnaître le bon fichier.
@@ -48,11 +55,16 @@ const shortUrl = (u: string) => {
   <template v-else>
     <section class="card block center">
       <h2 class="title">{{ t.pairing.simple.onPhone(name) }}</h2>
-      <p class="howto"><AppIcon name="qr" :size="22" class="howto-ic" /><span>{{ t.pairing.simple.openBefore }}<strong>{{ t.pairing.simple.openButton }}</strong>{{ t.pairing.simple.openAfter }}</span></p>
+      <p v-if="code && !showQr" class="howto"><AppIcon name="smartphone" :size="22" class="howto-ic" /><span>{{ t.pairing.simple.typeBefore }}<strong>{{ t.pairing.simple.typeButton }}</strong>{{ t.pairing.simple.typeAfter }}</span></p>
+      <p v-else class="howto"><AppIcon name="qr" :size="22" class="howto-ic" /><span>{{ t.pairing.simple.openBefore }}<strong>{{ t.pairing.simple.openButton }}</strong>{{ t.pairing.simple.openAfter }}</span></p>
       <template v-if="qr">
-        <img class="qr" :src="qr" width="240" height="240" :alt="t.pairing.simple.codeLabel" />
+        <p v-if="code && !showQr" class="code" role="img" :aria-label="t.pairing.simple.typedLabel(code.split('').join(' '))">{{ formatPairCode(code) }}</p>
+        <img v-else class="qr" :src="qr" width="240" height="240" :alt="t.pairing.simple.codeLabel" />
         <p class="left" aria-live="off"><AppIcon name="clock" :size="18" />{{ left ? t.pairing.remaining(left) : '' }}</p>
         <p class="once">{{ t.pairing.simple.once(name) }}</p>
+        <button v-if="code" type="button" class="switch" @click="showQr = !showQr">
+          <AppIcon :name="showQr ? 'smartphone' : 'qr'" :size="18" />{{ showQr ? t.pairing.simple.showCode : t.pairing.simple.showQr }}
+        </button>
       </template>
       <p v-else-if="expired" class="once" role="status">{{ t.pairing.expired }}</p>
     </section>
@@ -120,6 +132,32 @@ const shortUrl = (u: string) => {
   border: 1px solid var(--border, #e0dbd1);
   border-radius: 16px;
   background: #fff;
+}
+.code {
+  margin: 6px 0 0;
+  padding: 18px 22px;
+  border: 2px solid var(--border, #e0dbd1);
+  border-radius: 20px;
+  background: var(--surface, #fff);
+  color: var(--ink);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: clamp(32px, 11vw, 44px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  white-space: pre;
+  user-select: all;
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--k-green-ink, #206b4a);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
 }
 .url {
   margin: 0;

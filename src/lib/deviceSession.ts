@@ -163,9 +163,10 @@ export function createDeviceSession({ base, store, fetch: doFetch, onReset, lock
       return typeof saved === 'string' && saved.length > 0
     },
 
-    // Échange du jeton d'appairage. Une session déjà présente est remplacée.
-    async pair(token: string, info: DeviceInfoBody): Promise<PairResult> {
-      const body: Record<string, string> = { token }
+    // Échange du jeton d'appairage (QR) ou du code tapé par l'enfant (mode simple). Une session déjà
+    // présente est remplacée.
+    async pair(credential: string | { code: string }, info: DeviceInfoBody): Promise<PairResult> {
+      const body: Record<string, string> = typeof credential === 'string' ? { token: credential } : { code: credential.code }
       for (const k of ['model', 'osVersion', 'appVersion'] as const) if (info[k]) body[k] = info[k]!.slice(0, 200)
       // Abandonné comme toute requête (NAR-333) : sans délai, l'écran « Connexion du téléphone… »
       // attendait sans fin un réseau bloqué.
