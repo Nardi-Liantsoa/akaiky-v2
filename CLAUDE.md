@@ -528,7 +528,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   chemins partagés `tests/fixtures/ota-target-cases.json` (`server`). Nouvelle coque parent et enfant.
 - **Fond de carte (NAR-205, 26/11/2026)** : **auto-hébergé**, décision utilisateur (option OpenStreetMap). Extrait PMTiles
   de Madagascar (Protomaps, zoom 14, 291 Mo mesurés ; 13 : 147 Mo, 15 : 607 Mo) sur un volume, `MAP_TILES_FILE`, servi par
-  `GET /api/map/tiles.pmtiles` (un intervalle `Range` par requête, 206/416, ETag, cache `private, max-age=86400`, CORS natif
+  `GET /api/map/tiles.pmtiles` (un intervalle `Range` par requête, 206/416, ETag fort taille + empreinte des 16 premiers Kio (le même sur chaque instance), un seul descripteur par requête, `private, no-cache` : chaque morceau gardé revalidé, 304 sans contenu, Range compris ; un fichier remplacé n'est jamais mélangé avec l'ancien, NAR-346 ; polices `private, max-age=86400` ; CORS natif
   avec `range`), polices `GET /api/map/fonts/<dossier>/<plage>.pbf` (`server/map/fonts`, Noto Sans latines, OFL ; noms sans
   espace, réécrits par l'app) ; publiques, hors limite globale de l'API (1200/min par IP). App : MapLibre GL JS **6.18.0**
   (la 5.x a un avis critique non corrigé ; la 6 exige WebGL2), `pmtiles` 4.5.0, `@protomaps/basemaps` 5.7.2 (style clair,

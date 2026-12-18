@@ -23,7 +23,8 @@ ne voit les positions ».
 
 Au-delà du zoom 14, MapLibre agrandit les tuiles vectorielles (rues et bâtiments restent nets).
 Un parent qui ouvre une carte ne télécharge que les morceaux de la zone affichée (quelques
-centaines de Ko), gardés une journée par le téléphone.
+centaines de Ko), gardés par le téléphone et revalidés à chaque usage (réponse 304 sans contenu
+tant que le fichier n'a pas changé, NAR-346) ; les polices, immuables, sont gardées une journée.
 
 ## Produire l'extrait
 
@@ -37,7 +38,8 @@ pmtiles verify madagascar.pmtiles
 
 Seul le rectangle demandé est lu (environ 300 Mo transférés, jamais le monde entier). Données
 publiques : aucune donnée d'Akaiky ne part. À refaire quand on veut des rues plus récentes
-(par exemple une fois par trimestre), puis remplacer le fichier sur le volume (NOSYHOST.md § 8).
+(par exemple une fois par trimestre), puis remplacer le fichier sur le volume (NOSYHOST.md § 8) :
+les téléphones lisent le nouveau dès leur requête suivante, sans mélange avec l'ancien.
 
 Extrait de test : `tests/fixtures/map/tana.pmtiles` (centre d'Antananarivo, zooms 12 à 14,
 284 Ko), utilisé par les tests du serveur, l'e2e et la recette.

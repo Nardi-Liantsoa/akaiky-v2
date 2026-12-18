@@ -225,8 +225,17 @@ Une fois par app et par canal ; procédure et choix de la coque minimale : `docs
 
 Fichier `madagascar.pmtiles` (~300 Mo, `docs/CARTE.md`) sur un **volume** monté dans le conteneur,
 jamais dans l'image ni dans la base ; chemin donné par `MAP_TILES_FILE` (ex.
-`/data/map/madagascar.pmtiles`). Remplacer le fichier suffit (ETag = taille + date) : aucun
-redéploiement. Sans fichier, l'API répond 404 et l'app montre la position en texte : rien ne
+`/data/map/madagascar.pmtiles`). Remplacer le fichier suffit, sans redéploiement : déposer le
+nouveau à côté (`madagascar.pmtiles.new`) puis le renommer par-dessus (`mv`, atomique), jamais
+l'écrire en place pendant que l'API le sert. Le téléphone revalide chaque morceau gardé
+(`Cache-Control: private, no-cache`, 304 sans contenu) ; l'ETag fort (taille + empreinte des 16
+premiers Kio) ne dépend que du contenu, le même sur chaque instance : dès sa requête suivante, il lit
+le nouveau fichier, jamais un mélange avec l'ancien (NAR-346). **Le proxy doit transmettre l'ETag
+tel quel** (pas de compression ni de `W/` sur `application/octet-stream`) : `pmtiles` ignore un ETag
+faible et ne verrait plus un fichier changé en cours de consultation. À vérifier une fois :
+`curl -sI -H 'Range: bytes=0-9' https://<domaine>/api/map/tiles.pmtiles | grep -i etag`.
+Contrepartie : sans réseau, la carte ne se réaffiche pas depuis le cache (la position reste
+donnée en texte). Sans fichier, l'API répond 404 et l'app montre la position en texte : rien ne
 casse. Le volume n'a pas besoin de sauvegarde (le fichier se refait depuis Protomaps).
 
 ## Ce qu'il ne faut pas casser

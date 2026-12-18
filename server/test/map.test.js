@@ -2,7 +2,9 @@
 // cache gardé, CORS des apps natives.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { startDb, startApp, call } from './helpers.js'
 
 const FILE = new URL('../../tests/fixtures/map/tana.pmtiles', import.meta.url).pathname
@@ -17,14 +19,14 @@ after(async () => { await ctx.close(); await none.close(); dbh.stop() })
 
 const get = (app, path, headers = {}) => app.inject({ method: 'GET', url: path, headers })
 
-test('tuiles : un intervalle d’octets (206), sans session, gardé une journée ; Range de l’app native permis', async () => {
+test('tuiles : un intervalle d’octets (206), sans session, revalidé à chaque usage (NAR-346) ; Range de l’app native permis', async () => {
   const res = await get(ctx.app, '/api/map/tiles.pmtiles', { range: 'bytes=0-126' })
   assert.equal(res.statusCode, 206)
   assert.equal(res.headers['content-range'], `bytes 0-126/${SIZE}`)
   assert.equal(res.rawPayload.length, 127)
   assert.deepEqual(res.rawPayload, readFileSync(FILE).subarray(0, 127))
   assert.equal(res.rawPayload.subarray(0, 7).toString(), 'PMTiles')
-  assert.equal(res.headers['cache-control'], 'private, max-age=86400')
+  assert.equal(res.headers['cache-control'], 'private, no-cache')
   assert.ok(res.headers.etag)
   // Fin ouverte et fin au-delà du fichier : bornées à sa taille.
   const tail = await get(ctx.app, '/api/map/tiles.pmtiles', { range: `bytes=${SIZE - 10}-` })
@@ -64,4 +66,52 @@ test('polices : liste fermée, jamais un chemin du disque ; carte non configuré
   assert.equal(off.json().code, 'map_unavailable')
   // Écriture : aucune route.
   assert.equal((await call(ctx.app, 'POST', '/api/map/tiles.pmtiles', {})).statusCode, 404)
+})
+
+// NAR-346 : le fichier remplacé sur le volume n'est jamais mélangé avec l'ancien. Le téléphone
+// revalide chaque morceau (304 tant que rien n'a changé, même pour une requête Range) ; un fichier
+// remplacé change d'ETag, même à taille et date égales, et la requête suivante rend son contenu.
+test('tuiles : fichier remplacé, nouvel ETag et nouveau contenu ; Range revalidé en 304', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'akaiky-map-'))
+  const live = join(dir, 'madagascar.pmtiles')
+  copyFileSync(FILE, live)
+  const app = await startApp(dbh.url, { MAP_TILES_FILE: live })
+  try {
+    const first = await get(app.app, '/api/map/tiles.pmtiles', { range: 'bytes=0-126' })
+    assert.equal(first.statusCode, 206)
+    assert.equal(first.headers['cache-control'], 'private, no-cache')
+    assert.doesNotMatch(first.headers.etag, /^W\//)
+    const same = await get(app.app, '/api/map/tiles.pmtiles', { range: 'bytes=0-126', 'if-none-match': first.headers.etag })
+    assert.equal(same.statusCode, 304)
+    assert.equal(same.rawPayload.length, 0)
+    assert.equal(same.headers.etag, first.headers.etag)
+    // Remplacement comme sur le volume : nouveau fichier déposé à côté puis renommé, même taille et
+    // même date que l'ancien (cp -p), contenu différent.
+    const next = Buffer.from(readFileSync(FILE))
+    next[200] ^= 0xff
+    const staged = join(dir, 'madagascar.pmtiles.new')
+    writeFileSync(staged, next)
+    const old = statSync(live)
+    utimesSync(staged, old.atime, old.mtime)
+    renameSync(staged, live)
+    const replaced = await get(app.app, '/api/map/tiles.pmtiles', { range: 'bytes=190-210', 'if-none-match': first.headers.etag })
+    assert.equal(replaced.statusCode, 206)
+    assert.notEqual(replaced.headers.etag, first.headers.etag)
+    assert.deepEqual(replaced.rawPayload, next.subarray(190, 211))
+    // Plusieurs instances, chacune avec sa copie du même fichier (autre chemin, autre inode, autre
+    // date) : même ETag, sinon pmtiles verrait un fichier changé entre deux morceaux.
+    const copy = join(dir, 'copie.pmtiles')
+    copyFileSync(live, copy)
+    const other = await startApp(dbh.url, { MAP_TILES_FILE: copy })
+    try {
+      const twin = await get(other.app, '/api/map/tiles.pmtiles', { range: 'bytes=0-9' })
+      assert.equal(twin.headers.etag, replaced.headers.etag)
+    } finally { await other.close() }
+    // Polices : elles ne changent pas, gardées une journée.
+    const font = await get(app.app, '/api/map/fonts/noto-sans-regular/0-255.pbf')
+    assert.equal(font.headers['cache-control'], 'private, max-age=86400')
+  } finally {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
