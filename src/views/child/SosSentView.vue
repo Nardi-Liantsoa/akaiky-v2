@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useT } from '../../composables/useT'
 import AppIcon from '../../components/ui/AppIcon.vue'
 import { pushSheet } from '../../composables/useSheetStack'
@@ -75,13 +75,45 @@ const initialOf = (name: string) => [...name.trim()][0]?.toUpperCase() ?? ''
 let pop: (() => void) | undefined
 onMounted(() => { pop = pushSheet(() => { if (finished.value) emit('close') }) })
 onBeforeUnmount(() => pop?.())
+
+// Garde du doigt : l'écran s'ouvre sous le doigt qui vient de tenir SOS 3 s. Lâché, ce doigt fait
+// cliquer Android là où il était (« Annuler l'alerte » s'y trouvait, l'alerte s'annulait). Aucun
+// bouton n'agit pendant ARM_MS après l'apparition (ou un changement d'écran : en cours ↔ fin), et un
+// clic de pointeur ne compte que si son doigt s'est posé sur cet écran une fois armé. Clavier et
+// lecteur d'écran (clic sans pointeur) : l'armement seul.
+const ARM_MS = 1000
+const armed = ref(false)
+let armTimer: ReturnType<typeof setTimeout> | undefined
+let freshDown = false
+function arm() {
+  armed.value = false
+  freshDown = false
+  clearTimeout(armTimer)
+  armTimer = setTimeout(() => { armed.value = true }, ARM_MS)
+}
+onMounted(arm)
+watch(finished, arm)
+onBeforeUnmount(() => clearTimeout(armTimer))
+function onPointerDown() { freshDown = armed.value }
+function guardClick(e: MouseEvent) {
+  const type = (e as PointerEvent).pointerType
+  const viaPointer = type ? true : type === '' ? false : e.detail > 0
+  if (armed.value && (!viaPointer || freshDown)) return
+  e.stopPropagation()
+  e.preventDefault()
+}
 </script>
 
 <template>
   <Teleport to="body">
-    <section class="sos-sent" role="dialog" aria-modal="true" aria-labelledby="sos-sent-title">
+    <section class="sos-sent" :class="{ arming: !armed }" role="dialog" aria-modal="true" aria-labelledby="sos-sent-title" @pointerdown.capture="onPointerDown" @click.capture="guardClick">
       <!-- SOS en cours (planche 11) : étapes faites, en cours, à venir ; secours, « Annuler l'alerte ». -->
       <template v-if="status !== 'cancelled' && !finished">
+        <!-- « Annuler l'alerte » en haut, loin du bouton SOS (bas de l'accueil) : jamais sous le doigt
+             qui vient de le tenir. Les secours restent en bas, à portée du pouce. -->
+        <div class="top">
+          <button class="cancel" type="button" @click="emit('cancel')">{{ t.child.sos.cancelAlert }}</button>
+        </div>
         <header class="head">
           <p class="eyebrow">{{ t.child.sos.running }}</p>
           <h1 id="sos-sent-title">{{ t.child.sos.headline }}</h1>
@@ -120,7 +152,6 @@ onBeforeUnmount(() => pop?.())
         </ol>
         <div class="actions">
           <button class="call-emergency" type="button" @click="emit('emergency')">{{ t.child.sos.callEmergency(emergency) }}</button>
-          <button class="cancel" type="button" @click="emit('cancel')">{{ t.child.sos.cancelAlert }}</button>
         </div>
       </template>
       <!-- Alerte envoyée (planche 12) : réussites en coches ; personne n'a répondu : carte blanche. -->
@@ -172,6 +203,17 @@ onBeforeUnmount(() => pop?.())
   overflow-y: auto;
   background: var(--sos-deep);
   color: var(--on-color);
+}
+.top {
+  display: flex;
+  justify-content: flex-end;
+}
+/* Pendant l'armement, les boutons apparaissent atténués (ils n'agissent pas encore). */
+.sos-sent button {
+  transition: opacity 0.2s;
+}
+.arming button {
+  opacity: 0.55;
 }
 .head {
   display: flex;
@@ -274,6 +316,7 @@ h1 {
   font-size: 1.15rem;
 }
 .cancel {
+  padding: 0 22px;
   border: 1.5px solid var(--on-color-line);
   background: transparent;
   color: var(--on-color);

@@ -229,6 +229,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   « Secours · 117 » sur l'accueil** (décision utilisateur) : le numéro d'urgence reste appelable depuis l'écran du SOS
   en cours (« Appeler les secours », après l'appui de 3 s, qui prévient aussi les parents), l'alerte envoyée et les
   écrans d'attente ou d'erreur (verrouillés compris). Code parent : cadenas en haut à droite, en-tête collant.
+- **Doigt levé après le SOS (NAR-341, 18/12/2026)** : l'écran « Alerte en cours » (`SosSentView.vue`) s'ouvre sous le doigt
+  qui tient SOS ; au lever, Android cliquait à cet endroit, où était « Annuler l'alerte » : l'alerte s'annulait. Garde : aucun
+  bouton de l'écran n'agit pendant 1 s après son apparition (et après le passage « en cours » → fin), un clic de pointeur ne
+  compte que si son doigt s'est posé sur l'écran une fois armé ; clavier et lecteur d'écran (clic sans pointeur) : l'armement
+  seul. « Annuler l'alerte » en haut à droite, loin du bouton SOS (portrait et paysage) ; les secours restent en bas. Ni appui
+  long ni confirmation sur « Annuler » : la fenêtre de 5 s (`CANCEL_WINDOW_MS`) garde 4 s utiles. Tests : vrai toucher par CDP
+  dans `tests/e2e/child-home.spec.ts` (verrouillé, mode simple, libéré, paysage). OTA enfant.
 - **Appels pendant une plage (NAR-176, 19/11/2026)** : le natif (`SchoolSchedule.kt`, même règle
   que `src/lib/schedule.ts`, cas partagés `tests/fixtures/schedule-cases.json`) ne laisse sonner
   et n'appelle que les parents, écran éteint compris ; un contact non parent refusé est noté
