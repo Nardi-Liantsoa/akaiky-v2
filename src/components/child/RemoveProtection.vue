@@ -212,12 +212,16 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
             <li class="rp-step" :class="{ current: !step1Done, done: step1Done }" data-remove="pin">
               <span class="rp-num" aria-hidden="true"><AppIcon v-if="step1Done" name="check" :size="18" /><template v-else>1</template></span>
               <div class="rp-card" :class="{ now: !step1Done }">
-                <span v-if="!step1Done" class="rp-kicker now">{{ r.now }}</span>
-                <strong class="rp-name">{{ r.titles.pin }}</strong>
-                <span class="rp-effect">{{ r.effects.pin(name) }}</span>
-                <div class="rp-row-end">
+                <!-- Pastille d'état en haut à droite, sur la ligne « À faire maintenant » (retour sur la PR #254). -->
+                <div class="rp-card-top">
+                  <span v-if="!step1Done" class="rp-kicker now">{{ r.now }}</span>
+                  <strong v-else class="rp-name">{{ r.titles.pin }}</strong>
                   <span class="rp-chip" :class="view.pin ? 'on' : 'off'"><AppIcon v-if="!view.pin" name="check" :size="14" />{{ view.pin ? r.active : r.removed }}</span>
-                  <button v-if="view.pin" type="button" class="rp-remove" :disabled="busy" @click="ask('pin')">{{ r.action }}</button>
+                </div>
+                <strong v-if="!step1Done" class="rp-name">{{ r.titles.pin }}</strong>
+                <span class="rp-effect">{{ r.effects.pin(name) }}</span>
+                <div v-if="view.pin" class="rp-row-end">
+                  <button type="button" class="rp-remove" :disabled="busy" @click="ask('pin')">{{ r.action }}</button>
                 </div>
               </div>
             </li>
@@ -503,10 +507,16 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
   color: var(--text-soft);
   font-size: 0.92rem;
 }
-.rp-row-end {
+.rp-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+.rp-row-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   margin-top: 4px;
 }
