@@ -11,7 +11,7 @@ import { PAIR_DEADLINE_MS, withDeadline } from '../../lib/pairDeadline'
 // viseur plein écran, lampe si le téléphone la pilote, puis l'échange du jeton (pair, fourni par
 // la vue). Un code refusé ouvre l'écran d'erreur ; « Scanner à nouveau » rouvre la caméra.
 // Le jeton n'est gardé nulle part et n'est jamais écrit dans un journal.
-export type PairResult = 'paired' | 'expired' | 'offline' | 'tooMany' | 'failed'
+export type PairResult = 'paired' | 'expired' | 'offline' | 'tooMany' | 'rateLimited' | 'failed'
 type Problem = 'wrong' | 'expired' | 'offline' | 'tooMany' | 'slow' | 'camera' | 'unavailable'
 
 const props = defineProps<{ pair: (token: string) => Promise<PairResult>, openSettings: () => Promise<boolean> }>()
@@ -65,7 +65,8 @@ async function onText(text: string) {
   if (unmounted || mine !== attempt) return
   if (result === 'paired') emit('paired')
   else if (result === 'failed') emit('failed')
-  else phase.value = result
+  // « Trop d'essais » ne vise que le code tapé, jamais le jeton du QR.
+  else phase.value = result === 'rateLimited' ? 'expired' : result
 }
 
 async function toggleTorch() {

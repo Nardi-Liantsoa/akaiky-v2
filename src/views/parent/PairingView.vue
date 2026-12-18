@@ -18,7 +18,7 @@ import LoadError from '../../components/family/LoadError.vue'
 import { useConfirm } from '../../composables/useConfirm'
 import { locale, useT } from '../../composables/useT'
 import { remaining } from '../../lib/countdown'
-import { encodePairCode } from '../../lib/pairCode'
+import { encodePairCode, validPairCode } from '../../lib/pairCode'
 import { errorText } from '../../lib/errors'
 import { formatDay } from '../../lib/format'
 import { children, dropChild, loadChildren } from '../../store/children'
@@ -37,6 +37,8 @@ const childId = computed(() => (typeof route.params.id === 'string' ? route.para
 const child = computed(() => children.items.find((c) => c.id === childId.value) ?? null)
 
 const qr = ref('')
+// Mode simple : code à taper sur le téléphone de l'enfant (vide : serveur antérieur, seul le QR est montré).
+const pairCode = ref('')
 const expiresAt = ref('')
 const now = ref(Date.now())
 const busy = ref(false)
@@ -77,7 +79,7 @@ async function refreshDevices(quiet = false) {
       // Relevés de l'ancien téléphone (retiré par l'appairage) : jamais le mode du nouveau (NAR-318).
       status.value = []
       void loadStatus()
-      qr.value = ''
+      qr.value = ''; pairCode.value = ''
       expiresAt.value = ''
       stopTimers()
     }
@@ -204,12 +206,13 @@ async function show() {
     // Écran passé à un autre enfant pendant la requête : ce QR n'est pas le sien.
     if (target !== childId.value) return
     qr.value = image
+    pairCode.value = simple ? validPairCode(pairing.code) : ''
     expiresAt.value = pairing.expiresAt
     now.value = Date.now()
     stopTimers()
     tick = setInterval(() => {
       now.value = Date.now()
-      if (expired.value) { qr.value = ''; stopTimers() }
+      if (expired.value) { qr.value = ''; pairCode.value = ''; stopTimers() }
     }, 1000)
     poll = setInterval(() => { void refreshDevices(true) }, 5000)
   } catch (e) {
@@ -260,6 +263,7 @@ watch(() => [family.status, family.data?.role] as const, ([s]) => {
 watch(childId, () => {
   stopTimers()
   qr.value = ''
+  pairCode.value = ''
   expiresAt.value = ''
   error.value = ''
   justPaired.value = false
@@ -314,7 +318,7 @@ watch(childId, () => {
            puis montrer le code que l'app enfant scanne ; avec, le parcours en quatre étapes (NAR-327). -->
       <PairingChoice v-if="method === 'choose'" v-model="picked" @next="choose" />
       <PairingSimple
-        v-else-if="method === 'partial'" :step="simpleStep" :name="child.firstName" :apk-qr="apkQr" :apk-url="apkUrl" :qr="qr"
+        v-else-if="method === 'partial'" :step="simpleStep" :name="child.firstName" :apk-qr="apkQr" :apk-url="apkUrl" :qr="qr" :code="pairCode"
         :left="left" :expired="expired" :busy="busy" :error="error" @installed="installed" @renew="show" @retry="loadApk"
       />
       <template v-else>

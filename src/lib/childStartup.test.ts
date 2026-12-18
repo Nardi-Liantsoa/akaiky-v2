@@ -101,6 +101,18 @@ describe('pairScanned (code du parent scanné, NAR-326)', () => {
     expect(d.cleared()).toBe(false)
   })
 
+  it('code tapé (mode simple) : même échange, `{ code }` à la place du jeton', async () => {
+    const d = deps()
+    expect(await pairScanned(d, { code: 'K7MQ2XPA' })).toEqual({ kind: 'paired', firstName: 'Fy', childId: 'c' })
+    expect(d.session.pair).toHaveBeenCalledWith({ code: 'K7MQ2XPA' }, { model: 'Pixel' })
+  })
+
+  it('code tapé : trop d’essais distingué d’un code faux', async () => {
+    const limited = deps({ pair: async () => { throw new DeviceError(429, 'pair_code_rate_limited') } })
+    expect(await pairScanned(limited, { code: 'K7MQ2XPA' })).toEqual({ kind: 'rateLimited' })
+    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(429, null) } }), { code: 'K7MQ2XPA' })).toEqual({ kind: 'offline' })
+  })
+
   it('expiré ou déjà utilisé, plafond, réseau, autre refus', async () => {
     expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(401, 'pairing_invalid') } }), 's')).toEqual({ kind: 'expired' })
     expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(409, 'too_many_devices') } }), 's')).toEqual({ kind: 'tooMany' })

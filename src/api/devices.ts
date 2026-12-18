@@ -5,6 +5,8 @@ import { api } from './http'
 export interface Pairing {
   expiresAt: string
   provisioning: Record<string, unknown>
+  // Code à taper sur le téléphone de l'enfant (mode simple), même ligne que le jeton ; absent d'un serveur antérieur.
+  code?: string
 }
 
 export interface ChildDevice {

@@ -294,7 +294,7 @@ const fr = {
       warnStrong: 'Sans réinitialisation', warn: ', un enfant décidé peut sortir d’Akaiky (mode sans échec, désinstallation). Vous êtes prévenu à chaque fois, et vous pourrez passer en protection complète plus tard.'
     },
     simple: {
-      sub: 'Sans réinitialisation · protection partielle', steps: ['Installer', 'Ouvrir', 'Scanner'],
+      sub: 'Sans réinitialisation · protection partielle', steps: ['Installer', 'Ouvrir', 'Code'],
       installTitle: 'Installez Akaiky Enfant sur son téléphone',
       installLead: (name: string): string => `Avec l’appareil photo du téléphone de ${name}, visez ce code : il ouvre le téléchargement.`,
       apkLabel: 'QR code du téléchargement d’Akaiky Enfant',
@@ -302,8 +302,12 @@ const fr = {
       allow: ['Touchez le fichier téléchargé, puis « Paramètres ».', 'Activez « Autoriser cette source » pour le navigateur.', 'Revenez en arrière et touchez « Installer ».'],
       installed: 'C’est installé',
       onPhone: (name: string): string => `Sur le téléphone de ${name}`,
-      openBefore: 'Ouvrez Akaiky Enfant, touchez ', openButton: '« Scanner le code du parent »', openAfter: ', puis visez ce code.',
+      openBefore: 'Ouvrez Akaiky Enfant, touchez ', openButton: '« Scanner un QR code plutôt »', openAfter: ', puis visez ce code.',
       codeLabel: 'Code d’appairage à scanner avec Akaiky Enfant',
+      // Code à taper (mode simple) : remplace le QR ; le QR reste proposé en second.
+      typeBefore: 'Ouvrez Akaiky Enfant, touchez ', typeButton: '« Taper le code du parent »', typeAfter: ', puis tapez ce code.',
+      typedLabel: (code: string): string => `Code d’appairage : ${code}`,
+      showQr: 'Montrer un QR code plutôt', showCode: 'Montrer le code à taper',
       once: (name: string): string => `Une seule fois, pour ${name} seulement. Ne le montrez à personne d’autre.`,
       waiting: (name: string): string => `En attente du téléphone de ${name}…`,
       renew: 'Nouveau code', retry: 'Réessayer',
@@ -829,6 +833,17 @@ const fr = {
     waiting: 'Ce téléphone sera bientôt prêt.',
     hint: 'Demande à ton parent d’ouvrir Akaiky et de te montrer le code.',
     // Code du parent scanné par l'app enfant, sans réinitialisation (NAR-326, maquettes 2026-12-relier-qr).
+    // Code du parent tapé par l'enfant (mode simple) : 8 lettres et chiffres.
+    code: {
+      open: 'Taper le code du parent', scanInstead: 'Scanner un QR code plutôt',
+      title: 'Tape le code du parent', sub: 'Le code apparaît sur son téléphone : 8 lettres et chiffres.',
+      label: 'Code du parent', placeholder: 'ABCD EFGH', submit: 'Relier ce téléphone',
+      expired: { title: 'Ce code ne marche pas', body: 'Il est faux, a expiré ou a déjà servi. Vérifie chaque lettre, ou demande à ton parent de toucher « Nouveau code ».', action: 'Taper à nouveau' },
+      rateLimited: { title: 'Trop d’essais', body: 'Attends 15 minutes, puis tape le code avec ton parent à côté de toi.', action: 'Taper à nouveau' },
+      offline: { title: 'Pas d’Internet', body: 'Le téléphone doit être connecté pour se relier. Allume le Wi-Fi ou les données mobiles, puis réessaie.', action: 'Réessayer' },
+      slow: { title: 'Ça prend trop de temps', body: 'Le serveur ne répond pas. Vérifie le Wi-Fi ou les données mobiles, puis réessaie. Si le code ne marche plus, demande-en un nouveau à ton parent.', action: 'Réessayer' },
+      tooMany: { title: 'Trop de téléphones reliés', body: 'Demande à ton parent de retirer un téléphone dans Akaiky, puis tape à nouveau le même code (valable 15 minutes).', action: 'Taper à nouveau' }
+    },
     scan: {
       open: 'Scanner le code du parent', onlyParent: 'Seul ton parent a ce code.',
       title: 'Vise le code du parent', sub: 'Le code apparaît sur son téléphone.',
@@ -1965,7 +1980,7 @@ const mg: Messages = {
       warnStrong: 'Raha tsy mamafa', warn: ', mety hivoaka an’i Akaiky ny zaza tapa-kevitra (mode sans échec, fanesorana). Ampahafantarina ianao isaky ny mitranga izany, ary afaka mivadika ho fiarovana feno ianao any aoriana.'
     },
     simple: {
-      sub: 'Tsy mamafa · fiarovana ampahany', steps: ['Apetraho', 'Sokafy', 'Scanneo'],
+      sub: 'Tsy mamafa · fiarovana ampahany', steps: ['Apetraho', 'Sokafy', 'Kaody'],
       installTitle: 'Apetraho ao amin’ny findainy ny Akaiky Enfant',
       installLead: (name: string): string => `Amin’ny fakantsarin’ny findain’i ${name}, tondroy ity kaody ity : manokatra ny fampidinana izy.`,
       apkLabel: 'QR code fampidinana ny Akaiky Enfant',
@@ -1973,8 +1988,11 @@ const mg: Messages = {
       allow: ['Tsindrio ilay rakitra nalaina, avy eo « Paramètres ».', 'Alefaso ny « Autoriser cette source » ho an’ilay navigateur.', 'Miverena ary tsindrio « Installer ».'],
       installed: 'Voapetraka',
       onPhone: (name: string): string => `Ao amin’ny findain’i ${name}`,
-      openBefore: 'Sokafy ny Akaiky Enfant, tsindrio ', openButton: '« Scanneo ny kaodin’ny ray aman-dreny »', openAfter: ', avy eo tondroy ity kaody ity.',
+      openBefore: 'Sokafy ny Akaiky Enfant, tsindrio ', openButton: '« Scanneo kosa ny kaody QR »', openAfter: ', avy eo tondroy ity kaody ity.',
       codeLabel: 'Kaody fampifandraisana scannena amin’ny Akaiky Enfant',
+      typeBefore: 'Sokafy ny Akaiky Enfant, tsindrio ', typeButton: '« Soraty ny kaodin’ny ray aman-dreny »', typeAfter: ', avy eo soraty ity kaody ity.',
+      typedLabel: (code: string): string => `Kaody fampifandraisana : ${code}`,
+      showQr: 'Asehoy kosa ny kaody QR', showCode: 'Asehoy ny kaody hosoratana',
       once: (name: string): string => `Indray mandeha ihany, ho an’i ${name} ihany. Aza aseho olon-kafa.`,
       waiting: (name: string): string => `Miandry ny findain’i ${name}…`,
       renew: 'Kaody vaovao', retry: 'Andramo indray',
@@ -2459,6 +2477,16 @@ const mg: Messages = {
     },
     waiting: 'Ho vonona tsy ho ela ity finday ity.',
     hint: 'Angataho amin’ny ray aman-dreninao mba hanokatra an’i Akaiky sy hampiseho aminao ny kaody.',
+    code: {
+      open: 'Soraty ny kaodin’ny ray aman-dreny', scanInstead: 'Scanneo kosa ny kaody QR',
+      title: 'Soraty ny kaodin’ny ray aman-dreny', sub: 'Miseho ao amin’ny findainy ny kaody : litera sy isa 8.',
+      label: 'Kaodin’ny ray aman-dreny', placeholder: 'ABCD EFGH', submit: 'Ampifandraisina ity finday ity',
+      expired: { title: 'Tsy mandeha ity kaody ity', body: 'Diso, lany daty na efa nampiasaina. Jereo tsara ny litera tsirairay, na angataho amin’ny ray aman-dreninao ny hanindry « Kaody vaovao ».', action: 'Soraty indray' },
+      rateLimited: { title: 'Be loatra ny andrana', body: 'Andraso 15 minitra, avy eo soraty ny kaody miaraka amin’ny ray aman-dreninao.', action: 'Soraty indray' },
+      offline: { title: 'Tsy misy Internet', body: 'Tsy maintsy mifandray ny finday vao afaka mifandray amin’ny fianakaviana. Alefaso ny Wi-Fi na ny data, dia andramo indray.', action: 'Andramo indray' },
+      slow: { title: 'Ela loatra', body: 'Tsy mamaly ny mpizara. Jereo ny Wi-Fi na ny data, dia andramo indray. Raha tsy mandeha intsony ny kaody, mangataha vaovao amin’ny ray aman-dreninao.', action: 'Andramo indray' },
+      tooMany: { title: 'Finday be loatra no mifandray', body: 'Angataho amin’ny ray aman-dreninao ny hanala finday iray ao amin’ny Akaiky, dia soraty indray io kaody io (manan-kery 15 minitra).', action: 'Soraty indray' }
+    },
     scan: {
       open: 'Scanneo ny kaodin’ny ray aman-dreny', onlyParent: 'Ny ray aman-dreninao ihany no manana io kaody io.',
       title: 'Tondroy ny kaodin’ny ray aman-dreny', sub: 'Miseho ao amin’ny findainy ny kaody.',
@@ -3549,7 +3577,7 @@ const en: Messages = {
       warnStrong: 'Without reset', warn: ', a determined child can get out of Akaiky (safe mode, uninstalling). You are told every time, and you can switch to full protection later.'
     },
     simple: {
-      sub: 'Without reset · partial protection', steps: ['Install', 'Open', 'Scan'],
+      sub: 'Without reset · partial protection', steps: ['Install', 'Open', 'Code'],
       installTitle: 'Install Akaiky Enfant on their phone',
       installLead: (name: string): string => `With the camera of ${name}’s phone, point at this code: it opens the download.`,
       apkLabel: 'QR code to download Akaiky Enfant',
@@ -3557,8 +3585,11 @@ const en: Messages = {
       allow: ['Tap the downloaded file, then “Settings”.', 'Turn on “Allow from this source” for the browser.', 'Go back and tap “Install”.'],
       installed: 'It’s installed',
       onPhone: (name: string): string => `On ${name}’s phone`,
-      openBefore: 'Open Akaiky Enfant, tap ', openButton: '“Scan the parent’s code”', openAfter: ', then point at this code.',
+      openBefore: 'Open Akaiky Enfant, tap ', openButton: '“Scan a QR code instead”', openAfter: ', then point at this code.',
       codeLabel: 'Pairing code to scan with Akaiky Enfant',
+      typeBefore: 'Open Akaiky Enfant, tap ', typeButton: '“Type the parent’s code”', typeAfter: ', then type this code.',
+      typedLabel: (code: string): string => `Pairing code: ${code}`,
+      showQr: 'Show a QR code instead', showCode: 'Show the code to type',
       once: (name: string): string => `One time only, for ${name} only. Don’t show it to anyone else.`,
       waiting: (name: string): string => `Waiting for ${name}’s phone…`,
       renew: 'New code', retry: 'Try again',
@@ -4042,6 +4073,16 @@ const en: Messages = {
     },
     waiting: 'This phone will be ready soon.',
     hint: 'Ask your parent to open Akaiky and show you the code.',
+    code: {
+      open: 'Type the parent’s code', scanInstead: 'Scan a QR code instead',
+      title: 'Type the parent’s code', sub: 'The code is on their phone: 8 letters and digits.',
+      label: 'Parent’s code', placeholder: 'ABCD EFGH', submit: 'Link this phone',
+      expired: { title: 'This code doesn’t work', body: 'It is wrong, expired or already used. Check each letter, or ask your parent to tap “New code”.', action: 'Type again' },
+      rateLimited: { title: 'Too many tries', body: 'Wait 15 minutes, then type the code with your parent next to you.', action: 'Type again' },
+      offline: { title: 'No Internet', body: 'The phone must be online to link. Turn on Wi-Fi or mobile data, then try again.', action: 'Try again' },
+      slow: { title: 'This is taking too long', body: 'The server is not answering. Check Wi-Fi or mobile data, then try again. If the code no longer works, ask your parent for a new one.', action: 'Try again' },
+      tooMany: { title: 'Too many phones linked', body: 'Ask your parent to remove a phone in Akaiky, then type the same code again (valid for 15 minutes).', action: 'Type again' }
+    },
     scan: {
       open: 'Scan the parent’s code', onlyParent: 'Only your parent has this code.',
       title: 'Point at the parent’s code', sub: 'The code is on their phone.',

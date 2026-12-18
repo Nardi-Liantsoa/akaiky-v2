@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodePairCode, parsePairCode } from './pairCode'
+import { encodePairCode, formatPairCode, parsePairCode, typedPairCode, validPairCode } from './pairCode'
 
 const TOKEN = 'A'.repeat(20) + '-_' + 'z9'.repeat(10) + 'b'
 
@@ -20,5 +20,27 @@ describe('code d’appairage scanné', () => {
 
   it('n’encode jamais autre chose qu’un jeton', () => {
     expect(() => encodePairCode('https://example.org')).toThrow()
+  })
+})
+
+describe('code d’appairage tapé (mode simple)', () => {
+  it('saisie ramenée aux signes du code : majuscules, sans espaces ni tirets, 8 au plus', () => {
+    expect(typedPairCode('abcd-efgh')).toBe('ABCDEFGH')
+    expect(typedPairCode('  2345 6789  ')).toBe('23456789')
+    expect(typedPairCode('ABCD EFGH JK')).toBe('ABCDEFGH')
+    expect(typedPairCode('abc')).toBe('ABC')
+  })
+
+  it('signes absents de l’alphabet (0, 1, I, L, O, ponctuation) ignorés', () => {
+    expect(typedPairCode('O0I1L!ab')).toBe('AB')
+  })
+
+  it('affichage en deux groupes de quatre', () => {
+    expect(formatPairCode('ABCDEFGH')).toBe('ABCD EFGH')
+  })
+
+  it('code du serveur accepté seulement au bon format', () => {
+    expect(validPairCode('K7MQ2XPA')).toBe('K7MQ2XPA')
+    for (const c of [undefined, null, 42, '', 'k7mq2xpa', 'K7MQ2XP', 'K7MQ2XPO', 'K7MQ 2XP']) expect(validPairCode(c)).toBe('')
   })
 })
