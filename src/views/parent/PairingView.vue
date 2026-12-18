@@ -149,7 +149,7 @@ async function loadApk() {
   error.value = ''
   const target = childId.value
   try {
-    const pairing = await createPairing(target)
+    const pairing = await createPairing(target, true)
     const url = pairingApkUrl(pairing)
     if (target !== childId.value) return
     spare = { childId: target, pairing }
@@ -198,7 +198,7 @@ async function show() {
     const simple = method.value === 'partial'
     const reuse = simple && spare?.childId === target && Date.parse(spare.pairing.expiresAt) - Date.now() > 10 * 60_000 ? spare.pairing : null
     spare = null
-    const pairing = reuse ?? await createPairing(target)
+    const pairing = reuse ?? await createPairing(target, simple)
     // QR généré dans l'app : le jeton ne passe par aucun service d'image externe. Sans réinitialisation,
     // le jeton seul (« akaiky-pair:1:… ») ; sinon la charge utile du provisionnement Android.
     const content = simple ? encodePairCode(pairingToken(pairing)) : JSON.stringify(pairing.provisioning)

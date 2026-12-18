@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodePairCode, formatPairCode, parsePairCode, typedPairCode, validPairCode } from './pairCode'
+import { encodePairCode, formatPairCode, pairCodeFrom, parsePairCode, typedPairCode, validPairCode } from './pairCode'
 
 const TOKEN = 'A'.repeat(20) + '-_' + 'z9'.repeat(10) + 'b'
 
@@ -33,6 +33,16 @@ describe('code d’appairage tapé (mode simple)', () => {
 
   it('signes absents de l’alphabet (0, 1, I, L, O, ponctuation) ignorés', () => {
     expect(typedPairCode('O0I1L!ab')).toBe('AB')
+  })
+
+  it('texte collé : le code isolé est pris tel quel, les mots autour ignorés', () => {
+    expect(pairCodeFrom('Code : K7MQ-2XPA')).toBe('K7MQ2XPA')
+    expect(pairCodeFrom('Voici le code k7mq 2xpa, valable 15 min')).toBe('K7MQ2XPA')
+    expect(pairCodeFrom('k7mq2xpa')).toBe('K7MQ2XPA')
+    expect(pairCodeFrom(' K7MQ 2XPA ')).toBe('K7MQ2XPA')
+    // Saisie en cours, ou sans code isolé : les signes du code dans l'ordre.
+    expect(pairCodeFrom('k7m')).toBe('K7M')
+    expect(pairCodeFrom('K7 MQ 2X PA')).toBe('K7MQ2XPA')
   })
 
   it('affichage en deux groupes de quatre', () => {

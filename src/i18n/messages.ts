@@ -832,7 +832,6 @@ const fr = {
     },
     waiting: 'Ce téléphone sera bientôt prêt.',
     hint: 'Demande à ton parent d’ouvrir Akaiky et de te montrer le code.',
-    // Code du parent scanné par l'app enfant, sans réinitialisation (NAR-326, maquettes 2026-12-relier-qr).
     // Code du parent tapé par l'enfant (mode simple) : 8 lettres et chiffres.
     code: {
       open: 'Taper le code du parent', scanInstead: 'Scanner un QR code plutôt',
@@ -844,6 +843,7 @@ const fr = {
       slow: { title: 'Ça prend trop de temps', body: 'Le serveur ne répond pas. Vérifie le Wi-Fi ou les données mobiles, puis réessaie. Si le code ne marche plus, demande-en un nouveau à ton parent.', action: 'Réessayer' },
       tooMany: { title: 'Trop de téléphones reliés', body: 'Demande à ton parent de retirer un téléphone dans Akaiky, puis tape à nouveau le même code (valable 15 minutes).', action: 'Taper à nouveau' }
     },
+    // Code du parent scanné par l'app enfant, sans réinitialisation (NAR-326, maquettes 2026-12-relier-qr).
     scan: {
       open: 'Scanner le code du parent', onlyParent: 'Seul ton parent a ce code.',
       title: 'Vise le code du parent', sub: 'Le code apparaît sur son téléphone.',

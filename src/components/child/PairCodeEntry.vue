@@ -5,7 +5,7 @@ import AppButton from '../ui/AppButton.vue'
 import { useT } from '../../composables/useT'
 import { pushSheet } from '../../composables/useSheetStack'
 import { PAIR_DEADLINE_MS, withDeadline } from '../../lib/pairDeadline'
-import { PAIR_CODE_LENGTH, typedPairCode } from '../../lib/pairCode'
+import { PAIR_CODE_LENGTH, pairCodeFrom } from '../../lib/pairCode'
 import type { PairResult } from './PairScan.vue'
 
 // Code du parent tapé par l'enfant (mode simple) : 8 lettres et chiffres affichés sur le téléphone du
@@ -20,18 +20,15 @@ const t = useT()
 const input = ref<HTMLInputElement | null>(null)
 const value = ref('')
 const phase = ref<'entry' | 'pairing' | Problem>('entry')
-const code = computed(() => typedPairCode(value.value))
+const code = computed(() => pairCodeFrom(value.value))
 const ready = computed(() => code.value.length === PAIR_CODE_LENGTH)
 let unmounted = false
 let attempt = 0
 
-// Saisie mise en forme au fil de la frappe (ou d'un collage) : majuscules, signes du code seuls,
-// un espace après le quatrième.
-function onInput(e: Event) {
-  const c = typedPairCode((e.target as HTMLInputElement).value)
-  value.value = c.length > 4 ? `${c.slice(0, 4)} ${c.slice(4)}` : c
-  ;(e.target as HTMLInputElement).value = value.value
-}
+// Le champ n'est jamais réécrit pendant la frappe : un clavier Android qui compose un mot (Gboard) verrait
+// son texte remplacé en cours de route, et le curseur sauterait à la fin. Les majuscules viennent de la
+// feuille de style ; seul le code envoyé est normalisé (pairCodeFrom).
+function onInput(e: Event) { value.value = (e.target as HTMLInputElement).value }
 
 async function submit() {
   if (!ready.value || phase.value === 'pairing') return
@@ -69,7 +66,7 @@ onBeforeUnmount(() => { unmounted = true; pop?.() })
       <label class="visually-hidden" for="pair-code">{{ t.child.code.label }}</label>
       <input
         id="pair-code" ref="input" class="code" :value="value" type="text" inputmode="text" autocomplete="off" autocorrect="off"
-        autocapitalize="characters" spellcheck="false" maxlength="11" :placeholder="t.child.code.placeholder" :disabled="phase === 'pairing'"
+        autocapitalize="characters" spellcheck="false" maxlength="64" :placeholder="t.child.code.placeholder" :disabled="phase === 'pairing'"
         @input="onInput"
       />
       <p v-if="phase === 'pairing'" class="pairing" role="status">{{ t.child.scan.pairing }}</p>

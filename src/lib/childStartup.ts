@@ -74,7 +74,8 @@ async function exchange(deps: ChildDeps, credential: PairCredential, fromProvisi
   try {
     await deps.session.pair(credential, await deps.info())
   } catch (e) {
-    if (e instanceof DeviceError && e.code === 'pair_code_rate_limited') return { kind: 'rateLimited' }
+    // Code tapé : tout 429 (limite des codes ou celle de l'échange) est un « trop d'essais », jamais « pas d'Internet ».
+    if (e instanceof DeviceError && e.status === 429 && (typeof credential !== 'string' || e.code === 'pair_code_rate_limited')) return { kind: 'rateLimited' }
     if (refused(e)) { if (fromProvisioning) await deps.provisioning.clear().catch(() => {}); return { kind: 'expired' } }
     // Refus de place : la transaction serveur est annulée, le jeton reste valable.
     if (e instanceof DeviceError && e.code === 'too_many_devices') return { kind: 'tooMany' }

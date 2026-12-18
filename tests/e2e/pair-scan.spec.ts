@@ -142,7 +142,7 @@ test('code tapé : collé avec tirets et minuscules, envoyé comme `code`, puis 
   await expect(submit).toBeDisabled()
   await input.fill('')
   await input.pressSequentially('k7mq-2xpa')
-  await expect(input).toHaveValue('K7MQ 2XPA')
+  await expect(input).toHaveValue('k7mq-2xpa')
   await expect(submit).toBeEnabled()
   if (SHOTS) { await page.clock.runFor(500); await page.screenshot({ path: `${SHOTS}/3-code.png` }) }
   await submit.click()
@@ -154,15 +154,17 @@ test('code tapé : faux ou expiré, puis trop d’essais ; « Taper à nouveau �
   let n = 0
   await openWaiting(page, { pair: (r) => {
     n++
+    expect(r.request().postDataJSON().code).toBe('K7MQ2XPA')
     void r.fulfill(n === 1 ? { status: 401, json: { error: 'x', code: 'pairing_invalid' } } : { status: 429, json: { error: 'x', code: 'pair_code_rate_limited' } })
   } })
   await page.getByRole('button', { name: 'Taper le code du parent' }).click()
-  await page.getByRole('textbox', { name: 'Code du parent' }).pressSequentially('K7MQ2XPA')
+  // Collé avec du texte autour : le code isolé est pris.
+  await page.getByRole('textbox', { name: 'Code du parent' }).fill('Code : k7mq-2xpa')
   await page.getByRole('button', { name: 'Relier ce téléphone' }).click()
   await expect(page.getByRole('heading', { name: 'Ce code ne marche pas' })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/4-faux.png` })
   await page.getByRole('button', { name: 'Taper à nouveau' }).click()
-  await expect(page.getByRole('textbox', { name: 'Code du parent' })).toHaveValue('K7MQ 2XPA')
+  await expect(page.getByRole('textbox', { name: 'Code du parent' })).toHaveValue('Code : k7mq-2xpa')
   await page.getByRole('button', { name: 'Relier ce téléphone' }).click()
   await expect(page.getByRole('heading', { name: 'Trop d’essais' })).toBeVisible()
 })

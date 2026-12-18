@@ -2,9 +2,10 @@
 // parent lit et que l'enfant tape. Même ligne que le jeton du QR (pairing_tokens, 15 min, usage unique).
 //
 // Alphabet : chiffres 2 à 9 et lettres sans I, L, O (31 signes, ni 0/O ni 1/I/L à confondre).
-// 31^8 ≈ 8,5 × 10^11 codes, soit 39,6 bits. Force brute bornée par 10 essais par IP (/64) et par
-// 15 min, et 600 essais par heure pour tout le serveur (quota en base) : au plafond global, 14 400
-// essais par jour, chacun ayant une chance sur 8,5 × 10^11 par code valable au même moment.
+// 31^8 ≈ 8,5 × 10^11 codes, soit 39,6 bits. Force brute bornée par 10 échecs par réseau (IPv4, IPv6 /48)
+// et par 15 min, et 3000 échecs par heure pour tout le serveur (compteurs en base, routes/devices.js) :
+// au plafond global, 750 essais pendant les 15 min d'un code, soit ≈ 9 × 10^-10 de le trouver. Code émis
+// seulement pour le mode simple ({ code: true }).
 // Code stocké en HMAC-SHA256 (clé HKDF de DATA_ENCRYPTION_KEY) : la base seule ne permet pas d'essayer.
 import { createHmac, hkdfSync, randomInt } from 'node:crypto'
 

@@ -110,7 +110,9 @@ describe('pairScanned (code du parent scanné, NAR-326)', () => {
   it('code tapé : trop d’essais distingué d’un code faux', async () => {
     const limited = deps({ pair: async () => { throw new DeviceError(429, 'pair_code_rate_limited') } })
     expect(await pairScanned(limited, { code: 'K7MQ2XPA' })).toEqual({ kind: 'rateLimited' })
-    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(429, null) } }), { code: 'K7MQ2XPA' })).toEqual({ kind: 'offline' })
+    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(429, null) } }), { code: 'K7MQ2XPA' })).toEqual({ kind: 'rateLimited' })
+    // Jeton du QR : un 429 reste passager, comme avant.
+    expect(await pairScanned(deps({ pair: async () => { throw new DeviceError(429, null) } }), 's')).toEqual({ kind: 'offline' })
   })
 
   it('expiré ou déjà utilisé, plafond, réseau, autre refus', async () => {

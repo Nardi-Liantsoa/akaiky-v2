@@ -32,6 +32,14 @@ export function typedPairCode(text: string): string {
   return out
 }
 
+// Texte collé ou tapé → code envoyé : d'abord un code entier isolé dans le texte (« Code : K7MQ-2XPA »,
+// quatre signes, un espace ou un tiret au plus, quatre signes), sinon les signes du code dans l'ordre.
+const ISOLATED = new RegExp(`(?:^|[^A-Z0-9])([${PAIR_CODE_ALPHABET}]{4})[ -]?([${PAIR_CODE_ALPHABET}]{4})(?![A-Z0-9])`)
+export function pairCodeFrom(text: string): string {
+  const m = ISOLATED.exec(text.toUpperCase())
+  return m ? m[1] + m[2] : typedPairCode(text)
+}
+
 // Affichage chez le parent : deux groupes de quatre, plus faciles à lire à voix haute.
 export const formatPairCode = (code: string): string => `${code.slice(0, 4)} ${code.slice(4)}`
 
