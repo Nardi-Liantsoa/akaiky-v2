@@ -260,6 +260,14 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   15 s) ; un inconnu est ignoré, la cascade continue. Numéros appelés revérifiés contre la même liste native.
   Sirène (`children.sos_siren`) : ton synthétisé (aucun fichier), flux alarme au maximum (volume rendu ensuite), en
   pause pendant tout appel, arrêtée au décroché, à l'annulation ou à 2 min (maintenue sur le composeur des secours).
+  **Sirène et appels (NAR-340)** : règle pure `SirenGate` (seul point de pause et de reprise, `syncSiren()` de `SosService`) :
+  muette pendant qu'un appel sonne (entrant compris), est en ligne, se compose, attend une ligne libre ou un appel repris ;
+  entre deux appels de la cascade, reprise seulement après 8 s sans appel ; plus d'appel prévu (composeur des secours) :
+  2 s. Sirène créée muette, la règle décide ensuite. Appel qu'on n'a pas pu couper, état des appels illisible : muette jusqu'à son
+  entrée au journal. Volume de l'alarme d'avant le SOS lu et gardé (`sirenVolume`, par `runId`, `commit`) avant d'être
+  poussé au maximum, rendu une seule fois : à l'arrêt de la sirène, à une reprise qui ne la relance pas, à un SOS
+  interrompu ou au redémarrage. Limite : état des appels illisible (sans `READ_PHONE_STATE`), un appel composé par
+  l'enfant depuis le composeur des secours ne coupe pas la sirène (rien ne le signale).
   **Son de la sirène (NAR-331, 17/12/2026, décision utilisateur)** : choisi sur le téléphone de l'enfant, téléphone ouvert
   (pas encore verrouillé ou sortie du parent), carte « Son de la sirène SOS » (`SirenSoundCard.vue`) : « Changer » ouvre le
   sélecteur de sons d'alarme d'Android (`TYPE_ALARM` seul : celui de Google plante sur un masque de types), « Écouter » (3 s,
@@ -375,6 +383,16 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   charge sans retrait après), nommé par SON contact lié dans la liste de l'enfant, `name: null` sans contact lié
   (« Un parent arrive »), null si personne ; jamais le nom du compte, d'adresse, de numéro ni de position.
   Serveur, puis OTA parent et enfant.
+  **Localisation coupée (NAR-332, 18/12/2026)** : `GET /api/sos/:id` (et `GET /api/children/:id/sos`) rend `locationOff`
+  (`true` si le téléphone de l'alerte a `location_enabled = false` à son dernier relevé, `false` allumée, `null` inconnue :
+  coque antérieure ; rien d'autre du téléphone). Sans position, alerte en cours ou prise en charge : « Localisation coupée sur
+  son téléphone · Sa position ne peut pas être envoyée. Appelez Fy. » et un grand bouton d'appel, au lieu de « en attente » ;
+  une position reçue rend l'affichage normal ; coupée après quelques positions : la carte « ne répond plus » (2 min) le dit à la place. Serveur puis OTA parent.
+  **La carte suit l'enfant (NAR-339, 18/12/2026)** : `MapView` `follow` (écran SOS seulement) : à chaque nouvelle position, la
+  pastille et le cercle glissent (1 s, `src/lib/mapFollow.ts` ; aucun glissement avec « Réduire les animations ») et la carte
+  reste centrée sur elle, sans être recréée. Un geste de la personne (glisser, pincer, molette : événement avec
+  `originalEvent`, flèches du clavier comprises) arrête le suivi ; « Recentrer » (haut gauche, 44 px, « Recentrer la carte sur Fy ») le relance. Sans
+  `follow` (« Où est … ? ») : comme avant, recentrée seulement si la pastille sort de la vue. OTA parent.
 - **Notification SOS prioritaire (NAR-250, 30/11/2026)** : `sos` part sur le canal Android `sos` (`SOS_CHANNEL` de
   `server/src/push-texts.js`), créé par la coque parent (`AlertsPlugin.kt`, variante parent : importance haute, sonnerie
   d'alarme réglée du téléphone sinon celle des notifications, jouée sur le flux alarme, vibration longue ; son et vibration

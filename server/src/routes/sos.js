@@ -362,6 +362,11 @@ export async function sosRoutes(app) {
     const runs = await namedRuns(conn, config, a.family_id, runRows)
     const { rows: [resolver] } = a.resolved_by ? await conn.query(
       'SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.family_id = $2 WHERE u.id = $1', [a.resolved_by, a.family_id]) : { rows: [] }
+    // NAR-332 : localisation du système coupée sur le téléphone de l'alerte (dernier relevé du signal) :
+    // l'écran dit qu'aucune position ne viendra. Inconnue (coque antérieure, aucun relevé) : null.
+    const { rows: [dev] } = await conn.query(
+      'SELECT location_enabled FROM child_devices WHERE id = $1 AND family_id = $2', [a.device_id, a.family_id])
+    const locationOff = typeof dev?.location_enabled === 'boolean' ? !dev.location_enabled : null
     let note = null
     if (a.note_enc) try { note = openField(a.note_enc, config.dataKey, noteAad(a.id)) } catch { note = null }
     return {
@@ -372,6 +377,7 @@ export async function sosRoutes(app) {
       // Rouvrir : son auteur, dans les 10 minutes (heure du serveur).
       canReopen: !!a.resolved_at && a.resolved_by === req.user.id && Date.now() - new Date(a.resolved_at).getTime() < REOPEN_MINUTES * 60_000,
       position,
+      locationOff,
       events: events.map((e) => ({ kind: e.kind, at: e.at, name: e.name, isMe: e.user_id === req.user.id })),
       runs
     }
