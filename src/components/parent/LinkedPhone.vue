@@ -11,6 +11,7 @@ import DayStrip from './DayStrip.vue'
 import { getUsage } from '../../api/journal'
 import PhoneTiles from './PhoneTiles.vue'
 import PhoneToday from './PhoneToday.vue'
+import { usePhoneTiles } from '../../composables/usePhoneTiles'
 import { airplaneState, formatBytes, storageLevel, toFix } from '../../lib/phoneState'
 import { phoneState, toneOf, type PhoneState } from '../../lib/phoneTone'
 import type { IconName } from '../ui/icons'
@@ -106,6 +107,7 @@ const verdict = computed(() => {
   if (st.value.state === 'parentOffline') return lastKnown.value.state === 'ok' ? s.wasFine(formatClock(new Date(lastSign.value))) : s.wasState(formatClock(new Date(lastSign.value)))
   if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplane
   if (airplaneKind.value === 'off') return pd.value.verdict.airplaneFor(span(Math.max(0, Math.floor((now.value - airplaneSince.value) / 60_000))))
+  if (attention.value) return attention.value.title
   switch (st.value.state) {
     case 'battery': return s.battery(pctText(props.status?.batteryPct))
     case 'charging': return s.charging(pctText(props.status?.batteryPct))
@@ -127,6 +129,7 @@ const verdictSub = computed(() => {
   if (st.value.state === 'parentOffline') return s.beforeCut
   if (airplaneKind.value === 'online') return pd.value.verdict.onlineAirplaneSub(agoText(lastSign.value))
   if (airplaneKind.value === 'off') return pd.value.verdict.airplaneAt(formatClock(new Date(airplaneSince.value)))
+  if (attention.value) return attention.value.sub
   switch (st.value.state) {
     case 'battery': return (props.status?.batteryPct ?? 0) >= 15 ? s.liftsAt20 : last
     case 'charging': return s.liftsAt20
@@ -162,6 +165,12 @@ const footer = computed(() => {
 // « Aujourd'hui » et « Toujours joignable ? » (NAR-313), relus à chaque nouveau signal. Serveur antérieur
 // (route absente) : « Aujourd'hui » caché, la bande des jours actifs comme avant.
 const events = ref<PhoneEvent[] | null>(null)
+// Mêmes tuiles pour la grille et la carte du haut (NAR-349).
+const { groups: tileGroups } = usePhoneTiles(() => props.status, () => events.value ?? [])
+// NAR-350 : téléphone qui répond, sans alerte du serveur, mais une tuile anormale (silencieux, 12 % sans alerte
+// ouverte, aucun réseau, stockage plein…) : la carte du haut la nomme au lieu de « Tout va bien ». Le mode avion a
+// sa propre carte ; la pastille de présence garde la règle de l'accueil (phoneTone).
+const attention = computed(() => (st.value.state === 'ok' && !showAirplane.value ? tileGroups.value.alerts.find((x) => x.key !== 'airplane') ?? null : null))
 // Contournements du mode simple (NAR-318) : absents d'un serveur antérieur (liste vide).
 const escapes = ref<EscapeEvent[]>([])
 const phoneDays = ref<{ day: string, state: PhoneDayState }[] | null>(null)
@@ -184,7 +193,7 @@ watch(() => props.childId, async (id) => {
 // Mode simple (NAR-318, maquette 5 « Proposé · Son téléphone ») : le mode est toujours dit, avec la liste honnête de
 // ce qu'il ne bloque pas et le chemin vers la protection complète (réinitialisation + QR, le parcours existant).
 const partial = computed(() => isPartial(props.status))
-const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'online' ? 'amber' : 'warn') : `st-${shown.value}`))
+const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'online' ? 'amber' : 'warn') : attention.value ? 'st-attention' : `st-${shown.value}`))
 </script>
 
 <template>
@@ -224,7 +233,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
     </button>
     <p class="retry-note" role="status">{{ triedAt ? p.stillNothing(formatClock(new Date(triedAt))) : p.lastAnswer(when(lastSign)) }}</p>
   </template>
-  <PhoneTiles :status="status" :events="events ?? []" :fresh="online && !['sos', 'parentOffline', 'lost', 'quiet', 'dead'].includes(st.state)" />
+  <PhoneTiles :groups="tileGroups" :fresh="online && !['sos', 'parentOffline', 'lost', 'quiet', 'dead'].includes(st.state)" />
   <section v-if="fixes.length" class="card fix" :aria-label="pd.fix.title">
     <p class="fix-head"><AppIcon name="warning" :size="20" />{{ pd.fix.title }}</p>
     <p v-for="f in fixes" :key="f">{{ f === 'powerSaver' ? pd.fix.powerSaver : pd.fix.location }}</p>
@@ -496,7 +505,8 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
 .verdict.st-unknown .v-title { color: var(--k-green-ink, #206b4a); }
 .verdict.st-battery .v-title,
 .verdict.st-charging .v-title,
-.verdict.st-sim .v-title { color: var(--k-orange-ink, #b4500f); }
+.verdict.st-sim .v-title,
+.verdict.st-attention .v-title { color: var(--k-orange-ink, #b4500f); }
 .verdict.st-quiet .v-title,
 .verdict.st-dead .v-title { color: var(--k-ink, #3a3f4b); }
 .verdict.st-lost {
@@ -515,6 +525,7 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
 .verdict.st-battery,
 .verdict.st-charging,
 .verdict.st-sim,
+.verdict.st-attention,
 .verdict.st-quiet,
 .verdict.st-dead,
 .verdict.st-ok,
@@ -525,7 +536,8 @@ const tone = computed(() => (showAirplane.value ? (airplaneKind.value === 'onlin
 }
 .verdict.st-battery .pulse path,
 .verdict.st-charging .pulse path,
-.verdict.st-sim .pulse path { stroke: var(--k-orange, #e07b39) !important; }
+.verdict.st-sim .pulse path,
+.verdict.st-attention .pulse path { stroke: var(--k-orange, #e07b39) !important; }
 .verdict.st-quiet .pulse path,
 .verdict.st-dead .pulse path { stroke: #9a958c !important; }
 /* Téléphone muet : l'enfant en gris, comme sur la carte de l'accueil. */

@@ -185,7 +185,10 @@ test('coque et serveur antérieurs : trois tuiles comme avant, ni réglages, ni 
 // du serveur, pas le pourcentage seul.
 for (const c of [
   { name: 'alerte batterie ouverte à 18 %', status: { ...base, ...DETAIL, batteryPct: 18, charging: false, alerts: [{ kind: 'battery_low', openedAt: ago(30) }] }, title: /^Batterie faible · 18\s%$/, tone: 'warn' },
-  { name: '12 % sans alerte (pas encore ouverte)', status: { ...base, ...DETAIL, batteryPct: 12, charging: false, alerts: [] }, title: /^Tout va bien$/, tone: 'on' }
+  // NAR-350 : la carte du haut nomme la tuile rouge ; la pastille garde la règle de l'accueil (en ligne).
+  { name: '12 % sans alerte (pas encore ouverte)', status: { ...base, ...DETAIL, batteryPct: 12, charging: false, alerts: [] }, title: /^Batterie faible$/, tone: 'on' },
+  { name: 'silencieux', status: { ...base, ...DETAIL, ringerMode: 'silent', alerts: [] }, title: /^Silencieux$/, tone: 'on' },
+  { name: 'tout normal', status: { ...base, ...DETAIL, ringerMode: 'normal', batteryPct: 81, charging: false, chargingSource: null, alerts: [] }, title: /^Tout va bien$/, tone: 'on' }
 ]) {
   test(`même état sur « Son téléphone » et l’accueil : ${c.name}`, async ({ page }) => {
     const linked = { ...FY, phoneLastSeenAt: ago(3) }
@@ -200,6 +203,10 @@ for (const c of [
     await page.goto(`/espace/enfant/${FY.id}/telephone`)
     await expect(page.locator('.verdict .v-title')).toHaveText(c.title)
     await expect(page.locator(`.verdict .sig.${c.tone}`)).toHaveCount(1)
+    if (c.name === 'silencieux') {
+      await expect(page.locator('.verdict')).toHaveClass(/st-attention/)
+      await expect(page.locator('.verdict .v-sub')).toHaveText('N’entendra pas')
+    }
     await page.goto('/espace')
     await expect(page.locator(`li.child .presence.${c.tone}`)).toHaveCount(1)
   })
