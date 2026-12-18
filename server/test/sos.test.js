@@ -75,7 +75,7 @@ test('SOS : champs inconnus ou mal formés refusés ; session de compte refusée
   assert.ok([401, 403].includes((await call(ctx.app, 'POST', '/api/device/sos', { cookie: owner.cookie, body: { clientId: randomUUID() } })).statusCode))
 })
 
-test('annulation : dans les 5 s, notifiée ; après 5 s, refusée et l’alerte reste ouverte', async () => {
+test('annulation : dans les 10 s, notifiée (même à 8 s) ; après 10 s, refusée et l’alerte reste ouverte', async () => {
   const { owner, fy } = await famille()
   assert.equal((await pushToken(owner)).statusCode, 200)
   const a = (await open(fy.device)).json()
@@ -86,8 +86,13 @@ test('annulation : dans les 5 s, notifiée ; après 5 s, refusée et l’alerte 
   assert.equal((await cancel(fy.device, a.id)).statusCode, 200, 'idempotente')
   assert.equal((await position(fy.device, a.id)).statusCode, 409, 'plus de position après annulation')
 
+  // Boutons du téléphone actifs à 5 s (NAR-341) : une annulation à 8 s passe encore.
+  const c = (await open(fy.device)).json()
+  await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '8 seconds' WHERE id = $1", [c.id])
+  assert.equal((await cancel(fy.device, c.id)).json().status, 'cancelled')
+
   const b = (await open(fy.device)).json()
-  await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '6 seconds' WHERE id = $1", [b.id])
+  await ctx.db.query("UPDATE sos_alerts SET started_at = now() - interval '11 seconds' WHERE id = $1", [b.id])
   const late = await cancel(fy.device, b.id)
   assert.equal(late.statusCode, 409)
   assert.equal(late.json().code, 'sos_too_late')
