@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { airplaneState, batteryState, escapeTone, eventTone, formatBytes, netTile, splitTiles, storageLevel, storageUsed, toFix } from './phoneState'
+import { airplaneState, batteryState, escapeTone, eventTone, formatBytes, netTile, splitTiles, storageLevel, storageUsed, toFix, verdictTile } from './phoneState'
 import type { PhoneEvent } from '../api/devices'
 
 const ev = (kind: PhoneEvent['kind']): PhoneEvent => ({ kind, at: '2026-12-11T10:00:00Z', pct: null, minutes: null, carrier: null, source: null })
@@ -100,5 +100,17 @@ describe('tuiles anormales en tête (NAR-329)', () => {
 
   it('liste vide', () => {
     expect(splitTiles([])).toEqual({ alerts: [], calm: [] })
+  })
+})
+
+describe('verdictTile (NAR-350)', () => {
+  const t = (key: string, tone: 'plain' | 'warn' | 'bad', icon = 'x') => ({ key, tone, icon })
+  it('la première rouge, jamais une ambre', () => {
+    expect(verdictTile([t('ringer', 'warn'), t('battery', 'bad'), t('sim', 'bad')])?.key).toBe('battery')
+    expect(verdictTile([t('ringer', 'warn'), t('storage', 'warn')])).toBeNull()
+  })
+  it('ni mode avion, ni stockage plein, ni Wi-Fi coupé', () => {
+    expect(verdictTile([t('airplane', 'bad'), t('storage', 'bad'), t('net', 'bad', 'wifi-off')])).toBeNull()
+    expect(verdictTile([t('net', 'bad', 'signal-off')])?.key).toBe('net')
   })
 })
