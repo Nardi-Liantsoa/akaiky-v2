@@ -782,7 +782,7 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   « Protégé » (vert) quand tout est fait et le téléphone épinglé, sinon « Protection partielle » ; pendant la sortie du parent,
   carte compacte (NAR-334, maquettes « Version compacte ») : toute la carte ouvre l'assistant ; « Téléphone protégé · Tout
   est actif » (vert, anneau plein « 7/7 ») ou « Protection réduite · N protections coupées » (orange, anneau « 5/7 ») ; total
-  6 sur Android 12 et avant ; puis « Garde des réglages en pause ». Nouvelle coque enfant (permissions par groupe), le reste en OTA.
+  6 sur Android 12 et avant (carte « Garde des réglages en pause » retirée, NAR-342 : la barre « Mode parent » le dit déjà ; cartes du téléphone ouvert espacées de 8 px). Nouvelle coque enfant (permissions par groupe), le reste en OTA.
   **« Tout configurer » (NAR-335, 17/12/2026, maquette « Tout configurer en un bouton »)** : vue par défaut de l'assistant
   d'une coque qui le sait (`configureAll: true` de `AkaikyKiosk.protection`, mode simple ; coque antérieure : assistant
   NAR-330 seul). Carte « 1. Protection des réglages » (faite à la main, sinon bouton vers l'étape), puis « Tout le reste,
