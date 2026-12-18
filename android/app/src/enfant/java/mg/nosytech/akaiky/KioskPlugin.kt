@@ -424,11 +424,54 @@ class KioskPlugin : Plugin() {
     private fun restrictedAllowed(guard: Boolean): Boolean? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         if (guard) return true
-        return try {
-            val ops = context.getSystemService(AppOpsManager::class.java) ?: return null
-            ops.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
-        } catch (e: Exception) { null }
+        return restrictedMode()?.let { it == AppOpsManager.MODE_ALLOWED }
     }
+
+    /** Mode de l'opération `access_restricted_settings` (Android 13+) ; null si illisible ou sans objet. */
+    private fun restrictedMode(): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return try {
+            context.getSystemService(AppOpsManager::class.java)
+                ?.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), context.packageName)
+        } catch (e: Exception) { null } // Lecture réservée (MANAGE_APPOPS) : le cas courant, vu sur Android 14.
+    }
+
+    /**
+     * « Débloquer Android » (NAR-344) : `blocked`, `seen` (boîte montrée), `visited` (page de l'app ouverte
+     * ensuite), `allowed` ; null avant Android 13. L'opération étant illisible, l'état vient des marques de
+     * l'app, valables pour cette installation seulement (une mise à jour remet l'opération à zéro).
+     */
+    private fun restrictedState(guard: Boolean = AkaikyGuardService.isEnabled(context)): String? {
+        val p = unlockPrefs()
+        val valid = RestrictedUnlock.marksValid(p.getLong("installedAt", 0L), installedAt())
+        return RestrictedUnlock.state(Build.VERSION.SDK_INT, restrictedMode(), guard,
+            valid && p.getBoolean("dialogSeen", false), valid && p.getBoolean("visited", false))
+    }
+
+    private fun unlockPrefs() = context.applicationContext.getSharedPreferences("akaiky.unlock", android.content.Context.MODE_PRIVATE)
+
+    // Illisible (rare) : une valeur fixe, pour que les marques comptent quand même.
+    private fun installedAt(): Long = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+    } catch (e: Exception) { 1L }
+
+    /** Marque « boîte montrée » ou « page de l'app ouverte » pour cette installation. */
+    private fun markUnlock(key: String) {
+        val p = unlockPrefs()
+        val now = installedAt()
+        val e = p.edit()
+        if (!RestrictedUnlock.marksValid(p.getLong("installedAt", 0L), now)) e.clear().putLong("installedAt", now)
+        e.putBoolean(key, true).commit()
+    }
+
+    /**
+     * Boîte « Paramètre restreint » de Réglages (activité exportée, Android 13+) : la montrer suffit à
+     * faire proposer « Autoriser les paramètres restreints » dans Infos de l'appli (vu sur Android 14).
+     */
+    private fun restrictedDialogIntent(): Intent =
+        Intent("android.settings.SHOW_RESTRICTED_SETTING_DIALOG")
+            .putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
+            .putExtra(Intent.EXTRA_UID, android.os.Process.myUid())
 
     private fun batteryExempt(): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
@@ -445,6 +488,10 @@ class KioskPlugin : Plugin() {
             put("admin", adminActive())
             put("permissions", permissions)
             restrictedAllowed(guard)?.let { put("restricted", it) }
+            // « Débloquer Android » (NAR-344) : présent dans cette coque ; antérieure : absent, ancien parcours.
+            restrictedState(guard)?.let { put("restrictedState", it) }
+            // La protection des réglages est un réglage de « Tout configurer » (`configureAll({ guard: true })`).
+            put("queueGuard", true)
             put("battery", batteryExempt())
             // Une case par groupe (NAR-330) ; coque antérieure : absent, l'écran ne montre que « Tout autoriser ».
             put("perms", JSObject().apply { permGroups().forEach { put(it, groupGranted(it)) } })
@@ -484,6 +531,25 @@ class KioskPlugin : Plugin() {
                 .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, AkaikyDeviceAdminReceiver::class.java))
                 .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.device_admin_explanation))
             "restricted" -> appDetails
+            // « Débloquer Android » (NAR-344) : la boîte d'abord (jamais vue), puis la page de l'app.
+            "unlock" -> when (RestrictedUnlock.first(restrictedState())) {
+                "dialog" -> {
+                    try { startActivityForResult(call, restrictedDialogIntent(), "onUnlockDialog") }
+                    catch (e: Exception) {
+                        // Boîte absente chez ce constructeur : la tentative refusée par la liste Accessibilité. Rien
+                        // n'y prouve que la boîte a été vue : aucune marque, l'état reste `blocked` (revue du 18/12/2026).
+                        try { startActivityForResult(call, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "onUnlockFallback") }
+                        catch (e2: Exception) { call.reject("Réglages indisponibles.", "no_settings") }
+                    }
+                    return
+                }
+                "appInfo" -> {
+                    try { startActivityForResult(call, appDetails, "onUnlockAppInfo") }
+                    catch (e: Exception) { call.reject("Réglages indisponibles.", "no_settings") }
+                    return
+                }
+                else -> { call.resolve(protectionState()); return }
+            }
             "battery" -> @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
             "permissions" -> {
                 // Un seul groupe (ligne « Autoriser ») ou tous (« Tout autoriser »).
@@ -526,6 +592,35 @@ class KioskPlugin : Plugin() {
     @ActivityCallback
     private fun onProtectionStep(call: PluginCall, result: ActivityResult) = call.resolve(protectionState())
 
+    /** Retour de la boîte (ou de son repli) : le menu est proposé, la page de l'app s'ouvre d'elle-même. */
+    @ActivityCallback
+    private fun onUnlockDialog(call: PluginCall, result: ActivityResult) {
+        markUnlock("dialogSeen")
+        if (RestrictedUnlock.afterDialog(restrictedState()) == "appInfo") {
+            try {
+                startActivityForResult(call, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "onUnlockAppInfo")
+                return
+            } catch (e: Exception) { /* page absente : état relu tel quel */ }
+        }
+        call.resolve(protectionState())
+    }
+
+    /** Retour du repli (liste Accessibilité) : la page de l'app, sans marque (rien ne dit que la boîte a été vue). */
+    @ActivityCallback
+    private fun onUnlockFallback(call: PluginCall, result: ActivityResult) {
+        if (restrictedState() == "allowed") { call.resolve(protectionState()); return }
+        try {
+            startActivityForResult(call, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "onProtectionStep")
+        } catch (e: Exception) { call.resolve(protectionState()) }
+    }
+
+    /** Retour de la page de l'app : le menu a pu être touché (la garde le confirmera en s'activant). */
+    @ActivityCallback
+    private fun onUnlockAppInfo(call: PluginCall, result: ActivityResult) {
+        markUnlock("visited")
+        call.resolve(protectionState())
+    }
+
     // Demande « position toujours » refusée deux fois : Android répond aussitôt, sans rien montrer.
     // Réponse en moins d'une seconde et toujours refusée : la page de l'app, où l'enfant la règle à la main.
     private var backgroundAskedAt = 0L
@@ -559,7 +654,7 @@ class KioskPlugin : Plugin() {
     // suivant. Règle : ProtectionQueue. Rend le bilan relu (`items`), et une estimation des touchers
     // demandés par Android (`touches`) : deux par rôle (choisir Akaiky, « Définir par défaut »), une boîte
     // par groupe de permissions manquant, deux pour « toujours » sur 11+ (choix, retour).
-    private class QueueRun(val items: List<String>) {
+    private class QueueRun(val items: List<String>, val withGuard: Boolean) {
         var index = 0
         val asked = mutableSetOf<String>()
         var touches = 0
@@ -579,10 +674,12 @@ class KioskPlugin : Plugin() {
         private const val MAX_AGE_MS = 10 * 60_000L
         private fun prefs(context: android.content.Context) = context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
         /** Nouveau passage ; « Refaire » garde l'heure de départ et les touchers du passage d'origine. */
-        fun begin(context: android.content.Context, only: Set<String>?, startedAt: Long, touches: Int) {
+        fun begin(context: android.content.Context, only: Set<String>?, startedAt: Long, touches: Int, withGuard: Boolean) {
             prefs(context).edit().clear().putLong("beganAt", System.currentTimeMillis()).putLong("startedAt", startedAt).putInt("touches", touches)
-                .putString("only", only?.joinToString(",")).commit()
+                .putString("only", only?.joinToString(",")).putBoolean("guard", withGuard).commit()
         }
+        /** Passage qui comprend la protection des réglages (écran NAR-344) ; antérieur : jamais. */
+        fun withGuard(context: android.content.Context): Boolean = prefs(context).getBoolean("guard", false)
         /** Fenêtres déjà ouvertes dans ce passage : la reprise ne rouvre pas une fenêtre refusée. */
         fun asked(context: android.content.Context, asked: Set<String>) { prefs(context).edit().putString("asked", ProtectionQueue.formatAsked(asked)).commit() }
         fun asked(context: android.content.Context): Set<String> = ProtectionQueue.parseAsked(prefs(context).getString("asked", null))
@@ -632,6 +729,7 @@ class KioskPlugin : Plugin() {
         val screening = roles?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
         val redirection = roles?.isRoleAvailable(RoleManager.ROLE_CALL_REDIRECTION) == true
         return ProtectionQueue.State(
+            guard = AkaikyGuardService.isEnabled(context),
             home = isDefaultHome(),
             admin = adminActive(),
             perms = listOf("calls", "sms", "notifications").all { groupGranted(it) },
@@ -655,11 +753,6 @@ class KioskPlugin : Plugin() {
             call.reject("Configuration déjà en cours.", "busy")
             return
         }
-        // Protection des réglages d'abord (revue du 17/12/2026) : sans elle, rien n'est enchaîné.
-        if (!AkaikyGuardService.isEnabled(context)) {
-            call.reject("Protection des réglages à faire d'abord.", "guard")
-            return
-        }
         // Reprise après le relancement de l'app par l'écran d'accueil accordé (marqueur) : mêmes réglages,
         // fenêtres déjà ouvertes, touchers et heure de départ gardés.
         val wantsResume = call.getBoolean("resume") == true
@@ -673,7 +766,17 @@ class KioskPlugin : Plugin() {
         val only = if (resumed != null) QueueStore.only(context) else try {
             call.getArray("items")?.toList<Any?>()?.mapNotNull { it as? String }?.filter { it in ProtectionQueue.ORDER }?.toSet()
         } catch (e: Exception) { null }
-        val run = QueueRun(ProtectionQueue.todo(queueState(), only))
+        // Écran NAR-344 (`guard: true`) : la protection des réglages est le premier réglage de la file, une fois
+        // Android débloqué (13+). Écran antérieur : garde faite à la main d'abord, jamais dans la file.
+        val withGuard = if (resumed != null) QueueStore.withGuard(context) else call.getBoolean("guard") == true
+        // Avec la garde dans la file, rien n'est exigé : l'opération d'Android est illisible (une app installée sans
+        // restriction n'a rien à débloquer) ; une garde refusée se voit au bilan, qui renvoie au déblocage.
+        // Revue du 17/12/2026 : sans protection des réglages, rien n'est enchaîné.
+        if (!withGuard && !AkaikyGuardService.isEnabled(context)) {
+            call.reject("Protection des réglages à faire d'abord.", "guard")
+            return
+        }
+        val run = QueueRun(ProtectionQueue.todo(queueState(), only).filter { withGuard || it != "guard" }, withGuard)
         if (resumed != null) {
             run.touches = resumed.second
             run.startedAt = resumed.first
@@ -687,7 +790,7 @@ class KioskPlugin : Plugin() {
             val from = kept ?: now
             run.startedAt = from
             run.touches = if (kept != null) (call.getInt("touches") ?: 0).coerceIn(0, 500) else 0
-            QueueStore.begin(context, only, from, run.touches)
+            QueueStore.begin(context, only, from, run.touches, withGuard)
         }
         queue = run
         queueStep(call)
@@ -703,7 +806,7 @@ class KioskPlugin : Plugin() {
     private fun queueStep(call: PluginCall) {
         val run = queue
         if (run == null) {
-            call.resolve(queueSummary(0))
+            call.resolve(queueSummary(0, false))
             return
         }
         while (!run.cancelled && run.index < run.items.size) {
@@ -735,7 +838,7 @@ class KioskPlugin : Plugin() {
         }
         queue = null
         QueueStore.clear(context)
-        call.resolve(queueSummary(run.touches).put("startedAt", run.startedAt))
+        call.resolve(queueSummary(run.touches, run.withGuard).put("startedAt", run.startedAt))
     }
 
     /**
@@ -754,6 +857,8 @@ class KioskPlugin : Plugin() {
     /** Touchers qu'Android demandera pour cette fenêtre (estimation affichée à la fin). */
     private fun queueTouches(action: String): Int = when (action) {
         "home" -> if (homeRoleIntent() == null) 1 else 2
+        // Akaiky dans la liste, l'interrupteur, « Autoriser », deux retours (vu sur Android 14).
+        "guard" -> 5
         "screening", "redirection" -> 2
         "background" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 2 else 1
         "perms" -> listOf("calls", "sms", "notifications").flatMap { groupAliases(it) }
@@ -764,12 +869,12 @@ class KioskPlugin : Plugin() {
         else -> 1
     }
 
-    private fun queueSummary(touches: Int): JSObject {
+    private fun queueSummary(touches: Int, withGuard: Boolean): JSObject {
         val s = queueState()
         return protectionState().apply {
             put("touches", touches)
             put("items", JSArray().apply {
-                ProtectionQueue.items(s).forEach { put(JSObject().put("id", it).put("done", ProtectionQueue.done(it, s))) }
+                ProtectionQueue.items(s).filter { withGuard || it != "guard" }.forEach { put(JSObject().put("id", it).put("done", ProtectionQueue.done(it, s))) }
             })
         }
     }
@@ -789,6 +894,7 @@ class KioskPlugin : Plugin() {
         val roles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.getSystemService(RoleManager::class.java) else null
         return when (action) {
             "home" -> start(homeRoleIntent(), Intent(Settings.ACTION_HOME_SETTINGS))
+            "guard" -> start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             "admin" -> start(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                 .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, AkaikyDeviceAdminReceiver::class.java))
                 .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.device_admin_explanation)))

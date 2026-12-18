@@ -7,8 +7,8 @@ import { pushSheet } from '../../composables/useSheetStack'
 import { pinPhone } from '../../composables/useKiosk'
 import { canRequestRedirection, canRequestScreening } from '../../lib/callScreening'
 import {
-  androidRelease, canPin, configItems, guardPair, guardPhases, guardReady, nextStep, permRows, pinOffer, protectionSteps, quickSetup,
-  restrictedSdk, setupMinutes, touchButtons, type PermRowId, type StepId
+  androidRelease, canConfigure, canPin, configItems, guardPair, guardPhases, guardReady, nextStep, permRows, pinOffer, protectionSteps, quickSetup,
+  restrictedSdk, setupMinutes, touchButtons, unlocked, unlockFlow, type PermRowId, type StepId
 } from '../../lib/lockGuard'
 import { AkaikyCall, type ScreeningState } from '../../native/akaikyCall'
 import {
@@ -31,6 +31,11 @@ import AppIcon from '../ui/AppIcon.vue'
 // connu (« Téléphone protégé »). Un refus mène au bilan (« Refaire », « Épingler quand même »). Le bouton, cet
 // épinglage et « Téléphone protégé » attendent la protection des réglages (`guardReady`, revue du 17/12/2026).
 // « Épingler maintenant » est proposé dès que le code parent est connu, quelles que soient les étapes.
+//
+// « Débloquer Android » (NAR-344, coque `queueGuard`) : Android 13+, un bouton montre la boîte « Paramètre
+// restreint » puis ouvre seul Infos de l'appli (⋮ › « Autoriser les paramètres restreints ») ; la protection
+// des réglages devient le premier réglage de « Tout configurer », possible une fois Android débloqué. Plus
+// de manip en 3 temps. Android 12 et avant : la garde passe aussi dans la file. Coque antérieure : inchangé.
 const props = defineProps<{ parentCodeKnown: boolean, childName?: string }>()
 // `hold` : garder l'écran ouvert après l'épinglage (l'accueil le fermerait, téléphone verrouillé).
 const emit = defineEmits<{ close: [], hold: [boolean] }>()
@@ -56,17 +61,23 @@ async function read() {
 
 const sdk = computed(() => state.value?.sdk ?? 0)
 const is13 = computed(() => restrictedSdk(sdk.value))
+// Coque NAR-344 : « Débloquer Android » (13+) et garde dans « Tout configurer ».
+const unlockMode = computed(() => unlockFlow(state.value))
+const queueGuard = computed(() => !!state.value?.queueGuard)
+const isUnlocked = computed(() => unlocked(state.value))
+// Levés pour sûr (garde active) ; sinon la page de l'app a seulement été ouverte (`visited`).
+const unlockSure = computed(() => !!state.value?.guard || state.value?.restrictedState === 'allowed')
 const steps = computed(() => protectionSteps(state.value, screening.value))
 const done = computed(() => steps.value.filter((s) => s.done).length)
 const next = computed(() => nextStep(steps.value))
 const focusId = computed<StepId | null>(() => selected.value ?? next.value)
 const focus = computed(() => steps.value.find((s) => s.id === focusId.value) ?? null)
 // Android 13+ : la garde et les paramètres restreints partagent la carte ; l'autre n'est pas listé à côté.
-const paired = (id: StepId) => is13.value && guardPair(focusId.value) && guardPair(id)
+const paired = (id: StepId) => is13.value && !unlockMode.value && guardPair(focusId.value) && guardPair(id)
 const later = computed(() => steps.value.filter((s) => !s.done && s.id !== focusId.value && !paired(s.id)))
 const doneSteps = computed(() => steps.value.filter((s) => s.done && s.id !== focusId.value))
 const phases = computed(() => guardPhases(state.value, guardTried.value))
-const showPhases = computed(() => is13.value && guardPair(focusId.value))
+const showPhases = computed(() => is13.value && !unlockMode.value && guardPair(focusId.value))
 // Temps mis en avant : celui en cours ; garde active, le dernier ; carte « Paramètres restreints », le 2e.
 const litPhase = computed(() => (focusId.value === 'restricted' ? 2 : phases.value.current ?? 3))
 const rows = computed(() => permRows(state.value, screening.value))
@@ -88,6 +99,8 @@ const touches = ref(0)
 const elapsed = ref('')
 let setupStart = 0
 const guardOk = computed(() => guardReady(state.value))
+// « Tout configurer » possible : Android débloqué (coque NAR-344), sinon garde faite à la main.
+const configOk = computed(() => canConfigure(state.value))
 const items = computed(() => configItems(state.value, screening.value))
 const left = computed(() => items.value.filter((i) => !i.done))
 const summaryItems = computed(() => result.value?.items ?? items.value)
@@ -105,7 +118,7 @@ const segments = computed(() => Array.from({ length: progress.value?.total ?? 0 
 // ne rend `configureRun` que pour cette relance (marqueur posé avant la fenêtre), jamais après un processus tué.
 let resumeTried = false
 function resumeIfPending() {
-  if (resumeTried || !quickSetup(state.value) || !guardOk.value || !state.value?.configureRun) return
+  if (resumeTried || !quickSetup(state.value) || !configOk.value || !state.value?.configureRun) return
   resumeTried = true
   void configure(undefined, true)
 }
@@ -118,14 +131,16 @@ function stepByStep(id: StepId | null = null) {
 // `resume` : passage interrompu par le relancement de l'app (écran d'accueil accordé), repris tel quel.
 // « Refaire » (`only`) : heure de départ et touchers du passage d'origine gardés, ici et dans le natif.
 async function configure(only?: ConfigItemId[], resume = false) {
-  if (phase.value === 'running' || busy.value || !guardOk.value) return
+  if (phase.value === 'running' || busy.value || !configOk.value) return
   setupFailed.value = false
   failed.value = false
   progress.value = null
   phase.value = 'running'
+  // Coque NAR-344 : la garde est dans la file (`guard`), et dans son bilan.
+  const withGuard = queueGuard.value ? { guard: true } : {}
   const opts = resume
     ? { resume: true }
-    : only ? { items: only, startedAt: setupStart || undefined, touches: touches.value } : undefined
+    : only ? { ...withGuard, items: only, startedAt: setupStart || undefined, touches: touches.value } : queueGuard.value ? withGuard : undefined
   const res = await AkaikyKiosk.configureAll(opts).catch(() => null)
   await read()
   // Reprise plus proposée par le natif (`no_resume`) : rien à dire, l'écran de départ suffit.
@@ -155,6 +170,13 @@ async function configure(only?: ConfigItemId[], resume = false) {
   phase.value = 'summary'
 }
 
+// « Refaire » la garde refusée (13+, coque NAR-344) : le menu n'a sans doute pas été touché ; la page de
+// l'app d'abord, puis l'accessibilité.
+async function redo(id: ConfigItemId) {
+  if (id === 'guard' && unlockMode.value && !unlockSure.value) await open('unlock')
+  await configure([id])
+}
+
 const tag = computed(() => {
   const f = focus.value
   if (!f) return ''
@@ -169,6 +191,7 @@ const help = computed<string[]>(() => {
   const p = t.value.child.protect
   switch (focusId.value) {
     case 'home': return p.howTo.home
+    case 'unlock': return p.howTo.unlock
     case 'guard': return p.howTo.guard
     case 'admin': return p.howTo.admin
     case 'pin': return p.howTo.pin
@@ -310,12 +333,12 @@ onBeforeUnmount(() => {
             <span class="q-mark" aria-hidden="true"><AppIcon :name="i.done ? 'check' : 'cross'" :size="20" /></span>
             <span class="q-result-text">
               <strong>{{ itemLabel(i.id) }}</strong>
-              <span>{{ i.done ? t.child.protect.quick.ok[i.id] : t.child.protect.quick.refused[i.id] }}</span>
+              <span>{{ i.done ? t.child.protect.quick.ok[i.id] : i.id === 'guard' && unlockMode && !unlockSure ? t.child.protect.quick.guardLocked : t.child.protect.quick.refused[i.id] }}</span>
             </span>
           </li>
         </ul>
         <div class="q-actions">
-          <AppButton v-if="refused.length" block variant="ghost" class="q-redo" :disabled="pinning" @click="configure([refused[0].id])">
+          <AppButton v-if="refused.length" block variant="ghost" class="q-redo" :disabled="pinning" @click="redo(refused[0].id)">
             {{ t.child.protect.quick.redo(itemLabel(refused[0].id)) }}
           </AppButton>
           <template v-if="offerPin">
@@ -345,17 +368,37 @@ onBeforeUnmount(() => {
       <!-- Départ (maquette page 1) : protection des réglages à la main, puis tout le reste d'un coup. -->
       <template v-if="quick">
         <section class="q-card">
+          <!-- NAR-344 : Android 13+, débloquer d'un bouton ; la garde est ensuite dans la file. -->
+          <template v-if="unlockMode">
+            <div class="q-row" data-step="unlock">
+              <span class="q-num" :class="isUnlocked ? 'ok' : 'todo'" aria-hidden="true"><AppIcon v-if="isUnlocked" name="check" :size="22" /><template v-else>1</template></span>
+              <span class="q-text">
+                <strong>{{ t.child.protect.quick.unlockTitle }}</strong>
+                <span :class="isUnlocked ? 'q-ok' : 'q-todo'">{{ unlockSure ? t.child.protect.quick.unlockDone : isUnlocked ? t.child.protect.quick.unlockVisited : t.child.protect.quick.unlockTodo }}</span>
+              </span>
+            </div>
+            <template v-if="!unlockSure">
+              <p class="q-unlock-hint">{{ t.child.protect.quick.unlockHint }}</p>
+              <AppButton
+                block class="q-guard q-unlock" :variant="isUnlocked ? 'ghost' : 'primary'" :disabled="busy"
+                @click="open('unlock')"
+              >{{ isUnlocked ? t.child.protect.quick.unlockAgain : t.child.protect.actions.unlock }}</AppButton>
+            </template>
+            <hr class="q-sep">
+          </template>
+          <template v-else-if="!queueGuard">
+            <div class="q-row">
+              <span class="q-num" :class="state?.guard ? 'ok' : 'todo'" aria-hidden="true"><AppIcon v-if="state?.guard" name="check" :size="22" /><template v-else>1</template></span>
+              <span class="q-text">
+                <strong>{{ t.child.protect.quick.guardTitle }}</strong>
+                <span :class="state?.guard ? 'q-ok' : 'q-todo'">{{ state?.guard ? t.child.protect.quick.guardDone : t.child.protect.quick.guardTodo }}</span>
+              </span>
+            </div>
+            <AppButton v-if="!state?.guard" block class="q-guard" @click="stepByStep('guard')">{{ t.child.protect.quick.guardOpen }}</AppButton>
+            <hr class="q-sep">
+          </template>
           <div class="q-row">
-            <span class="q-num" :class="state?.guard ? 'ok' : 'todo'" aria-hidden="true"><AppIcon v-if="state?.guard" name="check" :size="22" /><template v-else>1</template></span>
-            <span class="q-text">
-              <strong>{{ t.child.protect.quick.guardTitle }}</strong>
-              <span :class="state?.guard ? 'q-ok' : 'q-todo'">{{ state?.guard ? t.child.protect.quick.guardDone : t.child.protect.quick.guardTodo }}</span>
-            </span>
-          </div>
-          <AppButton v-if="!state?.guard" block class="q-guard" @click="stepByStep('guard')">{{ t.child.protect.quick.guardOpen }}</AppButton>
-          <hr class="q-sep">
-          <div class="q-row">
-            <span class="q-num blue" aria-hidden="true">2</span>
+            <span class="q-num blue" aria-hidden="true">{{ queueGuard && !unlockMode ? 1 : 2 }}</span>
             <span class="q-text">
               <strong>{{ t.child.protect.quick.restTitle }}</strong>
               <span>{{ t.child.protect.quick.restSub(left.length, setupMinutes(left.length)) }}</span>
@@ -382,7 +425,7 @@ onBeforeUnmount(() => {
           <AppButton block @click="openPinning">{{ t.child.protect.openSetting }}</AppButton>
         </section>
         <div class="q-actions q-bottom">
-          <AppButton v-if="left.length" block class="q-main" :disabled="busy || pinning || !guardOk" @click="configure()">
+          <AppButton v-if="left.length" block class="q-main" :disabled="busy || pinning || !configOk" @click="configure()">
             <AppIcon name="shield-check" :size="24" />{{ t.child.protect.quick.start }}
           </AppButton>
           <template v-if="offerPin">
@@ -435,7 +478,7 @@ onBeforeUnmount(() => {
           <span class="num" aria-hidden="true"><AppIcon v-if="focus.done" name="check" :size="20" /><template v-else>{{ focus.n }}</template></span>
           <span>
             <strong class="focus-title">{{ t.child.protect.steps[focus.id].title }}</strong>
-            <span class="focus-text">{{ focus.id === 'guard' && is13 ? t.child.protect.guardText13 : t.child.protect.steps[focus.id].text }}</span>
+            <span class="focus-text">{{ focus.id === 'guard' && is13 && !unlockMode ? t.child.protect.guardText13 : t.child.protect.steps[focus.id].text }}</span>
           </span>
         </div>
 
@@ -531,7 +574,7 @@ onBeforeUnmount(() => {
               <span class="mark ok" aria-hidden="true"><AppIcon name="check" :size="18" /></span>
               <span class="step-text">
                 <strong>{{ t.child.protect.steps[s.id].title }}</strong>
-                <span>{{ s.id === 'restricted' ? t.child.protect.restrictedDone : t.child.protect.steps[s.id].hint }}</span>
+                <span>{{ s.id === 'restricted' ? t.child.protect.restrictedDone : s.id === 'unlock' ? t.child.protect.unlockDone : t.child.protect.steps[s.id].hint }}</span>
               </span>
               <AppIcon name="chevron-right" :size="20" class="chev" />
             </button>
@@ -728,6 +771,14 @@ h2 {
   font-weight: 700;
 }
 /* Android 13+ : les 3 temps. */
+.q-unlock-hint {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  font-weight: 600;
+  line-height: 1.4;
+}
 .phases-intro {
   margin: 0;
   font-weight: 800;
@@ -1060,7 +1111,8 @@ h2 {
 .q-bottom {
   margin-top: auto;
 }
-.q-actions :deep(button.btn) {
+.q-actions :deep(button.btn),
+.q-card :deep(button.btn.q-unlock) {
   display: inline-flex;
   align-items: center;
   justify-content: center;

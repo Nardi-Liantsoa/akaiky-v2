@@ -9,27 +9,28 @@ import org.junit.Test
 /** « Tout configurer » (NAR-335) : ordre, réglages faits sautés, une fenêtre par passage, refus non bloquant. */
 class ProtectionQueueTest {
     private val none = ProtectionQueue.State(
-        home = false, admin = false, perms = false, fine = false, background = false,
+        guard = false, home = false, admin = false, perms = false, fine = false, background = false,
         screeningAvailable = true, screeningHeld = false, redirectionAvailable = true, redirectionHeld = false, battery = false,
     )
-    private val all = none.copy(home = true, admin = true, perms = true, fine = true, background = true, screeningHeld = true, redirectionHeld = true, battery = true)
+    private val all = none.copy(guard = true, home = true, admin = true, perms = true, fine = true, background = true, screeningHeld = true, redirectionHeld = true, battery = true)
 
     @Test
     fun ordreDesReglages() {
-        assertEquals(listOf("home", "admin", "perms", "location", "filter", "battery"), ProtectionQueue.todo(none, null))
+        // NAR-344 : la protection des réglages (garde) en premier, une fois Android débloqué.
+        assertEquals(listOf("guard", "home", "admin", "perms", "location", "filter", "battery"), ProtectionQueue.todo(none, null))
     }
 
     @Test
     fun sansRoleDAppelPasDeFiltrage() {
         // Android 8–9 : pas de rôle ; le contrôle des appels sortants est dans « perms ».
         val old = none.copy(screeningAvailable = false, redirectionAvailable = false, background = true)
-        assertEquals(listOf("home", "admin", "perms", "location", "battery"), ProtectionQueue.items(old))
+        assertEquals(listOf("guard", "home", "admin", "perms", "location", "battery"), ProtectionQueue.items(old))
         assertTrue(ProtectionQueue.done("filter", old))
     }
 
     @Test
     fun reglagesFaitsSautes() {
-        val s = none.copy(home = true, perms = true, battery = true)
+        val s = none.copy(guard = true, home = true, perms = true, battery = true)
         assertEquals(listOf("admin", "location", "filter"), ProtectionQueue.todo(s, null))
         assertEquals(emptyList<String>(), ProtectionQueue.todo(all, null))
     }
@@ -46,6 +47,14 @@ class ProtectionQueueTest {
         // Refusée : jamais rouverte dans ce passage, le réglage suivant prend la main.
         assertNull(ProtectionQueue.nextAction("home", none, setOf("home")))
         assertNull(ProtectionQueue.nextAction("battery", all, emptySet()))
+    }
+
+    @Test
+    fun gardeUneFoisParPassage() {
+        assertEquals("guard", ProtectionQueue.nextAction("guard", none, emptySet()))
+        assertNull(ProtectionQueue.nextAction("guard", none, setOf("guard")))
+        assertTrue(ProtectionQueue.done("guard", all))
+        assertEquals(setOf("guard"), ProtectionQueue.parseAsked("guard"))
     }
 
     @Test

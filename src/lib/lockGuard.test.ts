@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { androidRelease, canAskGuard, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons } from './lockGuard'
+import { androidRelease, canAskGuard, canConfigure, canPin, configItems, guardOff, guardPhases, guardReady, isPartial, nextStep, partialBadge, permRows, pinOffer, protectionSteps, quickSetup, setupMinutes, showProtect, touchButtons, unlockFlow } from './lockGuard'
 
 const status = (over = {}) => ({ deviceOwner: true, armed: true, locked: true, guardEnabled: false, ...over })
 
@@ -184,3 +184,46 @@ describe('touchButtons', () => {
   })
 })
 
+
+describe('« Débloquer Android » (NAR-344)', () => {
+  const N = (over = {}) => P({ queueGuard: true, restrictedState: 'blocked' as const, ...over })
+
+  it('Android 13+, coque NAR-344 : débloquer puis la garde, étape ordinaire ; sept étapes', () => {
+    const steps = protectionSteps(N(), ROLES)
+    expect(steps.map((s) => s.id)).toEqual(['home', 'unlock', 'guard', 'admin', 'permissions', 'pin', 'battery'])
+    expect(nextStep(steps)).toBe('home')
+    expect(nextStep(protectionSteps(N({ home: true }), ROLES))).toBe('unlock')
+    // Menu vu mais pas encore touché : toujours à faire.
+    expect(protectionSteps(N({ restrictedState: 'seen' }), ROLES)[1].done).toBe(false)
+    expect(protectionSteps(N({ restrictedState: 'allowed' }), ROLES)[1].done).toBe(true)
+    // Page de l'app ouverte sans preuve du menu touché : l'étape reste à faire, son bouton aussi.
+    expect(protectionSteps(N({ restrictedState: 'visited' }), ROLES)[1].done).toBe(false)
+    // Garde active : débloqué (elle ne s'active jamais sans).
+    expect(protectionSteps(N({ guard: true }), ROLES).slice(1, 3).every((s) => s.done)).toBe(true)
+  })
+
+  it('coque antérieure ou Android 12 et avant : pas d’étape « Débloquer »', () => {
+    expect(unlockFlow(P())).toBe(false)
+    expect(protectionSteps(P(), ROLES).map((s) => s.id)).toContain('restricted')
+    expect(unlockFlow(N({ sdk: 31, restrictedState: undefined }))).toBe(false)
+    expect(protectionSteps(N({ sdk: 31, restrictedState: undefined }), ROLES)).toHaveLength(6)
+  })
+
+  it('« Tout configurer » : garde dans la file, toujours possible (l’opération d’Android est illisible)', () => {
+    expect(configItems(N(), ROLES).map((i) => i.id)).toEqual(['guard', 'home', 'admin', 'perms', 'location', 'filter', 'battery'])
+    expect(canConfigure(N())).toBe(true)
+    expect(canConfigure(N({ restrictedState: 'visited' }))).toBe(true)
+    // Android 12 et avant : rien à débloquer.
+    expect(canConfigure(N({ sdk: 31, restrictedState: undefined }))).toBe(true)
+    // Coque antérieure : garde faite à la main d'abord, jamais dans la file.
+    expect(configItems(P(), ROLES)[0].id).toBe('home')
+    expect(canConfigure(P({ restricted: true }))).toBe(false)
+    expect(canConfigure(P({ guard: true, restricted: true }))).toBe(true)
+  })
+
+  it('bandeau de la garde : Akaiky puis « Autoriser »', () => {
+    expect(touchButtons('guard', 34)).toEqual(['guardApp', 'guardAllow'])
+    // Android 11 et avant : la confirmation dit « OK ».
+    expect(touchButtons('guard', 30)).toEqual(['guardApp', 'guardOk'])
+  })
+})

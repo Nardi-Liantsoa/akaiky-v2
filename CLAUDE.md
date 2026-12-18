@@ -826,6 +826,22 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   (`SosRun.detach`) et reprise à chaque retour devant. « Refaire » garde heure de départ et touchers (`configureAll({ items,
   startedAt, touches })`). Filtrage listé d'après `filterRoles` (même `isRoleAvailable` que la file). Bandeau selon la
   fenêtre réelle (`touchButtons` : position sur 10, liste des lanceurs avant 10, page de liste de la batterie, `variant`).
+  **« Débloquer Android » (NAR-344, 18/12/2026, décision utilisateur)** : la manip en 3 temps (essayer, autoriser, activer)
+  est remplacée par un bouton. App installée depuis un fichier (`packageSource` 3) : opération `access_restricted_settings`
+  refusée (`deny` sur 14, `default` sur 16), garde et, sur 15+, SEND_SMS refusés ; un seul déblocage lève les deux (vu sur 16).
+  Étape `unlock` d'`openProtectionStep` : boîte « Paramètre restreint » ouverte directement
+  (`android.settings.SHOW_RESTRICTED_SETTING_DIALOG`, activité exportée de Réglages, extras paquet et uid ; son seul affichage
+  fait proposer le menu ; absente : liste Accessibilité, sans marque), puis au retour Infos de l'appli ouverte d'elle-même ; il reste ⋮ ›
+  « Autoriser les paramètres restreints » › code du téléphone. **L'app ne peut pas lire cette opération** (`SecurityException`,
+  MANAGE_APPOPS, vu sur 14) : `restrictedState` de `AkaikyKiosk.protection` vient de ses marques (`akaiky.unlock`, valables pour
+  l'installation en cours : une mise à jour remet l'opération à zéro) : `blocked`, `seen` (boîte montrée), `visited` (page de
+  l'app ouverte ensuite), `allowed` (garde active). Règle pure `RestrictedUnlock.kt`. Coque NAR-344 (`queueGuard`) : la garde
+  est le premier réglage de « Tout configurer » (`configureAll({ guard: true })`, toujours permis : une app installée sans
+  restriction n'a rien à débloquer ; « Akaiky : protection des réglages › interrupteur › Autoriser », « OK » avant 12) ; Android 12 et avant aussi, sans étape `unlock`. Garde
+  refusée au bilan (menu pas touché) : « Refaire » rouvre Infos de l'appli puis l'accessibilité. Étape par étape : `unlock`
+  (faite seulement garde active ; `visited` garde son bouton) puis `guard` ordinaire (7 étapes sur 13+). Vérifié sur l'émulateur Android 14, APK installé depuis Fichiers : bouton, OK,
+  page ouverte seule, ⋮, menu, retour (5 gestes, plus le code sur un vrai téléphone), puis la garde s'active sans boîte et
+  « Tout configurer » va jusqu'à « Téléphone protégé ». Coque antérieure : 3 temps inchangés. Nouvelle coque enfant, puis OTA enfant.
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un
