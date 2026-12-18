@@ -225,8 +225,11 @@ Une fois par app et par canal ; procédure et choix de la coque minimale : `docs
 
 Fichier `madagascar.pmtiles` (~300 Mo, `docs/CARTE.md`) sur un **volume** monté dans le conteneur,
 jamais dans l'image ni dans la base ; chemin donné par `MAP_TILES_FILE` (ex.
-`/data/map/madagascar.pmtiles`). Remplacer le fichier suffit (ETag = taille + date) : aucun
-redéploiement. Sans fichier, l'API répond 404 et l'app montre la position en texte : rien ne
+`/data/map/madagascar.pmtiles`). Remplacer le fichier suffit, sans redéploiement : déposer le
+nouveau à côté (`madagascar.pmtiles.new`) puis le renommer par-dessus (`mv`, atomique), jamais
+l'écrire en place pendant que l'API le sert. Le téléphone revalide chaque morceau gardé
+(`Cache-Control: private, no-cache`, ETag fort = taille + date + inode, 304 sans contenu) : dès sa
+requête suivante, il lit le nouveau fichier, jamais un mélange avec l'ancien (NAR-346). Sans fichier, l'API répond 404 et l'app montre la position en texte : rien ne
 casse. Le volume n'a pas besoin de sauvegarde (le fichier se refait depuis Protomaps).
 
 ## Ce qu'il ne faut pas casser
