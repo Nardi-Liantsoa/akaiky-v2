@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useT } from '../../composables/useT'
 import { removeProtection } from '../../composables/useKiosk'
 import { pushSheet } from '../../composables/useSheetStack'
-import { canRemoveAll, canUninstall, removableItems, removalView } from '../../lib/lockGuard'
+import { canRemove, canRemoveAll, canUninstall, removableItems, removalView } from '../../lib/lockGuard'
 import { AkaikyKiosk, type PermGroup, type ProtectionState } from '../../native/kiosk'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -29,11 +29,14 @@ const done = ref(false)
 const sheet = ref<HTMLElement | null>(null)
 
 const name = computed(() => props.childName?.trim() ?? '')
+// Dernier état lu : une relecture en échec (retour d'un réglage d'Android) ne vide pas l'écran.
+let lastRead: ProtectionState | null = null
+const st = computed(() => (props.state ? (lastRead = props.state) : lastRead))
 const r = computed(() => t.value.child.protect.remove)
-const view = computed(() => removalView(props.state))
-const allOk = computed(() => canRemoveAll(props.state))
-const uninstallOk = computed(() => canUninstall(props.state))
-const visible = computed(() => removableItems(props.state).length > 0 || uninstallOk.value || done.value)
+const view = computed(() => removalView(st.value))
+const allOk = computed(() => canRemoveAll(st.value))
+const uninstallOk = computed(() => canUninstall(st.value))
+const visible = computed(() => removableItems(st.value).length > 0 || uninstallOk.value || done.value)
 const permsActive = computed(() => view.value?.perms?.filter((g) => g.on).length ?? 0)
 // Retirés parmi les réglages d'Android sans ligne à eux (écran d'accueil, batterie) : « Déjà retiré : … ».
 const already = computed(() => {
@@ -72,6 +75,8 @@ function openScreen() {
   failed.value = false
   screen.value = true
   popScreen = pushSheet(closeScreen)
+  // Focus dans l'écran ouvert (clavier, TalkBack) : le bouton retour.
+  void nextTick(() => document.querySelector<HTMLElement>('.rp-screen .rp-back')?.focus())
 }
 function closeScreen() {
   screen.value = false
@@ -105,8 +110,10 @@ async function run() {
     const res = await removeProtection(id)
     if (!res) throw new Error('no plugin')
     emit('changed', res)
-    // « Protection retirée » seulement si rien n'empêche plus la désinstallation (épinglage, administrateur).
-    if (id === 'all' && (res.armed || res.admin)) { failed.value = true; return }
+    // Retrait relu : encore actif, la feuille reste ouverte et le dit. « Protection retirée » seulement si rien
+    // n'empêche plus la désinstallation (épinglage, administrateur).
+    const still = id === 'all' ? res.armed || res.admin : id === 'pin' ? res.armed : res[id]
+    if (still) { failed.value = true; return }
     closeConfirm()
     if (id === 'all') showDone()
   } catch {
@@ -134,6 +141,7 @@ async function openAndroid(id: 'home' | 'permissions' | 'battery') {
 function showDone() {
   done.value = true
   popDone = pushSheet(keep)
+  void nextTick(() => document.querySelector<HTMLElement>('.rp-done .rp-uninstall')?.focus())
 }
 // « Garder Akaiky sans protection » (et retour d'Android) : referme la fin et l'écran.
 function keep() {
@@ -151,8 +159,14 @@ async function uninstall() {
   busy.value = false
 }
 
-// Verrou reposé (sortie du parent finie) pendant l'écran : plus rien n'est retirable, tout se referme.
-watch(visible, (on) => { if (!on) { if (confirming.value) closeConfirm(); closeScreen() } })
+// Verrou reposé (sortie du parent finie) : plus rien n'est retirable, tout se referme, fin comprise. Un état
+// illisible (relecture en échec au retour d'Android) ne ferme rien.
+watch(() => !!props.state && !canRemove(props.state), (closed) => {
+  if (!closed) return
+  if (confirming.value) closeConfirm()
+  if (done.value) keep()
+  else closeScreen()
+})
 onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
 </script>
 
@@ -219,6 +233,7 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
               <span class="rp-sub-text">
                 <strong class="rp-name">{{ r.titles.permissions }}</strong>
                 <span class="rp-effect">{{ view.perms ? r.permsCount(permsActive, view.perms.length) : view.permsOn ? r.permsOn : r.permsOff }}</span>
+                <span v-if="view.permsOn" class="rp-effect rp-warn">{{ r.permsWarn }}</span>
               </span>
               <button v-if="view.permsOn" type="button" class="rp-open-android" :aria-label="r.openIn(r.titles.permissions)" :disabled="busy" @click="openAndroid('permissions')">
                 {{ r.actionOpen }}<AppIcon name="external" :size="16" />
@@ -288,7 +303,7 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
           <span class="rp-num" aria-hidden="true">2</span>
           <span class="rp-sub-text"><strong class="rp-name">{{ r.step2Title(name) }}</strong><span class="rp-effect">{{ r.step2Text }}</span></span>
         </div>
-        <AppButton v-if="state?.home" block variant="ghost" :disabled="busy" @click="openAndroid('home')">{{ r.otherHome }}</AppButton>
+        <AppButton v-if="st?.home" block variant="ghost" :disabled="busy" @click="openAndroid('home')">{{ r.otherHome }}</AppButton>
         <p v-if="failed" class="rp-error" role="alert">{{ r.failed }}</p>
         <button type="button" class="rp-keep" @click="keep">{{ r.keep }}</button>
       </div>
@@ -616,6 +631,9 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
   min-height: var(--tap-child);
   margin-top: auto;
 }
+.rp-warn {
+  color: var(--sos-deep);
+}
 .rp-error {
   margin: 0;
   color: var(--sos);
@@ -630,7 +648,7 @@ onBeforeUnmount(() => { popSheet?.(); popDone?.(); popScreen?.() })
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background: rgba(28, 36, 49, 0.55);
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
 }
 .rp-sheet {
   display: flex;

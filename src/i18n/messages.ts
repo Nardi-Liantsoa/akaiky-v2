@@ -1016,11 +1016,12 @@ const fr = {
           admin: 'L’app devient désinstallable.',
           guard: 'Les Réglages s’ouvrent.',
           home: 'Choisis un autre écran d’accueil dans Android.',
-          battery: 'Les alertes peuvent partir en retard.'
+          battery: 'Choisis Akaiky, puis « Optimiser ». Les alertes peuvent partir en retard.'
         },
         android: 'À tout moment, dans Android',
         permsCount: (on: number, total: number) => `${on} sur ${total} active${on > 1 ? 's' : ''} · mises à jour au retour`,
         permsOn: 'Actives · mises à jour au retour',
+        permsWarn: 'Sans elles : plus d’appels, de SMS du SOS ni de position.',
         permsOff: 'Retirées',
         perms: { calls: 'Appels', sms: 'SMS du SOS', notifications: 'Notifications', location: 'Position' },
         actionOpen: 'Ouvrir',
@@ -2710,11 +2711,12 @@ const mg: Messages = {
           admin: 'Azo esorina ny app.',
           guard: 'Misokatra ny Fikirakirana.',
           home: 'Safidio efijery fandraisana hafa ao amin’ny Android.',
-          battery: 'Mety ho tara ny fampandrenesana.'
+          battery: 'Safidio i Akaiky, avy eo « Optimiser ». Mety ho tara ny fampandrenesana.'
         },
         android: 'Amin’ny fotoana rehetra, ao amin’ny Android',
         permsCount: (on: number, total: number) => `${on} amin’ny ${total} mandeha · havaozina rehefa miverina`,
         permsOn: 'Mandeha · havaozina rehefa miverina',
+        permsWarn: 'Raha tsy misy: tsy misy antso, SMS SOS na toerana intsony.',
         permsOff: 'Voaesotra',
         perms: { calls: 'Antso', sms: 'SMS SOS', notifications: 'Fampandrenesana', location: 'Toerana' },
         actionOpen: 'Sokafy',
@@ -4371,11 +4373,12 @@ const en: Messages = {
           admin: 'The app can be uninstalled.',
           guard: 'Settings open.',
           home: 'Pick another home screen in Android.',
-          battery: 'Alerts may arrive late.'
+          battery: 'Pick Akaiky, then “Optimise”. Alerts may arrive late.'
         },
         android: 'Any time, in Android',
         permsCount: (on: number, total: number) => `${on} of ${total} active · updated when you return`,
         permsOn: 'Active · updated when you return',
+        permsWarn: 'Without them: no calls, SOS texts or location.',
         permsOff: 'Removed',
         perms: { calls: 'Calls', sms: 'SOS texts', notifications: 'Notifications', location: 'Location' },
         actionOpen: 'Open',
