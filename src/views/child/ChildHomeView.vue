@@ -568,6 +568,8 @@ const flushSosJournal = () => { if (Capacitor.isNativePlatform() && state.value.
 // Appairé (démarrage compris) : un déroulé laissé en attente part tout de suite.
 watch(() => state.value.kind, (kind) => { if (kind === 'paired') flushSosJournal() }, { immediate: true })
 // Ordre prévu, affiché avant le premier état du natif (même règle que lui).
+// Couleur d'avatar par nom : avatar de la personne appelée sur l'écran du SOS.
+const contactColors = computed(() => Object.fromEntries(contacts.value.map((c) => [c.name, c.avatarColor])))
 const plannedCalls = computed(() => buildSosPlan(contacts.value, emergency.value, !!school.value).calls.map((c) => c.name))
 async function sos() {
   if (sosBusy) return
@@ -1023,7 +1025,7 @@ const text = computed(() => {
       @hold="protectHold = $event" @close="closeProtect"
     />
     <PairLinked v-if="scanLinked" :name="state.firstName" :can-protect="canProtect" @close="scanLinked = false" @protect="protectAfterLink" />
-    <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
+    <SosSentView v-if="sosOpen" :state="sosState" :planned-calls="plannedCalls" :colors="contactColors" :emergency="emergency" :coming="sosComing" @cancel="cancelSos" @close="closeSos" @emergency="sosEmergency" />
   </main>
   <!-- Écrans sans famille (attente, erreur, téléphone retiré ; planche 09, NAR-241) : le message
        pour l'enfant au centre ; les actions des parents dans une seule carte ; les secours en bas

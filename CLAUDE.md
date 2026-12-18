@@ -231,15 +231,19 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   écrans d'attente ou d'erreur (verrouillés compris). Code parent : cadenas en haut à droite, en-tête collant.
 - **Doigt levé après le SOS (NAR-341, 18/12/2026, décisions utilisateur)** : l'écran « Alerte en cours » (`SosSentView.vue`)
   s'ouvre sous le doigt qui tient SOS ; au lever, Android cliquait à cet endroit, où était « Annuler l'alerte » : l'alerte
-  s'annulait. Boutons à leur place (maquette 11), **inactifs pendant les 5 premières secondes** de l'écran (visibles, atténués,
-  `aria-disabled`) ; un clic de pointeur ne compte que si SON doigt (`pointerId`) s'est posé sur l'écran une fois actif : aucun
-  appui commencé pendant le délai ne compte, même relevé après ; clavier et lecteur d'écran (clic sans pointeur) : le délai
-  seul ; passage « en cours » → fin après le délai : pas de nouveau délai, doigts déjà posés ignorés. **Fenêtre d'annulation
-  en ligne portée à 10 s** (`CANCEL_WINDOW_MS` de `sosOnline.ts`, `CANCEL_WINDOW_S` de `routes/sos.js`, heure du serveur) :
-  il reste ~5 s pour annuler une fois les boutons actifs (moins le temps de la confirmation native) ; au-delà, 409
-  `sos_too_late`, la cascade s'arrête sur le téléphone et l'alerte reste aux parents. Tests : vrai toucher par CDP dans
-  `tests/e2e/child-home.spec.ts` (verrouillé, mode simple, libéré, paysage), `server/test/sos.test.js`,
-  `src/lib/sosOnline.test.ts`. Serveur d'abord, puis OTA enfant.
+  s'annulait. **Nouvelle maquette** : « • Alerte en cours », « On prévient ta famille », juste dessous le grand bouton blanc
+  « Appeler les secours · 117 » (icône téléphone), la carte des étapes (SMS, contact appelé à la couleur de son avatar,
+  suivants), et tout en bas, centré, le lien souligné « Annuler l'alerte » avec « Maintiens appuyé 2 s pour annuler ».
+  **« Annuler » se tient 2 s** (barre qui se remplit) d'un doigt posé sur le lien, clavier compris (Entrée ou Espace tenus) ;
+  une tape n'annule pas ; le doigt resté posé depuis le bouton SOS ne le touche jamais (capturé par ce bouton). Autres
+  boutons (secours, fin) : un clic de pointeur ne compte que si SON doigt (`pointerId`) s'est posé sur l'écran une fois armé,
+  1 s après l'apparition (en paysage, les secours peuvent être sous le SOS rond ; contre l'appui réflexe, sans faire attendre
+  les secours) ; clavier et lecteur d'écran : l'armement seul ; `aria-disabled` pendant cette seconde, sans atténuation.
+  Écran de fin : secours sous le titre. **Fenêtre d'annulation en ligne portée à 10 s** (`CANCEL_WINDOW_MS` de
+  `sosOnline.ts`, `CANCEL_WINDOW_S` de `routes/sos.js`, heure du serveur) ; au-delà, 409 `sos_too_late`, la cascade s'arrête
+  sur le téléphone et l'alerte reste aux parents. Tests : vrai toucher par CDP dans `tests/e2e/child-home.spec.ts`
+  (verrouillé, mode simple, libéré, paysage), `server/test/sos.test.js`, `src/lib/sosOnline.test.ts`. Serveur d'abord, puis
+  OTA enfant.
 - **Appels pendant une plage (NAR-176, 19/11/2026)** : le natif (`SchoolSchedule.kt`, même règle
   que `src/lib/schedule.ts`, cas partagés `tests/fixtures/schedule-cases.json`) ne laisse sonner
   et n'appelle que les parents, écran éteint compris ; un contact non parent refusé est noté

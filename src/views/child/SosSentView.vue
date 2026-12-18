@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useT } from '../../composables/useT'
 import AppIcon from '../../components/ui/AppIcon.vue'
+import { accentToken } from '../../lib/avatar'
 import { pushSheet } from '../../composables/useSheetStack'
 import type { SosState } from '../../native/akaikySos'
 
@@ -9,7 +10,8 @@ import type { SosState } from '../../native/akaikySos'
 // service natif (SMS aux parents, cascade d'appels, position dans le SMS), secours, annuler.
 // `plannedCalls` : ordre prévu (src/lib/sosCascade.ts), montré avant le premier état natif.
 // coming : qui arrive (« Papa arrive », revue « SOS pris en charge », 12/12/2026), lu sur l'alerte en ligne.
-const props = defineProps<{ state: SosState | null, plannedCalls: string[], emergency: string, coming?: { name: string | null } | null }>()
+// colors : couleur d'avatar par nom de contact (avatar de la personne appelée, maquette du 18/12/2026).
+const props = defineProps<{ state: SosState | null, plannedCalls: string[], emergency: string, coming?: { name: string | null } | null, colors?: Record<string, string> }>()
 const emit = defineEmits<{ cancel: [], close: [], emergency: [] }>()
 const t = useT()
 const comingText = computed(() => (props.coming ? (props.coming.name ? t.value.child.sos.comingName(props.coming.name) : t.value.child.sos.comingSomeone) : ''))
@@ -69,6 +71,8 @@ const smsSub = computed(() => {
   return known ? t.value.child.sos.withPosition : t.value.child.sos.withoutPosition
 })
 const initialOf = (name: string) => [...name.trim()][0]?.toUpperCase() ?? ''
+// Avatar de la personne appelée à sa couleur ; couleur inconnue (coque, nom absent) : orange par défaut (CSS).
+const avatarStyle = (name: string) => { const c = props.colors?.[name]; return c ? { background: accentToken(c) } : undefined }
 
 // Bouton retour d'Android : ne ferme l'écran qu'une fois le SOS fini (jamais d'annulation
 // par erreur, l'enfant a « Annuler »).
@@ -76,16 +80,18 @@ let pop: (() => void) | undefined
 onMounted(() => { pop = pushSheet(() => { if (finished.value) emit('close') }) })
 onBeforeUnmount(() => pop?.())
 
-// Garde du doigt (NAR-341, décision utilisateur du 18/12/2026) : l'écran s'ouvre sous le doigt qui vient
+// Garde du doigt (NAR-341, décisions utilisateur du 18/12/2026) : l'écran s'ouvre sous le doigt qui vient
 // de tenir SOS 3 s ; lâché, ce doigt faisait cliquer Android sur « Annuler l'alerte », juste dessous.
-// Les boutons restent à leur place (maquette 11) mais n'agissent qu'ARM_MS après l'ouverture : visibles,
-// atténués, aria-disabled. Un clic de pointeur ne compte que si SON doigt (pointerId) s'est posé sur
-// l'écran une fois armé : aucun appui commencé pendant le délai ne compte, même relevé après. Clavier et
-// lecteur d'écran (clic sans pointeur) : le délai seul. Passage « en cours » → fin après le délai : pas
-// de nouveau délai (les secours n'attendent pas), seuls les doigts déjà posés sont ignorés.
+// - « Annuler l'alerte » : lien en bas, à tenir 2 s (CANCEL_HOLD_MS) d'un doigt posé SUR ce lien ; le doigt
+//   resté posé depuis le bouton SOS ne le touche jamais (capturé par ce bouton), et un simple clic n'annule pas.
+// - Autres boutons (secours en haut, fin) : un clic de pointeur ne compte que si SON doigt (pointerId) s'est
+//   posé sur l'écran une fois armé, ARM_MS après l'apparition (en paysage, « Appeler les secours » peut être
+//   sous le SOS rond ; 1 s contre l'appui réflexe, sans faire attendre les secours). Clavier et lecteur
+//   d'écran (clic sans pointeur) : l'armement seul. Passage « en cours » → fin : doigts déjà posés ignorés.
 // L'annulation en ligne reste acceptée jusqu'à 10 s (CANCEL_WINDOW_MS, jugée par le serveur) ; au-delà,
 // l'alerte reste aux parents (409 sos_too_late) et le SOS du téléphone s'arrête.
-const ARM_MS = 5000
+const ARM_MS = 1000
+const CANCEL_HOLD_MS = 2000
 const armed = ref(false)
 let armTimer: ReturnType<typeof setTimeout> | undefined
 // Doigts posés une fois armé ; WebView sans pointerId sur le clic (< Chrome 92) : un drapeau.
@@ -93,7 +99,20 @@ const fresh = new Set<number>()
 let freshAny = false
 onMounted(() => { armTimer = setTimeout(() => { armed.value = true }, ARM_MS) })
 watch(finished, () => { fresh.clear(); freshAny = false })
-onBeforeUnmount(() => clearTimeout(armTimer))
+onBeforeUnmount(() => { clearTimeout(armTimer); stopHold() })
+
+// Appui maintenu sur « Annuler l'alerte ».
+const holding = ref(false)
+let holdTimer: ReturnType<typeof setTimeout> | undefined
+function startHold() {
+  if (holding.value) return
+  holding.value = true
+  holdTimer = setTimeout(() => { holding.value = false; emit('cancel') }, CANCEL_HOLD_MS)
+}
+function stopHold() {
+  clearTimeout(holdTimer)
+  holding.value = false
+}
 function onPointerDown(e: PointerEvent) {
   if (!armed.value) return
   fresh.add(e.pointerId)
@@ -117,9 +136,11 @@ function guardClick(e: MouseEvent) {
       <!-- SOS en cours (planche 11) : étapes faites, en cours, à venir ; secours, « Annuler l'alerte ». -->
       <template v-if="status !== 'cancelled' && !finished">
         <header class="head">
-          <p class="eyebrow">{{ t.child.sos.running }}</p>
+          <p class="eyebrow"><span class="dot" aria-hidden="true" />{{ t.child.sos.running }}</p>
           <h1 id="sos-sent-title">{{ t.child.sos.headline }}</h1>
         </header>
+        <!-- Secours en haut (maquette du 18/12/2026), loin du bouton SOS du bas de l'accueil. -->
+        <button class="call-emergency" type="button" :aria-disabled="!armed || undefined" @click="emit('emergency')"><AppIcon name="phone" :size="22" />{{ t.child.sos.callEmergency(emergency) }}</button>
         <ol class="steps" aria-live="polite">
           <li v-if="comingText" class="step coming">
             <span class="ic ok" aria-hidden="true"><AppIcon name="check" :size="18" /></span>
@@ -137,7 +158,7 @@ function guardClick(e: MouseEvent) {
             <span class="txt"><span class="lb">{{ t.child.sos.emergencyChosen }}</span></span>
           </li>
           <li v-else-if="current" class="step">
-            <span class="ic now" aria-hidden="true">{{ initialOf(current) }}</span>
+            <span class="ic now" aria-hidden="true" :style="avatarStyle(current)">{{ initialOf(current) }}</span>
             <span class="txt"><span class="lb">{{ t.child.sos.callingNow(current) }}</span><span class="sm">{{ t.child.sos.ringing }}</span></span>
           </li>
           <li v-if="upcoming.length" class="step muted">
@@ -152,14 +173,21 @@ function guardClick(e: MouseEvent) {
             <span class="txt"><span class="lb">{{ t.child.sos.siren }}</span></span>
           </li>
         </ol>
-        <div class="actions">
-          <button class="call-emergency" type="button" :aria-disabled="!armed || undefined" @click="emit('emergency')">{{ t.child.sos.callEmergency(emergency) }}</button>
-          <button class="cancel" type="button" :aria-disabled="!armed || undefined" @click="emit('cancel')">{{ t.child.sos.cancelAlert }}</button>
+        <!-- « Annuler l'alerte » : lien en bas, à tenir 2 s. -->
+        <div class="cancel-zone">
+          <button
+            class="cancel" :class="{ holding }" type="button" aria-describedby="sos-cancel-hint"
+            @pointerdown="startHold" @pointerup="stopHold" @pointerleave="stopHold" @pointercancel="stopHold"
+            @keydown.enter.prevent="startHold" @keyup.enter="stopHold" @keydown.space.prevent="startHold" @keyup.space="stopHold"
+            @contextmenu.prevent
+          >{{ t.child.sos.cancelAlert }}<span class="hold-bar" aria-hidden="true" /></button>
+          <p id="sos-cancel-hint" class="cancel-hint">{{ t.child.sos.cancelHold }}</p>
         </div>
       </template>
       <!-- Alerte envoyée (planche 12) : réussites en coches ; personne n'a répondu : carte blanche. -->
       <template v-else>
         <h1 id="sos-sent-title" class="done-title">{{ status === 'cancelled' ? t.child.sos.cancelled : status === 'failed' ? t.child.sos.failedTitle : t.child.sos.title }}</h1>
+        <button v-if="status !== 'cancelled' && !exhausted && status !== 'failed'" class="call-emergency" type="button" :aria-disabled="!armed || undefined" @click="emit('emergency')"><AppIcon name="phone" :size="22" />{{ t.child.sos.callEmergency(emergency) }}</button>
         <ul v-if="status !== 'cancelled'" class="oks" aria-live="polite">
           <li v-if="state?.sms">
             <span class="ic" :class="smsDone ? 'ok' : smsNone ? 'none' : 'warn'" aria-hidden="true"><AppIcon v-if="smsDone" name="check" :size="16" /><span v-else-if="!smsNone">!</span></span>
@@ -182,9 +210,6 @@ function guardClick(e: MouseEvent) {
           <p v-if="exhausted" class="no-answer-title">{{ t.child.sos.noAnswerTitle }}</p>
           <p class="no-answer-text">{{ t.child.sos.noAnswerText }}</p>
           <button class="call-number" type="button" :aria-disabled="!armed || undefined" @click="emit('emergency')"><AppIcon name="phone" :size="22" />{{ t.child.sos.callNumber(emergency) }}</button>
-        </div>
-        <div v-else-if="status !== 'cancelled'" class="actions">
-          <button class="call-emergency" type="button" :aria-disabled="!armed || undefined" @click="emit('emergency')">{{ t.child.sos.callEmergency(emergency) }}</button>
         </div>
         <!-- « Fermer » discret : il ne concurrence pas l'appel aux secours. Il cache seulement l'écran :
              cascade épuisée, le service continue (sirène gardée sur le composeur des secours). -->
@@ -214,12 +239,21 @@ function guardClick(e: MouseEvent) {
   padding: 0 8px;
 }
 .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   opacity: 0.8;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on-color);
 }
 h1 {
   margin: 0;
@@ -288,37 +322,70 @@ h1 {
   font-weight: 600;
   opacity: 0.8;
 }
-.actions {
+.call-emergency {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: none;
+  min-height: var(--tap-child);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--sos-deep);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+/* « Annuler l'alerte » : lien souligné en bas, centré, à tenir 2 s ; une barre se remplit pendant l'appui. */
+.cancel-zone {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 2px;
   margin-top: auto;
 }
-.call-emergency,
 .cancel {
+  position: relative;
   min-height: var(--tap-child);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-weight: 800;
-}
-.call-emergency {
+  padding: 0 28px;
   border: 0;
-  background: var(--surface);
-  color: var(--sos);
-  font-size: 1.15rem;
-}
-.cancel {
-  border: 1.5px solid var(--on-color-line);
   background: transparent;
   color: var(--on-color);
-  font-size: 1rem;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
 }
-/* Garde de 5 s : boutons atténués, puis pleins une fois actifs (indice discret, sans texte). */
-.sos-sent button {
-  transition: opacity 0.4s;
+.hold-bar {
+  position: absolute;
+  right: 28px;
+  bottom: 8px;
+  left: 28px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--on-color);
+  transform: scaleX(0);
+  transform-origin: left;
 }
-.arming button {
-  opacity: 0.5;
+.cancel.holding .hold-bar {
+  animation: hold-fill 2s linear forwards;
+}
+@keyframes hold-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+.cancel-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.8;
 }
 /* Alerte envoyée (planche 12). */
 .done-title {
