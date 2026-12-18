@@ -497,6 +497,8 @@ class KioskPlugin : Plugin() {
             put("perms", JSObject().apply { permGroups().forEach { put(it, groupGranted(it)) } })
             // « Tout configurer » (NAR-335) présent dans cette coque ; antérieure : absent, bouton masqué.
             put("configureAll", true)
+            // Retrait de la protection (NAR-347) présent dans cette coque ; antérieure : absent, aucun bouton.
+            put("removable", true)
             // Passage interrompu par le relancement de l'app (écran d'accueil accordé) : à reprendre. Un passage
             // interrompu autrement (processus tué) n'est jamais repris seul (revue du 17/12/2026).
             if (QueueStore.resumable(context)) QueueStore.pending(context)?.let { (startedAt, touches) ->
@@ -959,6 +961,89 @@ class KioskPlugin : Plugin() {
         queueStep(call)
     }
 
+    // --- Retrait de la protection (NAR-347) -----------------------------------------------------
+
+    /**
+     * Mode simple, téléphone ouvert (sortie du parent ou pas encore protégé) : retire une protection, ou
+     * tout (`all`). Sans geste : épinglage (`pin`), administrateur d'appareil (`admin`), protection des
+     * réglages (`guard`, qui se coupe elle-même). Avec un geste dans Android : écran d'accueil (`home`, choix
+     * d'un autre), autorisations et rôles d'appel (`permissions`, page de l'app), batterie (`battery`, liste
+     * des optimisations). `all` : épinglage, administrateur et garde, sans geste ; le reste part avec la
+     * désinstallation. Le relevé des pertes (EscapeReporter) est refait aussitôt, verrou levé ou ouvert :
+     * aucune alerte de contournement n'en sort, ni maintenant ni au reverrouillage.
+     */
+    @PluginMethod
+    fun removeProtection(call: PluginCall) {
+        if (!Kiosk.isPartial(context)) { call.reject("Réservé au mode simple.", "not_partial"); return }
+        if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) { call.reject("Téléphone verrouillé.", "locked"); return }
+        val item = call.getString("item")
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        val settings: List<Intent> = when (item) {
+            "all", "pin", "admin", "guard" -> {
+                activity.runOnUiThread {
+                    try {
+                        when (item) {
+                            "all" -> { Kiosk.disarm(context, activity); AkaikyGuardService.disable() }
+                            "pin" -> Kiosk.unarmPartial(context, activity)
+                            "admin" -> Kiosk.removeAdmin(context)
+                            "guard" -> AkaikyGuardService.disable()
+                        }
+                    } catch (e: Exception) {
+                        Logger.error("AkaikyKiosk", "Retrait en échec", e)
+                    }
+                    EscapeReporter.checkLosses(context)
+                    // La garde se coupe en quelques dizaines de millisecondes : état relu juste après.
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        EscapeReporter.checkLosses(context)
+                        call.resolve(protectionState())
+                    }, REMOVE_SETTLE_MS)
+                }
+                return
+            }
+            "home" -> listOf(Intent(Settings.ACTION_HOME_SETTINGS), Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+            "permissions" -> listOf(appDetails)
+            "battery" -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appDetails)
+            else -> { call.reject("Élément inconnu.", "invalid"); return }
+        }
+        for (intent in settings) {
+            try {
+                startActivityForResult(call, intent, "onRemoveStep")
+                return
+            } catch (e: Exception) {
+                // Écran absent chez ce constructeur : essai suivant.
+            }
+        }
+        call.reject("Réglages indisponibles.", "no_settings")
+    }
+
+    @ActivityCallback
+    private fun onRemoveStep(call: PluginCall, result: ActivityResult) {
+        EscapeReporter.checkLosses(context)
+        call.resolve(protectionState())
+    }
+
+    /**
+     * Désinstallation d'Akaiky (NAR-347), après « Tout retirer » : boîte d'Android. Refusée verrou posé ou
+     * administrateur encore actif (Android la refuserait) ; repli sur la page de l'app.
+     */
+    @PluginMethod
+    fun uninstallSelf(call: PluginCall) {
+        if (Kiosk.isArmed(context) && !Kiosk.isUnlocked(context)) { call.reject("Téléphone verrouillé.", "locked"); return }
+        if (adminActive()) { call.reject("Administrateur encore actif.", "admin"); return }
+        val tries = listOf(
+            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+        )
+        for (intent in tries) {
+            try {
+                activity.startActivity(intent)
+                call.resolve()
+                return
+            } catch (e: Exception) { /* essai suivant */ }
+        }
+        call.reject("Réglages indisponibles.", "no_settings")
+    }
+
     // Applications autorisées (NAR-143). Lecture des paquets et des icônes sur le fil des
     // applications (AllowedApps.onWorker), réponse donnée depuis ce fil : le fil partagé des
     // plugins (SOS, appels) n'est jamais bloqué.
@@ -1077,6 +1162,8 @@ class KioskPlugin : Plugin() {
     private companion object {
         /** Attente de l'épinglage après l'appui (boîte d'Android touchée par la garde, sinon à la main). */
         const val PIN_WAIT_MS = 10_000L
+        /** Retrait (NAR-347) : délai avant de relire l'état (garde coupée, administrateur retiré). */
+        const val REMOVE_SETTLE_MS = 400L
 
         /** Boîte d'Android de chaque permission (une boîte par groupe) ; les autres ont la leur. */
         val PERMISSION_DIALOG = mapOf(

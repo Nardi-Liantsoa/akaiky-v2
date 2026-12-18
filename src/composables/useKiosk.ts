@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { UNLOCK_MINUTES, type AkaikyKioskPlugin, type KioskStatus } from '../native/kiosk'
+import { UNLOCK_MINUTES, type AkaikyKioskPlugin, type KioskStatus, type ProtectionState, type RemovableId } from '../native/kiosk'
 
 // État du mode appareil dédié sur le téléphone de l'enfant (NAR-167), partagé par
 // l'écran d'accueil et le clavier de déverrouillage (singleton). Le natif fait foi :
@@ -40,4 +40,12 @@ export async function pinPhone(): Promise<boolean> {
   const res = await plugin.pin()
   apply(res)
   return res.pinned
+}
+
+// Retrait de la protection (NAR-347) : l'état du verrou partagé suit (épinglage retiré, désarmé).
+export async function removeProtection(item: RemovableId): Promise<ProtectionState | null> {
+  if (!plugin) return null
+  const res = await plugin.removeProtection({ item })
+  apply(res)
+  return res
 }

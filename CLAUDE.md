@@ -842,6 +842,21 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   (faite seulement garde active ; `visited` garde son bouton) puis `guard` ordinaire (7 étapes sur 13+). Vérifié sur l'émulateur Android 14, APK installé depuis Fichiers : bouton, OK,
   page ouverte seule, ⋮, menu, retour (5 gestes, plus le code sur un vrai téléphone), puis la garde s'active sans boîte et
   « Tout configurer » va jusqu'à « Téléphone protégé ». Coque antérieure : 3 temps inchangés. Nouvelle coque enfant, puis OTA enfant.
+  **Retrait de la protection (NAR-347, 18/12/2026, décision utilisateur)** : au bas de « Protéger ce téléphone » (les deux
+  vues), carte repliée « Retirer la protection » (`RemoveProtection.vue`), mode simple seulement, téléphone ouvert (sortie du
+  parent ou pas encore protégé ; `canRemove`, coque `removable`). Un par un, chaque protection active avec sa conséquence et une
+  confirmation : sans geste, épinglage (`Kiosk.unarmPartial` : désarmé, désépinglé, administrateur gardé), administrateur
+  d'appareil (`removeActiveAdmin`), protection des réglages (`AkaikyGuardService.disable`, `disableSelf`) ; dans Android, écran
+  d'accueil (`ACTION_HOME_SETTINGS`), autorisations (page de l'app), batterie (liste des optimisations). « Tout retirer pour
+  désinstaller » : épinglage, administrateur et garde d'un coup (`Kiosk.disarm` + garde), puis « Protection retirée · Tu peux
+  désinstaller Akaiky » : « Désinstaller Akaiky » (`uninstallSelf`, `ACTION_DELETE`, `REQUEST_DELETE_PACKAGES` ; refusé verrou
+  posé ou administrateur actif) et « Choisir un autre écran d'accueil ». Le reste (accueil, autorisations, rôles d'appel,
+  batterie, service « protège ce téléphone ») part avec la désinstallation. Natif : `AkaikyKiosk.removeProtection({ item })`
+  refusé verrou posé (`locked`) ou hors mode simple ; relevé des pertes d'`EscapeReporter` refait aussitôt : **aucune alerte de
+  contournement** ni maintenant ni au reverrouillage. **Le téléphone reste relié à la famille** (il garde appels et SOS tant
+  qu'il est installé ; le retirer reste un geste du parent dans son app, « Son téléphone ») : après la désinstallation, la
+  veille de présence (NAR-316) dira « ne répond plus » tant qu'il n'est pas retiré, ce que l'écran annonce. Mode complet :
+  « Libérer » (inchangé). Coque antérieure : carte absente. Nouvelle coque enfant, puis OTA enfant.
 - **Mode simple, téléphone : alertes et ping (NAR-319, tranche D de NAR-314, 16/12/2026)** : mode de protection
   `Protection.mode` = `full` en Device Owner, `partial` sinon ; envoyé dans chaque relevé complet (`protection` du natif,
   `BackgroundStatusPolicy.payload`, et de l'écran par `AkaikyBackground.status().protection`, `heartbeat.ts`), un

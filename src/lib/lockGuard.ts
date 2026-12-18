@@ -1,5 +1,5 @@
 import type { ScreeningState } from '../native/akaikyCall'
-import type { ConfigAction, ConfigItemId, ConfigVariant, KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
+import type { ConfigAction, ConfigItemId, ConfigVariant, KioskStatus, PermGroup, ProtectionState, ProtectionStepId, RemovableId } from '../native/kiosk'
 import { incomingFilterOff, outgoingFilterOff } from './callScreening'
 
 // Garde du verrou (NAR-261) : service d'accessibilité de l'app enfant qui referme, pendant le
@@ -245,4 +245,35 @@ export function touchButtons(a: ConfigAction, sdk: number, variant?: ConfigVaria
     case 'battery': return variant === 'list' ? ['home', 'batteryList'] : ['battery']
     default: return [a]
   }
+}
+
+// Retrait de la protection (NAR-347) : mode simple, téléphone ouvert (sortie du parent ou pas encore
+// protégé), coque qui le sait (`removable`).
+export type RemoveItem = Exclude<RemovableId, 'all'>
+
+/** Retirés sans geste par le natif ; les autres ouvrent le réglage d'Android. */
+export const AUTO_REMOVE: readonly RemoveItem[] = ['pin', 'admin', 'guard']
+
+/** Retrait proposé : coque qui le sait, mode simple, téléphone ouvert. */
+export function canRemove(p: ProtectionState | null | undefined): boolean {
+  return !!p?.removable && p.mode === 'partial' && (!p.armed || p.unlockedUntil !== undefined)
+}
+
+/** Protections actives qu'on peut retirer, dans l'ordre de l'écran (sans geste d'abord). */
+export function removableItems(p: ProtectionState | null | undefined): RemoveItem[] {
+  if (!canRemove(p)) return []
+  const on: Record<RemoveItem, boolean> = {
+    pin: !!p!.armed,
+    admin: !!p!.admin,
+    guard: !!p!.guard,
+    home: !!p!.home,
+    permissions: !!p!.permissions || Object.values(p!.perms ?? {}).some(Boolean),
+    battery: !!p!.battery
+  }
+  return (['pin', 'admin', 'guard', 'home', 'permissions', 'battery'] as const).filter((id) => on[id])
+}
+
+/** « Tout retirer » utile : au moins une protection qui bloque la désinstallation ou l'enfant (sans geste). */
+export function canRemoveAll(p: ProtectionState | null | undefined): boolean {
+  return removableItems(p).some((id) => AUTO_REMOVE.includes(id))
 }

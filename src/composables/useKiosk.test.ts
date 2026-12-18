@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AkaikyKioskPlugin, KioskStatus } from '../native/kiosk'
-import { armKiosk, isUnlocked, kiosk, lockNow, pinPhone, unlockKiosk, useKioskPlugin } from './useKiosk'
+import { armKiosk, isUnlocked, kiosk, lockNow, pinPhone, removeProtection, unlockKiosk, useKioskPlugin } from './useKiosk'
 
 // Natif simulé : fenêtre de sortie bornée à 15 min, comme KioskPolicy.
 function fakeKiosk() {
@@ -26,6 +26,8 @@ function fakeKiosk() {
     openProtectionStep: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true })),
     configureAll: vi.fn(async () => ({ ...status(), sdk: 34, home: true, guard: true, admin: true, permissions: true, battery: true, items: [], touches: 0, startedAt: 0 })),
     cancelConfigureAll: vi.fn(async () => {}),
+    removeProtection: vi.fn(async () => ({ ...status(), armed: false, sdk: 34, home: true, guard: false, admin: false, permissions: true, battery: true })),
+    uninstallSelf: vi.fn(async () => {}),
     addListener: vi.fn(async () => ({ remove: async () => {} }))
   } satisfies AkaikyKioskPlugin
   return p
@@ -73,6 +75,15 @@ describe('useKiosk', () => {
     expect(kiosk.status?.armed).toBe(true)
     p.pin.mockResolvedValueOnce({ deviceOwner: false, armed: false, locked: false, pinned: false })
     expect(await pinPhone()).toBe(false)
+    expect(kiosk.status?.armed).toBe(false)
+  })
+
+  it('retrait de la protection : élément transmis au natif, état du verrou repris', async () => {
+    const p = fakeKiosk()
+    useKioskPlugin(p)
+    const res = await removeProtection('all')
+    expect(p.removeProtection).toHaveBeenCalledWith({ item: 'all' })
+    expect(res?.admin).toBe(false)
     expect(kiosk.status?.armed).toBe(false)
   })
 })

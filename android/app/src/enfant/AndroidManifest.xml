@@ -47,6 +47,9 @@
     <!-- Mode simple (NAR-317) : étape « Batterie sans restriction » de l'assistant, une confirmation
          système (APK hors Play Store : aucune règle de store). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- « Désinstaller Akaiky » après le retrait de la protection (NAR-347) : boîte d'Android (ACTION_DELETE,
+         Android 9+ exige cette permission ordinaire). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Applications autorisées (NAR-143) : visibilité des paquets d'Android 11+, pour lister les

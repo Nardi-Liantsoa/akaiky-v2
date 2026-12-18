@@ -16,6 +16,7 @@ import {
 } from '../../native/kiosk'
 import AppButton from '../ui/AppButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import RemoveProtection from './RemoveProtection.vue'
 
 // Assistant « Protéger ce téléphone » du mode simple (NAR-317, refait par NAR-330 d'après la maquette du
 // 17/12/2026) : une seule étape mise en avant (la prochaine, ou celle touchée), avec son aide et son
@@ -582,6 +583,8 @@ onBeforeUnmount(() => {
         </ul>
       </section>
       </template>
+      <!-- Retrait de la protection (NAR-347) : au bas des deux vues, replié. -->
+      <RemoveProtection :state="state" @changed="state = $event" />
       </template>
     </div>
   </Teleport>
