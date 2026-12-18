@@ -7,7 +7,7 @@ import AppIcon from './ui/AppIcon.vue'
 import { locale, useT } from '../composables/useT'
 import { colorToken, initial, type AvatarColor } from '../lib/avatar'
 import { inBounds } from '../lib/mapArea'
-import { byPerson, glideAt, glideDuration, type LngLat } from '../lib/mapFollow'
+import { byPerson, easeInOut, glideAt, glideDuration, type LngLat } from '../lib/mapFollow'
 import { MAP_SOURCE, OSM_ATTRIBUTION, accuracyRadius, apiAbsolute, buildStyle, initialZoom, rewriteFontUrl } from '../lib/mapStyle'
 
 // Carte de la position d'un enfant (NAR-205) : fond OpenStreetMap auto-hébergé, pastille de
@@ -44,7 +44,7 @@ function fail() {
 }
 const point = (p: LngLat = { lng: props.lng, lat: props.lat }) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] } })
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-// Pastille et cercle à la position p (le cercle garde son rayon jusqu'à l'arrivée).
+// Pastille et cercle à la position p (rayon du cercle : posé à l'arrivée, par l'appelant).
 function place(p: LngLat) {
   shown = p
   if (!map || !map.getSource(POINT)) return
@@ -124,8 +124,9 @@ onMounted(async () => {
     shown = { lng: props.lng, lat: props.lat }
     ready.value = true
   })
-  // Glisser, pincer, molette, double toucher : la personne regarde ailleurs, le suivi s'arrête.
-  if (props.follow) for (const kind of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) map.on(kind, (e) => { if (byPerson(e)) following.value = false })
+  // Glisser, pincer, molette, double toucher, flèches du clavier : la personne regarde ailleurs, le suivi
+  // s'arrête (movestart couvre aussi le clavier, qui n'émet ni dragstart ni zoomstart).
+  if (props.follow) for (const kind of ['movestart', 'dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) map.on(kind, (e) => { if (byPerson(e)) following.value = false })
 })
 
 // Prénom ou couleur connus après l'affichage (liste des enfants relue après la position).
@@ -141,22 +142,25 @@ watch(() => [props.name, props.color] as const, () => {
 watch(() => [props.lat, props.lng, props.accuracyM] as const, () => {
   if (!map || !map.getSource(POINT)) return
   const to = { lng: props.lng, lat: props.lat }
-  map.setPaintProperty('accuracy', 'circle-radius', accuracyRadius(props.accuracyM, props.lat))
+  const radius = () => map?.setPaintProperty('accuracy', 'circle-radius', accuracyRadius(props.accuracyM, props.lat))
   cancelAnimationFrame(glide)
   if (!props.follow) {
     place(to)
+    radius()
     if (!map.getBounds().contains([to.lng, to.lat])) map.easeTo({ center: [to.lng, to.lat] })
     return
   }
   const ms = glideDuration(reducedMotion())
-  if (following.value) map.easeTo({ center: [to.lng, to.lat], duration: ms })
-  if (!ms) { place(to); return }
+  // Même courbe que la pastille : elle reste au centre pendant tout le glissement.
+  if (following.value) map.easeTo({ center: [to.lng, to.lat], duration: ms, easing: easeInOut })
+  if (!ms) { place(to); radius(); return }
   const from = shown
   const start = performance.now()
   const step = (now: number) => {
     const p = (now - start) / ms
     place(glideAt(from, to, p))
     if (p < 1) glide = requestAnimationFrame(step)
+    else radius()
   }
   glide = requestAnimationFrame(step)
 })
@@ -165,7 +169,7 @@ watch(() => [props.lat, props.lng, props.accuracyM] as const, () => {
 function recenter() {
   following.value = true
   if (!map) return
-  map.easeTo({ center: [props.lng, props.lat], duration: glideDuration(reducedMotion()) })
+  map.easeTo({ center: [props.lng, props.lat], duration: glideDuration(reducedMotion()), easing: easeInOut })
 }
 
 onBeforeUnmount(() => { clearTimeout(timer); cancelAnimationFrame(glide); map?.remove(); map = null })
@@ -189,9 +193,9 @@ onBeforeUnmount(() => { clearTimeout(timer); cancelAnimationFrame(glide); map?.r
 }
 .recenter {
   position: absolute;
+  top: 10px;
   left: 10px;
-  bottom: 10px;
-  z-index: 2;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 6px;

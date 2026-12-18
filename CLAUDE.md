@@ -372,11 +372,11 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   (`true` si le téléphone de l'alerte a `location_enabled = false` à son dernier relevé, `false` allumée, `null` inconnue :
   coque antérieure ; rien d'autre du téléphone). Sans position, alerte en cours ou prise en charge : « Localisation coupée sur
   son téléphone · Sa position ne peut pas être envoyée. Appelez Fy. » et un grand bouton d'appel, au lieu de « en attente » ;
-  une position reçue rend l'affichage normal. Serveur puis OTA parent.
+  une position reçue rend l'affichage normal ; coupée après quelques positions : la carte « ne répond plus » (2 min) le dit à la place. Serveur puis OTA parent.
   **La carte suit l'enfant (NAR-339, 18/12/2026)** : `MapView` `follow` (écran SOS seulement) : à chaque nouvelle position, la
   pastille et le cercle glissent (1 s, `src/lib/mapFollow.ts` ; aucun glissement avec « Réduire les animations ») et la carte
   reste centrée sur elle, sans être recréée. Un geste de la personne (glisser, pincer, molette : événement avec
-  `originalEvent`) arrête le suivi ; « Recentrer » (bas gauche, 44 px, « Recentrer la carte sur Fy ») le relance. Sans
+  `originalEvent`, flèches du clavier comprises) arrête le suivi ; « Recentrer » (haut gauche, 44 px, « Recentrer la carte sur Fy ») le relance. Sans
   `follow` (« Où est … ? ») : comme avant, recentrée seulement si la pastille sort de la vue. OTA parent.
 - **Notification SOS prioritaire (NAR-250, 30/11/2026)** : `sos` part sur le canal Android `sos` (`SOS_CHANNEL` de
   `server/src/push-texts.js`), créé par la coque parent (`AlertsPlugin.kt`, variante parent : importance haute, sonnerie

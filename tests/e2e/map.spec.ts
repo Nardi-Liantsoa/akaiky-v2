@@ -164,6 +164,10 @@ test('alerte SOS : la pastille suit chaque nouvelle position sans recharger la c
   await recenter.click()
   await expect(recenter).toHaveCount(0)
   await expect.poll(off).toBeLessThan(6)
+  // Flèches du clavier (ordinateur) : arrêtent aussi le suivi.
+  await map.locator('canvas').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(recenter).toBeVisible()
   // Aucune adresse ne porte la position ; aucun tiers.
   const urls = calls.map((r) => r.url()).join('\n')
   expect(urls).not.toContain('18.91')

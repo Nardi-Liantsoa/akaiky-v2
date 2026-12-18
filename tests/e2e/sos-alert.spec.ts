@@ -248,7 +248,10 @@ test('localisation coupée sur son téléphone (NAR-332) : dit sans attendre, ap
   await page.goto(`/espace/sos/${SOS_ID}`)
   const place = page.getByRole('status').filter({ hasText: 'Localisation coupée sur son téléphone' })
   await expect(place).toContainText('Sa position ne peut pas être envoyée. Appelez Fy.')
-  await expect(place.getByRole('link', { name: 'Appeler Fy' })).toHaveAttribute('href', 'tel:+261341234567')
+  // Un seul « Appeler Fy » (le grand bouton vert ; celui du bandeau est caché), hors de la région « status ».
+  await expect(page.getByRole('link', { name: 'Appeler Fy' })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Appeler Fy' })).toHaveAttribute('href', 'tel:+261341234567')
+  await expect(place.getByRole('link')).toHaveCount(0)
   await expect(page.getByText('Position en attente du téléphone…')).toHaveCount(0)
   // Relue toutes les 3 s : la position arrive (localisation rallumée), le message disparaît.
   set(details({ locationOff: true }))
@@ -264,4 +267,12 @@ test('localisation inconnue (coque antérieure) ou allumée, sans position : « 
   await page.waitForTimeout(3_500)
   await expect(page.getByText('Position en attente du téléphone…')).toBeVisible()
   await expect(page.getByText('Localisation coupée sur son téléphone')).toHaveCount(0)
+})
+
+test('localisation coupée après quelques positions : plus de 2 min sans relevé, l’écran dit « Localisation coupée », pas « ne répond plus »', async ({ page }) => {
+  const old = { lat: -18.914561, lng: 47.531234, accuracyM: 15, recordedAt: new Date(Date.now() - 3 * 60_000).toISOString() }
+  await setup(page, { alert: details({ position: old, locationOff: true }) })
+  await page.goto(`/espace/sos/${SOS_ID}`)
+  await expect(page.getByRole('status').filter({ hasText: 'Localisation coupée sur son téléphone' })).toContainText('Appelez Fy.')
+  await expect(page.getByText('Le téléphone de Fy ne répond plus')).toHaveCount(0)
 })
