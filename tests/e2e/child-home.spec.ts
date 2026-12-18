@@ -100,6 +100,16 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
             if (run.screening) s.screening = run.screening
             return { ...s.kiosk, ...s.protection, items: run.items, touches: (kept?.touches ?? 0) + run.touches, startedAt: kept?.startedAt ?? Date.now() - 52_000 }
           }
+          // Retrait (NAR-347) : comme le natif, ce qui est retiré sans geste ; le reste ouvre un réglage, rien ne change.
+          case 'AkaikyKiosk.removeProtection': {
+            const item = (o as { item?: string }).item
+            ;((window as unknown as { removed?: unknown[] }).removed ??= []).push(item)
+            if (item === 'all' || item === 'pin') s.kiosk = { ...s.kiosk, armed: false, locked: false, unlockedUntil: undefined }
+            if (item === 'all' || item === 'admin') s.protection = { ...s.protection, admin: false }
+            if (item === 'all' || item === 'guard') { s.protection = { ...s.protection, guard: false }; s.kiosk = { ...s.kiosk, guardEnabled: false } }
+            return { ...s.kiosk, ...s.protection }
+          }
+          case 'AkaikyKiosk.uninstallSelf': (window as unknown as { uninstalls: number }).uninstalls = ((window as unknown as { uninstalls?: number }).uninstalls ?? 0) + 1; return {}
           case 'AkaikyKiosk.pin': {
             ;(window as unknown as { pins: number }).pins = ((window as unknown as { pins?: number }).pins ?? 0) + 1
             if (s.pinned) s.kiosk = { ...s.kiosk, armed: true, locked: true }
@@ -972,6 +982,62 @@ test('mode simple, sortie du parent, tout actif : carte compacte « Téléphone 
   if (SHOTS) await card.screenshot({ path: `${SHOTS}/c2-compacte-protege.png` })
   await card.click()
   await expect(page.locator('.protect')).toBeVisible()
+})
+
+test('retrait de la protection (NAR-347) : un par un avec sa conséquence, puis tout retirer et désinstaller', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: { ...STEPS_ALL, removable: true }
+  })
+  await page.locator('.setup-card').click()
+  const rp = page.locator('.rp')
+  await expect(rp.locator('.rp-list')).toHaveCount(0)
+  await rp.getByRole('button', { name: /Retirer la protection/ }).click()
+  // Épinglé : administrateur et protection des réglages viennent après l'épinglage.
+  await expect(rp.locator('[data-remove]')).toHaveCount(4)
+  await expect(rp.locator('[data-remove="admin"]')).toHaveCount(0)
+  await expect(rp).toContainText('Retire d’abord l’épinglage')
+  await expect(rp.locator('[data-remove="home"]')).toContainText('À faire dans Android')
+  if (SHOTS) await rp.screenshot({ path: `${SHOTS}/r1-liste.png` })
+  // Un par un : confirmation qui dit la conséquence, focus sur « Annuler », qui ne retire rien.
+  await rp.locator('[data-remove="pin"]').getByRole('button', { name: 'Retirer' }).click()
+  const box = page.getByRole('alertdialog')
+  await expect(box).toContainText('Retirer « Épinglage de l’app » ?')
+  await expect(box.getByRole('button', { name: 'Annuler' })).toBeFocused()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/r2-confirmer.png` })
+  await box.getByRole('button', { name: 'Annuler' }).click()
+  expect(await page.evaluate(() => (window as unknown as { removed?: string[] }).removed ?? [])).toEqual([])
+  await rp.locator('[data-remove="pin"]').getByRole('button', { name: 'Retirer' }).click()
+  await box.getByRole('button', { name: 'Retirer' }).click()
+  await expect(rp.locator('[data-remove="pin"]')).toHaveCount(0)
+  await expect(rp.locator('[data-remove="admin"]')).toContainText('Akaiky peut être désinstallée sans prévenir.')
+  await rp.locator('[data-remove="admin"]').getByRole('button', { name: 'Retirer' }).click()
+  await box.getByRole('button', { name: 'Retirer' }).click()
+  await expect(rp.locator('[data-remove="admin"]')).toHaveCount(0)
+  // Tout retirer : confirmation, puis « Protection retirée » et la désinstallation.
+  await rp.getByRole('button', { name: /Tout retirer pour désinstaller/ }).click()
+  await expect(box).toContainText('Tout retirer ?')
+  await box.getByRole('button', { name: 'Retirer' }).click()
+  const done = page.getByRole('dialog', { name: 'Protection retirée' })
+  await expect(done).toContainText('Tu peux désinstaller Akaiky')
+  await expect(done).toContainText('retirez ce téléphone dans l’app parent')
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/r3-retiree.png` })
+  expect(await page.evaluate(() => (window as unknown as { removed?: string[] }).removed)).toEqual(['pin', 'admin', 'all'])
+  await done.getByRole('button', { name: /Désinstaller Akaiky/ }).click()
+  expect(await page.evaluate(() => (window as unknown as { uninstalls?: number }).uninstalls)).toBe(1)
+  for (const h of await heights(page, '.rp-box button')) expect(h).toBeGreaterThanOrEqual(44)
+})
+
+test('retrait de la protection : absent d’une coque antérieure', async ({ page }) => {
+  await openChild(page, {
+    kiosk: { ...PARTIAL, armed: true, locked: false, unlockedUntil: Date.now() + 15 * 60_000, guardEnabled: true },
+    screening: { available: true, held: true },
+    protection: STEPS_ALL
+  })
+  await page.locator('.setup-card').click()
+  await expect(page.locator('.protect')).toBeVisible()
+  await expect(page.locator('.rp')).toHaveCount(0)
 })
 
 test('son de la sirène (NAR-336) : carte compacte, liste des sons, écouter, choisir, revenir à Akaiky', async ({ page }) => {

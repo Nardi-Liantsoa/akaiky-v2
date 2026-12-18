@@ -50,12 +50,14 @@ class AkaikyGuardService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        current = java.lang.ref.WeakReference(this)
         handler.removeCallbacks(tick)
         handler.post(tick)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         handler.removeCallbacks(tick)
+        if (current?.get() === this) current = null
         // Garde coupée (réglages d'accessibilité) pendant le verrou du mode simple : contournement.
         try {
             val app = applicationContext
@@ -66,6 +68,7 @@ class AkaikyGuardService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        if (current?.get() === this) current = null
         super.onDestroy()
     }
 
@@ -215,6 +218,18 @@ class AkaikyGuardService : AccessibilityService() {
         /** Bornes du parcours d'une fenêtre de l'interface système. */
         private const val MAX_DEPTH = 12
         private const val MAX_NODES = 200
+
+        /** Garde liée en ce moment (pour la couper elle-même, NAR-347). */
+        @Volatile private var current: java.lang.ref.WeakReference<AkaikyGuardService>? = null
+
+        /**
+         * Retrait demandé par le parent, téléphone ouvert (NAR-347) : la garde se coupe elle-même
+         * (`disableSelf`, retirée des réglages d'accessibilité). Faux si elle n'est pas liée.
+         */
+        fun disable(): Boolean {
+            val g = current?.get() ?: return false
+            return try { g.disableSelf(); true } catch (e: Exception) { Log.w(TAG, "Garde non coupée", e); false }
+        }
 
         private fun dialers(context: Context): Set<String> {
             val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager

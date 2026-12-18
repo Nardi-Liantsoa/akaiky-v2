@@ -1,5 +1,5 @@
 import type { ScreeningState } from '../native/akaikyCall'
-import type { ConfigAction, ConfigItemId, ConfigVariant, KioskStatus, PermGroup, ProtectionState, ProtectionStepId } from '../native/kiosk'
+import type { ConfigAction, ConfigItemId, ConfigVariant, KioskStatus, PermGroup, ProtectionState, ProtectionStepId, RemovableId } from '../native/kiosk'
 import { incomingFilterOff, outgoingFilterOff } from './callScreening'
 
 // Garde du verrou (NAR-261) : service d'accessibilité de l'app enfant qui referme, pendant le
@@ -245,4 +245,49 @@ export function touchButtons(a: ConfigAction, sdk: number, variant?: ConfigVaria
     case 'battery': return variant === 'list' ? ['home', 'batteryList'] : ['battery']
     default: return [a]
   }
+}
+
+// Retrait de la protection (NAR-347) : mode simple, téléphone ouvert (sortie du parent ou pas encore
+// protégé), coque qui le sait (`removable`).
+export type RemoveItem = Exclude<RemovableId, 'all'>
+
+/** Retirés sans geste par le natif ; les autres ouvrent le réglage d'Android. */
+export const AUTO_REMOVE: readonly RemoveItem[] = ['pin', 'admin', 'guard']
+
+/** Retrait proposé : coque qui le sait, mode simple, téléphone ouvert. */
+export function canRemove(p: ProtectionState | null | undefined): boolean {
+  return !!p?.removable && p.mode === 'partial' && (!p.armed || p.unlockedUntil !== undefined)
+}
+
+/**
+ * Protections actives qu'on peut retirer une à une, dans l'ordre de l'écran (sans geste d'abord).
+ * Administrateur et protection des réglages seulement une fois l'épinglage retiré (revue du 18/12/2026) :
+ * sans eux, un téléphone reverrouillé ne serait plus ni ré-épinglé ni surveillé, sans aucune alerte.
+ */
+export function removableItems(p: ProtectionState | null | undefined): RemoveItem[] {
+  if (!canRemove(p)) return []
+  const on: Record<RemoveItem, boolean> = {
+    pin: !!p!.armed,
+    admin: !p!.armed && !!p!.admin,
+    guard: !p!.armed && !!p!.guard,
+    home: !!p!.home,
+    permissions: !!p!.permissions || Object.values(p!.perms ?? {}).some(Boolean),
+    battery: !!p!.battery
+  }
+  return (['pin', 'admin', 'guard', 'home', 'permissions', 'battery'] as const).filter((id) => on[id])
+}
+
+/** « Tout retirer » utile : épinglage, administrateur ou protection des réglages encore là. */
+export function canRemoveAll(p: ProtectionState | null | undefined): boolean {
+  return canRemove(p) && (!!p!.armed || !!p!.admin || !!p!.guard)
+}
+
+/** Administrateur et protection des réglages retirables seulement après l'épinglage (dit à l'écran). */
+export function removeAfterPin(p: ProtectionState | null | undefined): boolean {
+  return canRemove(p) && !!p!.armed && (!!p!.admin || !!p!.guard)
+}
+
+/** Désinstallation possible : plus d'épinglage ni d'administrateur (Android la refuserait). */
+export function canUninstall(p: ProtectionState | null | undefined): boolean {
+  return canRemove(p) && !p!.armed && !p!.admin
 }

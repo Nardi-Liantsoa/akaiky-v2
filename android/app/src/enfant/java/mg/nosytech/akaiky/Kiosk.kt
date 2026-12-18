@@ -222,6 +222,22 @@ object Kiosk {
         safely("accessibilité") { dpm.setPermittedAccessibilityServices(admin, null) }
     }
 
+    /**
+     * Mode simple, « Retirer » l'épinglage (NAR-347) : verrou plus voulu, app désépinglée ; rien d'autre
+     * (l'administrateur d'appareil reste, contrairement à `disarm`).
+     */
+    fun unarmPartial(context: Context, activity: Activity?) {
+        prefs(context).edit().putBoolean("armed", false).apply()
+        closeWindow(context)
+        clearExit(context)
+        if (activity != null && isInLockTask(context)) safely("fin de l'épinglage") { activity.stopLockTask() }
+    }
+
+    /** Mode simple : administrateur d'appareil retiré (la désinstallation redevient possible). */
+    fun removeAdmin(context: Context) {
+        safely("administrateur") { dpm(context).removeActiveAdmin(admin(context)) }
+    }
+
     private fun lockTaskPackages(context: Context): Array<String> {
         val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
         val system = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) telecom?.systemDialerPackage else null

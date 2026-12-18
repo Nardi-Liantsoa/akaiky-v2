@@ -52,6 +52,8 @@ export interface ProtectionState extends KioskStatus {
   battery: boolean
   // « Tout configurer » présent dans cette coque (NAR-335) ; antérieure : absent, bouton masqué.
   configureAll?: boolean
+  // Retrait de la protection (NAR-347) présent dans cette coque ; antérieure : absent, aucun bouton.
+  removable?: boolean
   // Passage interrompu par le relancement de l'app (écran d'accueil accordé : Android en lance une
   // nouvelle instance) : à reprendre par `configureAll({ resume: true })`. Heure de départ (ms), touchers.
   configureRun?: { startedAt: number, touches: number }
@@ -78,6 +80,9 @@ export interface ConfigResult extends ProtectionState { items: { id: ConfigItemI
 // `unlock` (NAR-344) : boîte « Paramètre restreint », puis Infos de l'appli ouverte d'elle-même.
 export type ProtectionStepId = 'home' | 'guard' | 'admin' | 'permissions' | 'restricted' | 'unlock' | 'battery'
 export type RestrictedState = 'blocked' | 'seen' | 'visited' | 'allowed'
+// Retrait (NAR-347) : `all` épinglage, administrateur et garde d'un coup ; `pin`, `admin`, `guard` sans geste ;
+// `home`, `permissions`, `battery` ouvrent le réglage d'Android.
+export type RemovableId = 'all' | 'pin' | 'admin' | 'guard' | 'home' | 'permissions' | 'battery'
 export type PermGroup = 'calls' | 'sms' | 'location' | 'notifications'
 
 
@@ -125,6 +130,10 @@ export interface AkaikyKioskPlugin {
   // qu'Android n'est pas débloqué (13+). Sans lui : refusé (`guard`) tant que la garde n'est pas active.
   configureAll(options?: { items?: ConfigItemId[], resume?: boolean, startedAt?: number, touches?: number, guard?: boolean }): Promise<ConfigResult>
   cancelConfigureAll(): Promise<void>
+  // Retrait de la protection (NAR-347), mode simple, téléphone ouvert ; rend l'état relu. Refusé verrou posé.
+  removeProtection(options: { item: RemovableId }): Promise<ProtectionState>
+  // Boîte « Désinstaller » d'Android ; refusée verrou posé ou administrateur encore actif (`admin`).
+  uninstallSelf(): Promise<void>
   addListener(event: 'protectionProgress', listener: (p: ConfigProgress) => void): Promise<PluginListenerHandle>
 }
 
