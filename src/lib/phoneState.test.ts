@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { airplaneState, batteryState, escapeTone, eventTone, formatBytes, netTile, storageLevel, storageUsed, toFix } from './phoneState'
+import { airplaneState, batteryState, escapeTone, eventTone, formatBytes, netTile, splitTiles, storageLevel, storageUsed, toFix } from './phoneState'
 import type { PhoneEvent } from '../api/devices'
 
 const ev = (kind: PhoneEvent['kind']): PhoneEvent => ({ kind, at: '2026-12-11T10:00:00Z', pct: null, minutes: null, carrier: null, source: null })
@@ -73,5 +73,32 @@ describe('contournements (NAR-318)', () => {
     expect(escapeTone('unpinned')).toBe('bad')
     expect(escapeTone('safe_mode_attempt')).toBe('bad')
     expect(escapeTone('power_menu')).toBe('warn')
+  })
+})
+
+describe('tuiles anormales en tête (NAR-329)', () => {
+  const t = (key: string, tone: 'plain' | 'warn' | 'bad') => ({ key, tone })
+  const keys = (xs: { key: string }[]) => xs.map((x) => x.key)
+
+  it('rouge puis ambre en tête, chacun dans son ordre ; le normal à part', () => {
+    const r = splitTiles([t('battery', 'plain'), t('ringer', 'warn'), t('net', 'bad'), t('airplane', 'plain'), t('storage', 'warn'), t('sim', 'bad')])
+    expect(keys(r.alerts)).toEqual(['net', 'sim', 'ringer', 'storage'])
+    expect(keys(r.calm)).toEqual(['battery', 'airplane'])
+  })
+
+  it('tout normal : aucune tuile en tête', () => {
+    const r = splitTiles([t('battery', 'plain'), t('net', 'plain'), t('sim', 'plain')])
+    expect(r.alerts).toEqual([])
+    expect(keys(r.calm)).toEqual(['battery', 'net', 'sim'])
+  })
+
+  it('tout anormal : rien de calme', () => {
+    const r = splitTiles([t('ringer', 'warn'), t('airplane', 'bad')])
+    expect(keys(r.alerts)).toEqual(['airplane', 'ringer'])
+    expect(r.calm).toEqual([])
+  })
+
+  it('liste vide', () => {
+    expect(splitTiles([])).toEqual({ alerts: [], calm: [] })
   })
 })

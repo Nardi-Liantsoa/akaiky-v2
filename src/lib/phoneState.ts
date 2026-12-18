@@ -86,3 +86,13 @@ export function toFix(s: Pick<DeviceStatusInfo, 'powerSaver' | 'locationEnabled'
   if (s?.locationEnabled === false) out.push('location')
   return out
 }
+
+// Tuiles de « Son téléphone » (NAR-329) : ce qui n'est pas normal d'abord, en pleine taille (rouge, puis
+// ambre, chaque groupe dans son ordre d'origine) ; tout ce qui est normal à part, pour la ligne compacte.
+export type TileTone = 'plain' | 'warn' | 'bad'
+export function splitTiles<T extends { tone: TileTone }>(tiles: readonly T[]): { alerts: T[], calm: T[] } {
+  return {
+    alerts: [...tiles.filter((t) => t.tone === 'bad'), ...tiles.filter((t) => t.tone === 'warn')],
+    calm: tiles.filter((t) => t.tone === 'plain')
+  }
+}
