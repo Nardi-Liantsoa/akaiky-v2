@@ -110,6 +110,10 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
             ;(window as unknown as { sosStarts: number }).sosStarts = ((window as unknown as { sosStarts?: number }).sosStarts ?? 0) + 1
             return s.sos ? { started: true, runId: 'r1', state: s.sos } : { started: false }
           }
+          case 'AkaikySos.emergency': {
+            ;(window as unknown as { sosEmergencies: number }).sosEmergencies = ((window as unknown as { sosEmergencies?: number }).sosEmergencies ?? 0) + 1
+            return { handled: true }
+          }
           case 'AkaikySos.cancel': {
             ;(window as unknown as { sosCancels: number }).sosCancels = ((window as unknown as { sosCancels?: number }).sosCancels ?? 0) + 1
             return {}
@@ -144,7 +148,7 @@ async function openChild(page: Page, scenario: Scenario, opts: { school?: boolea
   }, scenario)
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
-    if (url.origin === 'http://127.0.0.1:4173') return route.fallback()
+    if (url.hostname === '127.0.0.1') return route.fallback()
     if (!url.href.startsWith(API)) return route.abort('blockedbyclient')
     const path = url.pathname.replace(/^\/api/, '')
     const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -472,6 +476,7 @@ test('SOS en cours (planche 11) : étapes faite, en cours, à venir ; secours et
   await expect(view.getByRole('button', { name: 'Appeler les secours · 117' })).toBeVisible()
   await expect(view.getByRole('button', { name: 'Annuler l’alerte' })).toBeVisible()
   for (const h of await heights(page, '.sos-sent button')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
+  await armedSoon(page)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/sos-en-cours.png` })
 })
 
@@ -490,6 +495,8 @@ test('alerte envoyée, personne n’a répondu (planche 12) : coches, carte blan
   for (const h of await heights(page, '.sos-sent button')) expect(h).toBeGreaterThanOrEqual(TAP_CHILD)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/alerte-envoyee.png` })
   // « Fermer » cache l'écran sans annuler le SOS (sirène gardée sur le composeur des secours).
+  // Boutons actifs une fois l'écran armé (1 s, garde du doigt qui a tenu SOS).
+  await armedSoon(page)
   await view.getByRole('button', { name: 'Fermer' }).click()
   await expect(view).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { sosCancels?: number }).sosCancels ?? 0)).toBe(0)
@@ -938,3 +945,184 @@ test('mode parent sur un téléphone à encoche : la barre n’est pas recouvert
   const onTop = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.parent-bar'), [box.x + box.width - 30, box.y + box.height - 4])
   expect(onTop).toBe(true)
 })
+
+// Doigt resté sur l'écran au changement d'écran : l'appui de 3 s lance le SOS et ouvre l'écran rouge
+// sous le doigt. Le lâcher (ou un doigt qui continue de bouger puis se lève) ne doit jamais toucher
+// « Annuler l'alerte » ni « Appeler les secours ». Vrai toucher (CDP), pas la souris.
+async function touchHold(page: Page, ms: number) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  const box = (await page.locator('.actions .sos').boundingBox())!
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+  await page.waitForTimeout(ms)
+  return {
+    at,
+    cdp,
+    move: (p: { x: number, y: number }) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }),
+    up: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+    // Tape d'un doigt réel (~80 ms de contact) : sans pause, Chrome chargé ne reconnaît pas toujours
+    // une tape juste après un long appui glissé (pointerdown/pointerup, aucun clic).
+    tap: async (p: { x: number, y: number }) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] })
+      await page.waitForTimeout(80)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+  }
+}
+const counts = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { sosCancels?: number, sosEmergencies?: number }
+  return { cancels: w.sosCancels ?? 0, emergencies: w.sosEmergencies ?? 0 }
+})
+const RUNNING = { active: true, status: 'calling', runId: 'r1', index: 0, calls: CALLS, sms: SMS, positionKnown: true }
+
+const centre = (b: { x: number, y: number, width: number, height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
+
+// Garde (NAR-341) : boutons à toucher actifs 1 s après l'apparition ; « Annuler l'alerte » se tient 2 s.
+const ARM_MS = 1000
+const armedSoon = (page: Page) => expect(page.locator('.sos-sent.arming')).toHaveCount(0, { timeout: ARM_MS + 4000 })
+const press = async (finger: Awaited<ReturnType<typeof touchHold>>, p: { x: number, y: number }, ms: number) => {
+  await finger.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] })
+  await finger.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] })
+  await new Promise((r) => setTimeout(r, ms))
+  await finger.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+// Toutes les surfaces où l'écran rouge s'ouvre : verrouillé (Device Owner), mode simple, libéré.
+const SURFACES: [string, Scenario['kiosk']][] = [
+  ['verrouillé', { deviceOwner: true, armed: true, locked: true }],
+  ['mode simple', { deviceOwner: false, armed: true, locked: true, mode: 'partial' }],
+  ['libéré', { deviceOwner: true, armed: false, locked: false }]
+]
+for (const [name, kiosk] of SURFACES) {
+  test(`SOS ${name} : le doigt qui a tenu 3 s se lève sans annuler l’alerte ni appeler les secours`, async ({ page }) => {
+    await openChild(page, { kiosk, screening: { available: true, held: true }, sos: RUNNING })
+    const sosBox = (await page.locator('.actions .sos').boundingBox())!
+    const finger = await touchHold(page, 3400)
+    const view = page.getByRole('dialog', { name: 'On prévient ta famille' })
+    await expect(view).toBeVisible()
+    // Maquette du 18/12/2026 : secours en haut, loin du bouton SOS ; « Annuler » à tenir 2 s.
+    const emergencyBox = (await view.locator('.call-emergency').boundingBox())!
+    expect(emergencyBox.y + emergencyBox.height).toBeLessThan(sosBox.y)
+    await expect(view.locator('.cancel-hint')).toHaveText('Maintiens appuyé 2 s pour annuler')
+    await finger.up()
+    await page.waitForTimeout(800)
+    expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+    await expect(view).toBeVisible()
+  })
+}
+
+test('SOS : doigt resté posé qui glisse sur « Annuler » et y reste 2,5 s : rien n’est annulé ; un appui neuf de 2 s annule', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos: RUNNING })
+  const finger = await touchHold(page, 3400)
+  const view = page.getByRole('dialog', { name: 'On prévient ta famille' })
+  await expect(view).toBeVisible()
+  const cancel = centre((await view.locator('.cancel').boundingBox())!)
+  await finger.move(cancel)
+  // Le doigt reste immobile sur « Annuler » plus de 2 s : il a commencé sur le bouton SOS, il ne compte pas.
+  await page.waitForTimeout(2500)
+  await finger.up()
+  await page.waitForTimeout(400)
+  expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+  await expect(view).toBeVisible()
+  await press(finger, cancel, 2300)
+  await expect.poll(() => counts(page)).toEqual({ cancels: 1, emergencies: 0 })
+})
+
+test('SOS : « Annuler l’alerte » ne s’annule ni d’une tape ni d’un appui d’1 s ; il faut 2 s', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos: RUNNING })
+  const finger = await touchHold(page, 3100)
+  const view = page.getByRole('dialog', { name: 'On prévient ta famille' })
+  await expect(view).toBeVisible()
+  await finger.up()
+  await armedSoon(page)
+  const cancel = centre((await view.locator('.cancel').boundingBox())!)
+  await finger.tap(cancel)
+  await press(finger, cancel, 1000)
+  await page.waitForTimeout(1500)
+  expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+  if (SHOTS) {
+    await finger.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [cancel] })
+    await page.waitForTimeout(1000)
+    await page.screenshot({ path: `${SHOTS}/sos-annuler-maintenu.png` })
+    await finger.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(300)
+  }
+  await press(finger, cancel, 2300)
+  await expect.poll(() => counts(page)).toEqual({ cancels: 1, emergencies: 0 })
+})
+
+test('SOS : appui réflexe sur « Appeler les secours » dans la première seconde ignoré, puis il appelle', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos: RUNNING })
+  const finger = await touchHold(page, 3100)
+  const view = page.getByRole('dialog', { name: 'On prévient ta famille' })
+  await expect(view).toBeVisible()
+  await finger.up()
+  const emergency = centre((await view.locator('.call-emergency').boundingBox())!)
+  await finger.tap(emergency)
+  if (await page.locator('.sos-sent.arming').count()) expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+  else test.info().annotations.push({ type: 'lent', description: 'tape réflexe après l’armement' })
+  await armedSoon(page)
+  await page.evaluate(() => { (window as unknown as { sosEmergencies: number }).sosEmergencies = 0 })
+  await finger.tap(emergency)
+  await expect.poll(() => counts(page)).toEqual({ cancels: 0, emergencies: 1 })
+})
+
+test('SOS : un autre doigt posé une fois l’écran armé ne laisse pas passer le clic du doigt qui a tenu SOS', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos: RUNNING })
+  await holdSos(page, 3300)
+  await page.mouse.up()
+  const view = page.getByRole('dialog', { name: 'On prévient ta famille' })
+  await expect(view).toBeVisible()
+  await armedSoon(page)
+  // Événements du navigateur rejoués tels quels : un second doigt (7) se pose sur les étapes, puis
+  // le clic du doigt resté posé depuis l'accueil (3, jamais posé sur cet écran) arrive sur les secours.
+  const click = (pointerId: number) => page.evaluate((id) => {
+    document.querySelector('.sos-sent .call-emergency')!.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', detail: 1 }))
+  }, pointerId)
+  await page.evaluate(() => {
+    document.querySelector('.sos-sent .steps')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, pointerType: 'touch' }))
+  })
+  await click(3)
+  await page.waitForTimeout(200)
+  expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+  await click(7)
+  await expect.poll(() => counts(page)).toEqual({ cancels: 0, emergencies: 1 })
+})
+
+test('SOS au clavier : secours après l’armement ; « Annuler » en tenant Entrée 2 s', async ({ page }) => {
+  await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos: RUNNING })
+  await holdSos(page, 3300)
+  await page.mouse.up()
+  const view = page.getByRole('dialog', { name: 'On prévient ta famille' })
+  await expect(view).toBeVisible()
+  await view.locator('.call-emergency').focus()
+  await page.keyboard.press('Enter')
+  if (await page.locator('.sos-sent.arming').count()) expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+  await armedSoon(page)
+  await page.evaluate(() => { (window as unknown as { sosEmergencies: number }).sosEmergencies = 0 })
+  await page.keyboard.press('Enter')
+  await expect.poll(() => counts(page)).toEqual({ cancels: 0, emergencies: 1 })
+  await view.locator('.cancel').focus()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect((await counts(page)).cancels).toBe(0)
+  await page.keyboard.down('Enter')
+  await page.waitForTimeout(2300)
+  await page.keyboard.up('Enter')
+  await expect.poll(() => counts(page)).toEqual({ cancels: 1, emergencies: 1 })
+})
+
+for (const [w, h] of [[800, 360], [640, 360]] as const) {
+  test.describe(`écran couché ${w}×${h}, SOS en cours`, () => {
+    test.use({ viewport: { width: w, height: h } })
+    test('le doigt qui a tenu le SOS rond se lève sans rien annuler', async ({ page }) => {
+      await openChild(page, { kiosk: { deviceOwner: true, armed: true, locked: true }, screening: { available: true, held: true }, sos: RUNNING })
+      const finger = await touchHold(page, 3400)
+      await expect(page.getByRole('dialog', { name: 'On prévient ta famille' })).toBeVisible()
+      await finger.up()
+      await page.waitForTimeout(800)
+      expect(await counts(page)).toEqual({ cancels: 0, emergencies: 0 })
+    })
+  })
+}

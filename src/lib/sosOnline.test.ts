@@ -99,21 +99,30 @@ describe('createSosOnline', () => {
     expect(t.paths()).toEqual(['/device/sos', '/device/sos/sos-1/cancel'])
   })
 
-  it('annulation touchée après 5 s : rien n’est envoyé, l’alerte reste aux parents', async () => {
+  it('annulation touchée à 7 s (boutons actifs à 5 s, NAR-341) : envoyée', async () => {
     const t = setup()
     t.s.start()
     await flush()
-    await vi.advanceTimersByTimeAsync(6_000)
+    await vi.advanceTimersByTimeAsync(7_000)
+    await t.s.cancel()
+    expect(t.paths()).toContain('/device/sos/sos-1/cancel')
+  })
+
+  it('annulation touchée après 10 s : rien n’est envoyé, l’alerte reste aux parents', async () => {
+    const t = setup()
+    t.s.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(11_000)
     await t.s.cancel()
     expect(t.paths()).not.toContain('/device/sos/sos-1/cancel')
     expect(t.s.active()).toBe(true)
   })
 
-  it('hors ligne : annulée dans les 5 s mais ouverte bien plus tard → annulée ; annulée après 5 s → l’alerte reste', async () => {
+  it('hors ligne : annulée dans les 10 s mais ouverte bien plus tard → annulée ; annulée après 10 s → l’alerte reste', async () => {
     let online = false
     const t = setup({ post: async (path) => { if (!online) throw new Error('offline'); return path === '/device/sos' ? { id: 'sos-1' } : { ok: true } } })
     t.s.start()
-    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.advanceTimersByTimeAsync(7_000)
     await t.s.cancel()
     online = true
     await vi.advanceTimersByTimeAsync(60_000)

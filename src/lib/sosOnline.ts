@@ -12,9 +12,10 @@ import type { Fix } from '../native/akaikyLocation'
 export const SOS_ONLINE_MS = 15 * 60_000
 export const POSITION_EVERY_MS = 30_000
 export const OPEN_RETRY_MS = 5_000
-// « Annuler » compte s'il est touché dans les 5 s qui suivent l'appui (comme le serveur) ; une
+// « Annuler » compte s'il est touché dans les 10 s qui suivent l'appui (comme le serveur ; boutons
+// actifs à 5 s, NAR-341) ; une
 // annulation touchée plus tard, ou qui n'a pu partir, laisse l'alerte aux parents.
-export const CANCEL_WINDOW_MS = 5_000
+export const CANCEL_WINDOW_MS = 10_000
 export const CANCEL_RETRY_MS = 1_000
 export const CANCEL_RETRY_FOR_MS = 10_000
 export const STATUS_EVERY_MS = 5_000
@@ -153,7 +154,7 @@ export function createSosOnline({ post, get, fix, cancelFix, uuid, onHandled, on
     if (!opened) { finish(); return }
     id = opened
     onOpened?.(opened)
-    // Annulé par l'enfant dans les 5 s, avant que l'alerte soit ouverte (réseau lent ou absent) :
+    // Annulé par l'enfant dans les 10 s, avant que l'alerte soit ouverte (réseau lent ou absent) :
     // annulée dès son ouverture. Touché plus tard : l'alerte reste aux parents.
     if (wantCancel && cancelAt - startedAt <= CANCEL_WINDOW_MS && !(await sendCancel(gen))) return
     while (gen === generation && Date.now() < endAt) {

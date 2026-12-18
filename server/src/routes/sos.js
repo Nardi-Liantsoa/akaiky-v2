@@ -7,7 +7,7 @@
 //                               session), 15 min. Idempotent : le même clientId renvoie la même
 //                               alerte (201 la première fois, 200 ensuite), une seule
 //                               notification `sos` par membre.
-//   POST /sos/:id/cancel        annulation par l'enfant, dans les 5 s qui suivent l'ouverture
+//   POST /sos/:id/cancel        annulation par l'enfant, dans les 10 s qui suivent l'ouverture (NAR-341 : boutons du téléphone actifs à 5 s)
 //                               (heure du serveur) ; après, 409 `sos_too_late` : une alerte
 //                               ouverte n'est plus retirée depuis le téléphone (un enfant forcé
 //                               d'annuler ne la ferme pas). Notification `sos_cancelled`.
@@ -38,7 +38,7 @@ import { notifyFamily } from '../push.js'
 import { openPosition, positionAad, coord, MAX_AGE_S } from './location.js'
 
 export const SOS_MINUTES = 15
-export const CANCEL_WINDOW_S = 5
+export const CANCEL_WINDOW_S = 10
 // Alertes non annulées par téléphone et par 10 min (compté en base : des appuis annulés ne
 // privent jamais d'un vrai SOS) ; le limiteur en mémoire ne fait que borner un envoi en boucle.
 export const SOS_OPEN_MAX = 5
