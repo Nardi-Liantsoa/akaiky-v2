@@ -1,9 +1,0 @@
-Après (sirène = piid 71 ; 79 et 87 = tonalités de Telecom)
-07:03:55.468 started
-07:03:59.980 paused   (appel 1 composé)
-07:04:02.199 tonalité Telecom
-07:04:03.490 tonalité Telecom
-07:04:05.310 started  (composeur des secours, 2 s après le dernier raccroché)
-07:05:55 arrêt à 2 min, volume alarme 6/7 rendu (7 pendant le SOS)
-
-Appel entrant d'un parent (run précédent) : paused 06:58:06.454 à la sonnerie, stopped 06:58:06.480 (SOS pris en charge)
