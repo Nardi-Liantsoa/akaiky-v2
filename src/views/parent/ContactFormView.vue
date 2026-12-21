@@ -4,7 +4,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, reorderContacts, updateContact, type ContactInput } from '../../api/contacts'
-import { afterSave } from '../../composables/useConfigSync'
+import { afterSave, type RowChange } from '../../composables/useConfigSync'
+import { isNetworkFailure, keepForLater } from '../../composables/usePendingWrite'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
@@ -206,6 +207,12 @@ async function save() {
     // Réglages relit la liste à son arrivée : pas de relecture ici.
     await back()
   } catch (e) {
+    // Sans Internet (NAR-354) : gardé en mémoire, envoyé seul au retour du réseau ; la pastille du bas le dit.
+    if (isNetworkFailure(e) && keepOffline(id.value, input, nameNow || before?.name || '')) {
+      if (id.value) { editingField.value = null; return }
+      await back()
+      return
+    }
     error.value = contactErrorText(e, t.value)
     if (e instanceof ApiError && (e.code === 'contact_not_found' || e.code === 'family_role')) {
       void loadContacts(childId.value, true)
@@ -214,6 +221,33 @@ async function save() {
   } finally {
     busy.value = false
   }
+}
+
+// Enregistrement de la fiche gardé pour le retour du réseau. Enfant et contact figés ici : l'écran a pu changer
+// d'ici là. Liste relue seulement si c'est encore celle de cet enfant.
+function keepOffline(contactId: string | null, input: Partial<ContactInput>, contactName: string): boolean {
+  const child = childId.value
+  const label = t.value.sync.contact(contactName)
+  const keys = Object.keys(input)
+  const change: RowChange = keys.length === 1 && keys[0] === 'name' ? 'name' : keys.length === 1 && keys[0] === 'phone' ? 'phone' : 'other'
+  const reload = () => { if (contacts.childId === child) void loadContacts(child, true) }
+  return keepForLater({
+    childId: child,
+    label,
+    errorText: (err) => contactErrorText(err, t.value),
+    send: contactId
+      ? async () => {
+        await updateContact(contactId, input)
+        afterSave(child, { id: contactId, change }, label)
+        reload()
+      }
+      : async () => {
+        const created = await addContact(child, input as ContactInput)
+        markAdded(created.id)
+        afterSave(child, { id: created.id, change: 'added' }, label)
+        reload()
+      }
+  })
 }
 
 async function remove() {

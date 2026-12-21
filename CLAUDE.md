@@ -553,6 +553,14 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   s'appliquera dès qu'il se rallume » (N = enregistrements faits sur cet appareil : l'écart des versions compte des lignes, pas
   des changements) ; rien sans téléphone ni version relue. Contact modifié : liseré vert et « Nom modifié à l'instant » 2 min.
   Aucune coque : l'app enfant relit déjà sa configuration. OTA parent après le serveur.
+  **Contact enregistré sans Internet (NAR-354, canvas « Akaiky · Pas d'Internet », pages 4-5)** : ajout ou modification
+  de la fiche contact en échec réseau (statut 0) gardé **en mémoire seulement** (`src/composables/usePendingWrite.ts`,
+  jamais localStorage : nom et numéro d'un contact de mineur), un seul à la fois (un second montre l'erreur habituelle) ;
+  pastille « Pas enregistré · pas d'Internet » (`SyncSteps.vue`, première étape « En attente », « Réessayer », « Annuler le
+  changement ») ; renvoyé seul à l'événement `online` (aussi s'il revient pendant un essai), puis suivi jusqu'à « Appliqué »
+  avec « Contact « Papa » envoyé au retour du réseau » ; refus du serveur au renvoi : pastille « … : pas enregistré » et son
+  message, rien de rejoué ; app fermée avant le retour du réseau : perdu (la pastille le dit). Ordre et retrait d'un contact :
+  erreur habituelle.
 - **La semaine de … (NAR-311, board F, 11/12/2026)** : `GET /api/children/:id/week?end=AAAA-MM-JJ` (tout membre, autre famille
   ou inconnu 404, tout autre paramètre ou jour invalide 400 `invalid_week`) : semaine du lundi au dimanche (jour de Madagascar)
   contenant `end`, sans lui celle qui finit le dimanche le plus récent (aujourd'hui si dimanche). Rend des nombres seulement :

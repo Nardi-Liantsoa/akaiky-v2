@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
 import { dismissSync, useConfigSync } from '../../composables/useConfigSync'
+import { cancelPending, dismissFailed, sendPending, usePendingWrite } from '../../composables/usePendingWrite'
 import { useT } from '../../composables/useT'
 import { children } from '../../store/children'
 
@@ -13,12 +14,44 @@ const { sync } = useConfigSync()
 const name = computed(() => children.items.find((c) => c.id === sync.childId)?.firstName ?? '')
 const shown = computed(() => !!sync.childId && sync.step > 0 && !!name.value)
 const title = computed(() => (sync.step === 3 ? t.value.sync.pillDone(name.value) : sync.late ? t.value.sync.pillLate(name.value) : t.value.sync.pillTitle(name.value)))
-const line = computed(() => (sync.step === 3 ? t.value.sync.stepDone : sync.late ? t.value.sync.stepLate : sync.step === 2 ? t.value.sync.stepSent : t.value.sync.stepSaved))
+const line = computed(() => (sync.resent ? t.value.sync.resent(sync.resent) : sync.step === 3 ? t.value.sync.stepDone : sync.late ? t.value.sync.stepLate : sync.step === 2 ? t.value.sync.stepSent : t.value.sync.stepSaved))
+// Enregistrement gardé sans Internet, ou refusé à son renvoi (NAR-354, canvas « Akaiky · Pas d'Internet », pages 4-5) :
+// il passe avant le suivi d'un autre réglage.
+const { pendingWrite } = usePendingWrite()
 </script>
 
 <template>
   <Transition name="sync">
-    <div v-if="shown" class="sync-pill" :class="{ done: sync.step === 3, late: sync.late }" data-testid="sync-steps">
+    <div v-if="pendingWrite.pending" class="sync-pill waiting" data-testid="sync-pending">
+      <div class="head">
+        <span class="badge" aria-hidden="true"><AppIcon name="wifi-off" :size="18" /></span>
+        <span class="texts" role="status">
+          <strong>{{ t.sync.notSavedTitle }}</strong>
+          <span>{{ pendingWrite.pending.label }} · {{ t.sync.notSavedLine }}</span>
+        </span>
+      </div>
+      <span class="bars" aria-hidden="true">
+        <span class="bar wait" />
+        <span class="bar" />
+        <span class="bar" />
+      </span>
+      <span class="labels" aria-hidden="true"><span class="wait">{{ t.sync.waiting }}</span><span>{{ t.sync.steps[1] }}</span><span>{{ t.sync.steps[2] }}</span></span>
+      <div class="actions">
+        <button type="button" class="solid" :disabled="pendingWrite.sending" @click="sendPending">{{ pendingWrite.sending ? t.sync.resending : t.sync.retry }}</button>
+        <button type="button" class="outline" :disabled="pendingWrite.sending" @click="cancelPending">{{ t.sync.cancelChange }}</button>
+      </div>
+    </div>
+    <div v-else-if="pendingWrite.failed" class="sync-pill waiting" data-testid="sync-failed">
+      <div class="head">
+        <span class="badge" aria-hidden="true"><AppIcon name="warning" :size="18" /></span>
+        <span class="texts" role="alert">
+          <strong>{{ t.sync.failedTitle(pendingWrite.failed.label) }}</strong>
+          <span>{{ pendingWrite.failed.message }}</span>
+        </span>
+        <button type="button" class="close" :aria-label="t.sync.close" @click="dismissFailed"><AppIcon name="cross" :size="20" /></button>
+      </div>
+    </div>
+    <div v-else-if="shown" class="sync-pill" :class="{ done: sync.step === 3, late: sync.late }" data-testid="sync-steps">
       <div class="head">
         <span class="badge" aria-hidden="true">
           <AppIcon v-if="sync.step === 3" name="check" :size="18" />
@@ -173,6 +206,47 @@ const line = computed(() => (sync.step === 3 ? t.value.sync.stepDone : sync.late
 }
 .labels .on {
   color: #b9bfcc;
+}
+/* Pas enregistré (NAR-354) : première étape en jaune « En attente », deux boutons. */
+.waiting .badge {
+  color: #f2c46d;
+}
+.bar.wait {
+  background: #f2c46d;
+}
+.labels .wait {
+  color: #f2c46d;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.actions .solid {
+  border: 0;
+  background: #fff;
+  color: #1f2330;
+}
+.actions .outline {
+  border: 1px solid #5b6070;
+  background: transparent;
+  color: #fff;
+}
+.actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.actions button:focus-visible {
+  outline: 3px solid #8fd3ad;
+  outline-offset: 2px;
 }
 .sync-enter-active,
 .sync-leave-active {

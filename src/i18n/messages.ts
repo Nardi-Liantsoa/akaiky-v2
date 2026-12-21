@@ -1461,7 +1461,17 @@ const fr = {
     rowName: 'Nom modifié à l’instant',
     rowPhone: 'Numéro modifié à l’instant',
     rowAdded: 'Ajouté à l’instant',
-    rowOther: 'Modifié à l’instant'
+    rowOther: 'Modifié à l’instant',
+    // Enregistré sans Internet (NAR-354, canvas « Akaiky · Pas d'Internet », pages 4 et 5).
+    notSavedTitle: 'Pas enregistré · pas d’Internet',
+    notSavedLine: 'Gardé sur ce téléphone tant que l’app reste ouverte, envoyé au retour du réseau',
+    waiting: 'En attente',
+    retry: 'Réessayer',
+    cancelChange: 'Annuler le changement',
+    resending: 'Envoi…',
+    resent: (what: string) => `${what} envoyé au retour du réseau`,
+    failedTitle: (what: string) => `${what} : pas enregistré`,
+    contact: (name: string) => `Contact « ${name} »`
   },
   // « La semaine de Rasoa » (NAR-311, board F) : carte de l'accueil le dimanche soir et écran « Sa semaine ».
   week: {
@@ -3140,7 +3150,16 @@ const mg: Messages = {
     rowName: 'Anarana vao novaina',
     rowPhone: 'Laharana vao novaina',
     rowAdded: 'Vao nampidirina',
-    rowOther: 'Vao novaina'
+    rowOther: 'Vao novaina',
+    notSavedTitle: 'Tsy voatahiry · tsy misy Internet',
+    notSavedLine: 'Tazonina amin’ity finday ity raha mbola misokatra ny app, alefa rehefa miverina ny tambajotra',
+    waiting: 'Miandry',
+    retry: 'Andramo indray',
+    cancelChange: 'Foano ny fanovana',
+    resending: 'Alefa…',
+    resent: (what: string) => `${what} nalefa rehefa niverina ny tambajotra`,
+    failedTitle: (what: string) => `${what} : tsy voatahiry`,
+    contact: (name: string) => `Mpifandray « ${name} »`
   },
   week: {
     title: (name: string) => `Ny herinandron’i ${name}`,
@@ -4803,7 +4822,16 @@ const en: Messages = {
     rowName: 'Name changed just now',
     rowPhone: 'Number changed just now',
     rowAdded: 'Added just now',
-    rowOther: 'Changed just now'
+    rowOther: 'Changed just now',
+    notSavedTitle: 'Not saved · no Internet',
+    notSavedLine: 'Kept on this phone while the app stays open, sent when the network is back',
+    waiting: 'Waiting',
+    retry: 'Try again',
+    cancelChange: 'Undo the change',
+    resending: 'Sending…',
+    resent: (what: string) => `${what} sent when the network came back`,
+    failedTitle: (what: string) => `${what}: not saved`,
+    contact: (name: string) => `Contact “${name}”`
   },
   week: {
     title: (name: string) => `${name}’s week`,
