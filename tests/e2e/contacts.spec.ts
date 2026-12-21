@@ -92,6 +92,57 @@ test('numéro refusé par le serveur : message traduit, rien n’est ajouté', a
   await expect(page).toHaveURL(/\/contact\/nouveau$/)
 })
 
+// NAR-354 (canvas « Akaiky · Pas d'Internet », pages 4 et 5) : sans Internet, l'ajout est gardé (pastille « Pas
+// enregistré »), envoyé seul au retour du réseau, puis suivi jusqu'à « Appliqué » ; « Annuler le changement » l'oublie.
+test('contact ajouté sans Internet : gardé, envoyé au retour du réseau, puis appliqué ; annulable', async ({ page }) => {
+  let netUp = false
+  let version = 3
+  const child = () => ({ ...FY, phoneLastSeenAt: new Date().toISOString(), configVersion: version, configSentVersion: version, configAppliedVersion: version, configAppliedAt: new Date().toISOString() })
+  const api = contactsApi([{ id: cid(1), name: 'Maman', phone: '+261341111111', avatarColor: 'orange', memberUserId: null, memberRole: null }])
+  const post = api.handlers[`POST /api/children/${FY.id}/contacts`]
+  const calls = await mockApi(page, {
+    ...common,
+    ...api.handlers,
+    'GET /api/children': () => ({ body: [child()] }),
+    [`POST /api/children/${FY.id}/contacts`]: (req) => { version++; return post(req) }
+  })
+  await page.route(`**/api/children/${FY.id}/contacts`, (route) => (route.request().method() === 'POST' && !netUp ? route.abort('internetdisconnected') : route.fallback()))
+
+  // Hors ligne : le second ajout est refusé tant que le premier attend ; « Annuler le changement » l'oublie.
+  await page.goto(`/espace/reglages/enfant/${FY.id}/contact/nouveau`)
+  await page.getByLabel('Son nom pour Fy').fill('Tonton')
+  await page.getByLabel('Numéro', { exact: true }).fill('034 12 345 68')
+  await page.getByRole('button', { name: 'Ajouter Tonton' }).click()
+  const pill = page.getByTestId('sync-pending')
+  await expect(pill).toContainText('Pas enregistré · pas d’Internet')
+  await expect(pill).toContainText('Contact « Tonton »')
+  await expect(page).toHaveURL(/\/espace\/reglages\/contacts$/)
+  await pill.getByRole('button', { name: 'Annuler le changement' }).click()
+  await expect(pill).toHaveCount(0)
+
+  // Gardé, puis renvoyé seul au retour du réseau, suivi jusqu'à « Appliqué ».
+  await page.getByRole('link', { name: /Ajouter une personne/ }).click()
+  await page.getByLabel('Son nom pour Fy').fill('Papa')
+  await page.getByLabel('Numéro', { exact: true }).fill('034 12 345 67')
+  await page.getByRole('button', { name: 'Ajouter Papa' }).click()
+  await expect(pill).toContainText('Contact « Papa »')
+  await pill.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(pill).toContainText('Contact « Papa »')
+  expect(api.items().map((c) => c.name)).toEqual(['Maman'])
+  netUp = true
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  const done = page.getByTestId('sync-steps')
+  await expect(done).toContainText('Appliqué sur le téléphone de Fy')
+  await expect(done).toContainText('Contact « Papa » envoyé au retour du réseau')
+  expect(api.items().map((c) => c.name)).toEqual(['Maman', 'Papa'])
+  expect(calls.filter((r) => r.method() === 'POST').map((r) => r.postDataJSON().name)).toEqual(['Papa'])
+  await expect(page.getByRole('meter', { name: '2 sur 6' })).toBeVisible()
+  // Rien n'est écrit dans le stockage du navigateur (nom et numéro d'un contact de mineur).
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+  expect(stored).not.toContain('34 12 345 67')
+  expect(stored).not.toContain('Papa')
+})
+
 test('six contacts : plus de lien d’ajout ; contact de famille : lecture seule', async ({ page }) => {
   const six = Array.from({ length: 6 }, (_, i) => ({ id: cid(i + 1), name: `Contact ${i + 1}`, phone: `+26134000000${i}`, avatarColor: 'blue', memberUserId: null, memberRole: null }))
   await mockApi(page, { ...common, ...contactsApi(six).handlers })

@@ -4,7 +4,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, reorderContacts, updateContact, type ContactInput } from '../../api/contacts'
-import { afterSave } from '../../composables/useConfigSync'
+import { afterSave, type RowChange } from '../../composables/useConfigSync'
+import { isNetworkFailure, keepForLater, sendPending, usePendingWrite } from '../../composables/usePendingWrite'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
@@ -164,8 +165,12 @@ async function step(delta: number) {
     busy.value = false
   }
 }
+const { pendingWrite } = usePendingWrite()
 async function save() {
   if (busy.value) return
+  // Un enregistrement de cet enfant attend le réseau : il part d'abord, dans l'ordre où il a été fait (plafond
+  // de 6, numéro déjà pris : le serveur juge dans le bon ordre).
+  if (pendingWrite.pending?.childId === childId.value) await sendPending()
   nameError.value = nameValid.value ? '' : length(name.value) ? t.value.forms.tooLong(40) : t.value.forms.contactName
   phoneError.value = phoneValid.value ? '' : phone.value.trim() ? t.value.contacts.invalidPhone : t.value.forms.phone
   if (nameError.value || phoneError.value) { await focusFirstInvalid(form.value); return }
@@ -206,6 +211,13 @@ async function save() {
     // Réglages relit la liste à son arrivée : pas de relecture ici.
     await back()
   } catch (e) {
+    // Sans Internet (NAR-354) : gardé en mémoire, envoyé seul au retour du réseau ; la pastille du bas le dit.
+    if (isNetworkFailure(e) && keepOffline(id.value, input, nameNow || before?.name || '')) {
+      // Fiche : les champs reprennent la valeur enregistrée (rien ne l'est encore), jamais renvoyée plus tard.
+      if (id.value) { closeField(); return }
+      await back()
+      return
+    }
     error.value = contactErrorText(e, t.value)
     if (e instanceof ApiError && (e.code === 'contact_not_found' || e.code === 'family_role')) {
       void loadContacts(childId.value, true)
@@ -214,6 +226,44 @@ async function save() {
   } finally {
     busy.value = false
   }
+}
+
+// Enregistrement de la fiche gardé pour le retour du réseau. Enfant et contact figés ici : l'écran a pu changer
+// d'ici là. Liste relue seulement si c'est encore celle de cet enfant.
+function keepOffline(contactId: string | null, input: Partial<ContactInput>, contactName: string): boolean {
+  const child = childId.value
+  const label = t.value.sync.contact(contactName)
+  const keys = Object.keys(input)
+  const change: RowChange = keys.length === 1 && keys[0] === 'name' ? 'name' : keys.length === 1 && keys[0] === 'phone' ? 'phone' : 'other'
+  const reload = () => { if (contacts.childId === child) void loadContacts(child, true) }
+  return keepForLater({
+    childId: child,
+    label,
+    errorText: (err) => contactErrorText(err, t.value),
+    send: contactId
+      ? async () => {
+        await updateContact(contactId, input)
+        afterSave(child, { id: contactId, change }, label)
+        reload()
+      }
+      : async () => {
+        let created
+        try {
+          created = await addContact(child, input as ContactInput)
+        } catch (err) {
+          // Ajout arrivé au serveur mais réponse perdue (réseau coupé au retour) : le numéro est « déjà pris » par ce
+          // même ajout. Compté comme parti si la liste relue a bien ce contact (même nom), sinon le refus est montré.
+          if (err instanceof ApiError && err.code === 'duplicate_phone' && contacts.childId === child) {
+            await loadContacts(child, true)
+            if (contacts.items.some((c) => c.name === input.name)) { afterSave(child, undefined, label); return }
+          }
+          throw err
+        }
+        markAdded(created.id)
+        afterSave(child, { id: created.id, change: 'added' }, label)
+        reload()
+      }
+  })
 }
 
 async function remove() {

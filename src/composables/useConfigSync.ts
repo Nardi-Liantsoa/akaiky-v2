@@ -2,6 +2,7 @@ import { reactive, readonly } from 'vue'
 import { configSync, saveStep, type SaveStep } from '../lib/configSync'
 import { listChildren } from '../api/children'
 import { children, upsertChild } from '../store/children'
+import { dismissFailed } from './usePendingWrite'
 
 // Suivi d'un enregistrement de réglage jusqu'au téléphone de l'enfant (NAR-311, board B) : après chaque
 // enregistrement (contacts, messages, plages, applications, code parent, sirène), GET /api/children relu
@@ -12,6 +13,7 @@ export const POLL_MS = 2_000
 export const WATCH_MS = 30_000
 // Pastille gardée un instant une fois l'issue connue, puis rangée ; « Appliqué » se ferme vite (retour du 12/12/2026).
 export const DONE_MS = 1_200
+export const RESENT_DONE_MS = 4_000
 export const LATE_MS = 8_000
 // Ligne modifiée (liseré vert, « Nom modifié à l'instant ») : 2 minutes.
 export const ROW_MS = 120_000
@@ -26,7 +28,9 @@ const state = reactive({
   // Pas appliqué au bout de 30 s : il s'appliquera dès que le téléphone se rallume.
   late: false,
   // Ligne modifiée, pour le liseré vert des contacts.
-  row: null as { childId: string, id: string, change: RowChange, at: number } | null
+  row: null as { childId: string, id: string, change: RowChange, at: number } | null,
+  // Enregistrement gardé sans Internet puis parti au retour du réseau (NAR-354) : nommé sur la pastille.
+  resent: null as string | null
 })
 // Enregistrements faits ici et pas encore appliqués, par enfant (« 1 changement en attente »).
 const saves = reactive<Record<string, number>>({})
@@ -42,7 +46,7 @@ function hide(mine: number, after: number, then?: () => void) {
   clear()
   timer = setTimeout(() => {
     if (mine !== run) return
-    Object.assign(state, { childId: null, target: null, step: 0, late: false })
+    Object.assign(state, { childId: null, target: null, step: 0, late: false, resent: null })
     then?.()
   }, after)
 }
@@ -69,7 +73,7 @@ async function tick(mine: number, childId: string, until: number) {
   const child = read
   // Enfant retiré, serveur antérieur ou enfant sans téléphone : rien à suivre.
   if (!child || typeof child.configVersion !== 'number' || !child.phoneLastSeenAt) {
-    Object.assign(state, { childId: null, target: null, step: 0, late: false })
+    Object.assign(state, { childId: null, target: null, step: 0, late: false, resent: null })
     saves[childId] = 0
     return
   }
@@ -78,7 +82,8 @@ async function tick(mine: number, childId: string, until: number) {
   state.step = step
   if (step === 3) {
     saves[childId] = 0
-    hide(mine, DONE_MS, () => { applied[childId] = (applied[childId] ?? 0) + 1 })
+    // Parti au retour du réseau : la pastille le dit un peu plus longtemps.
+    hide(mine, state.resent ? RESENT_DONE_MS : DONE_MS, () => { applied[childId] = (applied[childId] ?? 0) + 1 })
     return
   }
   if (Date.now() >= until) {
@@ -90,15 +95,18 @@ async function tick(mine: number, childId: string, until: number) {
   timer = setTimeout(() => { void tick(mine, childId, until) }, POLL_MS)
 }
 
-// Appelée après chaque enregistrement réussi d'un réglage de l'enfant. row : la ligne modifiée (contacts).
-export function afterSave(childId: string, row?: { id: string, change: RowChange }): void {
+// Appelée après chaque enregistrement réussi d'un réglage de l'enfant. row : la ligne modifiée (contacts) ;
+// resent : ce qui vient de partir au retour du réseau (« Contact « Papa » »).
+export function afterSave(childId: string, row?: { id: string, change: RowChange }, resent?: string): void {
   const mine = ++run
   clear()
+  // Un refus ancien (renvoi au retour du réseau) ne cache jamais la progression de ce nouvel enregistrement.
+  dismissFailed()
   // Téléphone à jour avant cet enregistrement : le compte repart de zéro.
   const known = children.items.find((c) => c.id === childId)
   if (known && configSync(known).state === 'synced') saves[childId] = 0
   saves[childId] = (saves[childId] ?? 0) + 1
-  Object.assign(state, { childId, target: null, step: 1, late: false })
+  Object.assign(state, { childId, target: null, step: 1, late: false, resent: resent ?? null })
   if (row) state.row = { childId, ...row, at: Date.now() }
   void tick(mine, childId, Date.now() + WATCH_MS)
 }
@@ -107,7 +115,7 @@ export function afterSave(childId: string, row?: { id: string, change: RowChange
 export function dismissSync(): void {
   run++
   clear()
-  Object.assign(state, { childId: null, target: null, step: 0, late: false })
+  Object.assign(state, { childId: null, target: null, step: 0, late: false, resent: null })
 }
 
 export function useConfigSync() {
