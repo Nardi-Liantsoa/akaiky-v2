@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core'
 
-// Greffon local de l'app enfant (android/app/src/main/java/.../AkaikyDevicePlugin.kt).
-// Android seulement ; appelé uniquement quand appKind() vaut « enfant ».
+// Greffon local (android/app/src/main/java/.../AkaikyDevicePlugin.kt), dans les deux variantes Android.
+// Appelé quand appKind() vaut « enfant », sauf openNetworkSettings (les deux apps, NAR-352).
 export interface DeviceInfo {
   model?: string
   osVersion?: string
@@ -38,6 +38,8 @@ export interface AkaikyDevicePlugin {
   getProvisioning(): Promise<{ pairingToken?: string }>
   clearProvisioning(): Promise<void>
   getInfo(): Promise<DeviceInfo>
+  // NAR-352 : panneau « Connexion Internet » (Android 10+) ou réglages Wi-Fi. Coques antérieures : absente.
+  openNetworkSettings(): Promise<void>
 }
 
 export const AkaikyDevice = registerPlugin<AkaikyDevicePlugin>('AkaikyDevice')
