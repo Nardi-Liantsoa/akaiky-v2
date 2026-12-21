@@ -34,6 +34,13 @@ const fr = {
     generic: 'Une erreur est survenue. Réessayez.',
     retry: 'Réessayer'
   },
+  // Carte de la connexion sans session vérifiable (NAR-352).
+  offlineCard: {
+    noNetworkTitle: 'Pas d’Internet', noNetworkText: 'Ni Wi-Fi ni données mobiles. Akaiky réessaie tout seul dès que le réseau revient.',
+    wifiSettings: 'Réglages Wi-Fi', retry: 'Réessayer',
+    serverTitle: 'Akaiky ne répond pas', serverText: 'Le téléphone est connecté, mais le service est injoignable pour l’instant.',
+    nextTry: (s: number) => `Nouvel essai dans ${s} s.`, trying: 'Nouvel essai…', retryNow: 'Réessayer maintenant', stillNoNetwork: 'Toujours pas de réseau.'
+  },
   // Bloc d'état commun (NAR-183).
   status: { loading: 'Chargement…' },
   // Animations du canvas (NAR-310) : étapes d'un réglage, réseau, actualisation.
@@ -948,6 +955,8 @@ const fr = {
       holdText: 'Tes parents seront prévenus. Lâche le doigt pour annuler.',
       holdProgress: (s: number, total: number) => `${s} s sur ${total}`
     },
+    // Accueil hors ligne (NAR-353, canvas « Akaiky · Pas d'Internet », page 6).
+    offlinePill: 'Pas d’Internet · appels et SOS marchent',
     // Plage « école » (maquette allégée, planche 04, NAR-238) : pastille, contacts masqués en fantôme.
     school: {
       pill: (label: string, time: string | null) => (time ? `${label} jusqu’à ${time}` : label),
@@ -1810,6 +1819,12 @@ const mg: Messages = {
     generic: 'Nisy olana. Andramo indray.',
     retry: 'Andramo indray'
   },
+  offlineCard: {
+    noNetworkTitle: 'Tsy misy Internet', noNetworkText: 'Tsy misy Wi-Fi na data. Manandrana irery indray i Akaiky raha vao miverina ny tambajotra.',
+    wifiSettings: 'Fikirana Wi-Fi', retry: 'Andramo indray',
+    serverTitle: 'Tsy mamaly i Akaiky', serverText: 'Mifandray ny finday, saingy tsy tratra aloha ny tolotra.',
+    nextTry: (s: number) => `Andrana vaovao afaka ${s} s.`, trying: 'Andrana vaovao…', retryNow: 'Andramo izao', stillNoNetwork: 'Mbola tsy misy tambajotra.'
+  },
   status: { loading: 'Eo am-pakana…' },
   motion: {
     steps: 'Fanitsiana', saved: 'Voatahiry', sent: 'Nalefa any amin’ny finday',
@@ -2659,6 +2674,7 @@ const mg: Messages = {
       holdText: 'Hampandrenesina ny ray aman-dreninao. Esory ny rantsantananao raha hanafoana.',
       holdProgress: (s: number, total: number) => `${s} s amin’ny ${total}`
     },
+    offlinePill: 'Tsy misy Internet · mandeha ny antso sy SOS',
     school: {
       pill: (label: string, time: string | null) => (time ? `${label} hatramin’ny ${time}` : label),
       back: (names: string, _many: boolean, time: string | null) => time
@@ -3482,6 +3498,12 @@ const en: Messages = {
     notFound: 'Not found.',
     generic: 'Something went wrong. Please try again.',
     retry: 'Try again'
+  },
+  offlineCard: {
+    noNetworkTitle: 'No Internet', noNetworkText: 'No Wi-Fi or mobile data. Akaiky retries on its own as soon as the network is back.',
+    wifiSettings: 'Wi-Fi settings', retry: 'Try again',
+    serverTitle: 'Akaiky isn’t responding', serverText: 'Your phone is connected, but the service can’t be reached right now.',
+    nextTry: (s: number) => `Retrying in ${s} s.`, trying: 'Retrying…', retryNow: 'Try now', stillNoNetwork: 'Still no network.'
   },
   status: { loading: 'Loading…' },
   motion: {
@@ -4331,6 +4353,7 @@ const en: Messages = {
       holdText: 'Your parents will be told. Lift your finger to cancel.',
       holdProgress: (s: number, total: number) => `${s} s of ${total}`
     },
+    offlinePill: 'No Internet · calls and SOS still work',
     school: {
       pill: (label: string, time: string | null) => (time ? `${label} until ${time}` : label),
       back: (names: string, many: boolean, time: string | null) => time

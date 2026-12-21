@@ -63,8 +63,8 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
 }
 .off {
-  background: #1f2430;
-  color: #fff;
+  background: var(--dark-card);
+  color: var(--on-color);
 }
 .on {
   background: #2f9e62;
