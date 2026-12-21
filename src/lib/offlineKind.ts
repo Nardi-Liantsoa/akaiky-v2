@@ -1,11 +1,12 @@
 // Démarrage sans session vérifiable (NAR-352, canvas « Akaiky · Pas d'Internet », pages 1 et 2). Un statut 0
-// confond téléphone sans réseau et serveur muet : `navigator.onLine` les sépare. Sans réseau, on attend
-// l'événement `online` ; réseau présent, on réessaie seul, de plus en plus espacé.
+// confond téléphone sans réseau et serveur muet : `navigator.onLine` les sépare. Une vraie réponse du
+// serveur (429, 5xx : `server`) prouve que le réseau passe, quoi que dise `onLine` (WebView, VPN). Sans
+// réseau, on attend l'événement `online` ; réseau présent, on réessaie seul, de plus en plus espacé.
 export type OfflineKind = 'none' | 'noNetwork' | 'serverDown'
 
 export function offlineKind(offline: false | 'network' | 'server', online: boolean): OfflineKind {
   if (!offline) return 'none'
-  return online ? 'serverDown' : 'noNetwork'
+  return offline === 'server' || online ? 'serverDown' : 'noNetwork'
 }
 
 const DELAYS_S = [12, 30, 60]

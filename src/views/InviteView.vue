@@ -9,6 +9,8 @@ import { familyErrorText } from '../lib/familyErrors'
 import { forgetInviteToken, takeInviteToken } from '../lib/inviteToken'
 import { auth, logout } from '../store/auth'
 import { loadFamily } from '../store/family'
+import { netOnline } from '../lib/netOnline'
+import { offlineKind } from '../lib/offlineKind'
 import AppButton from '../components/ui/AppButton.vue'
 import StatusBlock from '../components/ui/StatusBlock.vue'
 
@@ -38,7 +40,7 @@ onMounted(async () => {
   if (!token) { state.value = 'missing'; return }
   // Session non vérifiable (réseau, serveur) : ce n'est pas « déconnecté ».
   if (!auth.user && auth.offline) {
-    error.value = auth.offline === 'network' ? t.value.errors.network : t.value.errors.busy
+    error.value = offlineKind(auth.offline, netOnline.value) === 'noNetwork' ? t.value.errors.network : t.value.errors.busy
     state.value = 'failed'
     return
   }

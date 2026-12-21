@@ -6,9 +6,11 @@ describe('offlineKind', () => {
     expect(offlineKind(false, true)).toBe('none')
     expect(offlineKind(false, false)).toBe('none')
   })
-  it('téléphone sans réseau, quelle que soit la cause rapportée', () => {
+  it('téléphone sans réseau : aucune réponse et navigator.onLine faux', () => {
     expect(offlineKind('network', false)).toBe('noNetwork')
-    expect(offlineKind('server', false)).toBe('noNetwork')
+  })
+  it('une réponse 429/5xx prouve le réseau, même si navigator.onLine dit le contraire', () => {
+    expect(offlineKind('server', false)).toBe('serverDown')
   })
   it('réseau présent : le service ne répond pas', () => {
     expect(offlineKind('network', true)).toBe('serverDown')

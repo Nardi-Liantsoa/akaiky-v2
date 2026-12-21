@@ -297,11 +297,18 @@ const submitCode = () => run(async () => {
 })
 
 // Démarrage sans réseau : la session existe peut-être encore. On propose de
-// réessayer plutôt que d'en ouvrir une seconde.
-const retryOffline = () => run(async () => {
-  await retry()
+// réessayer plutôt que d'en ouvrir une seconde. Hors de run() : un essai (souvent automatique,
+// NAR-352) n'efface jamais l'erreur du formulaire et ne le grise pas ; jamais pendant un envoi
+// du formulaire, qui pourrait ouvrir une session pendant que /auth/me répond encore « hors ligne ».
+const retrying = ref(false)
+async function retryOffline() {
+  if (retrying.value || busy.value || auth.user) return
+  retrying.value = true
+  try {
+    await retry()
+  } finally { retrying.value = false }
   if (auth.user) finish()
-})
+}
 // Carte « Pas d'Internet » / « Akaiky ne répond pas » (NAR-352) : gardée pendant un nouvel essai
 // (auth.ready repasse à faux le temps de la requête), mise à jour à sa fin seulement.
 const shownOffline = ref(auth.offline)
@@ -359,7 +366,7 @@ const FAMILY_FACES = [{ l: 'M', c: 'o' }, { l: 'R', c: 'r' }, { l: 'P', c: 'b' }
 <template>
   <main class="page narrow">
     <p v-if="shownNotice" class="notice" role="status">{{ shownNotice }}</p>
-    <OfflineCard v-if="shownOffline" :offline="shownOffline" :busy="busy" @retry="retryOffline" />
+    <OfflineCard v-if="shownOffline" :offline="shownOffline" :busy="busy || retrying" @retry="retryOffline" />
 
     <!-- Connexion (refonte NAR-269, PDF page 7) : titre d'accueil hors de la carte, « Mot de passe oublié ? »
          sous le mot de passe, « Créer un compte » en bas. -->

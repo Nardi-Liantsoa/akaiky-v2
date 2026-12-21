@@ -131,7 +131,8 @@ test('démarrage sans réseau : carte « Pas d’Internet », session restaurée
   await expect(card).toContainText('Pas d’Internet')
   await expect(card).toContainText('Ni Wi-Fi ni données mobiles')
   await expect(card.getByRole('button', { name: 'Réglages Wi-Fi' })).toHaveCount(0)
-  await expect(card.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  await card.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(card).toContainText('Toujours pas de réseau.')
   online = true
   await page.evaluate(() => { (window as unknown as { netUp?: boolean }).netUp = true; window.dispatchEvent(new Event('online')) })
   await expect(page).toHaveURL(/\/espace$/)

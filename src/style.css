@@ -28,6 +28,10 @@
   --ink: #1c2431;
   --ink-soft: #4a5260;
   --ink-mute: #5f6673; /* ≥ 4.5:1 sur --bg-parent et --surface-muted */
+  /* Carte sombre « Pas d'Internet » (bandeau réseau, connexion hors ligne, NAR-352) : sombre dans les deux thèmes. */
+  --dark-card: #1f2430;
+  --dark-card-soft: #c9ced8; /* ≥ 4.5:1 sur --dark-card */
+  --dark-card-line: #6b7180;
   --sos: #c8261b;
   --sos-deep: #8e170f;
   /* Voile de l'appui long sur SOS (planche 10, NAR-239). */

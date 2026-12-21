@@ -7,10 +7,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
+import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 
 /**
@@ -51,17 +53,22 @@ class AkaikyDevicePlugin : Plugin() {
     /**
      * Carte « Pas d'Internet » (NAR-352), les deux apps : panneau « Connexion Internet » sur Android 10+
      * (Wi-Fi et données mobiles, sans quitter l'app), sinon les réglages Wi-Fi, sinon ceux du réseau.
+     * Le panneau s'ouvre pour un résultat : PanelSettingsActivity se referme aussitôt sans appelant
+     * (getCallingPackage nul après un simple startActivity). Rendu à sa fermeture.
      */
     @PluginMethod
     fun openNetworkSettings(call: PluginCall) {
-        val actions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            listOf(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
-        } else {
-            listOf(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
-        }
-        val act = activity
-        for (action in actions) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
+                startActivityForResult(call, Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY), "networkPanelClosed")
+                return
+            } catch (ignored: Exception) {
+                // Panneau absent sur ce téléphone : les réglages Wi-Fi.
+            }
+        }
+        for (action in listOf(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)) {
+            try {
+                val act = activity
                 if (act != null) act.startActivity(Intent(action))
                 else context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 call.resolve()
@@ -71,6 +78,11 @@ class AkaikyDevicePlugin : Plugin() {
             }
         }
         call.reject("settings")
+    }
+
+    @ActivityCallback
+    private fun networkPanelClosed(call: PluginCall?, result: ActivityResult) {
+        call?.resolve()
     }
 
     @PluginMethod

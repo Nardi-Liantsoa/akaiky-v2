@@ -39,7 +39,7 @@ const fr = {
     noNetworkTitle: 'Pas d’Internet', noNetworkText: 'Ni Wi-Fi ni données mobiles. Akaiky réessaie tout seul dès que le réseau revient.',
     wifiSettings: 'Réglages Wi-Fi', retry: 'Réessayer',
     serverTitle: 'Akaiky ne répond pas', serverText: 'Le téléphone est connecté, mais le service est injoignable pour l’instant.',
-    nextTry: (s: number) => `Nouvel essai dans ${s} s.`, trying: 'Nouvel essai…', retryNow: 'Réessayer maintenant'
+    nextTry: (s: number) => `Nouvel essai dans ${s} s.`, trying: 'Nouvel essai…', retryNow: 'Réessayer maintenant', stillNoNetwork: 'Toujours pas de réseau.'
   },
   // Bloc d'état commun (NAR-183).
   status: { loading: 'Chargement…' },
@@ -1811,7 +1811,7 @@ const mg: Messages = {
     noNetworkTitle: 'Tsy misy Internet', noNetworkText: 'Tsy misy Wi-Fi na data. Manandrana irery indray i Akaiky raha vao miverina ny tambajotra.',
     wifiSettings: 'Fikirana Wi-Fi', retry: 'Andramo indray',
     serverTitle: 'Tsy mamaly i Akaiky', serverText: 'Mifandray ny finday, saingy tsy tratra aloha ny tolotra.',
-    nextTry: (s: number) => `Andrana vaovao afaka ${s} s.`, trying: 'Andrana vaovao…', retryNow: 'Andramo izao'
+    nextTry: (s: number) => `Andrana vaovao afaka ${s} s.`, trying: 'Andrana vaovao…', retryNow: 'Andramo izao', stillNoNetwork: 'Mbola tsy misy tambajotra.'
   },
   status: { loading: 'Eo am-pakana…' },
   motion: {
@@ -3481,7 +3481,7 @@ const en: Messages = {
     noNetworkTitle: 'No Internet', noNetworkText: 'No Wi-Fi or mobile data. Akaiky retries on its own as soon as the network is back.',
     wifiSettings: 'Wi-Fi settings', retry: 'Try again',
     serverTitle: 'Akaiky isn’t responding', serverText: 'Your phone is connected, but the service can’t be reached right now.',
-    nextTry: (s: number) => `Retrying in ${s} s.`, trying: 'Retrying…', retryNow: 'Try now'
+    nextTry: (s: number) => `Retrying in ${s} s.`, trying: 'Retrying…', retryNow: 'Try now', stillNoNetwork: 'Still no network.'
   },
   status: { loading: 'Loading…' },
   motion: {

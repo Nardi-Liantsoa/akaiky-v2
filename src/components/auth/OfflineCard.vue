@@ -18,10 +18,27 @@ const kind = computed(() => offlineKind(props.offline, netOnline.value))
 const settings = canOpenNetworkSettings()
 const attempt = ref(0)
 const remaining = ref(retryDelayS(0))
+// Essai voulu pendant qu'un autre est en cours (réseau revenu pendant une requête partie hors ligne) :
+// lancé dès la fin de celui-ci, sans attendre le compte à rebours.
+const pending = ref(false)
+// Un essai fait depuis cette carte a échoué : le dire (sinon la carte reste identique).
+const failed = ref(false)
 
 function restart() {
   attempt.value = 0
   remaining.value = retryDelayS(0)
+}
+
+function tryNow() {
+  if (props.busy) { pending.value = true; return }
+  failed.value = false
+  emit('retry')
+}
+
+// « Réessayer » touché : le compte repart de son début, jamais un second essai automatique juste après.
+function manual() {
+  restart()
+  tryNow()
 }
 
 const timer = setInterval(() => {
@@ -30,15 +47,21 @@ const timer = setInterval(() => {
   if (remaining.value > 0) return
   attempt.value += 1
   remaining.value = retryDelayS(attempt.value)
-  emit('retry')
+  tryNow()
 }, 1000)
 onBeforeUnmount(() => clearInterval(timer))
+
+watch(() => props.busy, (busy, was) => {
+  if (busy || !was) return
+  if (pending.value) { pending.value = false; tryNow(); return }
+  failed.value = kind.value !== 'none'
+})
 
 // Le réseau revient : un essai tout de suite, puis le compte repart de 12 s s'il échoue.
 watch(kind, (now, before) => {
   if (before !== 'noNetwork' || now === 'noNetwork') return
   restart()
-  if (!props.busy) emit('retry')
+  tryNow()
 })
 </script>
 
@@ -47,10 +70,11 @@ watch(kind, (now, before) => {
     <div class="text" role="status">
       <strong class="title"><AppIcon name="wifi-off" :size="22" />{{ t.offlineCard.noNetworkTitle }}</strong>
       <span>{{ t.offlineCard.noNetworkText }}</span>
+      <span v-if="failed && !busy" class="still">{{ t.offlineCard.stillNoNetwork }}</span>
     </div>
     <div class="actions">
-      <button v-if="settings" type="button" class="solid" @click="openNetworkSettings">{{ t.offlineCard.wifiSettings }}</button>
-      <button type="button" class="outline" :disabled="busy" @click="emit('retry')">{{ t.offlineCard.retry }}</button>
+      <button v-if="settings" type="button" class="solid" @click="openNetworkSettings()">{{ t.offlineCard.wifiSettings }}</button>
+      <button type="button" class="outline" :disabled="busy" @click="manual">{{ t.offlineCard.retry }}</button>
     </div>
   </div>
   <div v-else-if="kind === 'serverDown'" class="offline-card warn" data-testid="offline-card" data-kind="serverDown">
@@ -59,7 +83,7 @@ watch(kind, (now, before) => {
       <span>{{ t.offlineCard.serverText }} <span aria-hidden="true">{{ busy ? t.offlineCard.trying : t.offlineCard.nextTry(remaining) }}</span></span>
     </div>
     <div class="actions end">
-      <button type="button" class="link" :disabled="busy" @click="emit('retry')">{{ t.offlineCard.retryNow }}</button>
+      <button type="button" class="link" :disabled="busy" @click="manual">{{ t.offlineCard.retryNow }}</button>
     </div>
   </div>
 </template>
@@ -74,8 +98,8 @@ watch(kind, (now, before) => {
   border-radius: 18px;
 }
 .dark {
-  background: #1f2430;
-  color: #fff;
+  background: var(--dark-card);
+  color: var(--on-color);
 }
 .warn {
   background: var(--warning-bg);
@@ -89,7 +113,11 @@ watch(kind, (now, before) => {
   line-height: 1.45;
 }
 .dark .text > span {
-  color: #c9ced8;
+  color: var(--dark-card-soft);
+}
+.dark .text > .still {
+  color: var(--on-color);
+  font-weight: 700;
 }
 .title {
   display: flex;
@@ -119,13 +147,13 @@ watch(kind, (now, before) => {
 }
 .solid {
   border: 0;
-  background: #fff;
-  color: #1c2431;
+  background: var(--on-color);
+  color: var(--dark-card);
 }
 .outline {
-  border: 1px solid #6b7180;
+  border: 1px solid var(--dark-card-line);
   background: transparent;
-  color: #fff;
+  color: var(--on-color);
 }
 .link {
   border: 0;
