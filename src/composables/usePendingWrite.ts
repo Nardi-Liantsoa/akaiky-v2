@@ -1,5 +1,6 @@
-import { reactive, readonly } from 'vue'
+import { reactive, readonly, watch } from 'vue'
 import { ApiError } from '../api/http'
+import { auth } from '../store/auth'
 
 // Réglage enregistré sans Internet (NAR-354, canvas « Akaiky · Pas d'Internet », pages 4 et 5) : un seul
 // enregistrement gardé, renvoyé seul au retour du réseau (événement `online`) ou par « Réessayer », annulable.
@@ -31,7 +32,19 @@ export function keepForLater(write: PendingWrite): boolean {
   if (state.pending) return false
   state.pending = write
   state.failed = null
+  startTimer()
   return true
+}
+
+// Réseau présent mais serveur injoignable (Wi-Fi sans Internet, portail) : aucun événement `online` ne viendra.
+// Nouvel essai toutes les 30 s et au retour de l'app au premier plan, tant qu'un enregistrement attend.
+export const RETRY_MS = 30_000
+let timer: ReturnType<typeof setInterval> | null = null
+function startTimer() {
+  if (!timer) timer = setInterval(() => { void sendPending() }, RETRY_MS)
+}
+function stopTimer() {
+  if (timer) { clearInterval(timer); timer = null }
 }
 
 // Réseau revenu pendant un envoi parti hors ligne : un nouvel essai dès la fin de celui-ci, sans attendre un geste.
@@ -46,11 +59,12 @@ export async function sendPending(): Promise<void> {
   let retry = false
   try {
     await write.send()
-    if (state.pending === write) state.pending = null
+    if (state.pending === write) { state.pending = null; stopTimer() }
   } catch (e) {
     if (state.pending !== write) return
     if (isNetworkFailure(e)) { retry = again; return }
     state.pending = null
+    stopTimer()
     state.failed = { childId: write.childId, label: write.label, message: write.errorText(e) }
   } finally {
     state.sending = false
@@ -61,6 +75,7 @@ export async function sendPending(): Promise<void> {
 
 export function cancelPending(): void {
   state.pending = null
+  stopTimer()
 }
 
 export function dismissFailed(): void {
@@ -68,6 +83,9 @@ export function dismissFailed(): void {
 }
 
 if (typeof window !== 'undefined') window.addEventListener('online', () => { void sendPending() })
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void sendPending() })
+// Autre compte (déconnexion, connexion d'un autre parent) : rien de l'ancien n'est rejoué ni montré.
+watch(() => auth.user?.id ?? null, () => resetPendingWrite())
 
 export function usePendingWrite() {
   return { pendingWrite: readonly(state) }
@@ -76,5 +94,6 @@ export function usePendingWrite() {
 // Tests : état remis à zéro.
 export function resetPendingWrite(): void {
   again = false
+  stopTimer()
   Object.assign(state, { pending: null, sending: false, failed: null })
 }

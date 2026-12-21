@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { ApiError } from '../api/http'
-import { cancelPending, isNetworkFailure, keepForLater, resetPendingWrite, sendPending, usePendingWrite } from './usePendingWrite'
+import { auth } from '../store/auth'
+import { cancelPending, isNetworkFailure, keepForLater, resetPendingWrite, RETRY_MS, sendPending, usePendingWrite } from './usePendingWrite'
 
 // Environnement Node : une fenêtre réduite à ses événements et un localStorage espion, posés avant
 // l'import du module, qui écoute `online` dès son chargement (vi.hoisted passe avant les imports).
@@ -90,6 +92,34 @@ describe('usePendingWrite', () => {
     await first
     await vi.waitFor(() => expect(pendingWrite.pending).toBeNull())
     expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('serveur injoignable sans événement « online » : nouvel essai toutes les 30 s, arrêté une fois parti', async () => {
+    vi.useFakeTimers()
+    try {
+      const send = vi.fn().mockRejectedValueOnce(offline()).mockResolvedValueOnce(undefined)
+      keepForLater(write(send))
+      await vi.advanceTimersByTimeAsync(RETRY_MS)
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(pendingWrite.pending).not.toBeNull()
+      await vi.advanceTimersByTimeAsync(RETRY_MS)
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(pendingWrite.pending).toBeNull()
+      await vi.advanceTimersByTimeAsync(RETRY_MS * 3)
+      expect(send).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('autre compte (déconnexion) : l’enregistrement de l’ancien est oublié, jamais rejoué', async () => {
+    const send = vi.fn(async () => {})
+    auth.user = { id: 'u1' } as typeof auth.user
+    await nextTick()
+    keepForLater(write(send))
+    auth.user = null
+    await nextTick()
+    expect(pendingWrite.pending).toBeNull()
+    await sendPending()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('rien n’est écrit dans localStorage', async () => {

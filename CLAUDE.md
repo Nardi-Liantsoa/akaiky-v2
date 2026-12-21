@@ -557,7 +557,10 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   de la fiche contact en échec réseau (statut 0) gardé **en mémoire seulement** (`src/composables/usePendingWrite.ts`,
   jamais localStorage : nom et numéro d'un contact de mineur), un seul à la fois (un second montre l'erreur habituelle) ;
   pastille « Pas enregistré · pas d'Internet » (`SyncSteps.vue`, première étape « En attente », « Réessayer », « Annuler le
-  changement ») ; renvoyé seul à l'événement `online` (aussi s'il revient pendant un essai), puis suivi jusqu'à « Appliqué »
+  changement ») ; renvoyé seul à l'événement `online` (aussi s'il revient pendant un essai), toutes les 30 s et au retour au
+  premier plan (serveur injoignable sans changement de réseau), et avant tout autre enregistrement de contact du même enfant ;
+  oublié au changement de compte ; ajout refusé « numéro déjà pris » au renvoi mais présent dans la liste relue (réponse
+  perdue) : compté comme parti ; puis suivi jusqu'à « Appliqué »
   avec « Contact « Papa » envoyé au retour du réseau » ; refus du serveur au renvoi : pastille « … : pas enregistré » et son
   message, rien de rejoué ; app fermée avant le retour du réseau : perdu (la pastille le dit). Ordre et retrait d'un contact :
   erreur habituelle.

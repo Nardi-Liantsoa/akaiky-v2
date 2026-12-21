@@ -2,6 +2,7 @@ import { reactive, readonly } from 'vue'
 import { configSync, saveStep, type SaveStep } from '../lib/configSync'
 import { listChildren } from '../api/children'
 import { children, upsertChild } from '../store/children'
+import { dismissFailed } from './usePendingWrite'
 
 // Suivi d'un enregistrement de réglage jusqu'au téléphone de l'enfant (NAR-311, board B) : après chaque
 // enregistrement (contacts, messages, plages, applications, code parent, sirène), GET /api/children relu
@@ -99,6 +100,8 @@ async function tick(mine: number, childId: string, until: number) {
 export function afterSave(childId: string, row?: { id: string, change: RowChange }, resent?: string): void {
   const mine = ++run
   clear()
+  // Un refus ancien (renvoi au retour du réseau) ne cache jamais la progression de ce nouvel enregistrement.
+  dismissFailed()
   // Téléphone à jour avant cet enregistrement : le compte repart de zéro.
   const known = children.items.find((c) => c.id === childId)
   if (known && configSync(known).state === 'synced') saves[childId] = 0

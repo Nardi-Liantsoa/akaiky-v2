@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { markAdded } from '../../lib/contactPop'
 import { addContact, removeContact, reorderContacts, updateContact, type ContactInput } from '../../api/contacts'
 import { afterSave, type RowChange } from '../../composables/useConfigSync'
-import { isNetworkFailure, keepForLater } from '../../composables/usePendingWrite'
+import { isNetworkFailure, keepForLater, sendPending, usePendingWrite } from '../../composables/usePendingWrite'
 import { loadToHandle } from '../../store/toHandle'
 import { ApiError } from '../../api/http'
 import LoadError from '../../components/family/LoadError.vue'
@@ -165,8 +165,12 @@ async function step(delta: number) {
     busy.value = false
   }
 }
+const { pendingWrite } = usePendingWrite()
 async function save() {
   if (busy.value) return
+  // Un enregistrement de cet enfant attend le réseau : il part d'abord, dans l'ordre où il a été fait (plafond
+  // de 6, numéro déjà pris : le serveur juge dans le bon ordre).
+  if (pendingWrite.pending?.childId === childId.value) await sendPending()
   nameError.value = nameValid.value ? '' : length(name.value) ? t.value.forms.tooLong(40) : t.value.forms.contactName
   phoneError.value = phoneValid.value ? '' : phone.value.trim() ? t.value.contacts.invalidPhone : t.value.forms.phone
   if (nameError.value || phoneError.value) { await focusFirstInvalid(form.value); return }
@@ -209,7 +213,8 @@ async function save() {
   } catch (e) {
     // Sans Internet (NAR-354) : gardé en mémoire, envoyé seul au retour du réseau ; la pastille du bas le dit.
     if (isNetworkFailure(e) && keepOffline(id.value, input, nameNow || before?.name || '')) {
-      if (id.value) { editingField.value = null; return }
+      // Fiche : les champs reprennent la valeur enregistrée (rien ne l'est encore), jamais renvoyée plus tard.
+      if (id.value) { closeField(); return }
       await back()
       return
     }
@@ -242,7 +247,18 @@ function keepOffline(contactId: string | null, input: Partial<ContactInput>, con
         reload()
       }
       : async () => {
-        const created = await addContact(child, input as ContactInput)
+        let created
+        try {
+          created = await addContact(child, input as ContactInput)
+        } catch (err) {
+          // Ajout arrivé au serveur mais réponse perdue (réseau coupé au retour) : le numéro est « déjà pris » par ce
+          // même ajout. Compté comme parti si la liste relue a bien ce contact (même nom), sinon le refus est montré.
+          if (err instanceof ApiError && err.code === 'duplicate_phone' && contacts.childId === child) {
+            await loadContacts(child, true)
+            if (contacts.items.some((c) => c.name === input.name)) { afterSave(child, undefined, label); return }
+          }
+          throw err
+        }
         markAdded(created.id)
         afterSave(child, { id: created.id, change: 'added' }, label)
         reload()
