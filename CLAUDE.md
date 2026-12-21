@@ -565,7 +565,14 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   jour le plus actif, bouton préféré (texte du modèle actuel), sorties du verrou, « Voir le journal du jeudi » (dernier jour
   d'un SOS, sinon le jour le plus actif ; journal ouvert sur ce jour par `journalView`). OTA parent après le serveur.
 - **Hors connexion** : appels et SOS par SMS sans Internet (natif enfant). L'app
-  parent démarre hors ligne et le dit, sans déconnecter.
+  parent démarre hors ligne et le dit, sans déconnecter. **Connexion sans session vérifiable (NAR-352,
+  canvas « Akaiky · Pas d'Internet », 21/12/2026)** : `OfflineCard.vue` sur `AuthView` à la place de la note grise ;
+  `offlineKind` (`src/lib/offlineKind.ts`) sépare téléphone sans réseau (`navigator.onLine` faux : carte sombre « Pas
+  d'Internet », « Réglages Wi-Fi », « Réessayer », nouvel essai dès l'événement `online`) et service muet (statut 0 en
+  ligne, 429/5xx : carte jaune « Akaiky ne répond pas », nouvel essai seul après 12 s, 30 s, puis toutes les 60 s, en
+  pause pendant un essai) ; carte gardée pendant l'essai. « Réglages Wi-Fi » : `AkaikyDevice.openNetworkSettings`
+  (panneau « Connexion Internet » sur Android 10+, sinon réglages Wi-Fi), affiché seulement si la coque publie la
+  méthode (`Capacitor.PluginHeaders`, `src/lib/networkSettings.ts`) : nouvelle coque, absent sur web et iOS.
 - **Notifications** : FCM (Android) et APNs (iOS), comptes au nom du client. Alertes
   critiques iOS : autorisation Apple à demander dès le début (délai incertain).
 - **Rétention (NAR-153, 19/11/2026)** : fonction `purge_expired()` (`server/src/migrations/016_retention.sql`,

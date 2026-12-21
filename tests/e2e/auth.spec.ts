@@ -95,7 +95,7 @@ test('serveur injoignable : message réseau, pas de déconnexion silencieuse', a
   await expect(page.getByRole('alert')).toContainText('Connexion au serveur impossible')
 })
 
-test('démarrage hors ligne : « Réessayer » restaure la session sans nouvelle connexion', async ({ page }) => {
+test('démarrage, serveur injoignable : « Akaiky ne répond pas », « Réessayer maintenant » restaure la session', async ({ page }) => {
   let online = false
   await mockApi(page, {
     'GET /api/auth/mfa/status': () => ({ body: { challenge: null } }),
@@ -104,18 +104,53 @@ test('démarrage hors ligne : « Réessayer » restaure la session sans nouvelle
   await page.route('**/api/auth/me', (route) => online ? route.fallback() : route.abort('internetdisconnected'))
   await page.goto('/espace')
   await expect(page).toHaveURL(/\/connexion/)
-  await expect(page.getByRole('status')).toContainText('Connexion au serveur impossible')
+  const card = page.getByTestId('offline-card')
+  await expect(card).toHaveAttribute('data-kind', 'serverDown')
+  await expect(card).toContainText('Akaiky ne répond pas')
+  await expect(card).toContainText('Nouvel essai dans')
   online = true
-  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await page.getByRole('button', { name: 'Réessayer maintenant' }).click()
   await expect(page).toHaveURL(/\/espace$/)
 })
 
-test('serveur en cours de déploiement (503) : pas de déconnexion, « Réessayer » proposé', async ({ page }) => {
+// NAR-352 : téléphone sans réseau (navigator.onLine faux) : carte « Pas d'Internet », nouvel essai seul
+// au retour du réseau. « Réglages Wi-Fi » n'existe que sur une coque Android qui le sait : absent ici.
+test('démarrage sans réseau : carte « Pas d’Internet », session restaurée seule au retour du réseau', async ({ page }) => {
+  let online = false
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => (window as unknown as { netUp?: boolean }).netUp ?? false })
+  })
   await mockApi(page, {
     'GET /api/auth/mfa/status': () => ({ body: { challenge: null } }),
-    'GET /api/auth/me': () => ({ status: 503, body: { error: 'Service en cours de démarrage.' } })
+    'GET /api/auth/me': () => ({ body: { user: USER } })
+  })
+  await page.route('**/api/auth/me', (route) => online ? route.fallback() : route.abort('internetdisconnected'))
+  await page.goto('/espace')
+  const card = page.getByTestId('offline-card')
+  await expect(card).toHaveAttribute('data-kind', 'noNetwork')
+  await expect(card).toContainText('Pas d’Internet')
+  await expect(card).toContainText('Ni Wi-Fi ni données mobiles')
+  await expect(card.getByRole('button', { name: 'Réglages Wi-Fi' })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  online = true
+  await page.evaluate(() => { (window as unknown as { netUp?: boolean }).netUp = true; window.dispatchEvent(new Event('online')) })
+  await expect(page).toHaveURL(/\/espace$/)
+})
+
+test('serveur en cours de déploiement (503) : pas de déconnexion, nouvel essai seul après 12 s', async ({ page }) => {
+  await page.clock.install()
+  let up = false
+  await mockApi(page, {
+    'GET /api/auth/mfa/status': () => ({ body: { challenge: null } }),
+    'GET /api/auth/me': () => up ? { body: { user: USER } } : { status: 503, body: { error: 'Service en cours de démarrage.' } }
   })
   await page.goto('/espace')
-  await expect(page.getByRole('status')).toContainText('Le service est occupé')
-  await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  const card = page.getByTestId('offline-card')
+  await expect(card).toHaveAttribute('data-kind', 'serverDown')
+  await expect(card).toContainText('Nouvel essai dans 12 s.')
+  await page.clock.runFor(5_000)
+  await expect(card).toContainText('Nouvel essai dans 7 s.')
+  up = true
+  await page.clock.runFor(7_000)
+  await expect(page).toHaveURL(/\/espace$/)
 })

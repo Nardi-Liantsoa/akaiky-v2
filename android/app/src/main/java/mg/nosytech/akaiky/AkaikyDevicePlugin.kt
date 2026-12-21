@@ -2,8 +2,10 @@ package mg.nosytech.akaiky
 
 import android.app.admin.DevicePolicyManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.webkit.WebView
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -44,6 +46,31 @@ class AkaikyDevicePlugin : Plugin() {
         // Relevés détaillés (NAR-313) : clé absente = coque antérieure ; null = indisponible.
         PhoneDetailsPolicy.putInto(result, DeviceSignals.details(context))
         call.resolve(result)
+    }
+
+    /**
+     * Carte « Pas d'Internet » (NAR-352), les deux apps : panneau « Connexion Internet » sur Android 10+
+     * (Wi-Fi et données mobiles, sans quitter l'app), sinon les réglages Wi-Fi, sinon ceux du réseau.
+     */
+    @PluginMethod
+    fun openNetworkSettings(call: PluginCall) {
+        val actions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            listOf(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+        } else {
+            listOf(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+        }
+        val act = activity
+        for (action in actions) {
+            try {
+                if (act != null) act.startActivity(Intent(action))
+                else context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                call.resolve()
+                return
+            } catch (ignored: Exception) {
+                // Écran absent sur ce téléphone : le suivant.
+            }
+        }
+        call.reject("settings")
     }
 
     @PluginMethod
