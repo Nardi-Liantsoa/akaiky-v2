@@ -409,6 +409,25 @@ test('personne ne regarde : aucun indicateur, aucun relevé', async ({ page }) =
   expect(positions).toEqual([])
 })
 
+// NAR-353 (canvas « Akaiky · Pas d'Internet », page 6) : sans Internet, pastille « appels et SOS marchent »,
+// retirée au retour du réseau, sans recharger ; contacts et SOS toujours là.
+test('sans Internet : pastille « Pas d’Internet · appels et SOS marchent », retirée au retour du réseau', async ({ page, context }) => {
+  await openChild(page, {
+    kiosk: { deviceOwner: true, armed: true, locked: true },
+    screening: { available: true, held: true }
+  })
+  await expect(page.locator('.grid .tile')).toHaveCount(4)
+  const pill = page.getByTestId('offline-pill')
+  await expect(pill).toHaveCount(0)
+  await context.setOffline(true)
+  await expect(pill).toHaveText('Pas d’Internet · appels et SOS marchent')
+  await expect(page.locator('.grid .tile')).toHaveCount(4)
+  await expectSosVisible(page)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/enfant-hors-ligne.png` })
+  await context.setOffline(false)
+  await expect(pill).toHaveCount(0)
+})
+
 // NAR-238, planche 04 : un seul parent pendant la plage, en grande tuile ; les autres en fantôme.
 test('plage « école » : un parent en tuile large, les autres en fantôme avec l’heure de retour', async ({ page }) => {
   const one = CONTACTS.map((c, i) => ({ ...c, parent: i === 0 }))

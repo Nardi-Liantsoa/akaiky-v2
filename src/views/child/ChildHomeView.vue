@@ -4,6 +4,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { locale, useT } from '../../composables/useT'
 import { appKind } from '../../lib/appKind'
+import { netOnline } from '../../lib/netOnline'
 import { pairScanned, startChild, type ChildDeps, type ChildState } from '../../lib/childStartup'
 import { appInventory, callJournal, childIdentity, configSync, deviceSession as session, parentCodeStore, countryStore, remoteUnlockSeen, messageOutbox, heartbeat, lockReporter } from '../../lib/deviceSessionInstance'
 import { lockBody, matchingWindow, relockDue } from '../../lib/lockReport'
@@ -379,6 +380,8 @@ function startClock() {
 function stopClock() { clearTimeout(clockTimer); clockTimer = undefined }
 startClock()
 const familyZone = computed(() => safeTimeZone(deviceConfig.config?.timezone))
+// Pastille « Pas d’Internet » (NAR-353) : l’enfant sait que ses appels et le SOS marchent quand même.
+const offline = computed(() => !netOnline.value)
 const school = computed(() => activeWindow(new Date(now.value), deviceConfig.config?.schedules ?? [], familyZone.value))
 // Fin de plage affichée dans le fuseau de la famille, comme le calcul.
 const schoolEnd = computed(() => (school.value?.until ? formatClock(school.value.until, familyZone.value) : null))
@@ -928,9 +931,11 @@ const text = computed(() => {
         </button>
       </ChildStatusBar>
       <!-- Pastilles d'une ligne (planches 02 à 04) : école, localisation, filtrage. -->
-      <div v-if="school || watchers.length || screeningOff || guardInactive || showPartialBadge" class="chips">
+      <div v-if="offline || school || watchers.length || screeningOff || guardInactive || showPartialBadge" class="chips">
         <!-- Mode simple (maquette 03) : badge seulement visible, jamais bloquant ; sous l'heure (à 360 px, il ne tient pas à côté du cadenas). -->
         <p v-if="showPartialBadge" class="chip partial-badge" :class="{ protected: fullyProtected }" role="status"><AppIcon name="shield" :size="16" />{{ fullyProtected ? t.child.protect.protected : t.child.protect.partial }}</p>
+        <!-- Sans Internet (NAR-353) : appels et SOS passent par le réseau téléphonique, rien à faire. -->
+        <p v-if="offline" class="chip chip-offline" role="status" data-testid="offline-pill"><AppIcon name="wifi-off" :size="16" />{{ t.child.offlinePill }}</p>
         <p v-if="school" class="chip chip-school" role="status"><AppIcon name="cap" :size="16" />{{ t.child.school.pill(school.label, schoolEnd) }}</p>
         <WatchingBadge v-if="watchers.length" :names="watchers" />
         <p v-if="screeningOff && !canProtect" class="chip chip-warn" role="status"><AppIcon name="alert-circle" :size="16" />{{ t.child.screening.pill }}</p>
@@ -1219,6 +1224,10 @@ h1 {
 .chip-warn {
   background: var(--warning-bg);
   color: var(--warning-ink);
+}
+.chip-offline {
+  background: var(--surface-muted);
+  color: var(--ink-soft);
 }
 /* Contacts masqués pendant une plage : cadre en tirets, avatars pâles superposés. */
 .ghosts {
