@@ -568,10 +568,13 @@ une image, une origine. Conventions : skills `ampy-auth` (back-end propre),
   parent démarre hors ligne et le dit, sans déconnecter. **Connexion sans session vérifiable (NAR-352,
   canvas « Akaiky · Pas d'Internet », 21/12/2026)** : `OfflineCard.vue` sur `AuthView` à la place de la note grise ;
   `offlineKind` (`src/lib/offlineKind.ts`) sépare téléphone sans réseau (`navigator.onLine` faux : carte sombre « Pas
-  d'Internet », « Réglages Wi-Fi », « Réessayer », nouvel essai dès l'événement `online`) et service muet (statut 0 en
-  ligne, 429/5xx : carte jaune « Akaiky ne répond pas », nouvel essai seul après 12 s, 30 s, puis toutes les 60 s, en
-  pause pendant un essai) ; carte gardée pendant l'essai. « Réglages Wi-Fi » : `AkaikyDevice.openNetworkSettings`
-  (panneau « Connexion Internet » sur Android 10+, sinon réglages Wi-Fi), affiché seulement si la coque publie la
+  d'Internet », « Réglages Wi-Fi », « Réessayer », nouvel essai dès l'événement `online`, « Toujours pas de réseau. »
+  après un essai manqué) et service muet (statut 0 en ligne, ou 429/5xx quel que soit `onLine` : carte jaune « Akaiky ne
+  répond pas », nouvel essai seul après 12 s, 30 s, puis toutes les 60 s, en pause pendant un essai, compte remis à zéro
+  par « Réessayer maintenant ») ; carte gardée pendant l'essai ; essais hors du formulaire (son erreur reste, jamais
+  pendant un envoi). Même règle sur `InviteView`. Jetons `--dark-card*` (carte et bandeau réseau). « Réglages Wi-Fi » : `AkaikyDevice.openNetworkSettings`
+  (panneau « Connexion Internet » sur Android 10+, ouvert pour un résultat : sans appelant il se referme, sinon
+  réglages Wi-Fi ; vérifié sur l'émulateur Android 14), affiché seulement si la coque publie la
   méthode (`Capacitor.PluginHeaders`, `src/lib/networkSettings.ts`) : nouvelle coque, absent sur web et iOS.
 - **Notifications** : FCM (Android) et APNs (iOS), comptes au nom du client. Alertes
   critiques iOS : autorisation Apple à demander dès le début (délai incertain).
