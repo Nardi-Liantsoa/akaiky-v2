@@ -948,6 +948,8 @@ const fr = {
       holdText: 'Tes parents seront prévenus. Lâche le doigt pour annuler.',
       holdProgress: (s: number, total: number) => `${s} s sur ${total}`
     },
+    // Accueil hors ligne (NAR-353, canvas « Akaiky · Pas d'Internet », page 6).
+    offlinePill: 'Pas d’Internet · appels et SOS marchent',
     // Plage « école » (maquette allégée, planche 04, NAR-238) : pastille, contacts masqués en fantôme.
     school: {
       pill: (label: string, time: string | null) => (time ? `${label} jusqu’à ${time}` : label),
@@ -2649,6 +2651,7 @@ const mg: Messages = {
       holdText: 'Hampandrenesina ny ray aman-dreninao. Esory ny rantsantananao raha hanafoana.',
       holdProgress: (s: number, total: number) => `${s} s amin’ny ${total}`
     },
+    offlinePill: 'Tsy misy Internet · mandeha ny antso sy SOS',
     school: {
       pill: (label: string, time: string | null) => (time ? `${label} hatramin’ny ${time}` : label),
       back: (names: string, _many: boolean, time: string | null) => time
@@ -4312,6 +4315,7 @@ const en: Messages = {
       holdText: 'Your parents will be told. Lift your finger to cancel.',
       holdProgress: (s: number, total: number) => `${s} s of ${total}`
     },
+    offlinePill: 'No Internet · calls and SOS still work',
     school: {
       pill: (label: string, time: string | null) => (time ? `${label} until ${time}` : label),
       back: (names: string, many: boolean, time: string | null) => time
