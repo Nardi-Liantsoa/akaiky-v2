@@ -16,7 +16,7 @@
     "dev:seed": "node bin/dev-seed.js"
   },
   "dependencies": {
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.10",
     "nodemailer": "^10.6.5",
     "pg": "^8.23.1"
   }
