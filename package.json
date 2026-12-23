@@ -36,7 +36,7 @@
     "@capacitor/filesystem": "8.1.6",
     "@capacitor/share": "8.0.3",
     "@capacitor/status-bar": "^8.0.2",
-    "@capgo/capacitor-updater": "^8.49.1",
+    "@capgo/capacitor-updater": "^8.54.5",
     "@protomaps/basemaps": "5.7.2",
     "jsqr": "1.4.0",
     "maplibre-gl": "6.21.0",
