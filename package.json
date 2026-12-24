@@ -46,23 +46,23 @@
     "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.6.3",
-    "@capacitor/cli": "^8.6.3",
-    "@capacitor/ios": "^8.6.3",
-    "@playwright/test": "1.65.2",
-    "@types/node": "^26.6.11",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
+    "@playwright/test": "1.66.0",
+    "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.5",
-    "@vitejs/plugin-legacy": "^8.1.0",
+    "@vitejs/plugin-legacy": "^8.2.5",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.13.0",
     "typescript": "~6.0.2",
-    "typescript-eslint": "^8.75.0",
-    "vite": "^8.4.2",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.5.1",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.3"
   },
   "overrides": {
     "xcode": {
