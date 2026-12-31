@@ -48,10 +48,15 @@ test('A · parent sans Internet : infos gardées, « non vérifié », appel ver
 // Revue « Cartes enfants » (page 2) : pastille grise, « Hors ligne depuis », encadré « Aucun signal depuis », phrase selon
 // la dernière batterie, Appeler et « Où est … ? », la dernière position du jour dans « Sa journée ».
 test('A · téléphone muet : « Aucun signal depuis », batterie pleine, deux actions, dernière position', async ({ page }) => {
-  const silent = { ...FY, phoneLastSeenAt: minutesAgo(70) }
+  // Heure fixée à midi à Madagascar : « dernière position du jour » relevée 70 min plus tôt reste du même jour
+  // (entre minuit et 1 h 10, elle était d'hier et la ligne manquait : CI rouge vers 21 h UTC).
+  const NOW = Date.parse('2026-12-10T09:00:00Z')
+  const ago = (n: number) => new Date(NOW - n * 60_000).toISOString()
+  await page.clock.install({ time: NOW })
+  const silent = { ...FY, phoneLastSeenAt: ago(70) }
   await home(page, silent, {}, {
-    [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [device({ batteryPct: 100, network: 'mobile', statusAt: minutesAgo(70), alerts: [{ kind: 'silent', openedAt: minutesAgo(10) }] })] } }),
-    [`GET /api/children/${FY.id}/position`]: () => ({ body: { position: { lat: -18.9, lng: 47.5, accuracyM: 20, recordedAt: minutesAgo(70) }, requestedAt: null, watchingUntil: null } })
+    [`GET /api/children/${FY.id}/status`]: () => ({ body: { devices: [device({ batteryPct: 100, network: 'mobile', statusAt: ago(70), alerts: [{ kind: 'silent', openedAt: ago(10) }] })] } }),
+    [`GET /api/children/${FY.id}/position`]: () => ({ body: { position: { lat: -18.9, lng: 47.5, accuracyM: 20, recordedAt: ago(70) }, requestedAt: null, watchingUntil: null } })
   })
   await page.goto('/espace')
   const card = page.locator('li.child').first()

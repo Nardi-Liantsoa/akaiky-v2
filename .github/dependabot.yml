@@ -1,15 +1,24 @@
+# Heure fixée le matin à Madagascar : la CI des PR ne tourne jamais autour de minuit local, où les
+# tests qui comptent « aujourd'hui » changent de jour.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+      time: "08:00"
+      timezone: Indian/Antananarivo
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7           # une version publiée il y a moins de 7 jours n'est pas proposée
     groups:
       dev-dependencies:
         dependency-type: development
+      # Versions mineures et correctives de production : une seule PR par mois. Une version majeure
+      # garde sa PR à elle (à lire avant de fusionner).
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
     ignore:
       # TypeScript 7 : refusé par typescript-eslint 8 (pair « < 6.1 ») ; à relever quand il le
       # prendra en charge (PR #109 et #124, npm ERESOLVE). Plage de versions plutôt que
@@ -31,13 +40,20 @@ updates:
   - package-ecosystem: npm
     directory: /server
     schedule:
-      interval: weekly
+      interval: monthly
+      time: "08:00"
+      timezone: Indian/Antananarivo
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    groups:
+      server:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      time: "08:00"
+      timezone: Indian/Antananarivo
     cooldown:
       default-days: 7

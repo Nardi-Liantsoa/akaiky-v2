@@ -391,8 +391,10 @@ test('SOS hors ligne : au journal avec son issue et qui a décroché, compté du
   assert.deepEqual(sos.map((i) => i.id), [a.id, cancelled, answered])
   assert.deepEqual(sos.find((i) => i.id === answered), { id: answered, kind: 'sos', at: sos.find((i) => i.id === answered).at, offline: true, outcome: 'answered', answeredBy: 'Maman' })
   assert.equal(sos.find((i) => i.id === cancelled).answeredBy, null)
-  // Alerte en ligne + SOS hors ligne répondu ; l'annulé n'est pas compté.
-  assert.equal(res.json().today.sos, 2)
+  // Alerte en ligne + SOS hors ligne répondu ; l'annulé n'est pas compté. Le répondu a commencé il y a
+  // 60 s : juste après minuit à Madagascar (21:00 UTC), il est d'hier et n'entre pas dans le jour.
+  const answeredToday = (await ctx.db.query("SELECT (now() - interval '60 seconds') AT TIME ZONE 'Indian/Antananarivo' >= date_trunc('day', now() AT TIME ZONE 'Indian/Antananarivo') AS t")).rows[0].t
+  assert.equal(res.json().today.sos, answeredToday ? 2 : 1)
   assert.doesNotMatch(res.body, /\+261|"lat|"lng/)
   // Filtre SOS : aussi ; bundle antérieur (sans « offline ») : ni ligne ni compte.
   assert.equal((await journal(member, fy.kid.id, 'kind=sos&offline=1')).json().items.length, 3)
